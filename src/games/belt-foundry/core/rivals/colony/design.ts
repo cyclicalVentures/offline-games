@@ -67,16 +67,28 @@ export function planOf(names: readonly string[]): Step[] {
     return { name: step.name, modules, ...(instead?.length && { instead }) };
   });
 }
-/** A step and everything it still needs, in the order in which it has to come. */
-export function bundle(name: string, has: ReadonlySet<string>): string[] {
+/** Some steps and everything they still need, in the order in which it has to come. */
+export function bundle(names: readonly string[], has: ReadonlySet<string>): string[] {
   const list: string[] = [];
   const add = (n: string) => {
     if (has.has(n) || list.includes(n)) return;
     optionBy(n)!.needs.forEach(add);
     list.push(n);
   };
-  add(name);
+  names.forEach(add);
   return list;
 }
+/**
+ * What it thinks about building next: every step with all that it needs, and some that are only good together. Whoever flies
+ * to the colony wants to be back soon.
+ */
+export const CHOICES: readonly (readonly string[])[] = [
+  ...OPTIONS.map((o) => [o.name]),
+  ['cabins', 'second engine'],
+  ['more cabins', 'second engine'],
+  ['more cabins', 'second engine', 'more storage'],
+  ['more storage', 'second engine'],
+  ['first fabricator', 'more storage'],
+];
 const PRICES = { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: COLONY_PRICES };
 export const billOf = (modules: readonly { type: ModuleType }[]): Stock => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, PRICES)), {} as Stock);

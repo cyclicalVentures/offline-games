@@ -1,6 +1,6 @@
-import { CARGO_MASS, GOODS, RECIPES, STACK, distance, flightTime, stackSize, type Good, type Handling, type Stock } from '../../../shared';
+import { CARGO_MASS, GOODS, RECIPES, STACK, TICK_RATE, distance, flightTime, stackSize, wantedBy, type Good, type Handling, type Stock } from '../../../shared';
 import type { Facts, Ladder, Lode, Party, Place } from './facts';
-import { FRESH, NOBODY, after, joined, quality, rations } from './people';
+import { FRESH, NOBODY, after, joined, quality, rations, type Supplies } from './people';
 import { cost, proceeds } from './prices';
 import { program, type Program } from './program';
 
@@ -48,6 +48,16 @@ const LATER = 0.8;
 const LONGER = 1.2;
 /** Seconds to spare at the end. Whatever comes later than that comes too late. */
 const SPARE = 20;
+/**
+ * Seconds in which a list of prices gets over most of what was sold or bought. Measured in the game: the next 80 units of
+ * most goods still brought a fifth to a half less several minutes after the first 80 were sold.
+ */
+const RECOVERS = 600;
+/** The same for goods at the colony, which uses them up, and people a second that it wants more of all the time. */
+const USES = 300;
+const GROWS = (wantedBy(720 * TICK_RATE) - wantedBy(660 * TICK_RATE)) / 60;
+/** Units of ice that it keeps for every bed. They make four times as much water. */
+export const ICE_EACH = 2;
 /** Something bought to be sold elsewhere has to bring this much more than it costs, for prices change on the way. */
 const MARGIN = 1.15;
 /** Different goods that it loads at a time. */
@@ -55,7 +65,8 @@ const LOADS = 3;
 const N = GOODS.length;
 const index = Object.fromEntries(GOODS.map((g, i) => [g, i])) as Record<Good, number>;
 const FOOD = index.food,
-  WATER = index.water;
+  WATER = index.water,
+  ICE = index.ice;
 const SIZES = GOODS.map(stackSize);
 
 interface Node {
@@ -178,6 +189,15 @@ function run(n: Node, good: Good, time: number, deep: number): number {
 function pass(m: Model, n: Node, seconds: number) {
   n.t += seconds;
   work(m, n, seconds);
+  const calms = Math.min(1, seconds / RECOVERS),
+    uses = Math.min(1, seconds / USES);
+  for (let i = 0; i < N; i++) {
+    if (n.sold[i]) n.sold[i] -= n.sold[i] * calms;
+    if (n.bought[i]) n.bought[i] -= n.bought[i] * calms;
+    if (n.landed[i]) n.landed[i] -= n.landed[i] * uses;
+    if (n.fetched[i]) n.fetched[i] -= n.fetched[i] * uses;
+  }
+  n.settled = Math.max(0, n.settled - seconds * GROWS);
   if (!n.party.n) return;
   const { party, used } = after(n.party, m.facts.ship.care, seconds, { food: n.have[FOOD], water: n.have[WATER] });
   n.party = party;
@@ -192,6 +212,8 @@ const go = (m: Model, n: Node, to: Place) => {
 /** What it would leave aboard when it sells: parts for its rooms, what its people need, and ingredients that are worth more than their price. */
 function rest(m: Model, n: Node, i: number): number {
   let keep = m.keeps[i];
+  // Ice for the water of the next people.
+  if (i === ICE && m.facts.ship.care.beds && m.facts.ship.fabs.length) keep += Math.ceil(m.facts.ship.care.beds * ICE_EACH);
   if (n.party.n && m.facts.colony && (i === FOOD || i === WATER)) keep += rations(n.party, m.facts.ship.care, trip(m, n, m.facts.colony) * LONGER)[i === FOOD ? 'food' : 'water'];
   return keep;
 }
@@ -260,15 +282,23 @@ export function apply(m: Model, before: Node, act: Act): Node | null {
       const way = trip(m, n, colony) * LONGER + DOCK;
       if (n.t + way > facts.left - SPARE) return null;
       const party = joined(n.party, { n: people, ...FRESH });
-      // Air needs water. Without food they can do for a while, and that they will be hungry then counts in what they pay.
-      const need = rations(party, ship.care, way);
+      const need = provisions(m, n, party, way);
+      if (!need) return null;
+      brew(m, n, need.water);
       const water = Math.ceil(need.water - n.have[WATER]),
         food = Math.ceil(need.food - n.have[FOOD]);
-      if (water > 0 && !buy(m, n, WATER, water)) return null;
-      const got = food > 0 ? Math.min(food, unsold(facts.asks.food, n.bought[FOOD])) : 0;
-      if (got > 0) buy(m, n, FOOD, got);
+      if ((water > 0 && !buy(m, n, WATER, water)) || (food > 0 && !buy(m, n, FOOD, food))) return null;
+      // What is worth least goes ashore if food and water need its place.
+      let ashore = 0;
+      for (const [g, k] of Object.entries(surplus(m, n, slotsOf(n) - ship.size)) as [Good, number][]) {
+        const i = index[g];
+        n.cash += proceeds(facts.bids[g], g, n.sold[i], k);
+        n.sold[i] += k;
+        n.have[i] -= k;
+        ashore += k;
+      }
       if (slotsOf(n) > ship.size) return null;
-      pass(m, n, DOCK + Math.max((Math.max(0, water) + got) / ship.carries, people / colony.walks));
+      pass(m, n, DOCK + Math.max((Math.max(0, water) + Math.max(0, food) + ashore) / ship.carries, people / colony.walks));
       n.party = joined(n.party, { n: people, ...FRESH });
       n.taken[act.station] += people;
       return n;
@@ -380,11 +410,8 @@ export interface Judge {
   pace: number;
   start: number;
 }
-const gainOf = (m: Model, n: Node, start: number) => n.cash + stockValue(m, n) + partyValue(m, n) - start;
-export const startOf = (m: Model) => {
-  const n = root(m);
-  return stockValue(m, n) + partyValue(m, n);
-};
+/** Money it has made by then, with what is still aboard. */
+const valueOf = (m: Model, n: Node) => n.cash + stockValue(m, n) + partyValue(m, n);
 
 /** Everything that makes sense from here, not more than about a dozen things. */
 export function options(m: Model, n: Node): Act[] {
@@ -416,6 +443,58 @@ export function options(m: Model, n: Node): Act[] {
 function lodeValue(m: Model, n: Node, l: Dig): number {
   const units = Math.min(CHUNK, l.units - (n.dug[l.id] ?? 0));
   return units < 8 ? 0 : (l.calm * l.each * units) / (trip(m, n, l) + units / l.speed + 5);
+}
+/** Its machines make water out of ice, also on the way. */
+function brew({ facts }: Model, n: Node, water: number) {
+  const batches = facts.ship.fabs.length ? Math.min(Math.ceil((water - n.have[WATER]) / RECIPES.water.output), Math.floor(n.have[ICE])) : 0;
+  if (batches <= 0) return;
+  n.have[ICE] -= batches;
+  n.have[WATER] += batches * RECIPES.water.output;
+}
+/**
+ * Food and water to have aboard for so many people and so long a trip. Without water there is no air, so less than that is
+ * no trip at all. Of the rest it takes what there is, and of food as much as pays: hungry people bring less, but on a short
+ * trip not by much.
+ */
+export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'>, party: Party, way: number): Supplies | null {
+  const { asks, ship, colony } = m.facts;
+  const { care } = ship;
+  const all = rations(party, care, way);
+  const there = n.have[WATER] + (ship.fabs.length ? Math.floor(n.have[ICE]) * RECIPES.water.output : 0) + unsold(asks.water, n.bought[WATER]);
+  if (there < Math.ceil((care.airWater * party.n * way * LONGER) / 60)) return null;
+  const water = Math.min(all.water, Math.floor(there));
+  const most = Math.min(all.food, Math.floor(n.have[FOOD] + unsold(asks.food, n.bought[FOOD])));
+  let best = 0,
+    pays = -Infinity;
+  for (const share of [0, 0.5, 1]) {
+    const food = Math.ceil(most * share);
+    const costs = cost(asks.food, n.bought[FOOD], Math.max(0, food - n.have[FOOD])) ?? Infinity;
+    const brings = landed(colony!.fares, n.settled, party.n) * quality(after(party, care, way, { food, water }).party) - costs;
+    if (brings > pays) [best, pays] = [food, brings];
+  }
+  return { food: best, water };
+}
+/** Goods to put ashore so that so many slots are free, those that are worth least first. */
+export function surplus(m: Model, n: Pick<Node, 'have'>, slots: number): Stock {
+  const goods: Stock = {};
+  if (slots <= 0) return goods;
+  const stacks = n.have
+    .flatMap((k, i) => (i === FOOD || i === WATER || k - m.keeps[i] < 1 ? [] : [{ i, each: m.worth[i] * Math.min(SIZES[i], k) }]))
+    .sort((a, b) => a.each - b.each || a.i - b.i);
+  let left = slots;
+  for (const { i } of stacks) {
+    if (left <= 0) break;
+    const most = Math.floor(n.have[i] - m.keeps[i]);
+    const all = Math.ceil(n.have[i] / SIZES[i]);
+    // The last stack is seldom a full one, and that goes first.
+    let k = Math.min(most, n.have[i] - (all - 1) * SIZES[i]);
+    let free = k > 0 ? 1 : 0;
+    while (free < left && k + SIZES[i] <= most) (k += SIZES[i]), free++;
+    if (Math.floor(k) < 1) continue;
+    goods[GOODS[i]] = Math.ceil(k);
+    left -= free;
+  }
+  return goods;
 }
 const unsold = (list: Ladder, before: number) => list.reduce((sum, [, qty]) => sum + qty, 0) - before;
 /** Beds for people of that station: free ones with air, and somebody to sleep in them by then. */
@@ -483,27 +562,48 @@ export function goodsFrom(m: Model, n: Node): Stock {
   return pick(wares, ship.size - slotsOf(n) - 1, cash + n.cash);
 }
 
-/** Seconds from the colony back to where there is something to do. A row of things that ends out there costs that as well. */
-function wayBack(m: Model, n: Node): number {
-  const { colony, stations, left } = m.facts;
-  if (!colony || distance(n.x, n.y, colony.x, colony.y) > colony.reach + 1000) return 0;
-  let near = Infinity;
-  for (const s of stations) near = Math.min(near, trip(m, n, s));
-  return Math.max(0, Math.min(near, left - n.t));
+/**
+ * Seconds until everything aboard is money and the ship is back where there is something to do. A row of things that ends
+ * far out or with a full hold costs that as well, or digging would always look better than selling.
+ */
+function closing(m: Model, n: Node): number {
+  const { colony, stations, left, ship } = m.facts;
+  const home = (from: Pick<Node, 'x' | 'y' | 'have'>) => {
+    let near = Infinity;
+    for (const s of stations) near = Math.min(near, trip(m, from, s));
+    return near;
+  };
+  let time = 0;
+  if (colony && n.party.n) time = trip(m, n, colony) + DOCK + n.party.n / colony.walks + home({ ...n, x: colony.x, y: colony.y });
+  else {
+    const load = loadOf(n);
+    const out = colony && distance(n.x, n.y, colony.x, colony.y) <= colony.reach + 1000;
+    if (load >= 10) time = home(n) + DOCK + load / ship.carries;
+    else if (out) time = home(n);
+  }
+  return Math.max(0, Math.min(time, left - n.t));
 }
 const finish = (m: Model, n: Node, { pace, start }: Judge): Plan => {
-  const gain = gainOf(m, n, start);
-  const seconds = n.t + wayBack(m, n);
+  const gain = valueOf(m, n) - start;
+  const seconds = n.t + closing(m, n);
   return { acts: n.acts, gain, seconds, score: gain - pace * seconds };
 };
+interface Search {
+  /** What it is doing right now. */
+  doing?: Act;
+  /** Not from where the ship is, but from some later moment. */
+  from?: Node;
+  depth?: number;
+  width?: number;
+}
 /** The best row of things to do from here on, or null when there is nothing to do at all. */
-export function plan(m: Model, pace: number, doing?: Act): Plan | null {
-  const judge = { pace, start: startOf(m) };
+export function plan(m: Model, pace: number, { doing, from = root(m), depth: deep = DEPTH, width = WIDTH }: Search = {}): Plan | null {
+  const judge = { pace, start: valueOf(m, from) };
   let best: Plan | null = null,
     held = -Infinity;
   const goesOn = (act: Act) => !!doing && act.do === doing.do && ('lode' in act ? act.lode === (doing as typeof act).lode : !('station' in act) || act.station === (doing as typeof act).station);
-  let front = [root(m)];
-  for (let depth = 0; depth < DEPTH && front.length; depth++) {
+  let front = [from];
+  for (let depth = 0; depth < deep && front.length; depth++) {
     const next: { n: Node; p: Plan }[] = [];
     for (const n of front)
       for (const act of options(m, n)) {
@@ -511,33 +611,33 @@ export function plan(m: Model, pace: number, doing?: Act): Plan | null {
         if (!to || to.t > m.facts.left - SPARE) continue;
         const p = finish(m, to, judge);
         next.push({ n: to, p });
-        if (goesOn(p.acts[0])) held = Math.max(held, p.score);
+        if (doing && goesOn(p.acts[0])) held = Math.max(held, p.score);
         if (!best || p.score > best.score + 1e-6) best = p;
       }
     next.sort((a, b) => b.p.score - a.p.score);
-    front = spreadOut(next);
+    front = spreadOut(next, width, from.acts.length);
   }
   return best && { ...best, held };
 }
 /** Not all of the best rows may begin the same way, or a longer trip that pays later is gone before anybody sees that. */
-function spreadOut(list: { n: Node; p: Plan }[]): Node[] {
+function spreadOut(list: { n: Node; p: Plan }[], width: number, first: number): Node[] {
   const front: Node[] = [];
   const kinds = new Map<string, number>();
   for (const { n } of list) {
     const last = n.acts[n.acts.length - 1];
-    const key = n.acts[0].do + last.do + ('station' in last ? last.station : '');
+    const key = n.acts[first].do + last.do + ('station' in last ? last.station : '');
     const k = kinds.get(key) ?? 0;
     if (k >= 3) continue;
     kinds.set(key, k + 1);
     front.push(n);
-    if (front.length >= WIDTH) break;
+    if (front.length >= width) break;
   }
   return front;
 }
 /** The simple way, to compare with: whatever brings most a second by itself, without a thought for what comes after it. */
 export function greedy(m: Model): Plan | null {
-  const judge = { pace: 0, start: startOf(m) };
   const n = root(m);
+  const judge = { pace: 0, start: valueOf(m, n) };
   let best: Plan | null = null;
   for (const act of options(m, n)) {
     const to = apply(m, n, act);
@@ -548,18 +648,28 @@ export function greedy(m: Model): Plan | null {
   }
   return best;
 }
+/** Things in a row that it thinks through at most to find out what a ship is good for, and how it looks for each of them. */
+const TURNS = 16;
+const QUICK = { depth: 3, width: 3 };
 /**
- * Cents a second that a ship can earn from here on. The best row of things depends on what a second is worth, so it is
- * looked for again with what came out, until that hardly changes.
+ * Cents a second that a ship earns if it goes on like this for some minutes, one thing after the other. Prices fall by what
+ * it sells and come back slowly, so this is far less than the best thing of the moment brings.
  */
-export function rate(m: Model, pace: number): number {
-  let now = Math.max(0, pace);
-  for (let i = 0; i < 3; i++) {
-    const best = plan(m, now);
-    if (!best || best.gain <= 0) return 0;
-    const next = best.gain / Math.max(30, best.seconds);
-    if (Math.abs(next - now) < 0.03 * now) return next;
-    now = next;
+export const rate = (m: Model, pace: number, seconds: number) => {
+  const { gain, time } = follow(m, pace, seconds);
+  return Math.max(0, gain) / Math.max(time, 60);
+};
+/** What it would do in that time, one thing after the other, what that brings, and how long it takes. */
+export function follow(m: Model, pace: number, seconds: number): { acts: Act[]; gain: number; time: number } {
+  let n = root(m);
+  const start = valueOf(m, n);
+  const until = Math.min(seconds, m.facts.left - SPARE);
+  for (let i = 0; i < TURNS && n.t < until; i++) {
+    const next = plan(m, pace, { ...QUICK, from: n });
+    if (!next || next.gain <= 0) break;
+    const to = apply(m, n, next.acts[n.acts.length]);
+    if (!to) break;
+    n = to;
   }
-  return now;
+  return { acts: n.acts, gain: valueOf(m, n) - start, time: Math.max(until, n.t + closing(m, n)) };
 }

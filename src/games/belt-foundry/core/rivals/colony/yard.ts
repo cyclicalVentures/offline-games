@@ -1,7 +1,7 @@
 import { GOODS, GOOD_INFO, RECIPES, comingTo, distance, expand, freeAt, quote, stockInReach, usedDepot, type Command, type FabGood, type Good, type Stock } from '../../../shared';
 import { build } from '../factory';
 import { designOf, fit, shipAfter } from '../growth';
-import { OPTIONS, billOf, bundle, optionBy, planOf } from './design';
+import { CHOICES, billOf, bundle, optionBy, planOf } from './design';
 import type { Facts } from './facts';
 import { model, rate } from './plan';
 import type { Program } from './program';
@@ -15,9 +15,13 @@ import type { ColonySurvey } from './survey';
  */
 
 /** Share of the difference that it reckons with. A market takes less and less of the same, and others want it too. */
-const SURE = 0.45;
+const SURE = 0.6;
+/** Seconds ahead for which it thinks through what a ship would do. */
+const AHEAD = 900;
 /** Seconds until the parts are there, the rooms stand, and all is of use. */
 const BUILDS = 110;
+/** How much of what it finds out about the worth of a second counts at once. */
+const LEARNS = 0.25;
 /** What it has to be worth at least, in cents. */
 const LEAST = 3000;
 /** It pays at most this much of the usual value for a part. */
@@ -65,43 +69,45 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
     colony.chosen = colony.chosen.filter((n) => done.has(n));
     return;
   }
-  const list = OPTIONS.filter((o) => !done.has(o.name) && !((colony.later[o.name] ?? 0) > view.tick));
+  const list = CHOICES.filter((names) => names.every((n) => !done.has(n) && !((colony.later[n] ?? 0) > view.tick)));
   if (!list.length || facts.left < BUILDS + 60) return;
   // One that it has to think about at a time. What it cannot have now anyway is no work.
   while (colony.look < list.length) {
-    const { name } = list[colony.look++];
-    const worth = worthOf(s, facts, program, name);
+    const names = list[colony.look++];
+    const worth = worthOf(s, facts, program, names);
     if (worth === null) continue;
-    colony.yard[name] = worth;
+    colony.yard[names.join('+')] = worth;
     return;
   }
   colony.look = 0;
-  const { yard } = colony;
+  const worth = (names: readonly string[]) => colony.yard[names.join('+')] ?? -1;
+  const best = list.reduce((a, b) => (worth(b) > worth(a) ? b : a));
+  const pays = worth(best) >= LEAST;
   colony.yard = {};
-  const best = list.reduce((a, b) => ((yard[b.name] ?? -1) > (yard[a.name] ?? -1) ? b : a));
-  if (!((yard[best.name] ?? -1) >= LEAST)) return;
-  colony.chosen.push(...bundle(best.name, done));
+  if (!pays) return;
+  colony.chosen.push(...bundle(best, done));
   colony.since = view.tick;
   colony.site = facts.stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(facts.stations[a].x, facts.stations[a].y, ship.x, ship.y) ? i : a), 0);
 }
 /** What a room earns until the end beyond what it costs, in cents. Both ships are looked at in the same moment, for a second is not always worth the same. */
-function worthOf(s: ColonySurvey, facts: Facts, program: Program, name: string): number | null {
+function worthOf(s: ColonySurvey, facts: Facts, program: Program, wanted: readonly string[]): number | null {
   const { mind, ship, done, view } = s;
-  const names = bundle(name, done);
+  const names = bundle(wanted, done);
   if (names.some((n) => (mind.colony.later[n] ?? 0) > view.tick)) return null;
   const plan = planOf([...mind.colony.chosen, ...names]);
   const costs = priceOf(billOf(plan.slice(-names.length).flatMap(({ modules }) => modules)), s, facts, program);
   if (!costs || costs.cash > facts.cash) return null;
   // Guns and shields earn nothing. They save a part of what the ship is worth, once somebody has shown that it needs them.
-  if (GUARDS.has(name)) {
+  if (wanted.some((n) => GUARDS.has(n))) {
     const shot = Object.values(mind.feuds).some((tick) => view.tick - tick < WARY);
     return shot ? SAVES * GOODS.reduce((n, g) => n + (billOf(designOf(ship))[g] ?? 0) * program.worth[g], 0) - costs.price : null;
   }
   // Whatever stands on this ship and is in no plan stays where it is.
   const extra = fit(designOf(ship), planOf(mind.colony.chosen), mind.scrapped).design.filter((m) => !shipAfter(planOf(mind.colony.chosen)).some((p) => p.type === m.type && p.x === m.x && p.y === m.y));
   const grown = craftOf([...shipAfter(plan), ...extra], facts.ship.load, facts.ship.slots, facts.ship);
-  const now = rate(model({ ...facts, ship: craftOf(designOf(ship), facts.ship.load, facts.ship.slots, facts.ship) }, program), mind.colony.pace);
-  const then = rate(model({ ...facts, cash: facts.cash - costs.cash, ship: { ...grown, slots: facts.ship.slots + grown.size - facts.ship.size } }), now);
+  const now = rate(model({ ...facts, ship: craftOf(designOf(ship), facts.ship.load, facts.ship.slots, facts.ship) }, program), mind.colony.pace, AHEAD);
+  mind.colony.pace = mind.colony.pace * (1 - LEARNS) + now * LEARNS;
+  const then = rate(model({ ...facts, cash: facts.cash - costs.cash, ship: { ...grown, slots: facts.ship.slots + grown.size - facts.ship.size } }), mind.colony.pace, AHEAD);
   return (then - now) * SURE * Math.max(0, facts.left - BUILDS) - costs.price;
 }
 

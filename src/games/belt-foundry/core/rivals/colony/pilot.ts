@@ -1,4 +1,4 @@
-import { CELL, GOODS, GOOD_INFO, comingTo, freeAt, headingTo, quote, units, type Command, type Good, type RivalShipView, type Stock } from '../../../shared';
+import { CELL, GOODS, GOOD_INFO, RECIPES, comingTo, freeAt, headingTo, quote, slotsFor, units, type Command, type Good, type RivalShipView, type Stock } from '../../../shared';
 import { helm, type Branches } from '../helm';
 import { recover } from '../recover';
 import { far, homeward, isSafe } from '../survey';
@@ -6,7 +6,7 @@ import { unseen } from '../travel';
 import { dangers, healthOf } from '../war';
 import type { Facts, Ladder } from './facts';
 import { FRESH, rations } from './people';
-import { goodsFrom, greedy, model, plan, root, trip, type Act, type Plan } from './plan';
+import { ICE_EACH, goodsFrom, greedy, model, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
 import type { Program } from './program';
 import type { ColonySurvey } from './survey';
 import { isReady } from './yard';
@@ -55,12 +55,7 @@ function think(s: Trip): Command[] {
   colony.thought = view.tick;
   const m = model(facts, program);
   const best = colony.brain === 'ahead' ? plan(m, colony.pace) : greedy(m);
-  if (!best) return [];
-  if (colony.brain === 'ahead') {
-    const rate = best.gain / Math.max(30, best.seconds);
-    colony.pace = colony.pace ? colony.pace * 0.7 + rate * 0.3 : rate * 0.7;
-  }
-  return begin(s, best);
+  return best ? begin(s, best) : [];
 }
 function begin(s: Trip, { acts: [act] }: Plan): Command[] {
   const { mind, view, id } = s;
@@ -104,6 +99,7 @@ function unload({ ship, keeps, stock, program, facts }: Trip): Stock {
       // Ingredients that are worth more in its machines than on the market stay aboard.
       for (const g of GOODS) if (g !== good && !facts.promises.some((p) => p.good === g) && program.worth[g] > (facts.bids[g][0]?.[0] ?? 0) * 1.1) needs[g] = Math.max(needs[g] ?? 0, 60);
     }
+  if (facts.ship.care.beds && facts.ship.fabs.length) needs.ice = Math.max(needs.ice ?? 0, facts.ship.care.beds * ICE_EACH);
   if (facts.party.n && facts.colony) {
     const { food, water } = rations(facts.party, facts.ship.care, (trip(model(facts, program), root(model(facts, program)), facts.colony) + 60) * LONGER);
     needs.food = (needs.food ?? 0) + food;
@@ -247,8 +243,15 @@ const DUTIES: Branches<Trip> = {
     const m = model(facts, s.program);
     const way = trip(m, root(m), facts.colony) * LONGER + 30;
     const party = facts.party.n >= people ? facts.party : { ...facts.party, n: people };
-    const { food, water } = rations(party.needs.some(Boolean) ? party : { ...party, ...FRESH }, facts.ship.care, way);
-    const goods = stockUp(s, station, { water, food });
+    const { food, water } = provisions(m, root(m), party.needs.some(Boolean) ? party : { ...party, ...FRESH }, way) ?? { food: 0, water: 0 };
+    // What is worth least goes ashore if food and water need its place. It is sold from there.
+    const need = slotsFor({ water: Math.max(0, water - (ship.cargo.stock.water ?? 0)), food: Math.max(0, food - (ship.cargo.stock.food ?? 0)) });
+    const ashore = carrying(s) ? {} : surplus(m, root(m), need - (ship.cargo.slots - ship.cargo.used));
+    for (const g of Object.keys(ashore) as Good[]) ashore[g] = Math.min(ashore[g]!, free(s, g));
+    if (units(ashore)) orders.push({ type: 'transfer', from: id, to: 'depot', goods: ashore });
+    // Its machines make the rest of the water on the way.
+    const brewed = facts.ship.fabs.length ? s.stock.ice * RECIPES.water.output : 0;
+    const goods = stockUp(s, station, { water: Math.max(0, water - brewed), food });
     orders.push(...goods.orders);
     if (orders.length) return orders;
     const inside = aboard.filter((p) => p.state === 'aboard').length;
@@ -343,7 +346,7 @@ function rethink(s: Trip): Command[] {
   colony.thought = view.tick;
   if (colony.brain !== 'ahead') return [];
   const m = model(facts, program);
-  const best = plan(m, colony.pace, colony.job!.act);
+  const best = plan(m, colony.pace, { doing: colony.job!.act });
   if (!best || same(best.acts[0], colony.job!.act) || best.score < (best.held ?? -Infinity) + SWITCH) return [];
   return begin(s, best);
 }

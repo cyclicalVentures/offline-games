@@ -13,7 +13,7 @@ export interface Venture {
   /** How it decides: it looks ahead, or takes what pays best at once. The second is there to compare with. */
   brain: 'ahead' | 'simple';
   job: Job | null;
-  /** Cents a second that its plans bring on average, and when it last thought. */
+  /** Cents a second that its ship earns if it goes on like this, and when it last thought. */
   pace: number;
   thought: number;
   /** Rooms it has decided on, by the name of the step, and what each of the others is worth, as far as it has looked at them this time. */
@@ -35,6 +35,6 @@ export interface ColonyMind extends Mind {
 }
 export const newColonyMind = (brain: Venture['brain'] = 'ahead'): ColonyMind => ({
   ...newMind(),
-  colony: { brain, job: null, pace: 0, thought: -1e9, chosen: [], yard: {}, look: 0, site: 0, since: 0, later: {}, shy: 0, saved: {} },
+  colony: { brain, job: null, pace: 300, thought: -1e9, chosen: [], yard: {}, look: 0, site: 0, since: 0, later: {}, shy: 0, saved: {} },
 });
 export const isColonyMind = (mind: unknown): mind is ColonyMind => typeof mind === 'object' && mind !== null && 'colony' in mind;

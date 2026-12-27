@@ -117,7 +117,7 @@ describe('people', () => {
     const colony = { ...COLONY, fares: [], bids: { wafer: [[wafer.reference * 3, 100]] as const }, asks: { lattice: [[lattice.reference / 2, 10]] as const } };
     const best = plan(model(facts({ lodes: [], colony, cash: 400_000 })), 0)!;
     expect(best.acts[0]).toMatchObject({ do: 'load', goods: { wafer: 100 } });
-    expect(best.acts.map((a) => a.do)).toEqual(['load', 'land', 'sell']);
+    expect(best.acts.slice(0, 3).map((a) => a.do)).toEqual(['load', 'land', 'sell']);
   });
   it('fills no more slots than there are, and food and water take more of them', () => {
     expect(stackSize('water')).toBe(5);
@@ -132,7 +132,7 @@ describe('people', () => {
 describe('the ship it can become', () => {
   const prices = { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: COLONY_PRICES };
   it.each(OPTIONS.map((o) => o.name))('works with "%s" and nothing but what that needs', (name) => {
-    const ship = shipAfter(planOf(bundle(name, new Set())));
+    const ship = shipAfter(planOf(bundle([name], new Set())));
     expect(inspect(ship, prices).issues).toEqual([]);
     expect(ship.filter((m) => !isBuildableIn('colony', m.type))).toEqual([]);
   });
@@ -141,13 +141,13 @@ describe('the ship it can become', () => {
     for (let turn = 0; turn < all.length; turn++) {
       const names: string[] = [];
       for (const name of [...all.slice(turn), ...all.slice(0, turn)]) {
-        names.push(...bundle(name, new Set(names)));
+        names.push(...bundle([name], new Set(names)));
         expect(inspect(shipAfter(planOf(names)), prices).issues).toEqual([]);
       }
     }
   });
   it('is worth more with a second drill beside a rich rock', () => {
     const m = facts({ lodes: [{ id: 1, x: 480 * 1000, y: 40_000, reach: 15_000, ores: { stellium: 4000 }, rich: 1, calm: 1 }] });
-    expect(rate(model({ ...m, ship: { ...m.ship, cuts: 3, carries: 4 } }), 0)).toBeGreaterThan(rate(model(m), 0));
+    expect(rate(model({ ...m, ship: { ...m.ship, cuts: 3, carries: 4 } }), 50, 600)).toBeGreaterThan(rate(model(m), 50, 600));
   });
 });
