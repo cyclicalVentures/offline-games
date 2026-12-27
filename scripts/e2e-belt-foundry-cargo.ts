@@ -95,7 +95,7 @@ let p = await open(true);
 try {
   // From ship to ship.
   const start = await count(p, 'wafer');
-  assert(start.express >= 30 && !start.barge, JSON.stringify(start));
+  assert.deepEqual([start.express, start.barge, start.hands], [40, 0, 0]);
   const same = (of: Count) => (c: Count) => {
     assert.equal(mine(c), mine(of), 'units of the company: ' + JSON.stringify(c));
     assert.equal(c.cash, of.cash);
@@ -122,16 +122,17 @@ try {
   const half = await watch(p, 'wafer', 'No bot should have any left', same(start), (c) => !c.hands);
   good(`called off with ${called.hands} in bots' hands: ${half.express} on one ship, ${half.barge} on the other, none lost`);
 
-  // A quick cancellation can leave the Express with only one load, worth
-  // less than the shortfall on the first lattice. Fetch the rest for the sale.
+  // The bots can have different loads in flight when the tap reaches the host.
+  // Move the difference by hand so the same 12 wafers fund the lattice every time.
   let stock = half;
-  if (half.express < 12) {
-    await transfer(p, express, 'ship:' + barge, 'wafer', 'receive');
-    await p.locator('input[name=transferQty]').fill(String(12 - half.express));
+  if (half.express !== 12) {
+    await transfer(p, express, 'ship:' + barge, 'wafer', half.express < 12 ? 'receive' : 'send');
+    await p.locator('input[name=transferQty]').fill(String(Math.abs(12 - half.express)));
     await tap(p, 'sendTransfer');
-    stock = await watch(p, 'wafer', 'The Express should have enough to sell', same(start),
+    stock = await watch(p, 'wafer', 'The Express should have the first sale aboard', same(start),
       (c) => !c.open.length && !c.hands && c.express === 12);
   }
+  assert.deepEqual([stock.express, stock.barge], [12, 28]);
 
   // Sold to the colony. What it pays is what the company gets.
   const paid = (of: Count) => (c: Count) => {
@@ -152,7 +153,7 @@ try {
     (c) => !c.open.length && !c.hands,
   );
   assert.equal(sale(sold).gone, sold.deals.at(-1)!.n, 'the notice names the number');
-  assert(sale(sold).gone > 0);
+  assert.equal(sale(sold).gone, 12);
   good(`${sale(sold).gone} wafers sold for ${((sold.cash - stock.cash) / 100).toFixed(2)} cr`);
 
   // Bought there, and the page is closed while a bot is out.
@@ -176,12 +177,21 @@ try {
   for (const id of await p.evaluate(() => Object.keys(window.beltTable.view.me.transfers))) await p.evaluate((id) => window.beltTable.order({ type: 'cancelTransfer', transfer: +id }), id);
   good(`${mine(got)} lattice bought for ${((none.cash - got.cash) / 100).toFixed(2)} cr, with the page closed while a bot was out`);
 
-  // The ship flies off in the middle of a sale.
+  // The lattice now occupies one stack. Only 20 of the remaining 28 wafers fit.
+  const waiting = await count(p, 'wafer');
+  assert.deepEqual([waiting.express, waiting.barge, waiting.hands], [0, 28, 0]);
   await transfer(p, barge, 'ship:' + express, 'wafer', 'send');
   await tap(p, 'transferMax');
+  assert.equal(await p.locator('input[name=transferQty]').inputValue(), '20');
   await tap(p, 'sendTransfer');
-  await watch(p, 'wafer', 'The rest should come over', () => undefined, (c) => !c.open.length && !c.hands && !c.barge);
-  const last = await count(p, 'wafer');
+  const last = await watch(p, 'wafer', 'The selected stack should cross', same(waiting),
+    (c) => !c.open.length && !c.hands && c.express === 20);
+  assert.deepEqual([last.express, last.barge], [20, 8]);
+  assert.equal(mine(last) + sale(sold).gone, mine(start));
+  good(`${last.express} wafers received, ${last.barge} retained on the barge, ${sale(sold).gone} sold, all ${mine(start)} accounted for`);
+  await shot(p, `cargo-${engine.name()}-full`);
+
+  // The ship flies off in the middle of a sale.
   const offered = await p.evaluate(() => window.beltTable.view.colony!.town.quotes.bids.wafer?.length ?? 0);
   if (offered) {
     await transfer(p, express, 'station:' + station, 'wafer', 'send');
@@ -193,6 +203,7 @@ try {
     await choose(p, 'transferWith', 'station:0');
     await tap(p, 'approach');
     const away = await watch(p, 'wafer', 'Every bot should be home', pays, (c) => !c.open.length && !c.hands);
+    assert.equal(away.barge, last.barge);
     assert.equal(rest(away).gone, away.deals.slice(last.deals.length).reduce((n, d) => n + d.n, 0), 'sold, or still aboard');
     good(`it flew off in the middle of a sale: ${rest(away).gone} sold, ${mine(away)} still aboard, none lost`);
   } else throw Error('The colony wants no more wafers, so that the last part did not run');
