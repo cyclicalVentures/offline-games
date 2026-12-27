@@ -1,6 +1,7 @@
 import { BOT_RANGE, CELL, GOODS, TURN, cosine, distance, headingTo, sine, wrapHeading, type FactoryView, type Stock } from '../shared';
 import { BATCHES, KINDS, REFERENCE, bag, indexOf, pour, type Bag } from './bag';
 import { runCrew } from './crew';
+import { underWay } from './freight';
 import { asPlaced, doorstep, planOf } from './hull';
 import { insideOf, runIndustry } from './industry';
 import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, placeOrder } from './market';
@@ -36,6 +37,8 @@ export function yardOf(state: State, firm: Firm): State {
       hulls: [firm.hull],
       piles: firm.piles,
       nextPile: firm.nextPile,
+      // What a freighter brings it goes by the accounts of the whole match, see `runFreight`.
+      freight: { next: 1, trips: [] },
       ...{ rocks: [], arrivals: [], contracts: [], shots: [], nextBody: 0, nextModule: 0, nextBot: 0, nextShot: 1, sequence: 0, result: null },
     } satisfies State;
     known = { of: state, yard };
@@ -97,7 +100,7 @@ interface Prices {
 }
 function pricesOf(state: State, firm: Firm, good: number): Prices {
   const { bids, asks, last } = state.books[good];
-  const first = (list: readonly Order[]) => list.find((o) => o.station === firm.station && o.owner !== firm.account)?.limit ?? null;
+  const first = (list: readonly Order[]) => list.find((o) => o.owner !== firm.account)?.limit ?? null;
   const bid = first(bids),
     ask = first(asks);
   return { bid, ask, value: bid !== null && ask !== null ? (bid + ask) / 2 : (bid ?? ask ?? last?.price ?? REFERENCE[good]) };
@@ -131,6 +134,9 @@ function manage(state: State, firm: Firm, yard: State) {
   const fabs = planOf(hull).fabs.filter((p) => p.fab!.good !== null);
   if (!fabs.length) return;
   const have = goodsOf(firm, account.stock[station]);
+  /** With what freighters bring. */
+  const due = [...have];
+  for (const { good, n } of underWay(state, owner)) due[good] += n;
   const prices = GOODS.map((_, g) => pricesOf(state, firm, g));
   const made = new Set(fabs.map((p) => p.fab!.good!));
   const gets = learn(account, { prices, made, lying: account.stock[station] });
@@ -144,7 +150,7 @@ function manage(state: State, firm: Firm, yard: State) {
     const worth = output * gets[fab!.good!] * (1 - MARGIN);
     const going = inputs.reduce((n, k, i) => n + k * prices[i].value, 0);
     // Whole sets only. A lot of one ingredient is no use as long as another one cannot be had.
-    const sets = Math.min(...inputs.flatMap((k, i) => (k ? [Math.floor(have[i] / k)] : [])));
+    const sets = Math.min(...inputs.flatMap((k, i) => (k ? [Math.floor(due[i] / k)] : [])));
     const batches = Math.min(Math.ceil((STOCKED * 10) / ticks), sets + SETS);
     inputs.forEach((k, i) => {
       if (!k) return;
@@ -160,7 +166,7 @@ function manage(state: State, firm: Firm, yard: State) {
     const step = priceStep(g);
     const limit = Math.max(step, Math.floor((prices[g].value * pays[g]) / step) * step);
     const money = (freeCash(account) + holdsOn(state, firm, g)) / wanted.length;
-    order(state, firm, 'buy', g, Math.min(wants[g] - have[g], Math.floor(money / limit)), limit);
+    order(state, firm, 'buy', g, Math.min(wants[g] - due[g], Math.floor(money / limit)), limit);
   }
   for (const g of made) {
     const step = priceStep(g);

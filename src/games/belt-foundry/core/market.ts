@@ -51,9 +51,12 @@ export function newAccount(
   };
 }
 
+/** Whose bots fetch the goods, if anybody's. Such an account says where it wants them, and a freighter brings them there. */
+const shipsFor = (state: State, owner: number) => state.corps[owner] ?? state.firms?.find((f) => f.account === owner)?.corp;
+
 /** Stock at each station and space that bots already on a job will take or fill. */
 export function botClaims(state: State, owner: number): { out: ReadonlyMap<number, Bag>; space: number } {
-  const corp = state.corps[owner] ?? state.firms?.find((f) => f.account === owner)?.corp;
+  const corp = shipsFor(state, owner);
   if (!corp) return { out: new Map(), space: 0 };
   const { depotOut, depotIn } = claimsOf(corp);
   return { out: depotOut, space: depotIn };
@@ -190,10 +193,10 @@ function report(state: State, order: Order) {
   });
 }
 
-/** The best offer, wherever it lies. At the same price a company gets first what lies where it wants to fetch it. */
+/** The best offer, wherever it lies. At the same price a company or a factory gets first what lies where it wants to fetch it. */
 function bestFor(state: State, order: Order, others: readonly Order[]): Order | undefined {
   const [best] = others;
-  if (order.side === 'buy' && state.corps[order.owner])
+  if (order.side === 'buy' && shipsFor(state, order.owner))
     for (const other of others) {
       if (other.limit !== best.limit) break;
       if (other.station === order.station) return other;
@@ -238,7 +241,7 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
 function fill(state: State, order: Order, other: Order, n: number, price: number) {
   const [buyer, seller] = order.side === 'buy' ? [order, other] : [other, order];
   const from = seller.station,
-    to = state.corps[buyer.owner] ? buyer.station : from;
+    to = shipsFor(state, buyer.owner) ? buyer.station : from;
   countTrade(state, order.owner, other.owner, order.side === 'buy', { good: order.good, n, price, from, to });
   const account = state.accounts[order.owner];
   const cash = n * price;
