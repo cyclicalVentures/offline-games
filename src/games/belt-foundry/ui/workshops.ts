@@ -5,7 +5,7 @@
  * furnace with a press over its mouth, II is a round table with arms beside it, III is a dark hall
  * with two lines, a crane across both and one large chamber at their end.
  */
-import { looks as living } from './colony/placeholder/rooms';
+import { looks as living } from './colony/art/rooms';
 import { bigDrill, bigReactor, drill } from './heavy-rooms';
 import type { ModuleType } from '../shared';
 import { Shop, gold, ivory, navy, orange, pale, shadow, slate, turquoise } from './metal';

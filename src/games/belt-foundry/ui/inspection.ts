@@ -30,12 +30,13 @@ import { button, esc, fmt, icon } from './icons';
 import { changeSeconds, changingUntil } from './changeover';
 import { countdown } from './freight';
 import { hopeOf, type Hope } from './signs';
-import { botText, contents, displayTime, words } from './presentation';
+import { contents, displayTime, moduleText, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
 import { recipesIn } from './goods';
 import { batchEnergy, drillPace, effect, power } from './stats';
+import { livingRoom } from './expedition/passengers';
 import { contains } from './plan';
 
 export const label = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
@@ -136,6 +137,9 @@ const tones: Record<Hope, string> = { coming: 'sky', waiting: 'gold', none: 'cor
 const tone = (b: Blocker) => (quiet(b) ? 'mint' : tones[hopeOf(b)]);
 /** Everything a room lacks, with the same symbols and colors as on the room itself. */
 export function status(m: OwnModuleView, ship?: OwnShipView) {
+  if (m.living?.making === 0 && m.living.opened === 0 && m.input && !m.input.stock.water && !reasonsOf(m).length) {
+    return `<b class="gold">${m.input.incoming.water ? 'Waiting for water' : 'No water at generator'}</b>`;
+  }
   return (
     reasonsOf(m)
       .map((b) => {
@@ -220,6 +224,7 @@ const slot = (html: string) => `<div class="slot">${html}</div>`;
 export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, limit?: number | null) {
   const { staff, energy, input, output, fab } = m;
   const d = MODULES[m.type];
+  const bins = input && d.bins ? { ...d.bins, ...input.want } : input?.want;
   const passive = !d.floor && !d.energy;
   const packets = d.battery && energy ? Math.floor(energy.stored / PACKET) : 0;
   const does = effect(m.type);
@@ -243,6 +248,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   return `${slot((changing && !reasonsOf(m).length ? '' : status(m, own)) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
     ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.set ? ' for ' + GOOD_INFO[fab.set].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
     ${slot(steered && !m.on ? toggle : '')}
+    ${slot(livingRoom(v, id, m))}
     <div class="wrap readings">
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${'drill' in d && staff.have ? drillPace(staff.have, staff.need) : `${staff.have}/${staff.need} staffed`}</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
@@ -254,14 +260,14 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
     ${slot(fab ? factory(m, own, v.mode) : '')}
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
-    <p>${esc(botText(d.about))}</p>
+    <p>${esc(moduleText(m.type))}</p>
     ${slot(
-      input
+      input && bins
         ? '<h3>Loaded</h3>' +
-          stockKinds(input.want)
+          stockKinds(bins)
             .map(
               (g) =>
-                `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${input.want[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
+                `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${bins[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
             )
             .join('')
         : '',
@@ -271,6 +277,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(workers.length ? '<h3>Assigned here</h3>' + workers.map(([key, b]) => botRow(v, key, b)).join('') : '')}
     ${facts(m.type, false)}
     ${advanced(`${m.storage ? button('filter', 'Storage filter', 'jobs') : ''}
+      ${m.storage && v.colony ? `<button class="row" data-do="first" aria-pressed="${!!m.storage.first}"><span>Fill first</span><b>${m.storage.first ? 'On' : 'Off'}</b></button><small>Applies to incoming goods. Existing stacks stay in place.</small>` : ''}
       ${fab ? stopAt(fab, limit) : ''}
       ${steered ? '<span>Bot priority</span>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority) + (m.on ? toggle : '') : ''}`)}`;
 }

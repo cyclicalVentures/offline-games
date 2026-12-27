@@ -9,6 +9,12 @@ const def = (t: ModuleType) => MODULES[t] as ModuleDef;
 const row = (t: ModuleType, name: string) => statRows(t).find(([n]) => n === name)?.[1];
 
 describe('what a card says about a room', () => {
+  it.each(['thruster', 'mediumThruster', 'largeThruster'] as const)('shows only the rated push of the %s', (t) => {
+    expect(effect(t)).toBe(MODULES[t].thrust!.main.toLocaleString('en-US') + ' push');
+    expect(facts(t)).toContain('away from the nozzle');
+    expect(facts(t)).not.toMatch(/sideways|to the side|reverse|% of its full push/i);
+  });
+
   it('names damage for each shot and for each second, light and heavy', () => {
     expect(effect('cannon')).toBe('40 damage/shot (20 DPS)');
     expect(effect('heavyCannon')).toBe('180 damage/shot (45 DPS)');

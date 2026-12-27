@@ -6,7 +6,7 @@ import { preview, type Instrument, cents } from './presentation';
 
 import { badge, stockKinds } from './atlas';
 import { stationName, type Stop } from './station';
-import { quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, type Command, type View } from '../shared';
+import { exchanges, quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, type Command, type View } from '../shared';
 import { words, displayTime } from './presentation';
 export const good = (item: Instrument) => badge(item.id);
 
@@ -30,11 +30,12 @@ export function sweep(item: Instrument, buy: boolean, qty: number, budget: numbe
 }
 
 export function orders(v: View, collect = false) {
-  const many = v.map.stations.length > 1;
+  const count = exchanges(v.map);
+  const many = count > 1;
   /** Where, if there is more than one place. */
   const at = (n: number) => (many ? ' · ' + stationName(v, n) : '');
   const pickups = collect
-    ? v.me.depot.stations
+    ? v.me.depot.stations.slice(0, count)
         .flatMap(({ stock, held }, i) =>
           stockKinds(stock).map((g) => {
             const free = stock[g]! - (held[g] ?? 0);

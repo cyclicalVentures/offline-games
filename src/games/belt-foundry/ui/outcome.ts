@@ -1,4 +1,4 @@
-import { CREDIT, GOODS, GOOD_INFO, MODULES, PROJECT, isRaw, type CompanyReport, type Good, type NeutralReport, type Placed, type Seat, type Stock, type TallyReport, type View } from '../shared';
+import { CREDIT, EXTRA_MINUTES, GOODS, GOOD_INFO, MODULES, PROJECT, isRaw, type ColonyReport, type ColonyTally, type CompanyReport, type Good, type NeutralReport, type Placed, type Seat, type Stock, type TallyReport, type View } from '../shared';
 import { badge } from './atlas';
 import { button, esc, fmt, icon } from './icons';
 import { displayTime } from './presentation';
@@ -7,8 +7,9 @@ import { tabs } from './widgets';
 
 /** The pages of the end of a match. */
 export const PAGES = { overall: 'Overview', goods: 'Goods', trade: 'Trade', fights: 'Fights', ships: 'Ships' } as const;
-export type Page = keyof typeof PAGES;
-export const isPage = (s: string): s is Page => Object.hasOwn(PAGES, s);
+const EXPEDITION_PAGES = { ...PAGES, colony: 'Colony' };
+export type Page = keyof typeof EXPEDITION_PAGES;
+export const isPage = (s: string): s is Page => Object.hasOwn(EXPEDITION_PAGES, s);
 
 /** Whole credits. A loss is rounded like a profit, so that it goes with the sums above it. */
 const cr = (cents: number) => fmt(Math.sign(cents) * Math.round(Math.abs(cents) / CREDIT)) + ' cr';
@@ -35,12 +36,12 @@ function standings(v: View): Company[] {
   return Object.keys(v.corps)
     .map(Number)
     .map((seat): Company => ({ seat, name: v.corps[seat].name, own: seat === v.seat, won: v.result!.winners.includes(seat), data: v.report?.companies[seat] }))
-    .sort((a, b) => +b.won - +a.won || (colony ? (b.data?.worth.cash ?? 0) - (a.data?.worth.cash ?? 0) : closeness(b.seat) - closeness(a.seat)) || (b.data ? total(b.data) : 0) - (a.data ? total(a.data) : 0) || a.seat - b.seat);
+    .sort((a, b) => +b.won - +a.won || (colony ? (b.data?.worth.cash ?? 0) - (a.data?.worth.cash ?? 0) : closeness(b.seat) - closeness(a.seat) || (b.data ? total(b.data) : 0) - (a.data ? total(a.data) : 0)) || a.seat - b.seat);
 }
 export function headline(v: View) {
   const { winners, reason, tick } = v.result!;
   const names = winners.map((i) => v.corps[i].name).join(' and ');
-  const title = winners.includes(v.seat) && winners.length === 1 ? 'You won' : names ? `${names} won` : reason === 'draw' ? 'Draw' : 'Nobody won';
+  const title = reason === 'cash' && winners.length > 1 ? 'Tie · ' + names : winners.includes(v.seat) && winners.length === 1 ? 'You won' : names ? `${names} won` : reason === 'draw' ? 'Draw' : 'Nobody won';
   const why = reason === 'project' ? 'Warp drive running' : reason === 'cash' ? 'Most cash when the time was up' : reason === 'draw' ? 'Everybody agreed' : 'All players conceded';
   return { title, why, time: displayTime(tick) };
 }
@@ -58,15 +59,16 @@ function card(v: View, c: Company, place: number) {
       const p = project[t];
       return `<li class="${p.running ? 'on' : p.built ? 'built' : ''}"><span>${MODULES[t].name}</span><b>${p.running ? 'On' : p.built ? 'Built' : `${p.installed}/${p.needed}`}</b></li>`;
     }).join('')}</ul>`}
-    ${worth ? `<div class="worth"><b>${cr(all)}</b><small>all together</small><div class="split" aria-hidden="true"><i class="cash" ${share(worth.cash)}></i><i class="stock" ${share(worth.goods)}></i><i class="built" ${share(worth.ships)}></i></div>
+    ${worth && v.mode === 'colony' ? `<b class="finish-cash">${fmt(worth.cash / CREDIT)} cr</b>
+      <small>Cash at finish</small>` : worth ? `<div class="worth"><b>${cr(all)}</b><small>all together</small><div class="split" aria-hidden="true"><i class="cash" ${share(worth.cash)}></i><i class="stock" ${share(worth.goods)}></i><i class="built" ${share(worth.ships)}></i></div>
     <small><i class="cash"></i>Cash ${cr(worth.cash)}</small><small><i class="stock"></i>Goods ${cr(worth.goods)}</small><small><i class="built"></i>Ships ${cr(worth.ships)}</small></div>` : ''}</article>`;
 }
 
-type Row = [label: string, value: (t: TallyReport, c: CompanyReport) => string];
+type Row = [label: string, value: (t: TallyReport, c: CompanyReport, seat: Seat) => string];
 const UNKNOWN = '<span class="unknown">Not recorded</span>';
 /** One line for every number, one column for every company. */
 function table(list: Company[], sections: [title: string, rows: Row[]][]) {
-  const cell = (c: Company, value: Row[1]) => `<td>${c.data?.tally ? value(c.data.tally, c.data) : UNKNOWN}</td>`;
+  const cell = (c: Company, value: Row[1]) => `<td>${c.data?.tally ? value(c.data.tally, c.data, c.seat) : UNKNOWN}</td>`;
   return `<table><thead><tr><td></td>${list.map((c) => `<th scope="col" class="${c.won ? 'won' : ''}"><span class="cut">${esc(c.name)}</span>${c.own ? '<em>You</em>' : ''}</th>`).join('')}</tr></thead>
   ${sections
     .filter(([, rows]) => rows.length)
@@ -159,22 +161,49 @@ function ships(v: View, list: Company[]) {
         (s) => `<li>${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>${plural(rooms(s.parts), 'room')} · ${s.health}% whole${s.project ? `<br>${s.project} of 3 warp rooms` : ''}</small></li>`,
       );
       const gone = (data.tally?.ships ?? []).map(
-        (s) => `<li class="gone">${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by].name)}`}</small></li>`,
+        (s) => `<li class="gone">${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by]?.name ?? 'Pirates')}`}</small></li>`,
       );
       return `<section><h3>${esc(name)}${own ? '<em>You</em>' : ''}</h3><ul class="fleet">${[...flying, ...gone].join('') || '<li><small>No ship left</small></li>'}</ul>${data.tally ? '' : '<p class="note">Lost ships were not recorded.</p>'}</section>`;
     })
     .join('');
 }
 
+function settlement(list: Company[], report: ColonyReport) {
+  const row = (name: string, format: (t: ColonyTally) => string): Row =>
+    [name, (_, __, seat) => report.companies[seat] ? format(report.companies[seat]) : UNKNOWN];
+  const average = (value: number, n: number) => n ? fmt(Math.round(value / n)) + '%' : '—';
+  return `<p>${fmt(report.population)} settlers · ${fmt(report.wanted)} wanted · ${cr(report.cash)} in the treasury</p>` +
+    table(list, [
+      ['Passengers', [
+        row('Boarded', (t) => fmt(t.boarded)),
+        row('Delivered alive', (t) => fmt(t.delivered)),
+        row('Rescued', (t) => fmt(t.rescued)),
+        row('Died', (t) => fmt(t.dead)),
+        row('Health on arrival', (t) => average(t.health, t.delivered)),
+        row('Happiness on arrival', (t) => average(t.happiness, t.delivered)),
+        row('Fares earned', (t) => cr(t.fares)),
+      ]],
+      ['Goods at the colony', [
+        row('Sold', (t) => `${plural(sum(t.sold), 'unit')}<small>${cr(t.earned)} earned</small>`),
+        row('Bought', (t) => `${plural(sum(t.bought), 'unit')}<small>${cr(t.paid)} spent</small>`),
+      ]],
+    ]);
+}
+
 /** Who won and how everybody did, over the whole screen. The map and the way out are one tap away. */
-export function outcome(v: View, page: Page) {
+export function outcome(v: View, page: Page, host = false, busy = false) {
   const { title, why, time } = headline(v);
   const list = standings(v);
   const known = !!v.report;
+  const colony = v.report?.colony;
+  const extend = host && v.seat === 0 && v.result!.reason === 'cash'
+    ? button('extend', 'Extend +' + EXTRA_MINUTES + ' min', 'clock', 'hot', busy)
+    : '';
   const some = list.some((c) => c.data?.tally);
   const body =
     page === 'overall' || !known
-      ? `<div class="standings">${list.map((c, i) => card(v, c, i + 1)).join('')}</div>${known ? '<p class="note">Goods and what is built into ships count at the last price paid in this match, or the usual price for what nobody traded.</p>' : '<p class="note">The phone that ran this match has a version of the game that does not send more than this.</p>'}`
+      ? `<div class="standings">${list.map((c, i) => card(v, c, i + 1)).join('')}</div>${colony ? `<p class="note">Only cash counts. The colony grew to ${fmt(colony.population)} people.</p>` : known ? '<p class="note">Goods and what is built into ships count at the last price paid in this match, or the usual price for what nobody traded.</p>' : '<p class="note">The phone that ran this match has a version of the game that does not send more than this.</p>'}`
+      : page === 'colony' && colony ? settlement(list, colony)
       : page === 'ships'
         ? ships(v, list)
         : some
@@ -185,6 +214,6 @@ export function outcome(v: View, page: Page) {
               : fights(list)
           : '<p class="note big">Not recorded. This match began in an earlier version of the game, which did not count this yet.</p>';
   return `<header class="${v.result!.winners.includes(v.seat) ? 'won' : ''}">${icon('project')}<div class="grow"><h2 class="cut">${esc(title)}</h2><small>${why} after ${time}</small></div>
-    ${button('seeMap', 'Map', 'map')}${button('exit', 'Leave', 'back', 'go')}</header>
-    ${known ? `<nav>${tabs('page', PAGES, page)}</nav>` : ''}<div class="scroll" data-key="page-${page}">${body}</div>`;
+    ${extend}${button('seeMap', 'Map', 'map')}${button('exit', 'Leave', 'back', 'go')}</header>
+    ${known ? `<nav>${tabs('page', colony ? EXPEDITION_PAGES : PAGES, page)}</nav>` : ''}<div class="scroll" data-key="page-${page}">${body}</div>`;
 }
