@@ -68,4 +68,6 @@ Only colony matches that begin with this version have it. Races and older colony
 
 ## Not checked
 
-No phone and no screen: orders were tested the way the host takes them from a player's phone, not by tapping. All matches were played by rivals. No match with people has been played with it.
+The Colony screen test passes in Chromium on three screen sizes, with the market open and through to the end of the clock. It places no orders. Orders were tested the way the host takes them from a player's phone, with the match closed and opened in between. Nobody has traded by tapping, on a real phone or against other people. All whole matches were played by rivals.
+
+`vite build` bundles everything and then stops with "Release bytes changed", because the release lock is still that of 0.22.2.
