@@ -95,11 +95,11 @@ What a ship brought in a minute in the 50 minutes, leaving out the match in whic
 | Express, 4 people | 6 | 61 to 178 cr |
 | Heavy liner, 20 people | 3 | 36 to 80 cr |
 | Freighter | 5 | 27 to 150 cr |
-| First ship with 2 cabins | 1 | 59 to 59 cr |
+| First ship with 2 cabins | 1 | 59 cr |
 
 - No kind of ship is always best. With too many passenger ships the fare falls to a few credits, and the freighters that bring food earn most.
 - A liner makes one trip in 50 minutes and two in 70, because it is ready at about minute 12 to 16 and is away for 25 minutes.
-- From about minute 50 on, with 70 to 84 settlers, food and water run out. The colony then bids 20 to 34 credits for food, but these
+- Once about 70 settlers live there, food and water run out: at minute 35 when nearly all carry people, and after minute 50 otherwise. The colony then bids 20 to 34 credits for food, but these
   companies do not bring enough. Real players can answer that. It is not shown that they do.
 - Few goods go home from the colony, because it makes few.
 
