@@ -5,10 +5,10 @@ import { FRESH, NOBODY, joined } from './people';
 
 /** The only place where a colony rival reads the view of its seat for its plans. */
 
-/** Units a second that one drill brings with bots at both its posts, and one that is three times as strong in bare rock. */
-const DRILL = 1.5;
+/** Effective units per second including gaps between cuts and repositioning along the rim. */
+const DRILL = 0.85;
 /** Units a second for each bot that has nothing else to do. */
-const HANDS = 0.42;
+const HANDS = 0.26;
 /** Energy a second that one bot brings from the reactors to whatever uses it. */
 const FETCH = 17;
 /** Cells of a rock it cannot see hold about this much altogether for each solid cell. */
@@ -101,7 +101,7 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
 const WEAK = 0.1;
 const throttled = (h: Handling, share: number): Handling => ({ ...h, ahead: h.ahead * share, right: h.right * share, left: h.left * share, astern: h.astern * share, turn: h.turn * share, speed: topSpeed(h.ahead * share) });
 /** The most units a second that get through the airlock, and how many ships it remembers. */
-const MOST = { hands: 5, ships: 60 };
+const MOST = { hands: 2.5, ships: 60 };
 /** How ships fly that it has thought about, by what they are made of. It thinks about the same few again and again. */
 const FLIES = new Map<string, Handling>();
 function flies(modules: readonly Placed[], load: number): Handling {

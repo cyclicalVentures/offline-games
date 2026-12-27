@@ -37,7 +37,7 @@ export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number):
     for (const good of GOODS) {
       // Parts for its next rooms stay where it has them built.
       const parts = station === mind.colony.site ? Math.max(0, (keeps[good] ?? 0) - stock[good]) : 0;
-      const keep = left < 30 ? 0 : (saved[good] ?? 0) + parts;
+      const keep = left < 30 ? 0 : (crowded ? 0 : (saved[good] ?? 0)) + parts;
       const n = Math.max(0, (here[good] ?? 0) - keep);
       if (!n || sold[good] || (left >= 30 && fetches(mind.colony, station, good))) continue;
       const share = left * 10 < HURRY ? 0.05 : crowded || LEAST;

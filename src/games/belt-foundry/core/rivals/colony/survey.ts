@@ -1,4 +1,4 @@
-import { GOODS, PROJECT, RAW, RECIPES, addStock, bomOf, comingTo, expand, freeAt, stackSize, units, type CorpView, STACK, type Good, type OwnShipView, type Stock, type View } from '../../../shared';
+import { GOODS, MODULES, PROJECT, RAW, RECIPES, addStock, bomOf, comingTo, expand, freeAt, stackSize, units, type CorpView, STACK, type Good, type ModuleDef, type OwnShipView, type Stock, type View } from '../../../shared';
 import { designOf, fit } from '../growth';
 import { look } from '../sights';
 import type { Survey } from '../survey';
@@ -93,7 +93,7 @@ export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null 
   const ore = expand(makes).raw;
   const share = Math.min(1, (ship.cargo.slots * STACK * ORE) / Math.max(1, units(ore)));
   for (const [g, n] of Object.entries(ore) as [Good, number][]) keeps[g] = (keeps[g] ?? 0) + Math.ceil(n * share);
-  if (armed(ship)) addStock(keeps, { steel: AMMO });
+  if (Object.values(ship.modules).some((m) => (MODULES[m.type] as ModuleDef).weapon?.steel)) addStock(keeps, { steel: AMMO });
   return {
     view,
     mind,

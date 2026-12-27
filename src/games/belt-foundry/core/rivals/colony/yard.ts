@@ -1,10 +1,9 @@
-import { GOODS, GOOD_INFO, RECIPES, addStock, comingTo, distance, expand, freeAt, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type Stock } from '../../../shared';
+import { GOODS, GOOD_INFO, RECIPES, addStock, comingTo, distance, expand, freeAt, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type Stock } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
 import { CHOICES, billOf, bundle, optionBy, planOf, shipOf } from './design';
 import type { Facts } from './facts';
-import type { Trial } from './mind';
-import { earns, goOn, model, outlook } from './plan';
+import { apply, earns, goOn, model, options, outlook } from './plan';
 import { proceeds } from './prices';
 import type { Program } from './program';
 import { craftOf } from './read';
@@ -17,11 +16,11 @@ import type { ColonySurvey } from './survey';
  */
 
 /** Share of the difference that it reckons with. A market takes less and less of the same, and others want it too. */
-const SURE = 0.6;
+const SURE = 0.8;
 /** Seconds ahead for which it thinks through what a ship would do. */
-const AHEAD = 900;
+const AHEAD = 600;
 /** Things that it thinks through in one look. A phone has little time for it. */
-const TURNS = 2;
+const TURNS = 3;
 /** It saves up or makes parts for this many seconds at most. */
 const SAVES_UP = 480;
 /** Seconds until all is carried to its place and of use, once the parts are there, and some more for each room. */
@@ -47,7 +46,7 @@ const GUARDS: ReadonlySet<string> = new Set(['a gun', 'a shield']);
 const WARY = 6000;
 const SAVES = 0.25;
 /** Cents that stay for food and water once it has beds. */
-const MEALS = 6000;
+const MEALS = 23_000;
 
 const recipeOf = (good: Good) => (RECIPES as Partial<Record<Good, (typeof RECIPES)[FabGood]>>)[good];
 const limitOf = (good: Good, n: number, fabs: readonly number[]) => Math.ceil(GOOD_INFO[good].reference * (n > FEW && (recipeOf(good)?.tier ?? 9) <= Math.max(0, ...fabs) ? DEAR_OWN : DEAR));
@@ -59,19 +58,21 @@ const brings = ({ bids }: Facts, good: Good, n: number) => proceeds(bids[good], 
  * What a list of parts costs: cents to pay, cents with everything that it has already or digs for it at what that would bring,
  * and the seconds until all of it is there. Whatever is not on offer it makes itself. Null if some cannot be had.
  */
-function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts): { cash: number; price: number; wait: number } | null {
+function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, firstFab: boolean): { cash: number; price: number; wait: number } | null {
   let cash = 0,
     price = 0;
-  const { fabs, cuts, carries } = facts.ship;
+  const { cuts, carries } = facts.ship;
+  const fabs = firstFab ? [...facts.ship.fabs, 1] : facts.ship.fabs;
+  const site = nearest(facts);
   const make: Stock = {};
   for (const good of GOODS) {
     const n = bill[good] ?? 0;
     if (!n) continue;
-    const lying = facts.stations.reduce((sum, { lying }) => sum + (lying[good] ?? 0), 0);
+    const lying = facts.stations[site].lying[good] ?? 0;
     const has = Math.min(n, stock[good] + lying);
     price += brings(facts, good, has);
     if (has === n) continue;
-    const q = quote(view.market[good], 'buy', 0, n - has, { limit: limitOf(good, n - has, fabs) });
+    const q = quote(view.market[good], 'buy', site, n - has, { limit: limitOf(good, n - has, fabs) });
     cash += q.cash;
     if (!q.left) continue;
     if (!recipeOf(good)) return null;
@@ -88,13 +89,47 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts): { ca
   return { cash, price: price + cash, wait };
 }
 
+/** Reconcile the mining forecast with what actually sold. Do not count an order until it fills.
+ * A full shift includes the trip, docking, handling, fighting and waiting for the next bid. */
+function receipts({ mind: { colony }, view }: ColonySurvey) {
+  const sold = (colony.sold ??= { fill: 0, minutes: [] });
+  const minute = Math.floor(view.tick / 600);
+  // A market order can fill on the same tick as the view that prompted it.
+  for (const [key, f] of Object.entries(view.me.fills)) {
+    if (Number(key) <= sold.fill) continue;
+    sold.fill = Number(key);
+    if (f.side !== 'sell') continue;
+    const at = Math.floor(f.tick / 600);
+    const last = sold.minutes.at(-1);
+    if (last?.minute === at) last.cash += f.qty * f.price;
+    else sold.minutes.push({ minute: at, cash: f.qty * f.price });
+  }
+  while (sold.minutes.length && sold.minutes[0].minute < minute - 10) sold.minutes.shift();
+  if (minute < 5) return Infinity;
+  return sold.minutes.reduce((sum, m) => sum + m.cash, 0) / (Math.min(10, minute) * 60 + view.tick % 600 / 10);
+}
+
+/** Compare a complete round trip too. A high-scoring nearby rock can crowd the trip off the short search. */
+function passage(m: ReturnType<typeof model>, wait: number) {
+  if (!m.facts.ship.care.beds || !m.facts.colony?.fares.length) return 0;
+  const look = outlook(m, AHEAD, wait);
+  let best = 0;
+  for (const act of options(m, look.n)) {
+    if (act.do !== 'board') continue;
+    const boarded = apply(m, look.n, act);
+    const landed = boarded && apply(m, boarded, { do: 'land' });
+    if (landed) best = Math.max(best, earns(m, { ...look, n: landed }));
+  }
+  return best;
+}
+
 /** Thinks a little further about its next rooms, and decides once it has thought about all that it could have. */
 export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   const { mind, view, done, ship } = s;
   const { colony } = mind;
+  const actual = receipts(s);
   const open = colony.chosen.filter((n) => !done.has(n));
   if (open.length) {
-    colony.trial = null;
     colony.look = 0;
     // It gets as much time again for each step.
     if (open.length < colony.open) colony.since = view.tick;
@@ -105,54 +140,51 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
     return;
   }
   colony.open = 0;
-  if (facts.left < BUILDS + 60) return;
-  const { trial } = colony;
-  if (trial) {
-    const m = modelOf(s, facts, program, trial);
-    trial.outlook = goOn(m, colony.pace, trial.outlook, TURNS);
-    if (!trial.outlook.over) return;
-    const gets = earns(m, trial.outlook);
-    colony.trial = null;
-    if (trial.names) colony.yard[trial.names.join('+')] = (gets - colony.now) * SURE * Math.max(0, facts.left - trial.wait) - trial.price;
-    else {
-      colony.now = gets;
-      colony.pace = colony.pace * (1 - LEARNS) + gets * LEARNS;
-    }
-    return;
-  }
-  // First what the ship earns as it is.
-  if (!colony.look) {
-    colony.yard = {};
-    colony.look = 1;
-    return begin(s, facts, program, { names: null, cash: 0, price: 0, wait: 0 });
-  }
-  while (colony.look <= CHOICES.length) {
-    const names = CHOICES[colony.look++ - 1];
+  if (facts.left < BUILDS + 120 || Object.keys(ship.ghosts).length || facts.party.n) return;
+  if (!colony.look) colony.yard = {};
+  while (colony.look < CHOICES.length) {
+    const names = CHOICES[colony.look++];
     if (names.some((n) => done.has(n))) continue;
     const costs = costsOf(s, facts, names);
     // What it cannot have before long is no work.
-    if (!costs || costs.wait > SAVES_UP) continue;
-    if (!names.some((n) => GUARDS.has(n))) return begin(s, facts, program, { names: [...names], ...costs });
+    if (!costs || costs.wait > SAVES_UP || costs.wait + 120 >= facts.left) continue;
+    if (!names.some((n) => GUARDS.has(n))) {
+      // Compare both ships at the same exchange, with the same quotes, rocks and time left.
+      // A price change since the previous look is no reason to credit the next room with a profit.
+      const now = modelOf(s, facts, program, null, facts.cash + costs.saved);
+      const next = modelOf(s, facts, program, names, facts.cash + costs.saved - costs.cash);
+      const income = (m: ReturnType<typeof model>) => earns(m, goOn(m, colony.pace, outlook(m, AHEAD, costs.wait), TURNS));
+      const estimate = income(now);
+      // Use the same correction for ore on both hulls. A bad few minutes should not make a rival give up digging.
+      const share = Math.max(0.4, Math.min(1, actual / Math.max(1, estimate)));
+      const current = Math.max(estimate * share, passage(now, costs.wait));
+      const better = Math.max(income(next) * share, passage(next, costs.wait)) - current;
+      colony.pace += (current - colony.pace) * LEARNS;
+      colony.yard[names.join('+')] = better * SURE * (facts.left - costs.wait) - costs.price;
+      return;
+    }
     // Guns and shields earn nothing. They save a part of what the ship is worth, once somebody has shown that it needs them.
     const shot = Object.values(mind.feuds).some((tick) => view.tick - tick < WARY);
-    if (shot) colony.yard[names.join('+')] = SAVES * GOODS.reduce((n, g) => n + (billOf(designOf(ship))[g] ?? 0) * program.worth[g], 0) - costs.price;
+    if (shot) {
+      const bill = billOf(designOf(ship));
+      colony.yard[names.join('+')] = SAVES * GOODS.reduce((n, g) => n + (bill[g] ?? 0) * program.worth[g], 0) - costs.price;
+    }
   }
   colony.look = 0;
   const worth = (names: readonly string[]) => colony.yard[names.join('+')] ?? -Infinity;
   const best = CHOICES.reduce((a, b) => (worth(b) > worth(a) ? b : a));
   const costs = worth(best) >= LEAST ? costsOf(s, facts, best) : null;
-  if (!costs) return;
+  if (!costs || costs.wait > SAVES_UP || costs.wait + 120 >= facts.left) return;
   // It saves up for the first of these rooms and thinks about all of it again. The others can follow one by one.
   const all = bundle(best, done);
   const first = costsOf(s, facts, all.slice(0, 1));
   if (!first || first.cash > facts.cash) return;
   colony.chosen.push(...all);
   colony.since = view.tick;
-  colony.site = facts.stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(facts.stations[a].x, facts.stations[a].y, ship.x, ship.y) ? i : a), 0);
+  colony.site = nearest(facts);
 }
-function begin(s: ColonySurvey, facts: Facts, program: Program, trial: Omit<Trial, 'outlook'>) {
-  s.mind.colony.trial = { ...trial, outlook: outlook(modelOf(s, facts, program, trial), AHEAD, trial.wait) };
-}
+const nearest = ({ stations, ship }: Facts) =>
+  stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(stations[a].x, stations[a].y, ship.x, ship.y) ? i : a), 0);
 /** What these rooms and all that they need cost, and when they would stand, or null when it cannot have them now. */
 function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   const { chosen, later } = s.mind.colony;
@@ -162,36 +194,69 @@ function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   const modules = plan.slice(-names.length).flatMap(({ modules }) => modules);
   // Whatever only moves to another place costs nothing.
   const bill = addStock(billOf(modules), billOf(plan.slice(-names.length).flatMap(({ instead = [] }) => instead)), -1);
-  const costs = priceOf(bill, s, facts);
+  // It can only count on a new fabricator for the steps after it has actually paid for that machine.
+  const firstFab = names[0] === 'first fabricator' && names.length > 1;
+  const costs = priceOf(bill, s, facts, firstFab);
   if (!costs) return null;
   // It makes parts while it earns the money for the others.
-  const saves = Math.max(0, costs.cash - facts.cash) / Math.max(s.mind.colony.pace, 100);
-  return { ...costs, wait: Math.max(costs.wait, saves) + BUILDS + EACH * modules.filter((m) => m.type !== 'corridor').length };
+  const reserve = modules.some((m) => m.type === 'cabin') ? MEALS : 0;
+  const saved = Math.max(0, costs.cash + reserve - facts.cash);
+  const saves = saved / Math.max(s.mind.colony.pace, 100);
+  return { ...costs, saved, wait: Math.max(costs.wait, saves) + BUILDS + EACH * modules.filter((m) => m.type !== 'corridor').length };
 }
 /** Its facts, but with the ship that it thinks about, and nothing aboard. */
-function modelOf({ mind, ship, done, fit }: ColonySurvey, facts: Facts, program: Program, { names, cash }: Omit<Trial, 'outlook'>) {
-  if (!names) return model({ ...facts, ship: craftOf(designOf(ship), 0, facts.ship.size, facts.ship) }, program);
+function modelOf({ mind, ship, done, fit }: ColonySurvey, facts: Facts, program: Program, names: readonly string[] | null, cash: number) {
+  if (!names) return model({ ...facts, cash, ship: craftOf(designOf(ship), 0, facts.ship.size, facts.ship) }, program);
   const { chosen } = mind.colony;
   // Whatever stands on this ship and is in no plan stays where it is.
   const planned = new Set(shipOf(chosen).map((m) => `${m.type} ${m.x} ${m.y}`));
   const extra = fit.design.filter((m) => !planned.has(`${m.type} ${m.x} ${m.y}`));
   const grown = craftOf([...shipOf([...chosen, ...bundle(names, done)]), ...extra], 0, 0, facts.ship);
-  return model({ ...facts, cash: Math.max(0, facts.cash - cash), ship: { ...grown, slots: grown.size } });
+  // The saving time above includes the working cash needed for a first load.
+  return model({ ...facts, cash, ship: { ...grown, slots: grown.size } });
 }
 
 /** Whether everything for the next of its rooms is aboard or at the station where it has them built. */
-export function isReady({ view, mind, steps, ship }: ColonySurvey): boolean {
-  const next = steps.findIndex(({ step }) => step.modules.length);
-  if (next < 0) return false;
+export function isReady(s: ColonySurvey): boolean {
+  const { view, mind, steps, ship } = s;
+  const [next] = steps;
+  // A repair or an unfinished room can be the only reason to fly back.
+  if (!next || next.step.name === 'supplies') return false;
   const lying = freeAt(view, mind.colony.site);
-  const bill = steps.slice(0, next + 1).reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);
-  return GOODS.every((g) => (bill[g] ?? 0) <= (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) + (lying[g] ?? 0));
+  const { bill } = next;
+  const ready = GOODS.every((g) => (bill[g] ?? 0) <= (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) + (lying[g] ?? 0));
+  if (ready) return next.step.name !== 'repairs' || units(ship.shortfall) > 0;
+  if (ship.near.station === mind.colony.site || s.slots < 2) return false;
+  const raw = inputs(s);
+  return GOODS.some((g) => (raw[g] ?? 0) > s.stock[g] && lying[g]);
+}
+
+/** Ingredients for the very next refit when the exchange has run out of a part or asks too much.
+ * The machines can work on the return journey. Bots must fetch the ingredients at the right exchange first. */
+export function inputs(s: ColonySurvey): Stock {
+  const { view, mind, steps, ship, stock } = s;
+  const next = steps[0];
+  if (!next || next.step.name === 'supplies') return {};
+  const tier = Math.max(0, ...Object.values(ship.modules).map((m) => m.fab?.tier ?? 0));
+  if (!tier) return {};
+  const site = mind.colony.site;
+  const there = addStock(freeAt(view, site), comingTo(view, site));
+  const make: Stock = {};
+  for (const [g, n] of Object.entries(next.bill) as [Good, number][]) {
+    const left = n - stock[g] - (there[g] ?? 0);
+    if (left > 0 && (recipeOf(g)?.tier ?? Infinity) <= tier) make[g] = left;
+  }
+  return expand(make).raw;
 }
 
 /** Buys what is missing for the next rooms, those that come first before the others, and the dearest goods first. */
 export function shop(s: ColonySurvey): Command[] {
   const { view, mind, ship } = s;
-  const { site } = mind.colony;
+  const { site, job } = mind.colony;
+  if (job?.act.do === 'board' || job?.act.do === 'load' || job?.act.do === 'land') return [];
+  // No more orders for future buildings or journeys after their last possible departure.
+  const left = ((view.colony?.clock.ends ?? Infinity) - view.tick) / 10;
+  if (left < 120 && s.steps[0]?.step.name !== 'repairs') return [];
   const fabs = Object.values(ship.modules).flatMap((m) => (m.fab ? [m.fab.tier] : []));
   const lying = freeAt(view, site),
     coming = comingTo(view, site);
@@ -209,17 +274,16 @@ export function shop(s: ColonySurvey): Command[] {
       if (!q.filled) continue;
       cash -= q.cash;
       room -= q.filled;
-      list.push({ command: { type: 'placeOrder', kind: 'market', side: 'buy', good, station: site, qty: q.filled, limit: null, stop: null, maxSpend: Math.ceil(q.cash * 1.05) }, cash: q.cash });
+      list.push({ command: { type: 'placeOrder', kind: 'market', side: 'buy', good, station: site, qty: q.filled, limit: null, stop: null, maxSpend: q.cash }, cash: q.cash });
     }
     return list.sort((a, b) => b.cash - a.cash).map(({ command }) => command);
   };
-  const bill: Stock = {};
-  for (const step of s.steps) {
-    addStock(bill, step.bill);
-    const orders = buys(bill);
-    if (orders.length) return orders;
-  }
-  return [];
+  const first = s.steps[0];
+  if (!first) return [];
+  const orders = buys(first.bill);
+  if (orders.length || first.step.name === 'supplies') return orders;
+  // Do not spend the last of the budget on a later room while the first one lacks parts.
+  return buys(inputs(s));
 }
 /** Lays out the next rooms as soon as its bots can get to everything for them, and gives up on some for which it never gets the parts. */
 export function raise(s: ColonySurvey): Command[] {
@@ -228,6 +292,8 @@ export function raise(s: ColonySurvey): Command[] {
     mind.colony.since = view.tick;
     return [{ type: 'cancelRefit', ship: id }];
   }
-  return build({ ...s, ship: { ...ship, cargo: { ...ship.cargo, stock: stockInReach(view, id), held: {} } } });
+  const orders = build({ ...s, ship: { ...ship, cargo: { ...ship.cargo, stock: stockInReach(view, id), held: {} } } });
+  // A hit can remove a supporting corridor between choosing rooms and ordering them.
+  return orders.filter((c) => c.type !== 'refit' || inspect(c.modules, view.project).buildable);
 }
 export const chosenSteps = (names: readonly string[]) => names.map((name) => optionBy(name)!).filter(Boolean);

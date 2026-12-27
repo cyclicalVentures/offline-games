@@ -3,8 +3,8 @@ import { down, put, shipAfter, type Step } from '../growth';
 
 /**
  * How the ship of a colony rival can grow. It begins with the ship that everybody has, and nothing of that ever has to move
- * but the light beam and the airlock. One corridor runs along the back between the engines and the reactors. Another one runs up from the
- * bow, and that is where people live, away from the drills. A third one runs down, with the machines and the holds.
+ * but the light beam. One corridor runs along the back between the engines and the reactors. Another one runs up from the
+ * bow, and that is where people live, away from the drills. A third one goes below the airlock, with the machines and holds.
  *
  * Every step is a legal ship on top of the steps it needs, in whatever order the others come. Which of them come, and
  * whether at all, is worked out in `yard.ts` from what they earn.
@@ -17,9 +17,8 @@ const across = (y: number, from: number, to: number) => Array.from({ length: to 
 const UP = down(1, -7, -2);
 const BACK_UP = down(-5, -6, -3);
 const BACK_DOWN = down(-5, 3, 5);
-/** Down from the bow, past the airlock, which moves one cell to the right for it and then opens to the front. */
-const LOW = [...down(0, 2, 4), put('airlock', 1, 2)];
-const OUT = [put('airlock', 0, 2, 1)];
+/** The sole airlock must keep working while bots fetch parts at the depot. Leave its exit clear. */
+const LOW = [...BACK_DOWN, ...across(5, -4, 0)];
 /** Between the beds and the generators. */
 const deck = (from: number, to: number) => across(-7, from, to);
 
@@ -27,16 +26,17 @@ const option = (name: string, needs: readonly string[], modules: Placed[], inste
 
 export const FIRST: Step = { name: 'the first ship', modules: [...COLONY_STARTER.modules] };
 export const OPTIONS: readonly Option[] = [
-  option('more storage', [], [...LOW, put('largeStorage', 1, 3)], OUT),
+  option('more storage', [], [...LOW, put('largeStorage', 1, 4)]),
   option('first fabricator', [], [...BACK_DOWN.slice(0, 2), put('fab1', -4, 3)]),
-  option('second fabricator', ['first fabricator'], [...LOW, put('fab1', -2, 3)], OUT),
-  option('fabricator II', [], [...LOW, ...down(0, 5, 6), put('fab2', -3, 5)], OUT),
-  option('an engine', [], [...BACK_UP.slice(2), put('mediumThruster', -8, -4, 2), put('reactor', -4, -4)]),
-  option('second engine', ['an engine', 'more bunks'], [...BACK_DOWN, put('mediumThruster', -8, 3, 2), put('reactor', -7, 5)]),
+  option('second fabricator', ['first fabricator'], [...LOW, put('fab1', -2, 3)]),
+  option('fabricator II', [], [...LOW, ...down(0, 6, 7), put('fab2', -3, 6)]),
+  // A pair on opposite sides of the centre of mass, built entirely with Fab I parts.
+  option('an engine', [], [...BACK_UP.slice(2), BACK_DOWN[0], put('thruster', -7, -3, 2), put('thruster', -7, 3, 2), put('reactor', -4, -4)]),
+  option('second engine', ['an engine', 'more bunks'], [...down(-5, 4, 6), put('mediumThruster', -8, 4, 2), put('reactor', -7, 6)]),
   option('more bunks', [], [...BACK_UP, put('quarters', -4, -6)]),
   option('third crew', ['more bunks'], [...deck(-5, -2), put('quarters', -4, -9)]),
-  option('second drill', ['more bunks'], [...LOW, ...down(0, 5, 6), put('drill', 1, 5)], OUT),
-  option('big hold', ['more storage'], [...LOW, ...down(0, 5, 8), put('largeStorage', 1, 7)], OUT),
+  option('second drill', ['more bunks'], [...LOW, ...down(0, 6, 7), put('drill', 1, 6)]),
+  option('big hold', ['more storage'], [...LOW, ...down(0, 6, 9), put('largeStorage', 1, 8)]),
   // Four beds with air for four, one counter and one bathroom. With only one crew nobody has the time to bring the engines
   // their energy, and then a trip takes twice as long.
   option(
@@ -48,7 +48,7 @@ export const OPTIONS: readonly Option[] = [
   // The air of every four people takes the energy of half a reactor, and somebody has to bring that too.
   option('more cabins', ['cabins'], [...deck(6, 9), put('cabin', 6, -6), put('cabin', 8, -6), put('oxygen', 6, -9), put('oxygen', 8, -9), put('bathroom', -1, -6), ...deck(-1, 0), put('reactor', -1, -9)]),
   option('a liner', ['more cabins', 'second engine', 'third crew'], [...deck(10, 13), put('cabin', 10, -6), put('cabin', 12, -6), put('oxygen', 10, -9), put('oxygen', 12, -9)]),
-  option('rec hall', ['more cabins'], [...LOW, ...down(0, 5, 9), put('recHall', 1, 9)], OUT),
+  option('rec hall', ['more cabins'], [...LOW, ...down(0, 6, 10), put('recHall', 1, 10)]),
   // Two more thrusters that brake. They also help to turn a ship that got long.
   option('brakes', [], [...UP.slice(3), put('beam', 2, -2), put('thruster', 2, -3), put('thruster', 2, -4)], [put('beam', 1, -2)]),
   // Whoever is chased shows its back. The gun turns all the way round.
@@ -112,6 +112,8 @@ export const CHOICES: readonly (readonly string[])[] = [
   ['more cabins', 'second engine', 'third crew'],
   ['more storage', 'second engine'],
   ['first fabricator', 'more storage'],
+  ['first fabricator', 'cabins'],
+  ['first fabricator', 'more cabins'],
 ];
 const PRICES = { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: COLONY_PRICES };
 export const billOf = (modules: readonly { type: ModuleType }[]): Stock => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, PRICES)), {} as Stock);
