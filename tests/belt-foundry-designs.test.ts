@@ -38,7 +38,7 @@ it('selects the same room at every rotated hull pose', () => {
 it('does not charge for a rotated room or count its contents as a new cost', () => {
   const base = installed(s),
     p = new Plan(sample, 1, 'refit', base);
-  p.edit(base.map((m) => (m.type === 'storage' ? rotated(m) : m)));
+  p.edit(base.map((m) => (m.type === 'quarters' ? rotated(m) : m)));
   expect(p.cost(sample)).toEqual({});
   expect(p.change.move).toHaveLength(1);
   const changed = structuredClone(s);

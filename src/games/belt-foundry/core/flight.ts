@@ -370,6 +370,8 @@ function halt(hull: Hull, handling: Handling, after: number | null, near = 0, le
   const speed = Math.sqrt(hull.vx * hull.vx + hull.vy * hull.vy);
   const rest = { ax: -hull.vx / 0.1, ay: -hull.vy / 0.1 };
   const clean = cleanOf(hull, handling);
+  // What is left is gone in a moment, as long as nothing pushes.
+  if (speed < REST_SPEED) return { ax: 0, ay: 0, heading: after ?? hull.heading, quiet: true };
   // So slow that it comes to rest at its place by itself: the turn is all that is left to do.
   if (speed < SLOW || (after !== null && left && speed < REST.slow)) {
     const on = lastBit(speed) / Math.max(1, speed);
