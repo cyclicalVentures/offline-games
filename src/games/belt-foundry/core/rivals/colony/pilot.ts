@@ -1,13 +1,15 @@
-import { CELL, GOODS, headingTo, units, type Command, type Good, type RivalShipView, type Stock } from '../../../shared';
+import { CELL, GOODS, GOOD_INFO, comingTo, freeAt, headingTo, quote, units, type Command, type Good, type RivalShipView, type Stock } from '../../../shared';
 import { helm, type Branches } from '../helm';
 import { recover } from '../recover';
 import { far, homeward, isSafe } from '../survey';
 import { unseen } from '../travel';
 import { dangers, healthOf } from '../war';
-import type { Facts } from './facts';
-import { greedy, model, plan, type Act, type Plan } from './plan';
+import type { Facts, Ladder } from './facts';
+import { FRESH, rations } from './people';
+import { goodsFrom, greedy, model, plan, root, trip, type Act, type Plan } from './plan';
 import type { Program } from './program';
 import type { ColonySurvey } from './survey';
+import { isReady } from './yard';
 
 /** Turns the plan of a colony rival into orders for its ship, and leaves the plan when something comes up. */
 
@@ -18,6 +20,19 @@ const SWITCH = 4000;
 const IDLE = 450;
 const FOLLOWS = 150;
 const JUST = 300;
+/** Ticks that it stays while its rooms are built, while goods and people come aboard, and while they get off. */
+const FITTING = 1800;
+const LOADING = 900;
+const LANDING = 1800;
+/** Nobody came aboard for so long: something is wrong, and it carries no people for a while. */
+const NOBODY_CAME = 250;
+const SHY = 1800;
+/** Food and water for this much more than the trip should take. */
+const LONGER = 1.3;
+/** It pays this much more than usual for what its people need. */
+const DEAR = 3;
+/** Prices at the colony may fall by this much while its bots carry. */
+const FALLS = 0.75;
 /** As long as it knows of less ore than this, it looks for some between two jobs. */
 const ENOUGH = 450;
 
@@ -57,8 +72,13 @@ function begin(s: Trip, { acts: [act] }: Plan): Command[] {
       mind.errand = { kind: 'mine', target: act.lode, since: view.tick };
       return [{ type: 'mine', ship: id, rock: act.lode, queue: false }];
     case 'sell':
-      if (s.ship.near.station === act.station) return [];
-      return [{ type: 'visitDepot', ship: id, station: act.station, queue: false }];
+    case 'load':
+    case 'board':
+      return s.ship.near.station === act.station ? [] : [{ type: 'visitDepot', ship: id, station: act.station, queue: false }];
+    case 'land': {
+      const { station } = view.colony!;
+      return s.ship.near.station === station ? [] : [{ type: 'visitDepot', ship: id, station, queue: false }];
+    }
     default:
       colony.job = null;
       return [];
@@ -74,6 +94,11 @@ function unload({ ship, keeps, stock, program, facts }: Trip): Stock {
       // Ingredients that are worth more in its machines than on the market stay aboard.
       for (const g of GOODS) if (g !== good && !facts.promises.some((p) => p.good === g) && program.worth[g] > (facts.bids[g][0]?.[0] ?? 0) * 1.1) needs[g] = Math.max(needs[g] ?? 0, 60);
     }
+  if (facts.party.n && facts.colony) {
+    const { food, water } = rations(facts.party, facts.ship.care, (trip(model(facts, program), root(model(facts, program)), facts.colony) + 60) * LONGER);
+    needs.food = (needs.food ?? 0) + food;
+    needs.water = (needs.water ?? 0) + water;
+  }
   for (const g of GOODS) {
     const free = (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0);
     const n = Math.min(free, stock[g] - (needs[g] ?? 0));
@@ -81,6 +106,35 @@ function unload({ ship, keeps, stock, program, facts }: Trip): Stock {
   }
   return goods;
 }
+
+/** Brings goods aboard from the station it is at, and buys what does not lie there yet. `done` once all of it is aboard. */
+function stockUp({ view, id, ship }: Trip, station: number, goods: Stock): { orders: Command[]; done: boolean } {
+  const orders: Command[] = [];
+  const load: Stock = {};
+  const lying = freeAt(view, station),
+    coming = comingTo(view, station);
+  let done = true,
+    cash = view.me.cash - view.me.cashHeld;
+  for (const g of Object.keys(goods) as Good[]) {
+    let n = goods[g]! - (ship.cargo.stock[g] ?? 0);
+    for (const t of Object.values(view.me.transfers)) if (t.to === id && t.from === 'depot') n -= (t.left[g] ?? 0) + (t.carried[g] ?? 0);
+    if (goods[g]! > (ship.cargo.stock[g] ?? 0)) done = false;
+    if (n <= 0) continue;
+    const here = Math.min(n, lying[g] ?? 0);
+    if (here) load[g] = here;
+    const rest = n - here - (coming[g] ?? 0);
+    if (rest <= 0) continue;
+    const q = quote(view.market[g], 'buy', station, rest, { maxSpend: cash, limit: GOOD_INFO[g].reference * DEAR });
+    if (!q.filled) continue;
+    cash -= q.cash;
+    orders.push({ type: 'placeOrder', kind: 'market', side: 'buy', good: g, station, qty: q.filled, limit: null, stop: null, maxSpend: Math.ceil(q.cash * 1.05) });
+  }
+  if (units(load)) orders.unshift({ type: 'transfer', from: 'depot', to: id, goods: load });
+  return { orders, done };
+}
+/** Orders for the job at hand are given again until they are taken, but never twice in a row. */
+const carrying = ({ view, id }: Trip) => Object.values(view.me.transfers).some((t) => (t.from === id || t.to === id) && t.state === 'moving');
+const free = ({ ship }: Trip, g: Good) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0);
 
 const DUTIES: Branches<Trip> = {
   flee: (s) => {
@@ -121,10 +175,17 @@ const DUTIES: Branches<Trip> = {
     mind.errand = { kind: 'claim', target: wreck, since: view.tick };
     return [{ type: 'claim', ship: id, rock: wreck }];
   },
+  /** Its bots take parts from the station, so it stays until the new rooms stand. */
+  'fit out': (s) => {
+    const { view, ship, mind } = s;
+    if (!Object.keys(ship.ghosts).length || ship.near.station === null || ship.near.station === view.colony?.station) return null;
+    return view.tick - mind.colony.since < FITTING ? [] : null;
+  },
   dig: (s) => {
     const { mind, view, ship, slots, facts } = s;
     const { job } = mind.colony;
     if (job?.act.do !== 'dig') return null;
+    if (isReady(s)) return (mind.colony.job = null);
     const { lode } = job.act;
     const { tick } = view;
     const rock = view.rocks[lode];
@@ -146,7 +207,8 @@ const DUTIES: Branches<Trip> = {
     if (job?.act.do !== 'sell') return null;
     const { station } = job.act;
     const away = ship.near.station !== station;
-    if (away && underWay(s)) return view.tick - mind.colony.thought < THINK ? [] : rethink(s);
+    // On the way to have its next rooms built it does not think of anything else.
+    if (away && underWay(s)) return view.tick - mind.colony.thought < THINK || (station === mind.colony.site && isReady(s)) ? [] : rethink(s);
     const moves = Object.entries(view.me.transfers).filter(([, t]) => t.station === station && t.from === id);
     if (job.stage === 'way' && !away) {
       const goods = unload(s);
@@ -159,12 +221,84 @@ const DUTIES: Branches<Trip> = {
     mind.colony.job = null;
     return moves.length ? moves.map(([transfer]) => ({ type: 'cancelTransfer', transfer: Number(transfer) })) : null;
   },
+  board: (s) => {
+    const { mind, view, ship, id, facts } = s;
+    const { job } = mind.colony;
+    if (job?.act.do !== 'board' || !facts.colony) return null;
+    const { station, people } = job.act;
+    if (ship.near.station !== station) return underWay(s) ? [] : (mind.colony.job = null);
+    const wait = view.tick - job.since;
+    const aboard = Object.values(view.colony!.people).filter((p) => p.berth?.ship === id);
+    const orders: Command[] = [];
+    if (job.stage === 'way') {
+      Object.assign(job, { stage: 'work', since: view.tick });
+      orders.push({ type: 'board', ship: id, count: people });
+    }
+    const m = model(facts, s.program);
+    const way = trip(m, root(m), facts.colony) * LONGER + 30;
+    const party = facts.party.n >= people ? facts.party : { ...facts.party, n: people };
+    const { food, water } = rations(party.needs.some(Boolean) ? party : { ...party, ...FRESH }, facts.ship.care, way);
+    const goods = stockUp(s, station, { water, food });
+    orders.push(...goods.orders);
+    if (orders.length) return orders;
+    const inside = aboard.filter((p) => p.state === 'aboard').length;
+    if (!aboard.length && job.stage === 'work' && wait > NOBODY_CAME) {
+      mind.colony.shy = view.tick + SHY;
+      return (mind.colony.job = null);
+    }
+    if (wait < LOADING && !(goods.done && inside === aboard.length && inside >= Math.min(people, inside + view.colony!.waiting[station].count))) return [];
+    mind.colony.job = null;
+    return inside < aboard.length ? [{ type: 'board', ship: id, count: 0 }] : null;
+  },
+  load: (s) => {
+    const { mind, view, ship } = s;
+    const { job } = mind.colony;
+    if (job?.act.do !== 'load') return null;
+    const { station, goods } = job.act;
+    if (ship.near.station !== station) return underWay(s) ? [] : (mind.colony.job = null);
+    if (job.stage === 'way') Object.assign(job, { stage: 'work', since: view.tick });
+    const { orders, done } = stockUp(s, station, goods);
+    if (orders.length) return orders;
+    if (!done && view.tick - job.since < LOADING) return [];
+    return (mind.colony.job = null);
+  },
+  land: (s) => {
+    const { mind, view, ship, id, facts } = s;
+    const { job } = mind.colony;
+    const { colony } = facts;
+    if (job?.act.do !== 'land' || !colony) return null;
+    if (ship.near.station !== view.colony!.station) return underWay(s) ? [] : (mind.colony.job = null);
+    const wait = view.tick - job.since;
+    if (job.stage === 'way') {
+      Object.assign(job, { stage: 'work', since: view.tick });
+      const orders: Command[] = facts.party.n ? [{ type: 'disembark', ship: id, people: null, least: null }] : [];
+      for (const [good, bids] of Object.entries(colony.bids) as [Good, Ladder][]) {
+        const qty = Math.min(free(s, good) - (s.keeps[good] ?? 0), bids.reduce((n, [, k]) => n + k, 0));
+        if (qty > 0 && bids.length) orders.push({ type: 'deal', ship: id, side: 'sell', good, qty, limit: Math.max(1, Math.floor(bids[0][0] * FALLS * 0.7)) });
+      }
+      return orders;
+    }
+    const people = Object.values(view.colony!.people).some((p) => p.berth?.ship === id || p.state === 'leaving');
+    if (wait < LANDING && (carrying(s) || (people && facts.colony!.fares.length))) return [];
+    if (job.stage === 'work') {
+      // It does not fly back empty if the colony has something that sells for more elsewhere.
+      Object.assign(job, { stage: 'back', since: view.tick });
+      const m = model(facts, s.program);
+      const orders = (Object.entries(goodsFrom(m, root(m))) as [Good, number][]).map(([good, qty]): Command => ({ type: 'deal', ship: id, side: 'buy', good, qty, limit: Math.ceil((colony.asks[good]!.at(-1)![0]) / FALLS) }));
+      if (orders.length) return orders;
+    }
+    mind.colony.job = null;
+    const stuck = Object.entries(view.me.transfers).filter(([, t]) => t.from === id || t.to === id);
+    return stuck.length ? stuck.map(([transfer]) => ({ type: 'cancelTransfer', transfer: Number(transfer) })) : null;
+  },
   'look around': (s) => (s.mind.errand.kind === 'scout' && underWay(s) && s.view.tick - s.mind.errand.since < 1800 ? [] : null),
   think: (s) => {
     const { mind, view, ship, id, facts } = s;
+    // Everything for the next rooms is there: it has them built first, and sells what it has at the same place.
+    if (isReady(s) && !facts.party.n) return begin(s, { acts: [{ do: 'sell', station: mind.colony.site }], gain: 0, seconds: 0, score: 0 });
     // It knows of too little ore: between two jobs it has a look at places nobody has seen.
     const known = facts.lodes.reduce((n, l) => n + (l.calm > 0.3 ? units(l.ores) : 0), 0);
-    if (known < ENOUGH && facts.left > 300 && mind.errand.kind !== 'scout' && s.slots > 4) {
+    if (known < ENOUGH && facts.left > 300 && !facts.party.n && mind.errand.kind !== 'scout' && s.slots > 4) {
       const spot = unseen(view, ship);
       if (spot) {
         mind.colony.job = null;
@@ -195,4 +329,3 @@ export function pilot(s: ColonySurvey, facts: Facts, program: Program): Command[
   const safe = isSafe(s, ship);
   return helm({ ...s, facts, program, safe, hit, danger: safe ? [] : dangers(s) }, 'main', DUTIES);
 }
-export type { Good };

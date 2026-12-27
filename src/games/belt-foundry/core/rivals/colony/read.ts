@@ -1,6 +1,7 @@
-import { CELL, GOODS, MODULES, distance, freeAt, handlingOf, isProtected, type Good, type ModuleDef, type OwnShipView, type Placed, type Stock, type Tier, type View } from '../../../shared';
-import { NO_CARE, type Craft, type Deal, type Facts, type Ladder, type Lode } from './facts';
+import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, wantedBy, type Good, type ModuleDef, type OwnShipView, type Placed, type Stock, type Tier, type View } from '../../../shared';
+import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
 import type { ColonyMind } from './mind';
+import { NOBODY } from './people';
 
 /** The only place where a colony rival reads the view of its seat for its plans. */
 
@@ -17,6 +18,10 @@ const BOLTS = 0.25;
 /** A strong stranger lately seen near a rock makes it worth this much. */
 const RISKY = 0.5;
 const WIDE = 110 * CELL;
+/** People through the airlock in a second. */
+const WALKS = 0.4;
+/** What it expects to be paid for people as long as the colony has not said anything yet: cents, and for how many. */
+const GUESS_FARES: Ladder = [[11_000, 4], [9_500, 6], [8_000, 10]];
 
 const defOf = (type: Placed['type']) => MODULES[type] as ModuleDef;
 /** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building. */
@@ -28,8 +33,19 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     makes = 0,
     uses = 0;
   const fabs: Tier[] = [];
+  const care: Care = { beds: 0, air: 0, airWater: 0, seats: 0, stalls: 0, halls: 0 };
+  let breath = 0;
   for (const { type } of modules) {
     const def = defOf(type);
+    care.beds += def.berths ?? 0;
+    if (def.service) care[({ meal: 'seats', wash: 'stalls', play: 'halls' } as const)[def.service.kind]] += def.service.places.length;
+    if (def.air) {
+      // The best generators do the work first, but on average this is close enough.
+      care.airWater = (care.airWater * care.air + def.air.water * def.air.people) / (care.air + def.air.people);
+      care.air += def.air.people;
+      breath += def.energy?.use ?? 0;
+      continue;
+    }
     bots += def.bots ?? 0;
     if (!def.weapon && !def.shield) posts += def.posts?.length ?? 0;
     if (def.drill) drills += def.drill.rock < 6 ? 2 : 1;
@@ -39,6 +55,8 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     if (def.energy) uses += def.thrust || def.drill ? def.energy.use / 2 : def.energy.use;
     if (def.fab) fabs.push(def.fab.tier);
   }
+  // Generators only use energy for people who are there.
+  uses += care.air ? breath * Math.min(1, care.beds / care.air) : 0;
   const power = uses ? Math.min(1, makes / uses) : 1;
   // Energy has to be carried as well, a packet at a time.
   const hands = Math.max(1, bots - posts - uses / 40);
@@ -52,7 +70,7 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     cuts: drills * DRILL * power,
     carries,
     fabs: power < 1 ? fabs.slice(0, Math.max(1, Math.round(fabs.length * power))) : fabs,
-    care: NO_CARE,
+    care,
   };
 }
 const standing = (ship: OwnShipView): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && m.on);
@@ -62,6 +80,7 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Sto
   const load = GOODS.reduce((n, g) => n + (ship.cargo.stock[g] ?? 0), 0);
   const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship);
   const book = (side: 'bids' | 'asks') => Object.fromEntries(GOODS.map((g) => [g, market[g][side].map(([price, qty]) => [price, qty] as const)])) as unknown as Record<Good, Ladder>;
+  const racing = Object.values(view.corps).filter((c) => !c.conceded).length || 1;
   const deals = Object.values(view.news).flatMap((n): Deal[] =>
     n.state === 'announced' ? [{ good: n.good, qty: n.qty - n.filled, price: n.price, opens: (n.opens - tick) / 10, closes: (n.closes - tick) / 10 }] : [],
   );
@@ -70,15 +89,42 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Sto
     cash: me.cash - me.cashHeld,
     ship: { ...craft, handling: ship.handling.ahead ? ship.handling : craft.handling },
     aboard: stock,
-    stations: map.stations.map((s, i) => ({ x: s.x, y: s.y, reach: BESIDE, lying: freeAt(view, i), waiting: 0 })),
+    stations: map.stations.slice(0, exchanges(map)).map((s, i) => {
+      // After nobody came aboard it does without them for a while.
+      const open = view.colony && mind.colony.shy <= view.tick;
+      const waiting = open ? view.colony!.waiting[i].count : 0;
+      return { x: s.x, y: s.y, reach: BESIDE, lying: freeAt(view, i), waiting, comes: open && waiting < RECRUITS.most ? COMES / racing : 0 };
+    }),
     lodes: lodes(view, mind, ship),
     bids: book('bids'),
     asks: book('asks'),
     promises: deals,
-    colony: null,
-    party: { n: 0, health: 0, happiness: 0 },
+    colony: colonyOf(view),
+    party: partyOf(view, Number(mind.ship)),
     keeps,
   };
+}
+
+/** People who come to one exchange in a second. */
+const COMES = (RECRUITS.size[0] + RECRUITS.size[1]) / 2 / RECRUITS.every;
+/** The first minute at which the colony wants anybody. */
+const OPENS = Array.from({ length: 60 }, (_, minute) => minute).find((minute) => wantedBy((minute + 0.1) * 600) > 0)! * 600;
+
+function colonyOf(view: View): ColonyFacts | null {
+  if (!view.colony) return null;
+  const { station, town } = view.colony;
+  const { x, y } = view.map.stations[station];
+  const { bids, asks, fares } = town.quotes;
+  const opens = Math.max(0, (OPENS - view.tick) / 10);
+  return { x, y, reach: BESIDE, bids, asks, fares: fares.length || !opens ? fares : GUESS_FARES, opens, walks: WALKS };
+}
+/** Everybody who has a bed on this ship and is aboard or on the way there. */
+function partyOf(view: View, ship: number): Party {
+  const all = Object.values(view.colony?.people ?? {}).filter((p) => p.berth?.ship === ship && (p.state === 'aboard' || p.state === 'boarding'));
+  const n = all.length;
+  if (!n) return NOBODY;
+  const mean = (of: (p: (typeof all)[number]) => number) => all.reduce((sum, p) => sum + of(p), 0) / n;
+  return { n, health: mean((p) => p.health), happiness: mean((p) => p.happiness), needs: NEEDS.map((_, i) => mean((p) => p.needs[i])) };
 }
 
 function lodes(view: View, mind: ColonyMind, ship: OwnShipView): Lode[] {

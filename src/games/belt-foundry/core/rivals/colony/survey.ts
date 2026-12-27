@@ -1,9 +1,9 @@
-import { GOODS, RAW, RECIPES, addStock, bomOf, expand, units, type Good, type MadeGood, type OwnShipView, type Stock, type View } from '../../../shared';
+import { GOODS, RAW, RECIPES, addStock, bomOf, expand, units, type Good, type OwnShipView, type Stock, type View } from '../../../shared';
 import { designOf, fit } from '../growth';
 import { look } from '../sights';
 import type { Survey } from '../survey';
 import { armed, inTheOpen } from '../war';
-import { FIRST, OPTIONS, PLAN } from './design';
+import { FIRST, planOf } from './design';
 import { newColonyMind, type ColonyMind } from './mind';
 
 /** Steel that stays aboard for the guns, once there are any. */
@@ -44,17 +44,17 @@ export function colonySurvey(view: View, mind: ColonyMind): ColonySurvey | null 
   look(view, mind);
   for (const [rock, r] of Object.entries(view.rocks)) if (r.stock) mind.left[Number(rock)] = r.stock;
 
-  const fitted = fit(designOf(ship), PLAN, mind.scrapped);
+  const plan = planOf(mind.colony.chosen);
+  const fitted = fit(designOf(ship), plan, mind.scrapped);
   const lacking = new Map(fitted.missing.map(({ step, modules }) => [step.name, modules]));
-  const done = new Set([FIRST.name, ...OPTIONS.map((o) => o.name)].filter((name) => !lacking.get(name)?.some((m) => m.type !== 'corridor')));
-  // It builds what it has decided on. What a finished step has lost its bots mend by themselves.
-  const wanted = fitted.missing.filter(({ step }) => step.name === FIRST.name || done.has(step.name) || mind.colony.chosen.includes(step.name));
+  const done = new Set(plan.map((step) => step.name).filter((name) => !lacking.get(name)?.some((m) => m.type !== 'corridor')));
+  done.add(FIRST.name);
+  const wanted = fitted.missing;
   const steps = wanted.map(({ step, modules }) => ({ step: { ...step, modules }, bill: modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock) }));
   if (units(ship.shortfall)) steps.unshift({ step: { name: 'repairs', modules: [] }, bill: ship.shortfall });
   const now = steps.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);
-  const { raw, batches } = expand(now, stock);
+  const { raw } = expand(now, stock);
   const keeps = addStock({}, now);
-  for (const [good, n] of Object.entries(batches) as [MadeGood, number][]) addStock(keeps, RECIPES[good].inputs, n);
   if (armed(ship)) addStock(keeps, { steel: AMMO });
   return {
     view,
@@ -65,7 +65,7 @@ export function colonySurvey(view: View, mind: ColonyMind): ColonySurvey | null 
     site: null,
     stock,
     slots: ship.cargo.slots - ship.cargo.used,
-    plan: PLAN,
+    plan,
     fit: { ...fitted, missing: wanted },
     steps,
     last: false,

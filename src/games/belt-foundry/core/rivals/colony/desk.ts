@@ -14,7 +14,7 @@ const WORTH = 1500;
 /** Goods stay for somebody who has announced to buy them soon, if that is not too far off. */
 const SOON = 2400;
 
-export function sales({ view, mind }: ColonySurvey, left: number): Command[] {
+export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number): Command[] {
   const list: { command: Command; cash: number }[] = [];
   const saved: typeof mind.colony.saved = {};
   for (const n of Object.values(view.news))
@@ -24,7 +24,9 @@ export function sales({ view, mind }: ColonySurvey, left: number): Command[] {
   view.map.stations.forEach((_, station) => {
     const here = freeAt(view, station);
     for (const good of GOODS) {
-      const keep = left < 30 ? 0 : (saved[good] ?? 0);
+      // Parts for its next rooms stay where it has them built.
+      const parts = station === mind.colony.site ? Math.max(0, (keeps[good] ?? 0) - stock[good]) : 0;
+      const keep = left < 30 ? 0 : (saved[good] ?? 0) + parts;
       const n = Math.max(0, (here[good] ?? 0) - keep);
       if (!n || sold[good]) continue;
       const share = left * 10 < HURRY ? 0.05 : LEAST;

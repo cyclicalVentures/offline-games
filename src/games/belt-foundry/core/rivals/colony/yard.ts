@@ -1,57 +1,126 @@
-import { GOODS, type Good, type Stock } from '../../../shared';
-import { designOf } from '../growth';
-import { OPTIONS, billOf, optionBy, type Option } from './design';
+import { GOODS, GOOD_INFO, RECIPES, comingTo, distance, expand, freeAt, quote, stockInReach, type Command, type FabGood, type Good, type Stock } from '../../../shared';
+import { build } from '../factory';
+import { designOf, fit, shipAfter } from '../growth';
+import { OPTIONS, billOf, bundle, optionBy, planOf } from './design';
 import type { Facts } from './facts';
-import type { ColonyMind } from './mind';
-import { model, plan } from './plan';
+import { model, rate } from './plan';
 import type { Program } from './program';
 import { craftOf } from './read';
 import type { ColonySurvey } from './survey';
 
 /**
- * Which room it builds next. It plans the next minutes with the ship it has and with the ship it would have, and takes the
- * room only if what that earns more until the end pays for the goods in it. Near the end nothing does, and it stops building.
+ * Which rooms it builds next, and how it gets the parts. It plans the next minutes with the ship it has and with the ship it
+ * would have, and takes the rooms only if what that earns more until the end pays for everything in them. Near the end nothing
+ * does, and it stops building. What it lacks for them it buys, all of it for one station, and there the ship is fitted out.
  */
 
-/** Share of the difference that it reckons with. A market takes less and less of the same. */
+/** Share of the difference that it reckons with. A market takes less and less of the same, and others want it too. */
 const SURE = 0.45;
-/** Seconds until a room stands and is of use. */
-const BUILDS = 60;
-/** Ticks between two looks at a room. */
-export const AGAIN = 60;
+/** Seconds until the parts are there, the rooms stand, and all is of use. */
+const BUILDS = 110;
 /** What it has to be worth at least, in cents. */
 const LEAST = 3000;
+/** It pays at most this much of the usual value for a part. */
+const DEAR = 2.2;
+/** Without everything for the next rooms after this many ticks it gives them up, and thinks of them again so much later. */
+const PATIENCE = 2400;
+const LATER = 3000;
+/** Parts that are on no list of offers count this much, if its own machines can make them. */
+const MADE_HERE = 1.7;
 
-const has = (chosen: readonly string[], done: ReadonlySet<string>, name: string) => done.has(name) || chosen.includes(name);
-/** What a list of parts would bring if it were sold instead. */
-export const priceOf = (bill: Stock, worth: Record<Good, number>) => GOODS.reduce((n, g) => n + (bill[g] ?? 0) * Math.max(worth[g], 0), 0);
+/** What a list of parts costs: cents to pay, and with those it has already at what they would bring. Null if some cannot be had. */
+function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, { worth }: Program): { cash: number; price: number } | null {
+  let cash = 0,
+    price = 0;
+  const top = Math.max(0, ...facts.ship.fabs);
+  for (const good of GOODS) {
+    const n = bill[good] ?? 0;
+    if (!n) continue;
+    const lying = facts.stations.reduce((sum, { lying }) => sum + (lying[good] ?? 0), 0);
+    const has = Math.min(n, stock[good] + lying);
+    price += has * worth[good];
+    if (has === n) continue;
+    const q = quote(view.market[good], 'buy', 0, n - has, { limit: GOOD_INFO[good].reference * DEAR });
+    cash += q.cash;
+    if (!q.left) continue;
+    const made = Object.keys(expand({ [good]: q.left }).batches) as FabGood[];
+    if (!made.length || made.some((g) => RECIPES[g].tier > top)) return null;
+    price += q.left * GOOD_INFO[good].reference * MADE_HERE;
+  }
+  return { cash, price: price + cash };
+}
 
-/** Looks at one more room, and may decide on one. `done` names the steps that stand. */
-export function invest(s: ColonySurvey, facts: Facts, program: Program, done: ReadonlySet<string>) {
-  const { mind, ship } = s;
+/** Looks at one more room, and decides once it has looked at all of them. */
+export function invest(s: ColonySurvey, facts: Facts, program: Program) {
+  const { mind, view, done, ship } = s;
   const { colony } = mind;
-  const open = OPTIONS.filter((o) => !done.has(o.name) && !colony.chosen.includes(o.name) && o.needs.every((n) => has(colony.chosen, done, n)));
-  if (!open.length || colony.chosen.some((n) => !done.has(n))) return;
-  const next = open[colony.look++ % open.length];
-  colony.yard[next.name] = worthOf(s, facts, program, next);
-  // Only once it has looked at all of them. The best one, or none.
-  if (open.some((o) => colony.yard[o.name] === undefined) || colony.look < open.length) return;
-  const best = open.reduce((a, b) => (colony.yard[b.name] > colony.yard[a.name] ? b : a));
-  if (colony.yard[best.name] < LEAST) return;
-  colony.chosen.push(best.name);
-  colony.yard = {};
+  const open = colony.chosen.filter((n) => !done.has(n));
+  if (open.length) {
+    if (view.tick - colony.since < PATIENCE || Object.keys(ship.ghosts).length) return;
+    for (const n of open) colony.later[n] = view.tick + LATER;
+    colony.chosen = colony.chosen.filter((n) => done.has(n));
+    return;
+  }
+  const list = OPTIONS.filter((o) => !done.has(o.name) && !((colony.later[o.name] ?? 0) > view.tick));
+  if (!list.length || facts.left < BUILDS + 60) return;
+  const next = list[colony.look % list.length];
+  // What a second brings with the ship as it is, once for all of them.
+  if (colony.look % list.length === 0 || colony.yard[''] === undefined) colony.yard = { '': rate(model({ ...facts, ship: craftOf(designOf(ship), facts.ship.load, facts.ship.slots, facts.ship) }, program), colony.pace) };
+  colony.look++;
+  colony.yard[next.name] = worthOf(s, facts, program, next.name, colony.yard['']);
+  if (colony.look < list.length) return;
   colony.look = 0;
-  void ship;
+  const best = list.reduce((a, b) => ((colony.yard[b.name] ?? 0) > (colony.yard[a.name] ?? 0) ? b : a));
+  if (!((colony.yard[best.name] ?? 0) >= LEAST)) return;
+  colony.chosen.push(...bundle(best.name, done));
+  colony.since = view.tick;
+  colony.site = facts.stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(facts.stations[a].x, facts.stations[a].y, ship.x, ship.y) ? i : a), 0);
 }
-function worthOf({ ship }: ColonySurvey, facts: Facts, program: Program, option: Option): number {
-  const bill = billOf(option);
-  const price = priceOf(bill, program.worth);
-  const modules = [...designOf(ship).filter((m) => !(option.instead ?? []).some((o) => o.type === m.type && o.x === m.x && o.y === m.y)), ...option.modules.map((m) => ({ ...m, id: null }))];
-  const grown = craftOf(modules, facts.ship.load, facts.ship.slots, facts.ship);
-  const now = plan(model({ ...facts, ship: craftOf(designOf(ship), facts.ship.load, facts.ship.slots, facts.ship) }, program), 0);
-  const then = plan(model({ ...facts, ship: { ...grown, slots: facts.ship.slots + grown.size - facts.ship.size } }), 0);
-  if (!now || !then) return 0;
-  const more = then.gain / Math.max(60, then.seconds) - now.gain / Math.max(60, now.seconds);
-  return more * SURE * Math.max(0, facts.left - BUILDS) - price;
+function worthOf(s: ColonySurvey, facts: Facts, program: Program, name: string, now: number): number {
+  const { mind, ship, done } = s;
+  const names = bundle(name, done);
+  if (names.some((n) => (mind.colony.later[n] ?? 0) > s.view.tick)) return -1;
+  const plan = planOf([...mind.colony.chosen, ...names]);
+  const costs = priceOf(billOf(plan.slice(-names.length).flatMap(({ modules }) => modules)), s, facts, program);
+  if (!costs || costs.cash > facts.cash) return -1;
+  // Whatever stands on this ship and is in no plan stays where it is.
+  const extra = fit(designOf(ship), planOf(mind.colony.chosen), mind.scrapped).design.filter((m) => !shipAfter(planOf(mind.colony.chosen)).some((p) => p.type === m.type && p.x === m.x && p.y === m.y));
+  const grown = craftOf([...shipAfter(plan), ...extra], facts.ship.load, facts.ship.slots, facts.ship);
+  const then = rate(model({ ...facts, cash: facts.cash - costs.cash, ship: { ...grown, slots: facts.ship.slots + grown.size - facts.ship.size } }), now);
+  return (then - now) * SURE * Math.max(0, facts.left - BUILDS) - costs.price;
 }
-export const chosenSteps = (mind: ColonyMind) => mind.colony.chosen.map((name) => optionBy(name)!).filter(Boolean);
+
+/** Parts for the next rooms that are neither aboard nor at the station where it wants to have them built. */
+function lacking({ view, mind, steps, ship }: ColonySurvey): Stock {
+  const { site } = mind.colony;
+  const lack: Stock = {};
+  const lying = freeAt(view, site);
+  const free = (g: Good) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) + (lying[g] ?? 0);
+  const bill = steps.filter(({ step }) => step.modules.length).reduce((sum, { bill }) => (GOODS.forEach((g) => bill[g] && (sum[g] = (sum[g] ?? 0) + bill[g]!)), sum), {} as Stock);
+  for (const g of GOODS) if ((bill[g] ?? 0) > free(g)) lack[g] = bill[g]! - free(g);
+  return lack;
+}
+export const isReady = (s: ColonySurvey) => s.steps.some(({ step }) => step.modules.length) && !Object.keys(lacking(s)).length;
+
+/** Buys what is missing for the next rooms, the dearest goods first. */
+export function shop(s: ColonySurvey): Command[] {
+  const { view, mind } = s;
+  const { site } = mind.colony;
+  const lack = lacking(s);
+  const coming = comingTo(view, site);
+  let cash = view.me.cash - view.me.cashHeld;
+  const list: { command: Command; cash: number }[] = [];
+  for (const good of Object.keys(lack) as Good[]) {
+    const n = lack[good]! - (coming[good] ?? 0);
+    if (n <= 0) continue;
+    const q = quote(view.market[good], 'buy', site, n, { limit: GOOD_INFO[good].reference * DEAR, maxSpend: cash });
+    if (!q.filled) continue;
+    cash -= q.cash;
+    list.push({ command: { type: 'placeOrder', kind: 'market', side: 'buy', good, station: site, qty: q.filled, limit: null, stop: null, maxSpend: Math.ceil(q.cash * 1.05) }, cash: q.cash });
+  }
+  return list.sort((a, b) => b.cash - a.cash).map(({ command }) => command);
+}
+/** Lays out the next rooms as soon as its bots can get to everything for them. */
+export const raise = (s: ColonySurvey): Command[] =>
+  build({ ...s, ship: { ...s.ship, cargo: { ...s.ship.cargo, stock: stockInReach(s.view, s.id), held: {} } } });
+export const chosenSteps = (names: readonly string[]) => names.map((name) => optionBy(name)!).filter(Boolean);

@@ -2,7 +2,7 @@ import type { Command, View } from '../../../shared';
 import { perform } from '../../orders';
 import { viewFor } from '../../seat';
 import type { State } from '../../state';
-import { build, recipes, settings, strip } from '../factory';
+import { recipes, settings, strip } from '../factory';
 import { give, isLate, refill } from '../purse';
 import { healthOf, stations, war } from '../war';
 import { sales } from './desk';
@@ -11,7 +11,7 @@ import { pilot } from './pilot';
 import { bills, program } from './program';
 import { read } from './read';
 import { colonySurvey } from './survey';
-import { AGAIN, invest } from './yard';
+import { invest, raise, shop } from './yard';
 
 export { newColonyMind, isColonyMind, type ColonyMind };
 
@@ -44,7 +44,7 @@ export function decideColony(view: View, mind: ColonyMind, ends: number): Comman
   const left = Math.max(0, (ends - view.tick) / 10);
   const facts = read(view, mind, s.ship, s.stock, s.keeps, left);
   const makes = program(facts);
-  if ((view.tick - (view.seat * 7) % 20) % AGAIN < 20) invest(s, facts, makes, s.done);
+  invest(s, facts, makes);
 
   let off: Command[] | null = null;
   const apart = give(mind, () => (off = strip(s)) ?? []);
@@ -57,13 +57,14 @@ export function decideColony(view: View, mind: ColonyMind, ends: number): Comman
   // Goods at the end of the match are worth nothing, so the desk comes first then.
   const last = left < 120 ? give(mind, () => sales(s, left), 0) : [];
   const way = busy || off ? [] : give(mind, () => pilot(s, facts, makes));
-  const rooms = off ? apart : give(mind, () => build(s));
+  const rooms = off ? apart : give(mind, () => raise(s));
   const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
   const late = settings(s);
   const early = isLate(mind) ? give(mind, () => late, 1) : null;
   const making = give(mind, () => recipes({ ship: s.ship, id: s.id, stock: s.stock, steps: bills(s.steps, makes) }), 1);
+  const parts = give(mind, () => shop(s), 1);
   const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
   const rest = early ?? give(mind, () => late, 2);
   mind.purse.late = rest.length < late.length ? mind.purse.late || view.tick : 0;
-  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...desk, ...way];
+  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way];
 }

@@ -1,4 +1,5 @@
 import { problems } from '../../../../src/games/belt-foundry/core/audit';
+import { dealingsOf } from '../../../../src/games/belt-foundry/core/colony/town';
 import { newMatch } from '../../../../src/games/belt-foundry/core/match';
 import { perform } from '../../../../src/games/belt-foundry/core/orders';
 import { decideColony, newColonyMind, type ColonyMind } from '../../../../src/games/belt-foundry/core/rivals/colony';
@@ -8,13 +9,15 @@ import { step } from '../../../../src/games/belt-foundry/core/step';
 import type { Command } from '../../../../src/games/belt-foundry/shared';
 
 /**
- * A timed match on the game's own rules, with a letter for each seat: `w` the rival of the race for the warp drive, `a` the
- * colony rival that looks ahead, `s` the same one that takes what pays best at once.
+ * A colony match on the game's own rules, with a letter for each seat: `a` the rival that looks ahead, `s` the same one that
+ * takes what pays best at once.
  */
 export interface Job {
   seed: number;
   lineup: string;
-  minutes: number;
+  minutes: 30 | 40 | 50;
+  /** Stops here instead, to look at the beginning of a match. */
+  until?: number;
 }
 export interface Seat {
   kind: string;
@@ -25,6 +28,9 @@ export interface Seat {
   orders: number;
   refused: Record<string, number>;
   jobs: Record<string, number>;
+  /** People it brought to the colony, what it was paid for them, and its trade there, in credits. */
+  people: { boarded: number; delivered: number; dead: number; fares: number; health: number; happiness: number };
+  trade: { earned: number; paid: number };
   chosen: string[];
   /** Milliseconds for one look: on average, 95 of 100 below, 99 of 100 below, and the longest. */
   think: [number, number, number, number];
@@ -37,23 +43,22 @@ export interface Report {
 /** Ticks between two looks, as in the game. */
 const LOOK = 20;
 
-export function play({ seed, lineup, minutes }: Job, watch?: (state: State, minds: (ColonyMind | null)[]) => void, log?: (tick: number, seat: number, command: Command, ok: boolean, code?: string) => void): Report {
+export function play({ seed, lineup, minutes, until = minutes }: Job, watch?: (state: State, minds: ColonyMind[]) => void, log?: (tick: number, seat: number, command: Command, ok: boolean, code?: string) => void): Report {
   const kinds = [...lineup];
-  const state = newMatch({ match: 'study', seed, players: kinds.map((_, i) => ({ name: 'Rival ' + (i + 1), human: false })) });
-  const minds = kinds.map((k) => (k === 'w' ? null : newColonyMind(k === 'a' ? 'ahead' : 'simple')));
-  // The game itself does not look after these.
-  kinds.forEach((k, i) => k !== 'w' && (state.corps[i].human = true));
+  const state = newMatch({ match: 'study', seed, mode: 'colony', minutes, players: kinds.map((_, i) => ({ name: 'Rival ' + (i + 1), human: false })) });
+  const minds = kinds.map((k) => newColonyMind(k === 'a' ? 'ahead' : 'simple'));
+  // The game itself does not look after these, so that the time they take can be measured.
+  for (const corp of state.corps) corp.human = true;
   const ends = minutes * 600;
-  const seats: Seat[] = kinds.map((kind) => ({ kind, cash: 0, curve: [], parts: 0, orders: 0, refused: {}, jobs: {}, chosen: [], think: [0, 0, 0, 0] }));
+  const seats: Seat[] = kinds.map((kind) => ({ kind, cash: 0, curve: [], parts: 0, orders: 0, refused: {}, jobs: {}, people: { boarded: 0, delivered: 0, dead: 0, fares: 0, health: 0, happiness: 0 }, trade: { earned: 0, paid: 0 }, chosen: [], think: [0, 0, 0, 0] }));
   const times: number[][] = kinds.map(() => []);
   const audit: string[] = [];
   const began = performance.now();
-  while (state.tick < ends) {
+  while (state.tick < until * 600) {
     step(state);
-    // Nobody wins by a warp drive here.
-    state.result = null;
+    if (state.result) break;
     minds.forEach((mind, seat) => {
-      if (!mind || (state.tick + seat * 7) % LOOK) return;
+      if ((state.tick + seat * 7) % LOOK) return;
       const view = viewFor(state, seat);
       const t0 = performance.now();
       const orders = decideColony(view, mind, ends);
@@ -78,8 +83,12 @@ export function play({ seed, lineup, minutes }: Job, watch?: (state: State, mind
   }
   seats.forEach((s, i) => {
     s.cash = Math.round(state.accounts[i].cash / 100);
+    const { boarded, delivered, dead, fares, health, happiness } = state.colony!.people.tallies[i];
+    s.people = { boarded, delivered, dead, fares: Math.round(fares / 100), health: Math.round(health / Math.max(1, delivered)), happiness: Math.round(happiness / Math.max(1, delivered)) };
+    const { earned, paid } = dealingsOf(state, state.colony!, i);
+    s.trade = { earned: Math.round(earned / 100), paid: Math.round(paid / 100) };
     s.parts = state.hulls.filter((h) => h.owner === i).reduce((n, h) => n + h.parts.length, 0);
-    s.chosen = minds[i]?.colony.chosen ?? [];
+    s.chosen = minds[i].colony.chosen;
     const t = times[i].sort((a, b) => a - b);
     if (t.length) s.think = [t.reduce((a, b) => a + b, 0) / t.length, t[Math.floor(t.length * 0.95)], t[Math.floor(t.length * 0.99)], t[t.length - 1]].map((n) => Math.round(n * 100) / 100) as Seat['think'];
   });

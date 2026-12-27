@@ -68,9 +68,10 @@ export const NO_CARE: Care = { beds: 0, air: 0, airWater: 0, seats: 0, stalls: 0
 /** People on board, as one group. */
 export interface Party {
   n: number;
-  /** Averages from 0 to 100. */
+  /** Averages from 0 to 100, and the needs in the order of `NEEDS`. */
   health: number;
   happiness: number;
+  needs: readonly number[];
 }
 export interface ColonyFacts extends Place {
   /** What it buys and sells right now, by good. */
@@ -78,6 +79,8 @@ export interface ColonyFacts extends Place {
   asks: Partial<Record<Good, Ladder>>;
   /** Cents for the next people who arrive, before health and happiness count. Falls with everybody who does. */
   fares: Ladder;
+  /** Seconds until it takes people. Nobody is paid for before that. */
+  opens: number;
   /** People who come aboard or go ashore in a second. */
   walks: number;
 }
@@ -90,9 +93,10 @@ export interface Facts {
   /** Free goods aboard, with everything that is finished in its machines. */
   aboard: Stock;
   stations: readonly (Place & {
-    /** Its own free goods there, and people who wait. */
+    /** Its own free goods there, people who wait, and how many more of them come in a second and find no other ship first. */
     lying: Stock;
     waiting: number;
+    comes: number;
   })[];
   lodes: readonly Lode[];
   /** The book of the exchange, the same at every station. */
