@@ -26,6 +26,8 @@ import { crewOf, fewest, inFight, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import { countIn } from './tally';
 import { takeOver } from './claiming';
+import { awayFrom, colonyAt, dealDone, dealLeft, tellDeal } from './colony/deals';
+import { dealRoom, handOver, pickUp } from './colony/economy/deals';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
@@ -152,6 +154,11 @@ function sourceHas(state: State, corp: Corp, job: Job): boolean {
   if (!from) return false;
   if (job.task === 'energy') return 'part' in from && !!from.part && from.part.energy >= PACKET;
   if ('station' in from) {
+    const colony = colonyAt(state, from.station);
+    if (colony) {
+      const transfer = corp.transfers.find((t) => t.id === job.transfer);
+      return !!transfer && dealRoom(state, colony, corp.seat, transfer, job.good!) > 0;
+    }
     const { stock, held } = state.accounts[corp.seat];
     return stock[from.station][job.good!] > held[from.station][job.good!];
   }
@@ -174,7 +181,9 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
     job.n = Math.min(job.n, transfer.left[good]);
   }
   let n = Math.min(job.n, CARRY);
-  if ('station' in from) {
+  const colony = 'station' in from ? colonyAt(state, from.station) : null;
+  if (colony) n = transfer ? pickUp(state, colony, corp.seat, transfer, good, n) : 0;
+  else if ('station' in from) {
     const { stock, held } = state.accounts[corp.seat];
     n = Math.min(n, stock[from.station][good] - held[from.station][good]);
     stock[from.station][good] -= n;
@@ -190,6 +199,12 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
   bot.good = good;
   bot.n = n;
   job.n = n;
+  if (colony && transfer) {
+    // It is paid for. Wherever the bot takes it from here, nobody has to buy it again.
+    transfer.moved += n;
+    delete job.transfer;
+    dealDone(state, corp, transfer, good);
+  }
   return true;
 }
 /** Takes goods out of a part, finished ones first. */
@@ -241,6 +256,17 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
     if (transfer) transfer.moved += n;
   };
   if ('station' in to) {
+    const colony = colonyAt(state, to.station);
+    if (colony) {
+      // The bot takes home what was not sold, and everything when the order was cancelled on the way.
+      if (!transfer) return;
+      give(handOver(state, colony, corp.seat, transfer, job.good!, bot.n));
+      if (!bot.n) {
+        delete job.transfer;
+        dealDone(state, corp, transfer, job.good!);
+      }
+      return;
+    }
     const account = state.accounts[corp.seat];
     const n = Math.max(0, Math.min(bot.n, account.capacity - account.incoming - storedBy(account)));
     account.stock[to.station][job.good!] += n;
@@ -541,6 +567,8 @@ function freeAt(state: State, corp: Corp, claims: Claims, spot: Spot, good: numb
   const at = find(state, spot);
   if (!at) return 0;
   if ('station' in at) {
+    const colony = colonyAt(state, at.station);
+    if (colony) return Math.max(0, ...corp.transfers.map((t) => (t.deal?.side === 'buy' ? dealLeft(state, colony, corp, claims, t, good) : 0)));
     const { stock, held } = state.accounts[corp.seat];
     return stock[at.station][good] - held[at.station][good] - (claims.depotOut.get(at.station)?.[good] ?? 0);
   }
@@ -653,8 +681,13 @@ function finishTransfers(state: State, corp: Corp) {
   for (const t of corp.transfers) {
     if (over(t) && t.moved) {
       const ship = [t.to, t.from].find((end) => end !== 'depot') as number | undefined;
-      notify(state, corp.seat, { code: 'transferDone', urgent: false, ship, n: t.moved });
+      // A deal ends when its last load is paid for. Here the last load was lost on the way.
+      if (t.deal) tellDeal(state, corp, t);
+      else notify(state, corp.seat, { code: 'transferDone', urgent: false, ship, n: t.moved });
     }
   }
-  corp.transfers = corp.transfers.filter((t) => !over(t) && !gone(t));
+  // A deal that still waits ends with the visit, once the last bot is through with it.
+  const ended = corp.transfers.filter((t) => t.deal && !gone(t) && !over(t) && !fetching.has(t.id) && !carried.has(t.id) && awayFrom(state, t));
+  corp.transfers = corp.transfers.filter((t) => !over(t) && !gone(t) && !ended.includes(t));
+  for (const t of ended) if (t.moved) tellDeal(state, corp, t, t.left.findIndex((n) => n > 0));
 }
