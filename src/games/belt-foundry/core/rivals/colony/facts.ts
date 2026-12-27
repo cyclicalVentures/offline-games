@@ -120,3 +120,6 @@ export interface Facts {
   /** Parts for the next rooms that it still has to make or buy. */
   lacks: Stock;
 }
+
+/** Seconds to leave a rock, dock, unload and sell. A planned room has to pay before then. */
+export const WIND_DOWN = 180;

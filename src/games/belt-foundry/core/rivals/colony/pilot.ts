@@ -5,10 +5,10 @@ import { recover } from '../recover';
 import { far, homeward, isSafe } from '../survey';
 import { unseen } from '../travel';
 import { dangers, healthOf } from '../war';
-import type { Facts, Ladder } from './facts';
+import { WIND_DOWN, type Facts, type Ladder } from './facts';
 import { CARGO } from './mind';
 import { FRESH, joined, rations } from './people';
-import { ICE_EACH, goodsFrom, greedy, model, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
+import { ICE_EACH, canArrive, goodsFrom, greedy, model, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
 import type { Program } from './program';
 import type { ColonySurvey } from './survey';
 import { inputs, isReady } from './yard';
@@ -109,9 +109,10 @@ function unload({ ship, keeps, stock, program, facts }: Trip): Stock {
   const needs: Stock = { ...keeps };
   // Keep the same reserves as the planner. Keeping another sixty units of every
   // possible ingredient here can send a full ship back to sell the same ore forever.
-  if (facts.ship.care.beds && facts.ship.fabs.length) needs.ice = Math.max(needs.ice ?? 0, facts.ship.care.beds * ICE_EACH);
+  if (facts.ship.care.beds && facts.ship.fabs.length && needs.water) needs.ice = Math.max(needs.ice ?? 0, facts.ship.care.beds * ICE_EACH);
   if (facts.party.n && facts.colony) {
-    const { food, water } = rations(facts.party, facts.ship.care, (trip(model(facts, program), root(model(facts, program)), facts.colony) + 60) * LONGER);
+    const m = model(facts, program);
+    const { food, water } = rations(facts.party, facts.ship.care, (trip(m, root(m), facts.colony) + 60) * LONGER);
     needs.food = (needs.food ?? 0) + food;
     needs.water = (needs.water ?? 0) + water;
   }
@@ -153,10 +154,9 @@ function stockUp({ view, id, ship }: Trip, station: number, goods: Stock): { ord
 }
 const ordered = (orders: Command[]) => orders.filter((c) => c.type === 'placeOrder');
 /** Food and water to have in its holds for so many more people, and what of that is not there yet. Null when there is too little water for the way. */
-function neededFor(s: Trip, station: number, count: number): { stock: Stock; lacks: Stock } | null {
+function neededFor(s: Trip, station: number, count: number, m = model(s.facts, s.program)): { stock: Stock; lacks: Stock } | null {
   const { facts, ship, view } = s;
   const { care, fabs } = facts.ship;
-  const m = model(facts, s.program);
   const way = trip(m, { ...root(m), ...facts.stations[station] }, facts.colony!) * LONGER + 30;
   const incoming = comingTo(view, station);
   const stored = facts.stations[station].lying;
@@ -211,7 +211,7 @@ const DUTIES: Branches<Trip> = {
       mind.skip[mind.errand.target] = view.tick + 6000;
       mind.errand = { kind: 'idle', target: 0, since: view.tick };
     }
-    const wreck = danger.length || s.facts.party.n ? null : recover(s);
+    const wreck = danger.length || s.facts.party.n || s.facts.left <= WIND_DOWN ? null : recover(s);
     if (wreck === null) return null;
     mind.colony.job = null;
     mind.errand = { kind: 'claim', target: wreck, since: view.tick };
@@ -304,7 +304,9 @@ const DUTIES: Branches<Trip> = {
         return (mind.colony.job = null);
       }
       const m = model(facts, s.program);
-      const need = neededFor(s, station, count);
+      // The fare or time remaining may have changed while bots fetched supplies.
+      if (!canArrive(m, root(m), all, count / facts.colony.walks)) return (mind.colony.job = null);
+      const need = neededFor(s, station, count, m);
       // There is not enough water to be had here for all of the way. Nobody is taken on such a trip.
       if (!need) {
         mind.colony.shy = view.tick + SHY;

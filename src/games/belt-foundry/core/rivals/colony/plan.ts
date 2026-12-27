@@ -1,5 +1,5 @@
 import { CARGO_MASS, GOODS, RECIPES, STACK, distance, flightTime, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
-import type { ColonyFacts, Facts, Ladder, Lode, Party, Place } from './facts';
+import { WIND_DOWN, type ColonyFacts, type Facts, type Ladder, type Lode, type Party, type Place } from './facts';
 import { FRESH, NOBODY, after, joined, quality, rations, type Supplies } from './people';
 import { cost, proceeds } from './prices';
 import { program, type Program } from './program';
@@ -35,6 +35,8 @@ export interface Plan {
 /** How far it looks, how many rows it goes on with, and how many things one row can go on with. */
 export const DEPTH = 4;
 export const WIDTH = 6;
+/** Seconds into the future before it stops adding new jobs to a route. */
+const HORIZON = 600;
 /** Rocks it thinks about at every step, best first, and how many it picks once for all of a plan. */
 const LODES = 3;
 const PICKED = 8;
@@ -269,11 +271,19 @@ const go = (m: Model, n: Node, to: Place) => {
   n.x = to.x;
   n.y = to.y;
 };
+
+/** Include the last walk off the ship, and any wait until the settlement opens. */
+export function canArrive(m: Model, n: Node, people: number, boarding = 0): boolean {
+  const { colony, left } = m.facts;
+  if (!colony?.fares.length) return false;
+  const at = n.t + boarding + trip(m, n, colony) * LONGER;
+  return Math.max(at, colony.opens) + DOCK + people / colony.walks <= left - SPARE;
+}
 /** What it would leave aboard when it sells: parts for its rooms, what its people need, and ingredients that are worth more than their price. */
 function rest(m: Model, n: Node, i: number): number {
   let keep = m.keeps[i];
   // Ice for the water of the next people.
-  if (i === ICE && m.facts.ship.care.beds && m.facts.ship.fabs.length) keep += Math.ceil(m.facts.ship.care.beds * ICE_EACH);
+  if (i === ICE && m.keeps[WATER] && m.facts.ship.care.beds && m.facts.ship.fabs.length) keep += Math.ceil(m.facts.ship.care.beds * ICE_EACH);
   if (n.party.n && m.facts.colony && (i === FOOD || i === WATER)) keep += rations(n.party, m.facts.ship.care, trip(m, n, m.facts.colony) * LONGER)[i === FOOD ? 'food' : 'water'];
   return keep;
 }
@@ -371,6 +381,7 @@ export function apply(m: Model, before: Node, act: Act): Node | null {
       }
       if (slotsOf(n) > ship.size) return null;
       pass(m, n, DOCK + (Math.max(0, water) + Math.max(0, food) + ashore + fetched) / ship.carries + people / colony.walks);
+      if (!canArrive(m, n, party.n)) return null;
       n.party = joined(n.party, { n: people, ...FRESH });
       n.taken[act.station] += people;
       return n;
@@ -517,7 +528,7 @@ export function options(m: Model, n: Node): Act[] {
   const load = loadOf(n);
   const goods = carries ? null : cargoFor(m, n);
   stations.forEach((_, station) => {
-    if (load >= 10 && !carries) list.push({ do: 'sell', station });
+    if (load >= (facts.left - n.t <= WIND_DOWN ? 1 : 10) && !carries) list.push({ do: 'sell', station });
     if (!colony) return;
     const people = roomFor(m, n, station);
     if (colony.fares.length && people > 0 && !carries) list.push({ do: 'board', station, people });
@@ -715,10 +726,12 @@ export function plan(m: Model, pace: number, { doing, from = root(m), depth: dee
         const to = apply(m, n, act);
         if (!to || to.t > m.facts.left - SPARE) continue;
         const p = finish(m, to, judge);
-        next.push({ n: to, p });
+        // A long last leg still gets valued. It cannot start another job beyond the horizon.
+        if (depth + 1 < deep && to.t < from.t + HORIZON) next.push({ n: to, p });
         if (doing && goesOn(p.acts[0])) held = Math.max(held, p.score);
         if (!best || p.score > best.score + 1e-6) best = p;
       }
+    if (!next.length) break;
     next.sort((a, b) => b.p.score - a.p.score);
     front = spreadOut(next, width, from.acts.length);
   }

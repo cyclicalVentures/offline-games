@@ -83,3 +83,22 @@ it('counts a sale filled after the decision on the same tick once, including aft
   observe();
   expect(mind.colony.sold?.minutes).toEqual([{ minute: 0, cash: 3000 }]);
 });
+
+it('can sell unfinished upgrade stock on the last trip and resume that plan after an extension', () => {
+  const view = viewFor(colonyMatch(), 0);
+  const mind = newColonyMind();
+  colonySurvey(view, mind);
+  mind.colony.chosen = ['first fabricator'];
+  const reserved = () => colonySurvey(view, mind)!.keeps.steel ?? 0;
+  const steel = reserved();
+  expect(steel).toBeGreaterThan(0);
+  view.tick = view.colony!.clock.ends - 1500;
+  expect(reserved()).toBe(0);
+  view.colony!.clock.ends += 20 * 600;
+  expect(reserved()).toBe(steel);
+});
+
+it('sells even one valuable unit in the time left', () => {
+  const f = facts({ lodes: [], aboard: { wafer: 1 }, left: 150 });
+  expect(plan(model(f), 0)?.acts).toEqual([{ do: 'sell', station: 0 }]);
+});

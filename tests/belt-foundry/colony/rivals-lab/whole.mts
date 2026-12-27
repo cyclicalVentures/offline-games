@@ -33,8 +33,9 @@ function play({ seed, lineup, minutes }: Job) {
   const colony = state.colony!;
   const seats = players.map((_, i) => {
     if (lineup[i] === 's') state.corps[i].mind = newColonyMind('simple');
-    return { firstBoard: 0, firstDelivery: 0, cash: [] as number[] };
+    return { firstBoard: 0, firstDelivery: 0, cash: [] as number[], sales: 0, purchases: 0 };
   });
+  const next = seats.map((_, i) => state.accounts[i].nextFill);
   const money = () => state.accounts.reduce((sum, a) => sum + a.cash, 0);
   const initial = money();
   const steps: number[] = [],
@@ -49,6 +50,14 @@ function play({ seed, lineup, minutes }: Job) {
         const tally = colony.people.tallies[i];
         if (tally.boarded) seat.firstBoard ||= state.tick;
         if (tally.delivered) seat.firstDelivery ||= state.tick;
+        const account = state.accounts[i];
+        if (account.nextFill === next[i]) continue;
+        for (const fill of account.fills) {
+          if (fill.id < next[i]) continue;
+          assert.equal(fill.id, next[i]++);
+          seat[fill.side === 'sell' ? 'sales' : 'purchases'] += fill.qty * fill.price;
+        }
+        assert.equal(next[i], account.nextFill);
       }
       if (state.tick % 600) continue;
       assert.deepEqual(problems(state), [], 'ledger or simulation error at tick ' + state.tick);
@@ -57,9 +66,11 @@ function play({ seed, lineup, minutes }: Job) {
       assert(state.accounts.every((a) => a.cash >= 0 && a.stock.every((s) => s.every((n) => n >= 0))));
       audits++;
       if (process.argv.includes('--progress') && state.tick % 3000 === 0) {
-        const summary = colony.people.tallies.map(({ boarded, delivered, dead }, i) => ({
-          credits: Math.round(state.accounts[i].cash / 100), boarded, delivered, dead,
-        }));
+        const summary = seats.map(({ sales, purchases }, i) => {
+          const { boarded, delivered, dead } = colony.people.tallies[i];
+          const { job } = (state.corps[i].mind as ColonyMind).colony;
+          return { credits: Math.round(state.accounts[i].cash / 100), sales, purchases, boarded, delivered, dead, job: job?.act.do };
+        });
         console.error(JSON.stringify({ seed, lineup, minute: state.tick / 600, summary }));
       }
       for (const [i, seat] of seats.entries()) {
