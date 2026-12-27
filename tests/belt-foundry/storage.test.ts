@@ -5,7 +5,7 @@ const rooms = () => {
   const scene = new Scene();
   const hull = scene.hull();
   const row = Array.from({ length: 6 }, (_, i) => at('corridor', -5 + i, 3));
-  expect(scene.add(hull, ...row, at('storage', -5, 4))).toMatchObject({ ok: true });
+  expect(scene.add(hull, ...row, at('largeStorage', -5, 4))).toMatchObject({ ok: true });
   scene.strip(hull);
   const [first, second] = hull.parts.filter((p) => p.store);
   return { scene, hull, first, second };
@@ -13,7 +13,7 @@ const rooms = () => {
 
 describe('storage rooms', () => {
   it('hold stacks of one good each and never more than fits', () => {
-    const { scene, hull, first } = rooms();
+    const { scene, hull, first, second } = rooms();
     scene.give(hull, { iron: 45, copper: 5 });
     expect(first.store!.filter(Boolean)).toEqual([
       [g('iron'), 20],
@@ -21,7 +21,8 @@ describe('storage rooms', () => {
       [g('iron'), 5],
       [g('copper'), 5],
     ]);
-    expect(scene.own(hull).cargo).toMatchObject({ used: 4, slots: 24, size: 20 });
+    expect(scene.own(hull).cargo).toMatchObject({ used: 4, slots: first.store!.length + second.store!.length, size: 20 });
+    expect(second.store).toHaveLength(16);
   });
 
   it('send out what they no longer take when their filter changes', () => {

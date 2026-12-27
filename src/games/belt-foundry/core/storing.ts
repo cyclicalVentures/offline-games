@@ -1,9 +1,9 @@
-import { LIFT_SPOTS, TICK_RATE, levelOf, spotIn, type Cell, type Command, type Tick } from '../../shared';
-import { defOf, draw, hullOf, partOf } from '../hull';
-import { find, goTo } from '../moves';
-import type { Answer } from '../orders';
-import { slotFor } from '../store';
-import type { Bot, Corp, Hull, Part, Spot, State } from '../state';
+import { LIFT_SPOTS, TICK_RATE, levelOf, spotIn, type Cell, type Command, type Tick } from '../shared';
+import { defOf, draw, hullOf, partOf } from './hull';
+import { find, goTo } from './moves';
+import type { Answer } from './orders';
+import { slotFor } from './store';
+import type { Bot, Corp, Hull, Part, Spot, State } from './state';
 
 /** The storage room that goods go to first, and the lift of high-density storage. This file belongs to the goods lane. */
 export function setFirst(state: State, seat: number, { ship, module, on }: Extract<Command, { type: 'setFirst' }>): Answer {

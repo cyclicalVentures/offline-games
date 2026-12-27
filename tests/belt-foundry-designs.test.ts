@@ -2,7 +2,7 @@ import { UNARMED } from './belt-foundry/unarmed';
 import { it, expect, onTestFinished, vi } from 'vitest';
 import { sample } from './belt-foundry-fixture';
 import { initial } from '../src/games/belt-foundry/ui/editor';
-import { Plan, validate, suggested, installed, rotated } from '../src/games/belt-foundry/ui/plan';
+import { Plan, renew, validate, suggested, installed, rotated } from '../src/games/belt-foundry/ui/plan';
 import { roomAt } from '../src/games/belt-foundry/ui/belt';
 import {
   toWorld,
@@ -64,7 +64,7 @@ it('advances practice on deliveries, a selected recipe and real production, neve
   v.piles = {};
   for (let i = 0; i < 11; i++) l.next();
   expect(l.phase).toBe('drill');
-  expect(inspect([...PRACTICE_STARTER.modules, l.suggested!]).operational).toBe(true);
+  expect(inspect([...renew(PRACTICE_STARTER.modules), l.suggested!]).operational).toBe(true);
   l.update(v, s);
   expect(l.phase).toBe('mining');
   v.tick += 1234;
@@ -76,7 +76,7 @@ it('advances practice on deliveries, a selected recipe and real production, neve
   s.cargo.stock.iron = 4;
   l.update(v, s);
   expect(l.phase).toBe('fab');
-  expect(inspect([...UNARMED.modules, l.suggested!]).operational).toBe(true);
+  expect(inspect([...renew(UNARMED.modules), l.suggested!]).operational).toBe(true);
   const fab = { good: null, set: null, tier: 1 as const, changing: null, limit: 20, batch: null, have: 0, rate: 0, bestRate: 0 };
   s.modules[44] = { ...s.modules[1], ...l.suggested!, fab };
   l.update(v, s);

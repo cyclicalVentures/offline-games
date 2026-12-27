@@ -19,8 +19,8 @@ export const EXTRA_MINUTES = 20;
 const KNOWN: Readonly<Record<GameMode, readonly Good[]>> = { warp: [...RAW, ...MADE], colony: GOODS };
 export const goodsIn = (mode: GameMode) => KNOWN[mode];
 
-/** Rooms of the warp race that a colony match has something else for: the 3 by 2 storage room and the big battery room. */
-const REPLACED: readonly ModuleType[] = ['storage', 'batteryRoom'];
+/** Rooms of the warp race that a colony match has something else for. */
+const REPLACED: readonly ModuleType[] = ['batteryRoom'];
 const ROOMS: Readonly<Record<GameMode, readonly ModuleType[]>> = {
   warp: BUILDABLE.filter((t) => !COLONY_MODULES.includes(t)),
   colony: BUILDABLE.filter((t) => !isProject(t) && !REPLACED.includes(t)),
