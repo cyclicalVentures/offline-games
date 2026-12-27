@@ -5,7 +5,7 @@ import { cellUnder } from '../../../src/games/belt-foundry/core/moves';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { step } from '../../../src/games/belt-foundry/core/step';
-import { stored } from '../../../src/games/belt-foundry/core/store';
+import { put, stored } from '../../../src/games/belt-foundry/core/store';
 import { DAY, POINT, type ModuleType, type Stock } from '../../../src/games/belt-foundry/shared';
 import { colonyMatch, pass, reopened } from './fixture';
 import { FOOD, WATER, decks, liner, serve, shipAt, waiting } from './people-ships';
@@ -69,20 +69,17 @@ describe('a meal', () => {
   it('waits at an empty counter, and comes out of a storage room when nobody fills it', () => {
     const { state, ship, people } = crowd(['cafeteria', 'smallStorage'], 2, { food: 5, water: 5 }, true);
     const cafeteria = room(state, ship, 'cafeteria');
-    // Its bins stay empty, whatever bots do.
-    for (const g of [FOOD, WATER]) {
-      state.ledger.consumed[g] += cafeteria.input![g];
-      cafeteria.input![g] = 0;
-    }
+    const store = room(state, ship, 'smallStorage');
+    // Its bins stay empty: what bots bring goes back to where it came from.
+    const clear = () => {
+      for (const g of [FOOD, WATER]) cafeteria.input![g] -= put(store, g, cafeteria.input![g]);
+    };
+    clear();
     perform(state, 0, { type: 'setActive', ship: ship.id, module: cafeteria.id, on: true });
     for (const p of people) Object.assign(p.needs, { hunger: 28 * POINT, thirst: 28 * POINT });
     let stood = false;
     for (let i = 0; i < 900 && people.some((p) => !p.day.meals || p.day.number !== 2); i++) {
-      for (const g of [FOOD, WATER])
-        if (cafeteria.input![g]) {
-          state.ledger.consumed[g] += cafeteria.input![g];
-          cafeteria.input![g] = 0;
-        }
+      clear();
       step(state);
       stood ||= people.some((p) => p.doing.what === 'queue');
     }
