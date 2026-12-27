@@ -76,6 +76,7 @@ import { displayTime, contents, words, instruments, shortName } from './presenta
 import { attackWarning, keepBlueprint, recoverDrafts } from './attack';
 import { checkoutPanel, purchase, purchaseButton, review, type Checkout } from './procurement';
 import { siteBill } from './parts';
+import { productionControls, sharingControl } from './materials';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
@@ -1540,6 +1541,13 @@ export class Bridge {
             );
           break;
         }
+        case 'shareMaterials':
+          send({ type: 'setSharing', ship, on: !!s.privateStock });
+          break;
+        case 'partsQueue':
+          if (s.materials?.machine?.module === +n && (arg === 'start' || arg === 'pause' || arg === 'resume' || arg === 'cancel'))
+            send({ type: 'queueParts', ship, module: +n, action: arg });
+          break;
         case 'cancelRefit':
           this.sure(
             {
@@ -1762,7 +1770,7 @@ export class Bridge {
         if (this.urgent.ship !== id || !this.scrollKey.startsWith('systems-')) this.urgent = { ship: id, rooms: stuckRooms(s) };
         return {
           title: 'Systems',
-          body: `${systems(s, this.urgent.rooms)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button><button class="row" data-do="coverage" aria-pressed="${coverageOn()}"><span>Ranges and sight</span><b>${coverageOn() ? 'On' : 'Off'}</b></button>${button('rename', 'Rename ship')}`,
+          body: `${systems(s, this.urgent.rooms)}${sharingControl(s)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button><button class="row" data-do="coverage" aria-pressed="${coverageOn()}"><span>Ranges and sight</span><b>${coverageOn() ? 'On' : 'Off'}</b></button>${button('rename', 'Rename ship')}`,
           foot: button('construction', 'Construction', 'build'),
         };
       case 'construction':
@@ -1770,6 +1778,7 @@ export class Bridge {
           title: 'Construction',
           wide: true,
           body: `
+        ${productionControls(v, s)}
         ${siteBill(v, id, s)}
         ${Object.entries(s.ghosts)
           .map(([k, m]) => button('module:' + k, plannedRoom(m)))

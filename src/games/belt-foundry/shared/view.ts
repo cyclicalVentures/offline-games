@@ -219,6 +219,19 @@ export interface OwnShipView extends ShipBase {
   target: ShipId | null;
   /** Bots bring in loose goods floating near this ship. */
   collect: boolean;
+  privateStock?: true;
+  /** Host forecast for the committed plan, including intermediate ingredients. */
+  materials?: {
+    needed: Stock;
+    aboard: Stock;
+    nearby: Stock;
+    depot: Stock;
+    incoming: Stock;
+    missing: Stock;
+    batches: Stock;
+    machine?: { ship: ShipId; module: ModuleId; tier: Tier };
+    queue?: { made: number; paused: boolean; waiting: boolean };
+  };
   /** What its bots can reach through an airlock right now. */
   /** `station` is the number of the one that its bots can cross to. */
   near: { ships: ShipId[]; station: number | null; wrecks?: RockId[] };
@@ -315,6 +328,7 @@ export interface OwnModuleView {
   /** Finished goods waiting for a bot. */
   output?: Stock;
   fab?: {
+    queue?: { site: ShipId; manual: FabGood | null; limit: number | null; paused: boolean };
     good: FabGood | null;
     /** What it is set up for, or is being set up for. It keeps that without a recipe too. See `changeTime`. */
     set: FabGood | null;

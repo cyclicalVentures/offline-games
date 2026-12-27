@@ -11,6 +11,7 @@ import { runFreight } from './freight';
 import { runIndustry } from './industry';
 import { notify } from './notices';
 import { runPhysics } from './physics';
+import { runProduction } from './production';
 import { runQuasar } from './quasar';
 import { runRefits } from './refit';
 import { runRivals } from './rivals';
@@ -34,6 +35,7 @@ export function step(state: State) {
   runSight(state);
   runCombat(state);
   runQuasar(state);
+  runProduction(state);
   runIndustry(state);
   runCrew(state);
   runFirms(state);

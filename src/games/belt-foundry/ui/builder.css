@@ -511,3 +511,21 @@
     letter-spacing: -0.015em;
   }
 }
+
+.bf .build-queue .part-balance {
+  padding-block: 8px;
+  border-block-end: 1px solid var(--edge);
+}
+.bf .build-queue dl {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 5px 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.bf .build-queue dt {
+  font-size: 0.78em;
+}
+.bf .build-queue dd {
+  margin: 0;
+}

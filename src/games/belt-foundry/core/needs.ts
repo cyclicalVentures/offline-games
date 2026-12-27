@@ -1,6 +1,6 @@
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
 import { BATCHES, BINS, KINDS, SHELF, STEEL, bag, total, type Bag } from './bag';
-import { atStation, freeAtDepot, open, queueOf, reservedFor, type Place } from './building';
+import { freeAtDepot, open, queueOf, type Place } from './building';
 import { colonyAt, dealLeft } from './colony/deals';
 import { peopleOn } from './colony/folk';
 import {
@@ -18,11 +18,12 @@ import {
   type Claims,
 } from './claims';
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
-import { hasInputs, underLimit } from './industry';
+import { hasInputs, hasSpace, underLimit } from './industry';
 import { storedBy } from './market';
+import { batchShort, Materials } from './materials';
 import { inPieces } from './floor';
 import { inReach, sent } from './claiming';
-import { calm, carriedIn, lockGap } from './moves';
+import { calm, carriedIn, gets, lockGap, serviceOf } from './moves';
 import { rockOf } from './rocks';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
 import { braced, inFight } from './staff';
@@ -64,7 +65,8 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
   const batchOf = (part: Part) => BATCHES[part.fab!.good!]!;
   const loaded = (part: Part, g: number) => part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
   const asking = fabs
-    .filter((p) => p.fab!.good !== null && working(p) && (p.fab!.left || underLimit(state, hull, p)))
+    .filter((p) => p.fab!.good !== null && working(p) && !p.fab!.queue?.paused &&
+      (p.fab!.queue ? !p.fab!.left && underLimit(state, hull, p) : p.fab!.left || underLimit(state, hull, p)))
     .sort((a, b) => ORDER[a.priority] - ORDER[b.priority] || (a.fab!.left ? 1 : 0) - (b.fab!.left ? 1 : 0) || a.id - b.id);
   for (const part of fabs) {
     if (!part.fab!.gives) continue;
@@ -109,12 +111,12 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
   });
   // What is left goes to those that wait for something else, and then into second batches.
   for (const part of short) if (!part.fab!.gives) fetch(part, 1);
-  for (const part of takers) if (!part.fab!.gives) fetch(part, BATCHES_KEPT);
+  for (const part of takers) if (!part.fab!.gives && !part.fab!.queue) fetch(part, BATCHES_KEPT);
   return share;
 }
 
 /** Everything waiting to be carried or mended on a hull, and in new hulls beside it. Unsorted. */
-export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
+export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, materials = new Materials(state, corp, claims)): Need[] {
   const list: Need[] = [];
   const wreck = hull.claim === undefined ? null : rockOf(state, hull.claim);
   // The ship may still be on its way there.
@@ -124,7 +126,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   const fight = inFight(state, hull),
     shields = braced(state, hull);
   const still = calm(hull);
-  const saved = reservedFor(state, corp, claims);
+  const saved = materials.saved;
   const held = saved.get(hull.id);
   const shares = shareOut(state, hull, claims, held);
   const pool = freeAboard(hull, claims);
@@ -136,13 +138,32 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       .filter((p) => p !== but && freeIn(claims, p, good) > 0)
       .map((p) => at(hull, p));
   const outside = (good: number): Spot[] => [
-    ...near.flatMap((h) =>
+    ...near.filter((h) => materials.spare(h, good) > 0).flatMap((h) =>
       sources(h)
         .filter((p) => freeIn(claims, p, good) > 0)
         .map((p) => at(h, p)),
     ),
-    ...(station !== null && freeAtDepot(state, corp, claims, station, good) > 0 ? [{ station }] : []),
+    ...(station !== null && !state.world.stations[station].colony && materials.depot(station, good) > 0 ? [{ station }] : []),
   ];
+  // Only the next batch or the next magazine load may borrow. Local jobs
+  // already cover their share and keep the normal two-batch buffer.
+  const borrow = (part: Part, g: number, missing: number, local: number, score: number) => {
+    let n = missing - local;
+    if (missing > 0 && local > 0 && inPieces(plan)) {
+      const goals = serviceOf(hull, part);
+      const accessible = sources(hull).reduce((sum, p) =>
+        sum + (p !== part && gets(hull, p, goals) ? freeIn(claims, p, g) : 0), 0);
+      n = missing - Math.min(local, accessible);
+    }
+    if (n <= 0 || !still || (!near.length && station === null) || part.leaving) return;
+    const from = outside(g);
+    if (!from.length) return;
+    for (let i = 0; i * CARRY < n; i++)
+      list.push({
+        key: `x${part.id}.${g}.${i}`, task: 'supply', good: g, n: Math.min(CARRY, n - i * CARRY),
+        from: null, sources: from, to: at(hull, part), score: score + RANK[part.priority] - i * 50, urgent: part,
+      });
+  };
 
   // Energy. Battery rooms come first, and a reactor gives only what they cannot.
   const packets = (list: Part[]) => list.filter((p) => p.energy - (claims.packetsOut.get(p.id) ?? 0) >= PACKET);
@@ -239,10 +260,12 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     if (!share || part.fab!.gives) continue;
     const batch = BATCHES[good!]!;
     const starved = !hasInputs(part);
+    const collect = (near.length || station !== null) && underLimit(state, hull, part) && hasSpace(part);
     for (let g = 0; g < KINDS; g++) {
       if (!batch.inputs[g]) continue;
       const loaded = part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
       const want = share[g];
+      if (collect) borrow(part, g, batchShort(part, claims, g), want, 590);
       // Half a load is only worth the walk when the next batch needs it.
       if (want <= 0 || (loaded >= batch.inputs[g] && want < Math.min(CARRY, batch.inputs[g]))) continue;
       const from = aboard(g, part);
@@ -267,6 +290,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     const loaded = part.input![STEEL] + (claims.into.get(part.id)?.[STEEL] ?? 0);
     const spare = pool[STEEL] - (fight ? 0 : reserve[STEEL]);
     const want = Math.min(bin - loaded, spare);
+    if (fight) borrow(part, STEEL, Math.min(bin, CARRY) - loaded, Math.max(0, want), 1230);
     if (want <= 0 || (bin - loaded < CARRY && loaded > 0)) continue;
     const from = aboard(STEEL, part);
     for (let i = 0; i * CARRY < want && from.length; i++)
@@ -422,13 +446,13 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     /** What may be fetched from outside a site. The core of a new ship may also take what is held for it. */
     const freeOf = new Map(near.map((h) => [h.id, freeAboard(h, claims)]));
     const spare = (key: Place, free: number, g: number, core: boolean) => Math.max(0, free - (core ? 0 : (saved.get(key)?.[g] ?? 0)));
-    const inHull = (h: Hull, g: number, core: boolean) => spare(h.id, h === hull ? pool[g] : freeOf.get(h.id)![g], g, core);
+    const inHull = (h: Hull, g: number, core: boolean) => materials.spare(h, g, core);
     for (const site of sites) {
       const core = site.foundation;
       const local = site !== hull && corp.bots.some((b) => b.home === site.id) && open(site);
       const depot = station !== null && (!local || stationBy(state, site) !== station) ? station : null;
       const inDepot = (g: number) =>
-        depot === null ? 0 : spare(atStation(depot), freeAtDepot(state, corp, claims, depot, g), g, core);
+        depot === null || state.world.stations[depot].colony ? 0 : materials.depot(depot, g, core);
       const direct = local ? neighbours(state, site) : [];
       const others = [hull, ...near].filter((h) => h !== site && !direct.includes(h));
       if (local && depot === null && !others.length) continue;
@@ -445,7 +469,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           // In a ship in pieces, what is aboard may lie where nobody gets to it.
           if (!first || inPieces(planOf(hull))) {
             for (const h of ghost.lost ? [site, ...others] : others)
-              if ((h !== hull || !first) && inHull(h, g, core)) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
+              if ((h !== hull || !first) && (h === site ? here[g] : inHull(h, g, core))) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
             if (depot !== null && inDepot(g)) from.push({ station: depot });
           }
           first ||= from.length;
