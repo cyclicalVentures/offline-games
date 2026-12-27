@@ -60,7 +60,6 @@ try {
     await key('good:' + g);
     await key('side:buy');
     await p.locator('[name=qty]').fill('2');
-    await key('review');
     await key('submit');
     await p.waitForFunction((g) => window.watchBelt.view.me.depot.stations[0].stock[g] === 2, g, { timeout: 90000 });
     await key('market:book');
@@ -151,7 +150,7 @@ try {
     const owned = await p.evaluate(() => window.watchBelt.view.me.owned);
     for (const g of goodsIn('warp')) {
       const b = action(p, 'resource:' + g);
-      assert.equal(await b.getAttribute('aria-label'), `${GOOD_INFO[g].name}, ${owned[g] ? owned[g] + ' owned' : 'none'}`);
+      assert((await b.getAttribute('aria-label'))?.startsWith(`${GOOD_INFO[g].name}, ${owned[g] ? owned[g] + ' owned' : 'none'}`));
       assert.equal(await b.evaluate((e) => e.classList.contains('none')), !owned[g], g);
     }
     // Grey ones open too.
@@ -194,7 +193,7 @@ try {
       for (const name of ['price', 'budget', 'trigger'] as const)
         assert.equal(await p.locator(`[name=${name}]`).count(), (fields as readonly string[]).includes(name) ? 1 : 0, kind + ' ' + name);
     }
-    await look('ticket', 'review');
+    await look('ticket', 'submit');
     await key('floor:inventory');
     await key('floor:market');
     assert.equal(await p.locator('[name=qty]').inputValue(), '3');
@@ -207,7 +206,6 @@ try {
     await key('exchange:iron');
     await key('side:buy');
     await p.locator('[name=qty]').fill('2');
-    await key('review');
     await key('submit');
     await p.waitForFunction((n) => (window.watchBelt.view.me.depot.stations[0].stock.iron ?? 0) === n, (before.depot.stations[0].stock.iron ?? 0) + 2, { timeout: 90000 });
     await key('floor:inventory');

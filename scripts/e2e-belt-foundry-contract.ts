@@ -95,7 +95,6 @@ try {
   await key('side:buy');
   await p.locator('[name=qty]').fill('8');
   await p.locator('[name=budget]').fill('32');
-  await key('review');
   await snap('contract-review');
   await key('submit');
   const commands = await log();

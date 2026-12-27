@@ -1,5 +1,5 @@
 import { BED_SPOTS, DAY, FULL, LIFE, LOCKER_SPOTS, NEEDS, PER_MINUTE, POINT, VITAL, spotIn, ticks, type PersonNeed } from '../../shared';
-import { claimsOf, freeIn } from '../claims';
+import { claimsFor, freeIn } from '../claims';
 import { hullOf, partOf, planOf, sound, working } from '../hull';
 import { ACROSS, goTo, halt, timeTo } from '../moves';
 import { take } from '../store';
@@ -183,7 +183,7 @@ function again(state: State, p: Walker, wait = 0) {
 
 /** A storage room with some of a good that no bot has been promised, and a way to it inside. */
 function larder(state: State, hull: Hull, p: Walker, good: number): { part: number; good: number } | null {
-  const claims = claimsOf(state.corps[hull.owner]);
+  const claims = claimsFor(state, state.corps[hull.owner]);
   let best: Part | null = null,
     least: number = ACROSS;
   for (const part of planOf(hull).stores) {
@@ -213,7 +213,7 @@ function snack(state: State, hull: Hull, p: Walker, errand: Extract<Errand, { do
   if (!part?.store) return again(state, p);
   const { w, h } = { w: 0.5, h: 0.5 };
   if (!walkTo(state, hull, p, part, { x: w, y: h })) return;
-  const claims = claimsOf(state.corps[hull.owner]);
+  const claims = claimsFor(state, state.corps[hull.owner]);
   const some = (good: number, n: number) => {
     const taken = take(part, good, Math.min(n, freeIn(claims, part, good)));
     state.ledger.consumed[good] += taken;

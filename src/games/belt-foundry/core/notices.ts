@@ -20,7 +20,15 @@ export function notify(state: State, seat: number, entry: Omit<Entry, 'id' | 'ti
         n.rock === entry.rock &&
         n.seat === entry.seat &&
         n.n === entry.n));
-  if (corp.notices.some((n) => state.tick - n.tick < (quiet || REPEAT) && same(n))) return;
+  if (entry.order) {
+    if (!corp.human) return;
+    // A single cumulative fill row per order. Give each update a fresh unread number.
+    // Keep a stop's trigger separate, even when it executes in this very tick.
+    if (entry.code === 'orderPartial' || entry.code === 'orderFilled') {
+      const i = corp.notices.findIndex((n) => n.code === 'orderPartial' && n.order?.id === entry.order!.id);
+      if (i >= 0) corp.notices.splice(i, 1);
+    }
+  } else if (corp.notices.some((n) => state.tick - n.tick < (quiet || REPEAT) && same(n))) return;
   const line: Entry = { id: corp.nextNotice++, tick: state.tick, code: entry.code, urgent: entry.urgent };
   // Leave absent fields out, so a saved match stays plain JSON.
   for (const [key, value] of Object.entries(entry))

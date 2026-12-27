@@ -39,7 +39,6 @@ async function acquire(needed: Stock) {
     await key('exchange:' + good);
     await key('side:buy');
     await p.locator('[name=qty]').fill(String(n));
-    await key('review');
     await key('submit');
     await p
       .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stations[0].stock[good] === n, { good, n }, { timeout: 90000 })

@@ -25,11 +25,10 @@ async function buy() {
     .locator('.estimate')
     .filter({ hasText: 'Estimated fill ' + n + '/' + n })
     .waitFor({ timeout: 45000 });
-  await key('review');
   await key('submit');
   await p
     .locator('.toast')
-    .filter({ hasText: 'Filled ' + n + ' ·' })
+    .filter({ hasText: 'Bought ' + n + ' ' })
     .waitFor();
   // It comes back to the panel it was opened from.
   await key('leaveMarket');

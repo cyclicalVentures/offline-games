@@ -109,7 +109,78 @@ function title(n: Notice, v?: View) {
       return words(code).replace('No energy', 'Power low');
   }
 }
-export const noticeText = (n: Notice, v?: View) =>
+const credits = (cents: number) => fmt(cents / CREDIT) + ' cr';
+
+function orderText(n: Notice, brief = false) {
+  const order = n.order;
+  if (!order || !n.good) return;
+  const { id, side, qty, cash, hit, cut } = order;
+  const name = GOOD_INFO[n.good].name;
+  const buy = side === 'buy';
+  const label = (buy ? 'Buy' : 'Sell') + ' #' + id;
+  if (n.code === 'stopTriggered' && hit !== undefined)
+    return (buy ? 'Buy' : 'Sell') + ' stop #' + id + ' triggered · ' + name + ' at ' + credits(hit) +
+      (brief ? '' : ' · Threshold ' + credits(n.price!));
+  if (n.code === 'orderCut')
+    return label + ' · ' + name + ' · No fill' + (cut && !brief ? ' · ' + UNFILLED_WORDS[cut] : '');
+  if (cash === undefined || !n.n) return;
+  const partial = n.n < qty;
+  const result = (buy ? 'Bought ' : 'Sold ') + n.n + (partial ? '/' + qty : '') + ' ' + name +
+    ' · ' + (buy ? 'Paid ' : 'Received ') + credits(cash);
+  const rest = cut ? ' · ' + (qty - n.n) + ' unfilled. ' + UNFILLED_WORDS[cut] : '';
+  if (brief) return result + rest;
+  return (partial ? 'Partial #' : 'Filled #') + id + ' · ' + result + ' · Avg ' + credits(cash / n.n) + rest;
+}
+
+/** Only the read and seen counters live on this phone. The host owns each seat's actual alert history. */
+export class Alerts {
+  private key: string;
+  private read = 0;
+  private seen = 0;
+  private partial = new Map<number, number>();
+
+  constructor(v: View) {
+    this.key = 'belt-foundry.alerts.' + JSON.stringify([v.match, v.seat]);
+    this.seen = Math.max(0, ...Object.keys(v.feed).map(Number));
+    try {
+      const [read, seen] = JSON.parse(localStorage.getItem(this.key) ?? '[]');
+      if (Number.isSafeInteger(read)) this.read = read;
+      if (Number.isSafeInteger(seen)) this.seen = Math.max(this.seen, seen);
+    } catch {}
+  }
+  private save() {
+    try { localStorage.setItem(this.key, JSON.stringify([this.read, this.seen])); } catch {}
+  }
+  count(v: View) {
+    return Object.entries(v.feed).filter(([id, n]) => +id > this.read && n.urgent).length;
+  }
+  open(v: View) {
+    this.read = Math.max(this.read, ...Object.keys(v.feed).map(Number));
+    this.save();
+  }
+  /** Never toast the initial snapshot, a repeated patch, or a burst of partial fills on one order. */
+  update(v: View) {
+    const fresh = Object.entries(v.feed).filter(([id, n]) => +id > this.seen && n.order);
+    if (!fresh.length) return;
+    this.seen = +fresh.at(-1)![0];
+    this.save();
+    if (v.result) return;
+    const interval = 5 * TICK_RATE;
+    for (const [id, tick] of this.partial) if (v.tick - tick >= interval) this.partial.delete(id);
+    const lines = new Map<number, string>();
+    for (const [, n] of fresh) {
+      const { id } = n.order!;
+      if (v.tick - n.tick >= interval || (n.code === 'orderPartial' && this.partial.has(id))) continue;
+      if (n.code === 'orderPartial') this.partial.set(id, n.tick);
+      const text = orderText(n, true);
+      if (text) lines.set(id, (lines.has(id) ? 'Stop #' + id + ' triggered · ' : '') + text);
+    }
+    if (lines.size > 1) return lines.size + ' market orders updated · See Alerts';
+    return lines.values().next().value;
+  }
+}
+
+export const noticeText = (n: Notice, v?: View) => orderText(n) ??
   [
     title(n, v),
     n.code === 'minutesLeft' || n.code === 'extended' ? '' : n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,

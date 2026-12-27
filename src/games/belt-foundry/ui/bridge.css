@@ -369,16 +369,28 @@
 .bf .console .choices button {
   justify-content: flex-start;
 }
-.bf .console .stock-pair {
+.bf .haul-grid {
   display: grid;
-  grid-template-columns: 1fr 2.2fr 1fr;
-  padding-inline: 5px;
+  grid-template-columns: minmax(0, 1fr) minmax(212px, 1fr);
+  gap: 6px 10px;
+  align-items: start;
 }
-.bf .stock-pair span:first-child {
-  text-align: left;
+.bf .haul-grid .stack {
+  gap: 5px;
 }
-.bf .stock-pair span:last-child {
+.bf .haul-grid button.row {
+  padding-inline: 6px;
+}
+.bf .haul-grid button.row small {
   text-align: right;
+}
+.bf .haul-count {
+  position: sticky;
+  top: 0;
+}
+.bf .sheet .haul-count .step {
+  max-width: none;
+  width: 147px;
 }
 .bf .sheet .step {
   max-width: 64%;
@@ -559,7 +571,7 @@
   .bf .console {
     --side: min(315px, 51vw);
   }
-  .bf .console .hud [data-do='alerts'],
+  .bf .console .hud [data-do='alerts']:not(.warn),
   .bf .hud .vessel svg:first-child {
     display: none;
   }
@@ -598,6 +610,9 @@
   }
 }
 @media (max-width: 620px) {
+  .bf .console .orders > button:not([title], .systems) {
+    padding-inline: 2px;
+  }
   .bf .console .orders:not(.collapsed) {
     max-width: calc(100% - var(--leftPad) - var(--rightPad));
     overflow: auto;
@@ -634,7 +649,7 @@
     display: none;
   }
   .bf .console.inspecting .orders {
-    visibility: hidden;
+    display: none;
   }
 }
 .bf.keyboard .console .sheet {
@@ -812,6 +827,59 @@
 .bf .inventory .listing > .actions button,
 .bf .inventory .detail > .actions button {
   width: 100%;
+}
+.bf .valuation {
+  display: grid;
+  gap: 3px;
+  font-size: var(--size-meta);
+  font-variant-numeric: tabular-nums;
+}
+.bf .valuation > .row:first-child {
+  font-size: var(--size-section);
+}
+.bf .resource-line {
+  display: flex;
+  gap: 4px;
+}
+.bf .resource-line button {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  font-size: var(--size-meta);
+  flex-direction: column;
+  gap: 2px;
+}
+.bf .resource-line .value-row {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  align-items: stretch;
+}
+.bf .value-row .line {
+  flex-wrap: wrap;
+  gap: 2px 5px;
+}
+.bf .value-row .line > span:last-child {
+  margin-left: auto;
+}
+.bf .value-row .bf-badge {
+  width: 22px;
+  height: 20px;
+}
+.bf .resource-line .row-trade {
+  min-width: 52px;
+  max-width: 24%;
+  overflow-wrap: anywhere;
+}
+.bf .resource-line .none {
+  color: var(--sub);
+  background: transparent;
+}
+.bf .valuation .tabs {
+  margin-block: 3px;
+}
+.bf .value-detail {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--edge);
 }
 .bf .where {
   display: flex;

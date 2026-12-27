@@ -139,7 +139,6 @@ try {
   assert.equal(await p.locator('[name=price]').count(), 0);
   await p.locator('[name=qty]').fill(String(qty));
   await p.locator('[name=budget]').fill(String(budget / 100));
-  await key('review');
   await snap('budget');
   await key('submit');
   await p

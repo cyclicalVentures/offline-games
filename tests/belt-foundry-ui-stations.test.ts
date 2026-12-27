@@ -152,7 +152,7 @@ describe('one market for two stations', () => {
     expect(all).toContain(`pickup:steel:${near}`);
     expect(text(all)).toContain(`Fetch 7 wire from Depot ${far + 1}`);
   });
-  it('a transfer names the station that is meant, and the one the ship is at counts more', () => {
+  it('keeps an explicitly chosen depot when a different one comes into reach', () => {
     const own = holding({ steel: 9 }, { steel: 2 });
     const s = own.ships[ship];
     if (!s.own) throw Error('own ship');
@@ -161,7 +161,37 @@ describe('one market for two stations', () => {
     expect(text(haul.foot(own, ship, s))).toContain(`Fly to Depot ${far + 1}`);
     s.near.station = near;
     haul.receive = true;
+    expect(haul.maximum(own, ship)).toBe(2);
+    expect(text(haul.html(own, ship, s))).toContain('Ready for pickup');
+    expect(haul.foot(own, ship, s)).toMatch(/data-do="sendTransfer"[^>]*disabled/);
+    haul.station = undefined;
     expect(haul.maximum(own, ship)).toBe(9);
+  });
+  it('shows depot and ship holds separately and never substitutes another ship on departure', () => {
+    const own = holding({ steel: 5 }, { steel: 8 });
+    const first = own.ships[ship];
+    if (!first.own) throw Error('own ship');
+    own.me.depot.stations[near].held = { steel: 2 };
+    first.near.station = near;
+    first.cargo.held = { steel: 9 };
+    const second = structuredClone(first);
+    second.name = 'Second';
+    own.ships[255] = second;
+    const { m, item, all } = ticket(own, false);
+    m.source(item, all, ship, near);
+    m.qty = 10;
+    expect(m.command(item, all)).toEqual({ type: 'sellCargo', station: near, ship, good: 'steel', qty: 10, aboard: 7, limit: null, stop: null });
+    const html = text(m.ticket(item, 0, 7, all));
+    expect(html).toContain('3 ready + 7 from ' + first.name);
+    expect(html).toContain('2 at depot · 18 aboard');
+    expect(m.preview(item, 0, 6, all).problem).toContain('Depot full');
+    first.near.station = null;
+    const changed = m.item(instruments(own));
+    expect(m.preview(changed, 0, 7, all).problem).toContain('Choose a ship');
+    m.ship = 255;
+    expect(m.command(changed, all)).toMatchObject({ ship: 255, aboard: 7 });
+    m.qty = 3;
+    expect(m.command(changed, all)).toMatchObject({ type: 'placeOrder', side: 'sell', qty: 3 });
   });
 });
 

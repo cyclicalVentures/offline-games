@@ -58,12 +58,12 @@ import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 14;
+export const SCHEMA = 15;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14];
 
 export interface Setup {
   match: string;
@@ -87,6 +87,12 @@ export function upgrade(state: State) {
     if (state.world.stations.length > 1) joinBooks(state);
   }
   if (state.schema < 14) state.mode = 'warp';
+  // Older hosts must not resume a save with staged sales as ordinary transfers.
+  // Preserve stock, holds, freight and past upgrades. Each player has one shared account.
+  if (state.schema < 15) {
+    for (const account of state.accounts)
+      if (account.kind === 'corp') account.capacity = Math.max(account.capacity, DEPOT_CAPACITY);
+  }
   state.schema = SCHEMA;
 }
 /** It had one depot, which is its only station now. */

@@ -56,6 +56,13 @@ export function quote(book: BookView, side: Side, station: number, qty: number, 
   return result;
 }
 
+/** The public ladder stays intact. This seat can sell only into the prefix before its first bid. */
+export function sellBook(view: View, good: Good): BookView {
+  const eligible = view.me.liquidation?.bids[good];
+  const book = view.market[good];
+  return eligible ? { ...book, bids: eligible.levels } : book;
+}
+
 /** What buying a list of parts for one station would cost now, and what nobody is selling. */
 export function quoteStock(view: Pick<View, 'market'>, station: number, stock: Stock) {
   let cash = 0;
