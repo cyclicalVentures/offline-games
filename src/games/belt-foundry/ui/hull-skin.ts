@@ -291,17 +291,22 @@ export function doors(c: Pen, skin: HullSkin, s: number) {
 // never camera transforms, bot positions or hit testing. Animated parts,
 // readouts, carried packets and workers are composited above this layer.
 export class DeckLayer {
-  private cached?: { skin: HullSkin; density: number; image: HTMLCanvasElement };
-  draw(c: Pen, skin: HullSkin, s: number, paint: (pen: Pen) => void) {
+  private cached?: { skin: HullSkin; density: number; detailed: boolean; image: HTMLCanvasElement };
+  draw(c: Pen, skin: HullSkin, s: number, paint: (pen: Pen) => void, cabins = false) {
     const { x, y, w, h } = skin.bounds;
-    const density = 16 * Math.ceil(s / 8);
+    // Passenger decks can span hundreds of rooms at overview zoom. Fit the
+    // static layer into the same budget, retaining near-retina resolution.
+    const detailed = s >= 23; // corridor grates appear at this zoom
+    const pixels = 2_000_000;
+    const ideal = 16 * Math.ceil(s / 8);
+    const density = cabins ? Math.min(ideal, Math.floor(Math.sqrt(pixels / ((w + 1) * (h + 1))))) : ideal;
     const width = (w + 1) * density,
       height = (h + 1) * density;
-    if (s < 23 || width * height > 2_000_000 || Math.max(width, height) > 4096) {
+    if (s < (cabins ? 16 : 23) || density < 1.8 * s || width * height > pixels || Math.max(width, height) > 4096) {
       paint(c);
       return;
     }
-    if (this.cached?.skin !== skin || this.cached.density !== density) {
+    if (this.cached?.skin !== skin || this.cached.density !== density || this.cached.detailed !== detailed) {
       const image = this.cached?.image ?? document.createElement('canvas');
       image.width = width;
       image.height = height;
@@ -309,7 +314,7 @@ export class DeckLayer {
       pen.translate((0.5 - x) * density, (0.5 - y) * density);
       pen.scale(density / s, density / s);
       paint(pen);
-      this.cached = { skin, density, image };
+      this.cached = { skin, density, detailed, image };
     }
     c.drawImage(this.cached.image, (x - 0.5) * s, (y - 0.5) * s, (w + 1) * s, (h + 1) * s);
   }

@@ -1,6 +1,7 @@
 import { GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, bomOf, buildableIn, type Family, type GameMode, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
 import { badge, stamp, stockKinds } from './atlas';
 import { lacking, type Funds } from './parts';
+import { shortName } from './presentation';
 import { effect, needsLine, span } from './stats';
 export { span } from './stats';
 import { esc, icon, tool, type Icon } from './icons';
@@ -91,7 +92,8 @@ function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, inFam
   const [does, reach] = [effect(t), span(t)];
   const { missing, bring } = spare ? lacking(cost, spare) : { missing: [], bring: [] };
   const short = !!(missing.length || bring.length);
-  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc((inFamily && size) || name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
+  const label = (inFamily && size) || shortName(MODULES[t]);
+  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(label)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
       ${tool('partInfo:' + t, 'About ' + name, 'info', 'plain')}</div>`;
 }
 function branch(f: Folder, view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds): string {

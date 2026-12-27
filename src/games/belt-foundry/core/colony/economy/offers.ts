@@ -14,10 +14,10 @@ export function costNow(book: Book | undefined, good: number): number {
   return Math.round((usual(good) * (1 + clamp(real / usual(good), 0.6, 1.8))) / 2);
 }
 
-const priceOf = (town: Town, good: number, usually: number) => town.plan?.offers.find((o) => o.good === good)?.base ?? usually;
+const priceOf = ({ plan }: Town, good: number) => plan?.offers.find((o) => o.good === good)?.base ?? usual(good);
 /** Money that is kept back for food and water, in cents. */
-export const reserve = ({ people, ...town }: Town) =>
-  Math.ceil(PLAN.reserve * people * (NEEDS.food * priceOf({ people, ...town }, FOOD, usual(FOOD)) + NEEDS.water * priceOf({ people, ...town }, WATER, usual(WATER))) * 1.3);
+export const reserve = (town: Town) =>
+  Math.ceil(PLAN.reserve * town.people * (NEEDS.food * priceOf(town, FOOD) + NEEDS.water * priceOf(town, WATER)) * 1.3);
 /** What it can spend on a good, or on people when there is no good. Food and water come before everything. */
 export const purse = (here: Here, good: number | null = null) =>
   Math.max(0, cashOf(here) - (good === FOOD || good === WATER ? 0 : reserve(here.town)));
@@ -97,23 +97,24 @@ export function trade(here: Here, offer: Offer): { n: number; cash: number } {
 
 /** Whether the colony takes people yet. */
 export const takesPeople = (tick: number) => tick >= FARE.opens * MINUTE;
-/** The base fare for somebody who comes after `ahead` others, in cents. */
-export function fareAfter(here: Here, ahead: number): number {
+/** The base fare for somebody who comes after `ahead` others, in cents. `money` is what it can spend on people. */
+export function fareAfter(here: Here, ahead: number, money = purse(here)): number {
   const { tick } = here.state;
   const { plan, learned, people, homes, strength } = here.town;
   if (!plan || !takesPeople(tick)) return 0;
-  const fare = 100 * fareNow({ minute: tick / MINUTE, people, homes, coming: plan.coming, learned, strength: strength / WHOLE, cash: purse(here) / 100 }, ahead);
+  const fare = 100 * fareNow({ minute: tick / MINUTE, people, homes, coming: plan.coming, learned, strength: strength / WHOLE, cash: money / 100 }, ahead);
   return Math.round(Math.max(Math.min(plan.person, fare), fare * FARE.least));
 }
 /** The same for the next people, in groups of about the same price. */
 export function faresNow(here: Here, most = 40): PriceTier[] {
   const tiers: PriceTier[] = [];
-  let money = purse(here);
+  const money = purse(here);
+  let left = money;
   for (let i = 0; i < most; i++) {
     // Whole credits are enough to read.
-    const base = Math.floor(fareAfter(here, i) / 100) * 100;
-    if (base <= 0 || base > money) break;
-    money -= base;
+    const base = Math.floor(fareAfter(here, i, money) / 100) * 100;
+    if (base <= 0 || base > left) break;
+    left -= base;
     const last = tiers.at(-1);
     if (last && last[0] - base < Math.max(100, last[0] * 0.08)) last[1]++;
     else tiers.push([base, 1]);

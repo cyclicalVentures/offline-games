@@ -10,7 +10,8 @@ import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { SHIPS } from './flight-lab';
-import { Scene, UNARMED, at, g } from './scene';
+import { renew } from '../../src/games/belt-foundry/ui/plan';
+import { Scene, UNARMED as FIRST, at, g } from './scene';
 
 const project = { bom: {} as never, prices: 2 };
 const billOf = (list: readonly Placed[]) => list.reduce((sum, m) => addStock(sum, bomOf(m.type, project)), {} as Stock);
@@ -19,7 +20,9 @@ const halls = (cells: [number, number][]) => cells.map(([x, y]) => at('corridor'
 const units = (s: Stock) => Object.values(s).reduce((a, b) => a + b, 0);
 
 /** The first ship with more storage rooms, far from anything else, and nothing aboard. */
-const YARD = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
+/** As it is built today. */
+const UNARMED = { ...FIRST, modules: renew(FIRST.modules) };
+const YARD = [...FIRST.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
 function yard(cargo: Stock) {
   const scene = new Scene();
   const near = scene.ship(YARD);

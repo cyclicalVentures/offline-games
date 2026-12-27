@@ -1,5 +1,5 @@
 import { COLONY_PRICES, COLONY_STARTER, addStock, bomOf, type ModuleType, type Placed, type Stock } from '../../../shared';
-import { down, put, type Step } from '../growth';
+import { down, put, shipAfter, type Step } from '../growth';
 
 /**
  * How the ship of a colony rival can grow. It begins with the ship that everybody has, and nothing of that ever has to move
@@ -56,8 +56,29 @@ export const OPTIONS: readonly Option[] = [
 export const optionBy = (name: string) => OPTIONS.find((o) => o.name === name);
 
 const same = (a: Placed, b: Placed) => a.type === b.type && a.x === b.x && a.y === b.y;
+/** Plans that it worked out already. They are always the same, and only looked at. */
+const PLANS = new Map<string, readonly Step[]>();
 /** The ship with these steps on it, in this order. Two steps may both name a piece of corridor or the new place of the beam. It is there once. */
-export function planOf(names: readonly string[]): Step[] {
+export function planOf(names: readonly string[]): readonly Step[] {
+  const key = names.join('+');
+  let plan = PLANS.get(key);
+  if (!plan) {
+    plan = laidOut(names);
+    if (PLANS.size >= MOST_PLANS) PLANS.clear();
+    PLANS.set(key, plan);
+  }
+  return plan;
+}
+const MOST_PLANS = 200;
+/** What such a plan is once it stands. */
+const SHIPS = new WeakMap<readonly Step[], readonly Placed[]>();
+export function shipOf(names: readonly string[]): readonly Placed[] {
+  const plan = planOf(names);
+  let ship = SHIPS.get(plan);
+  if (!ship) SHIPS.set(plan, (ship = shipAfter(plan)));
+  return ship;
+}
+function laidOut(names: readonly string[]): Step[] {
   const there: Placed[] = [];
   return [FIRST, ...OPTIONS.filter((o) => names.includes(o.name)).sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name))].map((step) => {
     const modules = step.modules.filter((m) => !there.some((t) => same(t, m)));

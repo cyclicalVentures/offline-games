@@ -2,7 +2,7 @@ import {
   LIFE, MODULES, NEEDS, TICK_RATE, personName,
   type LifeView, type OwnModuleView, type OwnShipView, type PersonView, type View,
 } from '../../shared';
-import { button, esc, fmt, icon } from '../icons';
+import { button, esc, fmt, icon, tool } from '../icons';
 import { displayTime, words } from '../presentation';
 import { meter, type SheetData } from '../widgets';
 
@@ -77,6 +77,8 @@ export function passengerSheet(v: View, ship: number, s: OwnShipView, selected?:
     if (!p) return { title: 'Passenger', body: '<p>No longer on this ship.</p>', foot };
     const { berth, at, suit } = p;
     const room = at && s.modules[at.module];
+    const cabin = berth?.ship === ship && s.modules[berth.module] &&
+      button('module:' + berth.module, 'Cabin #' + berth.module + ' · Berth ' + (berth.bed + 1), 'people');
     return {
       title: personName(p.looks),
       body: `<div class="row"><b>${activity[p.doing]}${p.until && p.until > v.tick ? ' · ' + seconds(v.tick, p.until) + 's' : ''}</b>
@@ -87,9 +89,9 @@ export function passengerSheet(v: View, ship: number, s: OwnShipView, selected?:
           return `<span class="${n < LIFE.mood.low ? 'coral' : ''}">${needs[key]}</span>${meter(n, 100, needs[key])}<b>${n}%</b>`;
         }).join('')}</div>
         ${suit !== undefined ? `<b class="gold">Suit air · ${seconds(v.tick, suit)}s left</b>` : ''}
-        ${foot}
-        ${room ? button('module:' + at.module, MODULES[room.type].name, 'inspect') : ''}
-        ${berth?.ship === ship && s.modules[berth.module] ? button('module:' + berth.module, 'Cabin #' + berth.module + ' · Berth ' + (berth.bed + 1), 'people') : '<small>No berth assigned.</small>'}`,
+        ${room && at.module !== berth?.module ? button('module:' + at.module, MODULES[room.type].name, 'inspect') : ''}
+        ${cabin ? '' : '<small>No berth assigned.</small>'}`,
+      foot: cabin ? tool('passengers', 'All passengers', 'back') + cabin : foot,
     };
   }
   const { air, health, happiness, taken, berths, free, people, food, water } = life;

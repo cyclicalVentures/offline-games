@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { CELL, MODULES, type ModuleType, type OwnShipView, type View } from '../../src/games/belt-foundry/shared';
+import { CELL, MODULES, buildableIn, type ModuleType, type OwnShipView, type View } from '../../src/games/belt-foundry/shared';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
@@ -142,7 +142,7 @@ it('takes work back and forth over a change of the ship', () => {
 });
 
 it('never takes away or doubles a room that the player left alone, whatever happens meanwhile', () => {
-  const types = (Object.keys(MODULES) as ModuleType[]).filter((t) => MODULES[t].group !== 'project');
+  const types = buildableIn('warp').filter((t) => MODULES[t].group !== 'project');
   const seen = { followed: 0, sent: 0, refused: {} as Record<string, number> };
   for (let seed = FROM; seed < FROM + SEEDS; seed++) {
     let r = seed * 7919;

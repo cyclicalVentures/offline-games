@@ -143,14 +143,34 @@ export function tradeAtColony(
 /** For the results. */
 export const dealingsOf = (_: State, { town }: ColonyState, seat: number): Dealings => town.dealings[seat];
 
+/**
+ * All that the prices of a moment come from. Whatever else they should depend on one day has to be in this list too. Plans are
+ * replaced and never changed, but for the people in `coming`.
+ */
+const basisOf = (here: Here): unknown[] => {
+  const { plan, learned, people, homes, strength } = here.town;
+  return [here.state.tick, plan, plan?.coming, learned.fare, people, homes, strength, cashOf(here), ...(plan?.offers ?? []).map((o) => stockOf(here, o.good))];
+};
+/** The last prices of each colony. Everybody who looks in the same moment sees the same ones, so they are worked out once. */
+const quoted = new WeakMap<Town, { basis: unknown[]; quotes: ColonyQuotes }>();
+/** Prices for everything, as anybody could have them right now. Nobody may change what this returns. */
 export function quotesOf(state: State, colony: ColonyState): ColonyQuotes {
   const here = hereOf(state, colony);
+  const basis = basisOf(here);
+  const last = quoted.get(colony.town);
+  if (last && last.basis.length === basis.length && last.basis.every((v, i) => v === basis[i])) return last.quotes;
+  const quotes = quotesNow(here);
+  quoted.set(colony.town, { basis, quotes });
+  return quotes;
+}
+function quotesNow(here: Here): ColonyQuotes {
+  const { state, town } = here;
   const list = (goods: readonly number[], side: 'buy' | 'sell') =>
     Object.fromEntries(goods.flatMap((g) => {
       const tiers = tiersNow(here, g, side);
       return tiers.length ? [[GOODS[g], tiers] as [Good, PriceTier[]]] : [];
     }));
-  const made = colony.town.plan?.tick ?? 0;
+  const made = town.plan?.tick ?? 0;
   return {
     bids: list(IMPORTS, 'buy'),
     asks: list(EXPORTS.map((e) => e.good), 'sell'),

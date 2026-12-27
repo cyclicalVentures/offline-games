@@ -11,15 +11,15 @@ const FLOOR = 0.4;
 /** Units that a book it knows nothing of may still take. */
 const FEW = 12;
 
-const sum = (ladder: Ladder) => ladder.reduce((n, [, qty]) => n + qty, 0);
-
 /** Cents for `n` units, after `before` others were sold by the same plan. */
 export function proceeds(ladder: Ladder, good: Good, before: number, n: number): number {
   let cash = 0,
     skip = before,
-    rest = n;
+    rest = n,
+    sum = 0;
   for (const [price, qty] of ladder) {
     if (rest <= 0) return cash;
+    sum += qty;
     const there = qty - skip;
     skip = Math.max(0, skip - qty);
     if (there <= 0) continue;
@@ -29,7 +29,7 @@ export function proceeds(ladder: Ladder, good: Good, before: number, n: number):
   }
   if (rest <= 0 || !ladder.length) return cash;
   // The tail: the last price, falling as fast again as over the units in sight.
-  const wide = Math.max(FEW, sum(ladder));
+  const wide = Math.max(FEW, sum);
   const last = ladder[ladder.length - 1][0];
   const floor = GOOD_INFO[good].reference * FLOOR;
   if (last <= floor) return cash;

@@ -43,7 +43,7 @@ export const SMELTER: Blueprint = {
   modules: [
     put('airlock', -15, 0, 2),
     ...walk(0, -14, 13),
-    put('storage', -14, -2),
+    put('largeStorage', -14, -2),
     put('reactor', -14, 1, 2),
     put('quarters', -8, -2),
     put('command', -4, -2),
@@ -61,7 +61,7 @@ export const COMPONENTS: Blueprint = {
     ...walk(0, -12, 6),
     ...[1, 2, 3, 4, 5, 6, 7].map((y) => put('corridor', 6, y)),
     ...walk(8, -6, 6),
-    put('storage', -12, -2),
+    put('largeStorage', -12, -2),
     put('quarters', -2, -2),
     put('command', 3, -2),
     put('reactor', 7, 1),
@@ -76,7 +76,7 @@ export const POWERWORKS: Blueprint = {
   modules: [
     put('airlock', -14, 0, 2),
     ...walk(0, -13, 12),
-    put('storage', -13, -2),
+    put('largeStorage', -13, -2),
     put('reactor', -13, 1, 2),
     put('quarters', -7, -2),
     put('command', -3, -2),
@@ -96,7 +96,7 @@ export const PRACTICE_TARGET: Blueprint = {
   modules: [
     ...walk(0, -3, 0),
     put('command', -2, -2),
-    put('storage', -3, 1),
+    put('smallStorage', -2, 1),
     put('reactor', 1, -1),
     put('plating', 0, 1),
     put('plating', 0, -1),

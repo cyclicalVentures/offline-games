@@ -2,11 +2,12 @@
  * What a full table costs the host phone late in a match: every tick, every
  * view it makes and every byte it sends.
  *
- *   npx tsx tests/belt-foundry/table-bench.ts --humans 4 --rivals 4 [--minutes 40] [--seconds 60] [--colony]
+ *   npx tsx tests/belt-foundry/table-bench.ts --humans 4 --rivals 4 [--minutes 40] [--seconds 60] [--colony [--beds 20]]
  *
  * All companies are played by rivals until then, so that everybody has a grown
  * ship. After that the first ones count as people. The grown match is kept in
  * the folder BELT_GROWN, to compare two versions of the code on the same one.
+ * With --beds each of the people also has a passenger ship with so many aboard.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
@@ -15,7 +16,9 @@ import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { diff, rested, share, type Patch } from '../../src/games/belt-foundry/net/patch';
 import { encode, encodePoses } from '../../src/games/belt-foundry/net/wire';
-import type { View } from '../../src/games/belt-foundry/shared';
+import { perform } from '../../src/games/belt-foundry/core/orders';
+import { CELL, type View } from '../../src/games/belt-foundry/shared';
+import { liner, serve, shipAt, waiting } from './colony/people-ships';
 
 const option = (name: string, fallback: number) => {
   const i = process.argv.indexOf('--' + name);
@@ -24,13 +27,14 @@ const option = (name: string, fallback: number) => {
 const humans = option('humans', 4),
   rivals = option('rivals', 4),
   minutes = option('minutes', 40),
-  seconds = option('seconds', 60);
+  seconds = option('seconds', 60),
+  beds = option('beds', 0);
 const seats = humans + rivals;
 const mode = process.argv.includes('--colony') ? 'colony' : 'warp';
 
 function grown(): State {
   const folder = process.env.BELT_GROWN ?? '/tmp/belt-grown';
-  const file = `${folder}/${mode === 'colony' ? 'colony-' : ''}${seats}-${minutes}.json`;
+  const file = `${folder}/${mode === 'colony' ? `colony-${beds ? `${humans}x${beds}-` : ''}` : ''}${seats}-${minutes}.json`;
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as State;
   const state = newMatch({
     match: 'bench',
@@ -45,6 +49,14 @@ function grown(): State {
     for (const key of Object.keys(good) as (keyof typeof good)[]) good[key]! *= 20;
   while (state.tick < minutes * 600 && !state.result) step(state);
   if (state.result) throw Error('The match was over at tick ' + state.tick);
+  for (let seat = 0; beds && seat < humans; seat++) {
+    const ship = shipAt(state, seat % 2, liner(beds / 2), { water: 40, food: 40 }, seat);
+    ship.y += (seat >> 1) * 45 * CELL;
+    serve(state, ship);
+    waiting(state, beds, seat % 2);
+    perform(state, seat, { type: 'board', ship: ship.id, count: beds });
+  }
+  for (let i = 0; beds && i < 400; i++) step(state);
   mkdirSync(folder, { recursive: true });
   writeFileSync(file, JSON.stringify(state));
   return state;
