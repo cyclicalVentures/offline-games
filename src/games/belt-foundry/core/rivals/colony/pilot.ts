@@ -5,7 +5,7 @@ import { far, homeward, isSafe } from '../survey';
 import { unseen } from '../travel';
 import { dangers, healthOf } from '../war';
 import type { Facts, Ladder } from './facts';
-import { FRESH, rations } from './people';
+import { FRESH, joined, rations } from './people';
 import { ICE_EACH, goodsFrom, greedy, model, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
 import type { Program } from './program';
 import type { ColonySurvey } from './survey';
@@ -24,8 +24,13 @@ const JUST = 300;
 const FITTING = 1800;
 const LOADING = 900;
 const LANDING = 1800;
+/** It asks everybody to get off again after so long, and looks this often. */
+const AGAIN = 100;
+const LOOK = 20;
 /** Nobody came aboard for so long: something is wrong, and it carries no people for a while. */
 const NOBODY_CAME = 250;
+/** So long after it called them they show up in what it sees. */
+const CALLED = 25;
 const SHY = 1800;
 /** Close enough to a wreck. */
 const NEAR = 4 * CELL;
@@ -234,34 +239,40 @@ const DUTIES: Branches<Trip> = {
     const { station, people } = job.act;
     if (ship.near.station !== station) return underWay(s) ? [] : (mind.colony.job = null);
     const wait = view.tick - job.since;
+    if (job.stage === 'way') Object.assign(job, { stage: 'work', since: view.tick });
+    if (job.stage === 'work') {
+      // Everything for the trip is aboard before anybody is called, or they sit there without air while it still shops.
+      const { life } = ship;
+      const count = Math.min(people, life?.free ?? 0, view.colony!.waiting[station].count);
+      const all = facts.party.n + count;
+      if (count < 1 || wait > LOADING) {
+        if (count) mind.colony.shy = view.tick + SHY;
+        return (mind.colony.job = null);
+      }
+      const m = model(facts, s.program);
+      const way = trip(m, root(m), facts.colony) * LONGER + 30;
+      const { food, water } = provisions(m, root(m), joined(facts.party, { n: count, ...FRESH }), way) ?? { food: 0, water: 0 };
+      // Bots take some of it to the counters and to the generators. That is still there.
+      const there = (g: 'food' | 'water') => Object.values(ship.modules).reduce((n, room) => n + (room.fab ? 0 : (room.input?.stock[g] ?? 0)), ship.cargo.stock[g] ?? 0);
+      const stock: Stock = { water: Math.max(0, water - there('water')), food: Math.max(0, food - there('food')) };
+      // What is worth least goes ashore if food and water need its place. It is sold from there.
+      const ashore = carrying(s) ? {} : surplus(m, root(m), slotsFor(stock) - (ship.cargo.slots - ship.cargo.used));
+      for (const g of Object.keys(ashore) as Good[]) ashore[g] = Math.min(ashore[g]!, free(s, g));
+      const orders: Command[] = units(ashore) ? [{ type: 'transfer', from: id, to: 'depot', goods: ashore }] : [];
+      // Its machines make the rest of the water on the way.
+      const brewed = facts.ship.fabs.length ? s.stock.ice * RECIPES.water.output : 0;
+      const more = stockUp(s, station, { water: (ship.cargo.stock.water ?? 0) + Math.max(0, stock.water! - brewed), food: (ship.cargo.stock.food ?? 0) + stock.food! });
+      orders.push(...more.orders);
+      if (orders.length || !more.done || (life?.air.people ?? 0) < all) return orders;
+      Object.assign(job, { stage: 'back', since: view.tick });
+      return [{ type: 'board', ship: id, count }];
+    }
     const aboard = Object.values(view.colony!.people).filter((p) => p.berth?.ship === id);
-    const orders: Command[] = [];
-    if (job.stage === 'way') {
-      Object.assign(job, { stage: 'work', since: view.tick });
-      orders.push({ type: 'board', ship: id, count: people });
-    }
-    const m = model(facts, s.program);
-    const way = trip(m, root(m), facts.colony) * LONGER + 30;
-    const party = facts.party.n >= people ? facts.party : { ...facts.party, n: people };
-    const { food, water } = provisions(m, root(m), party.needs.some(Boolean) ? party : { ...party, ...FRESH }, way) ?? { food: 0, water: 0 };
-    // What is worth least goes ashore if food and water need its place. It is sold from there.
-    const need = slotsFor({ water: Math.max(0, water - (ship.cargo.stock.water ?? 0)), food: Math.max(0, food - (ship.cargo.stock.food ?? 0)) });
-    const ashore = carrying(s) ? {} : surplus(m, root(m), need - (ship.cargo.slots - ship.cargo.used));
-    for (const g of Object.keys(ashore) as Good[]) ashore[g] = Math.min(ashore[g]!, free(s, g));
-    if (units(ashore)) orders.push({ type: 'transfer', from: id, to: 'depot', goods: ashore });
-    // Its machines make the rest of the water on the way.
-    const brewed = facts.ship.fabs.length ? s.stock.ice * RECIPES.water.output : 0;
-    const goods = stockUp(s, station, { water: Math.max(0, water - brewed), food });
-    orders.push(...goods.orders);
-    if (orders.length) return orders;
-    const inside = aboard.filter((p) => p.state === 'aboard').length;
-    if (!aboard.length && job.stage === 'work' && wait > NOBODY_CAME) {
-      mind.colony.shy = view.tick + SHY;
-      return (mind.colony.job = null);
-    }
-    if (wait < LOADING && !(goods.done && inside === aboard.length && inside >= Math.min(people, inside + view.colony!.waiting[station].count))) return [];
+    if (wait < NOBODY_CAME && (wait < CALLED || aboard.some((p) => p.state === 'boarding'))) return [];
+    if (!aboard.length) mind.colony.shy = view.tick + SHY;
     mind.colony.job = null;
-    return inside < aboard.length ? [{ type: 'board', ship: id, count: 0 }] : null;
+    // Whoever has not left the station by then stays there.
+    return aboard.some((p) => p.place === 'depot') ? [{ type: 'board', ship: id, count: 0 }] : null;
   },
   rescue: (s) => {
     const { mind, view, ship, id, facts } = s;
@@ -308,7 +319,10 @@ const DUTIES: Branches<Trip> = {
       }
       return orders;
     }
-    const people = Object.values(view.colony!.people).some((p) => p.berth?.ship === id || p.state === 'leaving');
+    const passengers = Object.values(view.colony!.people).filter((p) => p.berth?.ship === id || p.state === 'leaving');
+    const people = passengers.length > 0;
+    // Whoever was still on the way to a bed did not hear it, and whoever was turned back may be taken now.
+    if (job.stage === 'work' && wait < LANDING && wait % AGAIN < LOOK && passengers.some((p) => p.state === 'aboard')) return [{ type: 'disembark', ship: id, people: null, least: null }];
     if (wait < LANDING && (carrying(s) || (people && facts.colony!.fares.length))) return [];
     if (job.stage === 'work') {
       // It does not fly back empty if the colony has something that sells for more elsewhere.

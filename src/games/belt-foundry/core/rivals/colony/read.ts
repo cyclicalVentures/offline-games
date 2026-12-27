@@ -90,7 +90,8 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Sto
   return {
     left,
     cash: me.cash - me.cashHeld,
-    ship: { ...craft, handling: ship.handling.ahead ? ship.handling : craft.handling },
+    // A bed that nobody gets to is none.
+    ship: { ...craft, care: ship.life ? { ...craft.care, beds: Math.min(craft.care.beds, ship.life.taken + ship.life.free) } : craft.care, handling: ship.handling.ahead ? ship.handling : craft.handling },
     aboard: stock,
     stations: map.stations.slice(0, exchanges(map)).map((s, i) => {
       // After nobody came aboard it does without them for a while.

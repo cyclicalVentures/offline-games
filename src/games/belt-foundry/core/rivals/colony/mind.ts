@@ -6,7 +6,7 @@ import type { Act, Outlook } from './plan';
 export interface Job {
   act: Act;
   since: number;
-  /** Flying there, at work there, and at the colony loading for the way back. */
+  /** Flying there, at work there, and last of all: loading for the way back at the colony, or waiting for people it has called aboard. */
   stage: 'way' | 'work' | 'back';
 }
 /** A ship that it thinks through: with some more rooms and what those cost, or as it is. */
