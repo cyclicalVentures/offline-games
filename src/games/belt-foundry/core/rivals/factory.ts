@@ -23,7 +23,7 @@ import {
   type Stock,
 } from '../../shared';
 import { designOf, withStep } from './growth';
-import { bills, type Survey } from './survey';
+import { bills, canWait, type Survey } from './survey';
 
 /** Stance and collecting, once. */
 export function settings({ ship, id }: Survey): Command[] {
@@ -184,9 +184,12 @@ const affords = (ship: OwnShipView, bill: Stock) =>
   (Object.entries(bill) as [Good, number][]).every(([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) >= n);
 
 /** Adds the next steps as soon as everything for them is aboard, and puts whatever stands elsewhere into its place. */
-export function build({ view, ship, id, plan, fit, steps, mind }: Survey): Command[] {
+export function build({ view, ship, id, plan, fit, steps, last, mind }: Survey): Command[] {
   if (!ship.still) return [];
   const now = designOf(ship);
+  // Whatever can wait and is not built yet, or is lost, leaves the plan, or its bots would bring goods there first.
+  const rest = last ? now.filter((m) => !ship.ghosts[m.id!] || !canWait(m, ship)) : now;
+  if (rest.length < now.length && inspect(rest, view.project).buildable) return [{ type: 'refit', ship: id, modules: rest }];
   // As many steps as there are materials for.
   const more: Placed[] = [];
   const bill: Stock = {};

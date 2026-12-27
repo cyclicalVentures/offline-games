@@ -7,6 +7,7 @@ import { perform } from '../../src/games/belt-foundry/core/orders';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import * as first from '../../src/games/belt-foundry/core/rivals/first';
 import { FRONTS, oreIn, shipWith } from '../../src/games/belt-foundry/core/rivals/design';
+import { build } from '../../src/games/belt-foundry/core/rivals/factory';
 import { choose } from '../../src/games/belt-foundry/core/rivals/goals';
 import { GROWTH, fit, planFor, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
@@ -355,4 +356,40 @@ it('runs home from somebody with guns, and turns back to work as soon as nobody 
   // With its command room nearly gone it goes on.
   for (const m of Object.values(s.ship.modules)) if (m.type === 'command') m.health = 20;
   expect(runs(since)).toEqual([]);
+});
+
+it('leaves armor and the like for later when only the last module of the project is missing', () => {
+  const state = race(3);
+  while (state.tick < 40) step(state);
+  const mind = state.corps[0].mind as Mind;
+  const view = viewFor(state, 0);
+  const [key, ship] = Object.entries(view.ships).find(([, s]) => s.own) as [string, OwnShipView];
+  const some = Object.values(ship.modules)[0];
+  const project = GROWTH.filter((s) => ['warpGnc', 'manifold'].includes(s.name)).flatMap((s) => s.modules);
+  const all = [...shipWith(4), ...project].map((m, i) => ({ ...some, ...m, health: 100, id: i + 1 }));
+  // A raid took all of its armor, one of two drills and a storage room.
+  const lost = all.filter((m) => m.type === 'plating' || m.id === all.find((o) => o.type === 'drill')!.id || m.id === all.find((o) => o.type === 'storage')!.id);
+  ship.modules = Object.fromEntries(all.filter((m) => !lost.includes(m)).map((m) => [m.id, m]));
+  ship.ghosts = Object.fromEntries(lost.map(({ id, type, x, y, rot }) => [id, { type, x, y, rot, delivered: {}, wanting: bomOf(type, view.project), incoming: {}, waits: 'materials' as const }]));
+  Object.assign(ship, { still: true, shortfall: { steel: 40 }, route: [] });
+  ship.cargo = { ...ship.cargo, stock: { steel: 400 }, held: {} };
+  const orders = (modules: number) => {
+    const { corps } = view;
+    corps[0].project.warpGnc.installed = corps[0].project.warpGnc.needed;
+    corps[0].project.manifold.installed = modules > 1 ? corps[0].project.manifold.needed : 0;
+    const s = survey(view, mind)!;
+    return { names: s.steps.map(({ step }) => step.name), refits: build(s) };
+  };
+  const after = orders(2);
+  expect(after.names.slice(0, 2)).toEqual(['repairs', 'warpCore']);
+  const [refit] = after.refits;
+  expect(refit).toMatchObject({ type: 'refit', ship: Number(key) });
+  const kept = (refit as { modules: DesignPart[] }).modules;
+  expect(lost.filter((m) => kept.some((k) => k.id === m.id)).map(({ type }) => type)).toEqual(['storage']);
+  // Its bots do not hear about it again: what it left out is not planned anew, although there is steel for it.
+  ship.ghosts = Object.fromEntries(Object.entries(ship.ghosts).filter(([, g]) => g.type === 'storage'));
+  expect(orders(2).refits).toEqual([]);
+  // Before that everything lost is built again.
+  ship.ghosts = Object.fromEntries(lost.map(({ id, type, x, y, rot }) => [id, { type, x, y, rot, delivered: {}, wanting: bomOf(type, view.project), incoming: {}, waits: 'materials' as const }]));
+  expect(orders(1).refits).toEqual([]);
 });

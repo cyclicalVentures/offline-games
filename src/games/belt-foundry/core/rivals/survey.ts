@@ -20,7 +20,7 @@ import { choose, newGoal, type Goal } from './goals';
 import { designOf, fit, type Fit, type Step } from './growth';
 import { GUARD, STEEL, coreOfGuard, wantsGuard } from './guard';
 import { look, type Sight } from './sights';
-import { AMMO, STRONG, armed, firepower, inTheOpen, type War } from './war';
+import { AMMO, STRONG, armed, firepower, inTheOpen, progress, type War } from './war';
 import type { Haul } from './worth';
 
 /** Ore it wants to have a use for before it stops planning further ahead. */
@@ -139,6 +139,8 @@ export interface Survey {
   fit: Fit;
   /** What is still to be built, first things first, with the bill for each. */
   steps: { step: Step; bill: Stock }[];
+  /** Two modules of the project stand. What can wait until the third does as well is not planned any more. */
+  last: boolean;
   /** Ore still to be found for the steps it works on now, and for the first two of them. */
   wants: Stock;
   soon: Stock;
@@ -153,6 +155,10 @@ export interface Survey {
   /** Ores it needs that are in no rock it knows of. */
   scarce: Good[];
 }
+
+const EXTRA = new Set<string>(['plating', 'wedge', 'interceptor', 'radar']);
+/** What it can do without until the project is finished: armor and the like, and every drill but one. */
+export const canWait = ({ type }: { type: string }, { modules }: OwnShipView) => EXTRA.has(type) || (type === 'drill' && Object.values(modules).some((m) => m.type === 'drill'));
 
 export function survey(view: View, mind: Mind): Survey | null {
   // A rival from before it kept these has nothing to remember.
@@ -205,7 +211,11 @@ export function survey(view: View, mind: Mind): Survey | null {
   look(view, mind);
   const plan = choose(view, mind, ship);
   const fitted = fit(designOf(ship), plan, mind.scrapped);
-  const steps = fitted.missing.map(({ step, modules }) => ({
+  const last = progress(view.corps[view.seat]) >= 2;
+  const missing = last
+    ? fitted.missing.map(({ step, modules }) => ({ step, modules: modules.filter((m) => !canWait(m, ship)) })).filter(({ modules }) => modules.length)
+    : fitted.missing;
+  const steps = missing.map(({ step, modules }) => ({
     step: { ...step, modules },
     bill: modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock),
   }));
@@ -270,7 +280,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     else if (more > 0) use[g] = more;
   }
   const scarce = lost.filter((g) => whole[g]);
-  return { view, mind, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), wants, soon, now, first, whole, spare, use, scarce };
+  return { view, mind, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), last, wants, soon, now, first, whole, spare, use, scarce };
 }
 
 /** Bills of the first steps added up, one more step each time. */
