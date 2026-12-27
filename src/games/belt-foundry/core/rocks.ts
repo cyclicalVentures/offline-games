@@ -364,6 +364,8 @@ function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: numbe
       crumble(cells);
       if (relic) divide(state, rock, relic, cells);
     }
+    // The last airlock can crumble with the storage rooms. Their contents are loose now.
+    if (relic) delete rock.ship;
     state.rocks = state.rocks.filter((r) => r !== rock);
     return;
   }

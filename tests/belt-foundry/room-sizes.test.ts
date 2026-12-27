@@ -35,7 +35,8 @@ import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/aut
 import { MemoryStore, type Checkpoint, type Entry, type Slot } from '../../src/games/belt-foundry/net/store';
 import { Plan, intended, layOver, placed, renew, suggested, validate, type Piece } from '../../src/games/belt-foundry/ui/plan';
 import { readDesign, writeDesign } from '../../src/games/belt-foundry/ui/designs';
-import { Scene, UNARMED, at } from './scene';
+import { Scene, at } from './scene';
+import { FIRST_UNARMED } from './unarmed';
 
 vi.setConfig({ testTimeout: 60_000 });
 const kept = new Map<string, string>();
@@ -52,7 +53,7 @@ const area = (t: ModuleType) => MODULES[t].w * MODULES[t].h;
 const row = (y: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => at('corridor', from + i, y));
 /** A ship of 0.15 with rooms on every side of its Fabricator III, which took three by three cells. */
 const HOME: Placed[] = [
-  ...UNARMED.modules,
+  ...FIRST_UNARMED.modules,
   ...[3, 4, 5].map((y) => at('corridor', -5, y)),
   ...row(5, -4, 2),
   at('oldFab3', -1, 6),
@@ -60,7 +61,7 @@ const HOME: Placed[] = [
   at('reactor', 2, 6),
 ];
 /** Those that had the name of today's room. The old storage room always had one of its own. */
-const OLD = (Object.entries(OLD_ROOMS) as [ModuleType, { now: ModuleType; until: number }][]).filter(([, { until }]) => until);
+const OLD = (Object.entries(OLD_ROOMS) as [ModuleType, { now: ModuleType; until: number }][]).filter(([, { until }]) => until >= 0);
 /** The match as the last version that knew the old sizes would have saved it. */
 const asBefore = (state: State) => OLD.reduce((text, [old, { now }]) => text.replaceAll(`"type":"${old}"`, `"type":"${now}"`), JSON.stringify(state));
 const EARLIER = '10b.' + Math.min(...OLD.map(([, o]) => o.until));

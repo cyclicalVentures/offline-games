@@ -13,6 +13,7 @@ import type { Hull, Part, Rock, State } from '../../src/games/belt-foundry/core/
 import { step } from '../../src/games/belt-foundry/core/step';
 import { bag, pour, toStock } from '../../src/games/belt-foundry/core/bag';
 import { Scene, UNARMED, at, g } from './scene';
+import { FIRST_UNARMED } from './unarmed';
 
 const CARGO: Stock = { steel: 60, wire: 25, wafer: 8 };
 /** Rooms are shot, and what floats about is swept away, so that only what is in the wreck counts. */
@@ -24,12 +25,12 @@ function sweep(state: State) {
   state.piles = [];
 }
 /** A ship of seat 1 that lost its helm and its quarters beside one of seat 0, far from everything else. */
-function lost({ players = 2, also = [] as string[], dy = 25 } = {}) {
+function lost({ players = 2, also = [] as string[], dy = 25, design = UNARMED } = {}) {
   const scene = new Scene({ players });
   const { state } = scene;
   const near = scene.hull(0);
   Object.assign(near, { x: 0, y: 330 * CELL, stance: 'hold', collect: false });
-  const prey = scene.ship(UNARMED.modules, { seat: 1, cargo: CARGO });
+  const prey = scene.ship(design.modules, { seat: 1, cargo: CARGO });
   Object.assign(prey, { x: near.x, y: near.y + dy * CELL });
   scene.run(10);
   const rooms = prey.parts.filter((p) => !['command', 'quarters', ...also].includes(p.type)).map((p) => p.id);
@@ -250,8 +251,10 @@ describe('a rival', () => {
   for (const [g, n] of Object.entries(MODULES.quarters.bom)) parts[g as 'steel'] ??= n;
 
   it('takes over an armed wreck when it has the parts for it, and has a second ship', () => {
-    // It also goes on building its own ship meanwhile.
-    const { scene, state, own, wreck } = near(Object.fromEntries(Object.entries(parts).map(([g, n]) => [g, 3 * n!])));
+    // It expands its own storage while it flies there. Keep the same repair budget after the 3×2 became a 4×2.
+    const cargo = Object.fromEntries(Object.entries(parts).map(([g, n]) => [g, 3 * n!]));
+    cargo.steel += MODULES.largeStorage.bom.steel! - MODULES.storage.bom.steel!;
+    const { scene, state, own, wreck } = near(cargo);
     scene.until(() => own.claim === wreck.id, 200);
     scene.until(() => state.hulls.some((h) => h.owner === 1 && h.claimed !== undefined), 1500);
     const ship = state.hulls.find((h) => h.owner === 1 && h !== own)!;
@@ -348,6 +351,8 @@ describe('a wreck that was taken over', () => {
   it('is a wreck again after two minutes without anybody near, for whoever comes next', () => {
     const s = lost();
     const { scene, state, near } = s;
+    // The wreck must supply its own steel, regardless of which rooms are closest.
+    scene.strip(near);
     claim(s);
     scene.until(() => taken(s), 400);
     const ship = taken(s)!;
@@ -372,9 +377,9 @@ describe('a wreck that was taken over', () => {
 });
 
 describe('drills on a wreck', () => {
-  it('open one room after the other, and end the way in with the airlock', () => {
-    const { scene, state, wreck } = lost();
-    const store = wreck.ship!.parts.find((p) => p.type === 'storage')!;
+  it.each([FIRST_UNARMED, UNARMED])('open one room after the other, and end the way in with the airlock (#%#)', (design) => {
+    const { scene, state, wreck } = lost({ design });
+    const store = wreck.ship!.parts.find((p) => p.store?.some(Boolean))!;
     const { dx, dy } = wreck.ship!;
     cut(state, wreck, (store.y - dy) * 64 + store.x - dx, { x: 0, y: 0 });
     expect(wreck.ship!.parts).not.toContain(store);
@@ -386,8 +391,8 @@ describe('drills on a wreck', () => {
     scene.check();
   });
 
-  it('take it all apart without losing or making a single unit', () => {
-    const { scene, state, wreck } = lost();
+  it.each([FIRST_UNARMED, UNARMED])('take it all apart without losing or making a single unit (#%#)', (design) => {
+    const { scene, state, wreck } = lost({ design });
     for (let i = 0; i < 400; i++) {
       const rock = state.rocks[i % Math.max(1, state.rocks.length)];
       if (!rock) break;
