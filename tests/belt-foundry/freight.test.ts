@@ -11,6 +11,7 @@ import { MAP } from '../../src/games/belt-foundry/core/rules';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { reportOf } from '../../src/games/belt-foundry/core/tally';
+import { former } from './former';
 import { Scene } from './scene';
 import { credits, endow, limit, quiet, settledDeal } from './settled';
 
@@ -266,7 +267,7 @@ describe('a match from before, with a book for each station', () => {
     expect(JSON.stringify(state)).toBe(now);
   });
   it('traders offer everything again within seconds', () => {
-    const state = newMatch({ match: 'm', seed: 5, practice: false, players: [0, 1].map((i) => ({ name: 'P' + i, human: true })) });
+    const state = former(newMatch({ match: 'm', seed: 5, practice: false, players: [0, 1].map((i) => ({ name: 'P' + i, human: true })) }));
     for (let i = 0; i < 300; i++) step(state);
     // Of the traders. What a factory wants changes from one minute to the next.
     const some = (list: readonly { owner: number }[]) => list.some((o) => state.accounts[o.owner].kind !== 'firm');

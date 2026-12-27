@@ -58,12 +58,14 @@ The same seeds with both motors, two companies each. No match had an error in it
 - **Colony is unclear.** Over eight pairs of whole matches a company had 3,359 credits at the end in place of 3,791. That is 433 ± 459 less, less in four pairs and more in four, so it may be chance.
 - In Colony, 22% fewer control assemblies and 20% fewer motors were made, nearly all by the neutral factory, and 37 heat exchangers in place of 28. More motors were traded, 56 in place of 48. The price that moved most is that of wire: from 17% to 5% above its usual value.
 - Fake trades still pay in none of 35 cases.
+- In Warp the ore trader's warehouse is full most of the time, so it has no bid for some goods. That was so before: steel, coolant and polymer had none 20 to 47% of the time in the first ten minutes when no company trades. With the new motor wire has none 20% of the time as well, since the neutral factory takes less steel off it.
 
 ## Checked
 
 - New and old match by touch in Chromium: the page of the motor, its room, and what the machine takes. The old match was begun and saved by `8117f61` itself (`scripts/e2e-belt-foundry-recipes.ts`).
 - Tests of the market, factories, traders, saves, hosting, screens, rivals and colony. All pass in the end. Some went over their time limit on a busy computer and passed on their own.
-- Three tests changed. One holds the ore and the time of a warp drive, which are lower now. One gives a rival more time for seven visits to rocks, since it stays longer at each. One asked for a full gun where bots leave out less than one of them carries.
+- Tests that imitate a match of an earlier version now begin a true one, in `rivals-saves.test.ts` and `freight.test.ts`.
+- Three other tests changed. One holds the ore and the time of a warp drive, which are lower now. One gives a rival more time for seven visits to rocks, since it stays longer at each. One asked for a full gun where bots leave out less than one of them carries.
 
 ## Not checked
 
