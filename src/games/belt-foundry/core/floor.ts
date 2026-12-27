@@ -1,4 +1,4 @@
-import { BUNK_SPOTS, SLOT_SPOTS, cellNumber, cellOf, hallwaysOf, isHall, spotIn, type Cell } from '../shared';
+import { BUNK_SPOTS, cellNumber, cellOf, hallwaysOf, isHall, slotSpots, spotIn, type Cell } from '../shared';
 import { SIZE, beside, cellNumbers, defOf, planOf, type Plan } from './hull';
 import type { Hull, Part } from './state';
 
@@ -150,7 +150,11 @@ export function trail(way: readonly number[], end: Cell | null): [number, number
   return points;
 }
 export const postSpot = (part: Part, post: number) => spotIn(part, defOf(part).posts![post]);
-export const slotSpot = (part: Part, slot: number) => spotIn(part, SLOT_SPOTS[slot % SLOT_SPOTS.length]);
+/** Storage rooms differ in size, so each kind has its own places for its stacks. */
+export const slotSpot = (part: Part, slot: number) => {
+  const spots = slotSpots(part.type);
+  return spotIn(part, spots[slot % spots.length]);
+};
 export const bunkSpot = (part: Part, bunk: number) => spotIn(part, BUNK_SPOTS[bunk % BUNK_SPOTS.length]);
 
 /**
