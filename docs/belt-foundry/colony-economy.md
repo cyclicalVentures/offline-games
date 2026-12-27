@@ -20,6 +20,10 @@ lanes are in `colony-contract.md`. Nothing here runs in a warp race.
 - **What it buys.** It offers what one more unit is worth to the plan, so prices fall with every unit it gets and rise for what is
   missing to a recipe. Food and water can go up to six times what they cost at the exchanges. Money for 8 minutes of them is kept back from everything
   else, and it stocks up for the people it will soon have to feed.
+- **It calls for food and water before they run out.** What is missing for the next eight minutes always gets at least 1.3 times the usual
+  cost, for the next six minutes 2 times, for four 3 times and for two 4.5 times. Before, the price hardly moved until the last
+  barrel was gone, and a ship that left then came too late. With 30 settlers and 93 water left it pays 6.00 credits for the next one instead of
+  3.20, and with 35 left 9.00 instead of 3.60.
 - **What it sells.** Cultures and lattice cost about what they cost at the exchanges at that moment.
 - **People.** The fare rises when fewer live there than it wants and falls with everybody who arrives. All who arrive in the same tick
   get the same base fare, whatever the order. Four more rules:
@@ -42,9 +46,11 @@ have, and 9,000 credits for outside buyers. All of it is there from the start. N
 
 | One company buys | Pays | For the last one |
 |---|---|---|
-| 60 food | 308 cr | 6.00 cr |
-| 120 food | 743 cr | 8.60 cr |
-| 240 food | 2,233 cr | 17.20 cr |
+| 60 food | 311 cr | 6.10 cr |
+| 120 food | 750 cr | 8.60 cr |
+| 240 food | 2,253 cr | 17.50 cr |
+| 60 water | 189 cr | 4.30 cr |
+| 120 water | 567 cr | 8.70 cr |
 
   Before, 240 food would have cost 1,329 credits. An empty exchange pays about 15 credits for food, so it is worth growing some even
   for a company that never flies to the colony.
@@ -90,7 +96,15 @@ and the colony pays. **Made up:** the ship and 15,000 credits are given to the c
 | Liner that also grows food, 30 bots | 13,058 cr | 1 | 30.9 min | 20 of 20 | 7,121 cr | 230 cr |
 | Freighter, nobody lives in the colony | 4,538 cr | 4 | 6 to 8 min | | -5 cr | 0 cr |
 
-These were flown before thrusters lost their push to the side and backwards. **They have to be flown again after that.**
+**These are old numbers.** They were flown before thrusters lost their push to the side and backwards. With that change (`fda13bd`) the same
+ships do not make these trips any more:
+
+- Both liners with 20 people did not get to the colony in 20 minutes, and everybody aboard died. A ship that heavy gains so little spin
+  in a tick that the simulation takes it for lying still, so it never begins to turn. With three command modules instead of one it does turn.
+- The express brought 4 of 4 people there in 470 seconds and then did not get home in 20 minutes. Seen up close, it goes round and round at its place.
+- The money was right in all of that: no unit and no cent was gained or lost.
+
+This is about flying and not about money. It has to be put right there first, and then all of these trips have to be flown again.
 
 ### How to supply a liner
 
@@ -171,7 +185,7 @@ sale it is no different (seed 1: nobody arrived). The lane of the rivals is look
 
 - What a company earns with a liner over several trips in the real game, with others who compete.
 - Whether players bring enough food and water. The price is there, but nobody has shown a colony that lives well with more than 20 settlers in a real match.
-- How many bots a liner of 20 people needs once thrusters only push forwards.
+- What any trip takes and earns with thrusters that only push away from their nozzle, and how many bots a liner of 20 people needs then.
 - `FARE.trust` (0.5) counts only half of those who are under way when it sets the fare. The design does not have that. It keeps the
   fare from falling to nothing while a large liner is still coming.
 - The amounts at the exchanges are a first setting. They were tried with one liner at a time and not with four companies that all want food.
