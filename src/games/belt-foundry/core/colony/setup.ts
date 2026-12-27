@@ -11,9 +11,12 @@ import { startTown } from './town';
 /** Chance in a colony match has streams of its own. So nothing here moves the map, the market or a rival. */
 export const COLONY_STREAMS = ['people', 'moods', 'town', 'raiders'] as const;
 
-/** From the middle of the belt to the colony, and how far out ships can fly. */
-export const COLONY_FAR = 8700 * CELL;
-export const REACH = 9500 * CELL;
+/**
+ * From the middle of the belt to the colony, and how far out ships can fly. A light ship with strong engines, enough power and
+ * bots to carry it gets there in less than two minutes, and a loaded liner with small thrusters in nine to ten.
+ */
+export const COLONY_FAR = 6000 * CELL;
+export const REACH = 6800 * CELL;
 
 /** Straight out from the middle between the two exchanges, so that it is as far from one as from the other. */
 export function colonyPlace([a, b]: readonly Station[], streams: Streams): Station {
