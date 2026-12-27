@@ -35,10 +35,10 @@ See all of it at once: `BELT_SHOTS=/tmp/colony npx tsx scripts/belt-foundry-colo
 
 ## At the hand-over
 
-This works in a colony match with the real host: the map with the town, people who wait, walk and cross in suits, the panel of the
-colony, the order book, inventory and recipes with the goods of that match, all rooms in the builder with their folders and
-descriptions, storage of every size, a new ship that fits the match, and the end of the clock with cash as the reason. The host does not
-send people yet, so figures were seen only in tests and on the sheet above. Lists always come from
+This was seen to work in a colony match with the real host: the map with the town, the panel of the colony, the order book, inventory
+and recipes with the goods of that match, all rooms in the builder with their folders and descriptions, and the end of the clock with
+cash as the reason. The host does not send people yet, so those who wait, walk and cross in suits were seen only in tests and on the
+sheet above, like the new storage rooms, the lift, and a town that has grown. Lists always come from
 `goodsIn(view.mode)`, `buildableIn(view.mode)` and `foldersIn(mode)`. Looping over `GOODS` or `BUILDABLE` would show a warp match what it does not have.
 
 Still to be made, by the lane of the screens:
@@ -55,3 +55,5 @@ Still to be made, by the lane of the screens:
    `ended` in `bridge.ts` has to follow. The host cannot go on after the end yet, that is with the integration lane.
 8. Words for the new codes of notices in `match.ts`.
 9. The introduction, inside a running match. `practice` is always the warp race.
+10. Long names in the row under the drawing of the builder. "Advanced oxygen generator" and four others do not fit on screens up to 780 wide:
+   `npx tsx scripts/e2e-belt-foundry-delete.ts --colony` lists them. Shorter names are for the integration lane to decide.
