@@ -117,31 +117,51 @@ describe('a rival that meets somebody', () => {
     expect(mind().war).toBeNull();
   });
 
-  it('runs home from somebody stronger who shoots, stays away from them, and repairs with real goods', () => {
-    const { scene, state, a, b, rock, mind } = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', 2, 5), at('cannon', -7, 4, 2)), { other: 200 });
+  /** Somebody much stronger shoots at it until it runs. */
+  function chased() {
+    const all = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', 2, 5), at('cannon', -7, 4, 2)), { other: 200 });
+    const { scene, state, a, b, mind } = all;
     scene.run(100);
     const target = a.parts.find((p) => p.type === 'cannon')!;
     scene.ok({ type: 'attack', ship: b.id, target: a.id, module: target.id } as Command, 1);
     scene.until(() => mind().errand.kind === 'home', 2400);
     const home = state.world.zones[0];
-    const material = () => a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
-    // Its bots start mending on the way, so the worst of it is over before it is home.
-    let hurt = total(a),
-      made = material();
+    return { ...all, apart: () => Math.hypot(a.x - b.x, a.y - b.y) / CELL, isHome: () => Math.hypot(a.x - home.x, a.y - home.y) < home.radius };
+  }
+
+  it('runs home from somebody stronger who shoots and follows it, and is safe there', () => {
+    const { scene, state, a, b, rock, mind, isHome } = chased();
     scene.until(() => {
-      hurt = Math.min(hurt, total(a));
-      made = Math.min(made, material());
-      return Math.hypot(a.x - home.x, a.y - home.y) < home.radius;
+      // They keep it in sight all the way.
+      if (state.tick % 50 === 0) Object.assign(b, { x: a.x + 100 * CELL, y: a.y, vx: 0, vy: 0, route: [] });
+      return isHome();
     }, 2400);
     const arrived = total(a);
-    // Home is safe, whoever follows it there.
     scene.run(400);
     expect(total(a)).toBeGreaterThanOrEqual(arrived);
     expect(mind().skip[rock.id]).toBeGreaterThan(state.tick);
     expect(mind().war).toBeNull();
-    scene.until(() => total(a) > hurt + 30, 2400);
-    // The first scratches cost nothing, holes do.
-    scene.until(() => material() > made, 2400);
+  });
+
+  it('turns back to work when they do not follow, stays away from them, and repairs with real goods', () => {
+    const { scene, state, a, rock, mind, apart, isHome } = chased();
+    const material = () => a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
+    let hurt = total(a),
+      made = material();
+    const low = () => ((hurt = Math.min(hurt, total(a))), (made = Math.min(made, material())));
+    scene.until(() => (low(), mind().errand.kind !== 'home'), 2400);
+    expect(isHome()).toBe(false);
+    expect(mind().errand.target).not.toBe(rock.id);
+    let near = Infinity;
+    scene.until(() => {
+      low();
+      near = Math.min(near, apart());
+      return total(a) > hurt + 30 && material() > made;
+    }, 4800);
+    // The first scratches cost nothing, holes do. All that time it kept out of the range of any gun.
+    expect(near).toBeGreaterThan(110);
+    expect(mind().skip[rock.id]).toBeGreaterThan(state.tick);
+    expect(mind().war).toBeNull();
   });
 
   it('stays at its ore when a bolt of the quasar strikes it, for nobody shoots at it', () => {
