@@ -7,3 +7,6 @@ only adds lines. Checked against `8d3a00e` on 2026-12-27.
   "Dense storage", "Advanced battery" and so on. Use `MODULES[type].short ?? MODULES[type].name` there. No screen reads it yet.
 - **The starting ship** gets a small third thruster in front that brakes (flight lane). `ui/lesson.ts` says "The two rear thrusters
   push and turn the ship." That is still true. If there is room: "The one in front brakes."
+- **`supplyLow`** in a colony match also comes with `good` = `water` or `food`, when that lasts less than two minutes for everybody
+  aboard. The screen says only "Supply low". It should say which one and for how long: `ships[id].life.food` and `.water` are whole
+  minutes.
