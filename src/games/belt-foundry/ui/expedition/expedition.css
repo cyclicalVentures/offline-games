@@ -1,3 +1,35 @@
+.bf .cash-board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.bf .cash-board li {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) auto auto;
+  gap: 0.5em;
+  padding: 4px 8px;
+  align-items: center;
+  border-bottom: 1px solid #294458;
+}
+.bf .cash-board li > span:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+.bf .cash-board li > span:first-child {
+  color: var(--sub);
+  text-align: center;
+}
+.bf .cash-board li.mine {
+  background: #163f55;
+  box-shadow: inset 3px 0 #8fe0ff;
+}
+.bf .cash-board li.mine small {
+  color: #8fe0ff;
+}
+.bf .cash-board li b {
+  color: var(--gold);
+  white-space: nowrap;
+}
 .bf .expedition-guide {
   padding-inline-start: 1.2em;
   margin: 0;

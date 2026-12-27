@@ -219,6 +219,8 @@ export interface TownView {
 /** So many of those who wait are drawn. */
 export const SHOWN_WAITING = 12;
 export interface ColonyView {
+  /** Public victory score in cents, including reserved credits. No account breakdown. */
+  scores: Record<Seat, number>;
   /** The match ends at `ends`, unless the host makes it longer. `extended` is how often that happened. */
   clock: { ends: Tick; minutes: number; extended: number };
   /** The place of the colony in `map.stations`. */

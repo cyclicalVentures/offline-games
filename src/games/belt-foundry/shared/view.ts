@@ -11,8 +11,9 @@ import type { BotId, ModuleId, OrderId, PileId, RockId, Rot, Seat, ShipId, Tick 
 
 /**
  * Everything one seat may know. The host builds it field by field for that seat
- * and sends nothing else, so a guest never holds another player's cargo, cash,
- * orders or unseen ships. Treat it as read-only. Unchanged parts keep their
+ * and sends nothing else. Other players' cargo, account breakdown, orders
+ * and unseen ships stay private. Only Colony shares cash totals as scores.
+ * Treat it as read-only. Unchanged parts keep their
  * object identity between updates.
  *
  * Money is in cents, positions and ranges in world units (1000 to a hull cell),

@@ -181,7 +181,7 @@ export async function beginWith(host: Page, guest: Page, origin: string, state: 
   await Promise.all(both.map(watch));
   await tap(host, 'mode:' + state.mode);
   if (state.colony) await tap(host, 'minutes:30');
-  await tap(host, 'rivals:0');
+  await tap(host, 'rivals:' + state.corps.filter(c => !c.human && !c.raider).length);
   await Promise.all(both.map((p) => tap(p, 'ready')));
   await host.locator('[data-do=start]:enabled').waitFor();
   await host.evaluate(

@@ -34,6 +34,24 @@
   max-width: 350px;
   text-align: center;
 }
+.bf .drydock .corridor-bill {
+  flex: 1;
+  text-align: center;
+  color: #b5f1ff;
+}
+.bf .drydock .corridor-bill b::before {
+  display: inline-block;
+  content: '';
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.5em;
+  border: 1px dashed currentColor;
+  background: #217797;
+}
+.bf .drydock .corridor-bill small {
+  display: block;
+  font-size: var(--size-meta);
+}
 .bf .tree {
   grid-area: parts;
   background: #132636;
@@ -356,6 +374,10 @@
   }
   .bf .console .drydock :is(header, footer) button {
     padding-inline: 6px;
+  }
+  .bf .drydock header [data-do='leaveGrid'] span,
+  .bf .drydock header [data-do='materials']:not([title]) svg {
+    display: none;
   }
   .bf .console .partrow [data-part] img {
     width: 30px;
