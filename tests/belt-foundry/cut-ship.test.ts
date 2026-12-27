@@ -17,6 +17,8 @@ const LONG: Placed[] = [
   at('plating', -1, 1), at('plating', 0, 1),
   at('quarters', 1, -2), at('storage', 4, -2), at('storage', 1, 1), at('reactor', 4, 1),
 ];
+/** Its storage rooms have the old size, as on a ship that stood before. */
+const standing = (modules: readonly Placed[]) => modules.map((m, id) => ({ ...m, id }));
 const WEST = 0, EAST = 2;
 /** The same, but everybody lives in the west. */
 const ONE_CREW = LONG.map((m) => (m.type === 'quarters' && m.x === 1 ? at('storage', 1, -2) : m)).filter((m) => !(m.type === 'storage' && m.x === 4));
@@ -66,7 +68,7 @@ function watch(scene: Scene, ticks: number) {
 
 describe('a ship that was shot in two', () => {
   it('is one design that works, and stays one ship without the corridor in the middle', () => {
-    expect(inspect(LONG).issues).toEqual([]);
+    expect(inspect(standing(LONG)).issues).toEqual([]);
     const { state, hull } = cut([]);
     expect(state.hulls).toContain(hull);
     expect(hull.ghosts.map((p) => [p.type, p.x, p.y, p.lost])).toEqual([['corridor', 0, 0, true]]);
@@ -105,7 +107,7 @@ describe('a ship that was shot in two', () => {
   });
   it('is joined again from a ship beside it when nobody gets to the steel aboard', () => {
     const { scene, hull } = cut([[EAST, 'steel', 20]], { modules: ONE_CREW });
-    expect(inspect(ONE_CREW).issues).toEqual([]);
+    expect(inspect(standing(ONE_CREW)).issues).toEqual([]);
     scene.run(600);
     expect(hallAt(hull, 0)).toBeUndefined();
     const other = scene.ship(LONG, { cargo: { steel: 20 } });

@@ -8,12 +8,14 @@ import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { NO_WAY } from '../../src/games/belt-foundry/core/rules';
 import type { Bot, Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
+import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { Scene, UNARMED, at } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 const project = { bom: {} as never };
 const YARD = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
+const NEW = renew(UNARMED.modules);
 /** A new ship beside one that has exactly the goods for its core. `number` moves the numbers of both ships on. */
 function lay(modules: readonly Placed[], number: number, collect: boolean, cargo: Stock = coreBill(modules, project)) {
   const scene = new Scene();
@@ -40,7 +42,7 @@ function finishEarly(state: State, hull: Hull, id: number) {
 /** When and with which corridor a bot comes to stand before a gap. That changes with every price and every crew, so it is looked up. */
 let moment: { tick: number; corridor: number } | null = null;
 function look() {
-  const { state, fresh } = lay(UNARMED.modules, 0, false);
+  const { state, fresh } = lay(NEW, 0, false);
   while (fresh.foundation && state.tick < 1500) {
     step(state);
     if (!fresh.parts.length || state.tick % 10) continue;
@@ -58,7 +60,7 @@ function look() {
 /** This ship has a corridor that stands before the one that joins it to the ship, and a bot carries something to a room behind it. */
 function caught() {
   moment ??= look();
-  const made = lay(UNARMED.modules, 0, false);
+  const made = lay(NEW, 0, false);
   const { state, fresh } = made;
   while (state.tick < moment.tick) step(state);
   finishEarly(state, fresh, moment.corridor);
@@ -76,10 +78,10 @@ function neverComes(state: State, fresh: Hull, bot: Bot) {
 
 describe('a bot whose way is still being built', () => {
   it.each([
-    ['first ship', 'off', UNARMED.modules],
-    ['first ship', 'on', UNARMED.modules],
-    ['starter', 'off', STARTER.modules],
-    ['starter', 'on', STARTER.modules],
+    ['first ship', 'off', NEW],
+    ['first ship', 'on', NEW],
+    ['starter', 'off', renew(STARTER.modules)],
+    ['starter', 'on', renew(STARTER.modules)],
   ] as const)('keeps its load, so that every new ship gets finished: %s, collecting %s', (_, collect, modules) => {
     // The sixth start is the same as the first one again.
     for (let number = 0; number < 5; number++) {
