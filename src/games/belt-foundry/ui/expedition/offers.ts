@@ -64,19 +64,39 @@ export function colonyVolume(v: View, buys: boolean, good: Good) {
   return volumeText(stock ? stock[good] ?? 0 : undefined, v.tick);
 }
 
-function offers(v: View, side: 'bids' | 'asks', interactive: boolean) {
+export interface OpenOffer {
+  good: Good;
+  side: 'bids' | 'asks';
+  body: string;
+}
+
+export function estimateTime(v: View, remote: boolean) {
+  return (remote ? 'Remote estimate' : 'Estimate') + ' · ' + clock(v.tick / TICK_RATE) + ' elapsed';
+}
+
+function offers(v: View, side: 'bids' | 'asks', interactive: boolean, open?: OpenOffer) {
   const rows = v.colony!.town.quotes[side];
   const buys = side === 'bids';
   const settled = buys ? v.volumes?.colonyBuys : v.volumes?.colonySells;
-  return goodsIn('colony').map((good: Good) => {
-    const tiers = rows[good];
-    // The last purchase can exhaust a quote. Keep its history visible
-    // without suggesting there is still something available to trade.
-    if (!tiers?.length && !settled?.[good]) return '';
-    const content = `<span>${badge(good)}${esc(GOOD_INFO[good].name)}<small>${colonyVolume(v, buys, good)}</small></span>
-      <b>${tiers?.length ? levels(tiers) : 'No current offer'}</b>`;
-    return interactive && tiers?.length ? `<button data-do="offer:${good}:${side}" class="row town-offer">${content}</button>` : `<div class="row town-offer">${content}</div>`;
-  }).join('') || '<small>No offers right now.</small>';
+  const title = buys ? 'Colony buys' : 'Colony sells';
+  const list = goodsIn('colony').map((good) => {
+    const tiers = rows[good] ?? [];
+    const active = open?.good === good && open.side === side;
+    // A bid can disappear under an open order. Show zero and leave it
+    // selected, so neither a later tap nor a reprice can pick another good.
+    if (!tiers.length && !settled?.[good] && !active) return '';
+    const available = tiers.reduce((n, [, qty]) => n + qty, 0);
+    const [price, count] = tiers[0] ?? [];
+    const content = `<span class="line">${badge(good)}<span>${esc(GOOD_INFO[good].name)}<small class="${active ? 'deal-volume' : 'sky'}">${active ? title + ' · ' : ''}${colonyVolume(v, buys, good)}</small></span></span>
+      <span>${fmt(available)}</span>
+      ${tiers.length ? `<b class="${buys ? 'mint' : 'coral'}">${fmt(price / CREDIT)}${active ? '<small>cr/unit</small>' : tiers.length > 1 ? `<small>first ${fmt(count)}</small>` : ''}</b>` : '<small>No current offer</small>'}`;
+    const row = interactive && (available || active)
+      ? `<button type="button" data-do="offer:${good}:${side}" aria-expanded="${active}" class="instrument town-offer">${content}</button>`
+      : `<div class="instrument town-offer">${content}</div>`;
+    return `<div data-key="${good}-${side}" class="town-line${active ? ' expanded' : ''}">${row}${active ? open.body : !interactive && tiers.length > 1 ? `<small>${levels(tiers)}</small>` : ''}</div>`;
+  }).join('');
+  return `<section class="town-book"><div class="stockhead"><h3>${title}</h3><span>Available</span><span>cr/unit</span></div>
+    ${list || '<small>No offers right now.</small>'}</section>`;
 }
 
 function provision(town: TownView, good: keyof typeof SETTLER) {
@@ -93,11 +113,13 @@ function deliveries(v: View) {
     ${rows.map(([seat, count]) => `<div class="row"><span>${esc(v.corps[+seat].name)}</span><b>${fmt(count)}</b></div>`).join('')}</details>`;
 }
 
-export function settlement(v: View, interactive = true) {
+export function settlement(v: View, interactive = true, open?: OpenOffer) {
   const town = v.colony!.town;
   const { farms, healthy, homes, short, wanted, population, works } = town;
   const waiting = exchangesOf(v).map((_, i) => stationName(v, i) + ' · ' + fmt(v.colony!.waiting[i].count) + ' waiting');
-  return `<div class="row"><strong>${fmt(population)} ${population === 1 ? 'settler' : 'settlers'}</strong><span>${credits(town.cash)}</span></div>
+  return `${offers(v, 'bids', interactive, open)}${offers(v, 'asks', interactive, open)}
+    <small>${quoteTime(v)} · Prices and quantities can change until each handover.</small>
+    <div class="row"><strong>${fmt(population)} ${population === 1 ? 'settler' : 'settlers'}</strong><span>Colony funds · ${credits(town.cash)}</span></div>
     <div class="row"><span>Target ${fmt(wanted)}</span><b>${wanted > population ? fmt(wanted - population) + ' short' : 'No shortfall'}</b></div>
     ${fares(town.quotes.fares)}
     <small>${waiting.join(' · ')}</small>
@@ -107,8 +129,5 @@ export function settlement(v: View, interactive = true) {
     <small>Settler use only · Excludes farms, production and trade.</small>
     ${short.length ? `<p class="coral">Out of ${esc(short.map((g) => GOOD_INFO[g].name.toLowerCase()).join(', '))}</p>` : ''}
     <small>${farms.working}/${farms.built} farms working · Made last minute · ${esc(contents(town.makes))}</small>
-    ${works.map((w) => `<small>Building ${w.what === 'homes' ? 'homes' : 'a farm'}${Object.keys(w.missing).length ? ' · Still needs ' + esc(contents(w.missing)) : ''}</small>`).join('')}
-    <h3>Colony buys</h3>${offers(v, 'bids', interactive)}
-    <h3>Colony sells</h3>${offers(v, 'asks', interactive)}
-    <small>${quoteTime(v)} · Paid at handover. Prices and quantities can change.</small>`;
+    ${works.map((w) => `<small>Building ${w.what === 'homes' ? 'homes' : 'a farm'}${Object.keys(w.missing).length ? ' · Still needs ' + esc(contents(w.missing)) : ''}</small>`).join('')}`;
 }
