@@ -103,7 +103,13 @@ export interface ModuleDef {
    * Rated thrust in mass units times cells a second squared. The pilot
    * can tilt that push. There is no separate sideways motor.
    */
-  thrust?: { main: number; side: 0; rampTicks: number };
+  thrust?: {
+    main: number;
+    side: 0;
+    rampTicks: number;
+    /** Degrees either side of centre. */
+    tilt: number;
+  };
   /** Flywheels that turn the ship without pushing it anywhere. In mass units times cells squared a second squared. */
   gyro?: number;
   sight?: number;
@@ -169,6 +175,23 @@ export function withEngines40<T>(run: () => T): T {
     oldRates = current;
   }
 }
+
+/** Through 21.43 every nozzle had the same travel. This scope is only
+ * used while replaying the old journal, before the first live tick. */
+let oldSteering = false;
+export const replayingSteering43 = () => oldSteering || oldRates;
+export function withSteering43<T>(run: () => T): T {
+  const current = oldSteering;
+  oldSteering = true;
+  try {
+    return run();
+  } finally {
+    oldSteering = current;
+  }
+}
+
+export const nozzleDegrees = (type: ModuleType) => replayingSteering43() ? 10 : MODULES[type].thrust!.tilt;
+export const nozzleLimit = (type: ModuleType) => nozzleDegrees(type) * TURN / 360;
 
 /** Whether a gun shines without a break instead of firing shots. */
 export const isBeam = (t: ModuleType) => MODULES[t].weapon?.kind === 'beam';
@@ -330,7 +353,7 @@ const catalogue = {
    */
   thruster: {
     name: 'Small thruster',
-    about: 'The cheapest thruster. Its nozzle pivots up to 10° each way. One with its nozzle to the front brakes the ship. Without one, it turns round to brake. Far from the middle they also help it turn. Nothing of the ship may be right behind the nozzle.',
+    about: 'The cheapest thruster. Its nozzle has the widest steering range. One with its nozzle to the front brakes the ship. Without one, it turns round to brake. Far from the middle they also help it turn. Nothing of the ship may be right behind the nozzle.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Small',
@@ -341,7 +364,7 @@ const catalogue = {
     integrity: 130,
     clear: 2,
     energy: { store: 225, use: 20 },
-    thrust: { main: 130, side: 0, rampTicks: 2 },
+    thrust: { main: 130, side: 0, rampTicks: 2, tilt: 25 },
   },
   mediumThruster: {
     name: 'Medium thruster',
@@ -356,7 +379,7 @@ const catalogue = {
     integrity: 360,
     clear: 3,
     energy: { store: 1125, get use() { return oldRates ? 100 : 85; } },
-    thrust: { main: 600, side: 0, rampTicks: 8 },
+    thrust: { main: 600, side: 0, rampTicks: 8, tilt: 15 },
   },
   largeThruster: {
     name: 'Large thruster',
@@ -371,7 +394,7 @@ const catalogue = {
     integrity: 700,
     clear: 4,
     energy: { store: 2700, get use() { return oldRates ? 280 : 200; } },
-    thrust: { main: 1560, side: 0, rampTicks: 16 },
+    thrust: { main: 1560, side: 0, rampTicks: 16, tilt: 10 },
   },
   drill: {
     name: 'Drill I',

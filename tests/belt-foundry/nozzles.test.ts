@@ -6,7 +6,7 @@ import {
   CELL,
   COLONY_STARTER,
   MODULES,
-  NOZZLE_LIMIT,
+  nozzleLimit,
   SPIN_DRAG,
   STARTER,
   STEPS,
@@ -74,7 +74,7 @@ describe('a thruster', () => {
           if (!p.push) expect(p.swing).toBe(0);
           const { x: sx, y: sy } = STEPS[(p.rot + 2) % 4];
           const push = (def(p.type).thrust!.main * p.push * CELL) / mass;
-          const angle = nose + p.swing * NOZZLE_LIMIT;
+          const angle = nose + p.swing * nozzleLimit(p.type);
           ax += (sx * cosine(angle) - sy * sine(angle)) * push;
           ay += (sx * sine(angle) + sy * cosine(angle)) * push;
         }
@@ -108,7 +108,7 @@ describe('a thruster', () => {
         for (const p of planOf(hull).thrusters) {
           const { w, h, thrust } = def(p.type);
           const at = spotIn(p, { x: w / 2, y: h / 2 }),
-            angle = ((p.rot + 2) * TURN) / 4 + p.swing * NOZZLE_LIMIT;
+            angle = ((p.rot + 2) * TURN) / 4 + p.swing * nozzleLimit(p.type);
           torque += ((at.x - centre.x) * sine(angle) - (at.y - centre.y) * cosine(angle)) * thrust!.main * p.push;
         }
         beside = Math.max(beside, Math.abs(torque));

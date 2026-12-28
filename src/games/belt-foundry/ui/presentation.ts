@@ -25,7 +25,7 @@ export const shortName = ({ name, short }: { name: string; short?: string }) => 
 /** Descriptions shared by the builder and the installed room. */
 export function moduleText(type: ModuleType, mode: GameMode = 'warp') {
   const d = MODULES[type];
-  if (d.thrust) return 'Rotate the thruster to choose its main direction. The pilot can tilt the nozzle up to 10° each way.';
+  if (d.thrust) return `Rotate the thruster to choose its main direction. The pilot can tilt the nozzle up to ${d.thrust.tilt}° each way.`;
   if (mode === 'colony' && d.air)
     return `${d.about} Each person supplied uses ${d.air.water} water/min and ${d.air.use} energy/s.`;
   if (d.storage) {

@@ -100,7 +100,7 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['Ammunition', d.weapon && (d.weapon.steel ? `${d.weapon.steel} steel a shot · holds ${d.weapon.bin}` : 'None, only energy')],
     ['Torque', !!d.gyro && fmt(d.gyro)],
     ['Time to full thrust', d.thrust && `${d.thrust.rampTicks / TICK_RATE} s`],
-    ['Nozzle travel', d.thrust && '±10°'],
+    ['Nozzle travel', d.thrust && `±${d.thrust.tilt}°`],
     ['For its size', d.thrust && `${Math.round(d.thrust.main / (d.w * d.h))} push for each cell it takes`],
     ['Keep free', !!d.clear && `${plural(d.clear, 'cell')} ${d.thrust ? 'behind its nozzle' : 'in front of it'}, as wide as it is`],
     ['Stacks', d.storage && `${d.storage.slots} of up to ${d.storage.size}`],

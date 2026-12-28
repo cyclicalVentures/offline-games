@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { CELL, DRAG, NOZZLE_LIMIT, TURN, type ShipView } from '../../src/games/belt-foundry/shared';
+import { CELL, DRAG, nozzleLimit, TURN, withSteering43, type ShipView } from '../../src/games/belt-foundry/shared';
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
+import { handlingNow } from '../../src/games/belt-foundry/core/flight';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { replayStep39, replayStep38, step } from '../../src/games/belt-foundry/core/step';
@@ -19,7 +20,8 @@ const launch = (side = 1) => {
 };
 
 it('steers each paid push on either side of centre, then centres every bell at rest', () => {
-  expect(NOZZLE_LIMIT * 360 / TURN).toBe(10);
+  for (const [type, degrees] of [['thruster', 25], ['mediumThruster', 15], ['largeThruster', 10]] as const)
+    expect(nozzleLimit(type) * 360 / TURN).toBe(degrees);
   expect(DRAG).toEqual({ still: 1 / 80, each: 1 / (2200 * CELL) });
   const seen = new Set<number>();
   let different = false;
@@ -107,4 +109,40 @@ it.each(['19.38', '19.39', RULES])('finishes the %s flight journal with the orig
   expect((await store.load(match))!.checkpoint!.rules).toBe(RULES);
   const next = await Authority.restore(store, match);
   expect(hashOf(next.state)).toEqual(hashOf(expected));
+});
+
+it.each(['21.42', '21.43'])('replays %s steering through the last old burn, then uses current travel without reheating a jet', async rules => {
+  const { state, hull } = launch();
+  const { match } = state;
+  const store = new MemoryStore();
+  const checkpoint = { state: JSON.stringify(state), tick: 0, after: 0, seats: [{ last: 0, receipts: [] }], rules };
+  const previous = withSteering43(() => {
+    while (state.tick < 300 && !planOf(hull).thrusters.some(t => t.swing)) step(state);
+    return handlingNow(hull).turn;
+  });
+  const jets = planOf(hull).thrusters;
+  expect(jets.some(t => t.swing)).toBe(true);
+  const journal = [{ n: 1, tick: state.tick, action: null }];
+  await store.commit(match, {
+    slot: { match, mode: 'solo', title: '', phase: 'playing', tick: state.tick, updated: 0, names: ['P'], devices: [] },
+    checkpoint, journal,
+  });
+  expect(goesBack({ checkpoint, journal })).toBe(0);
+  const host = await Authority.restore(store, match);
+  const resumed = host.state.hulls[0];
+  expect(handlingNow(resumed).turn).toBeGreaterThan(previous);
+  const live = planOf(resumed).thrusters;
+  jets.forEach((jet, i) => {
+    expect(live[i].swing * 25).toBeCloseTo(jet.swing * 10, 10);
+    jet.swing *= 10 / 25;
+  });
+  expect(hashOf(host.state)).toEqual(hashOf(state));
+  await host.flush(true);
+  const saved = await Authority.restore(store, match);
+  expect(hashOf(saved.state)).toEqual(hashOf(state));
+  for (let i = 0; i < 50; i++) {
+    saved.tick();
+    host.tick();
+  }
+  expect(hashOf(saved.state)).toEqual(hashOf(host.state));
 });

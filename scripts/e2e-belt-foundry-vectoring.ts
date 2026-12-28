@@ -56,13 +56,13 @@ try {
   await shot(p, label + '-wheel');
   await tap(p, 'close');
   await reveal(p, 'category:Propulsion');
-  for (const [engine, power, ramp, push] of [
-    ['thruster', 20, 0.2, 130], ['mediumThruster', 85, 0.8, 600], ['largeThruster', 200, 1.6, 1560],
+  for (const [engine, power, ramp, push, tilt] of [
+    ['thruster', 20, 0.2, 130, 25], ['mediumThruster', 85, 0.8, 600, 15], ['largeThruster', 200, 1.6, 1560, 10],
   ] as const) {
     await tap(p, 'partInfo:' + engine);
     await p.locator('[data-do="use:' + engine + '"]').waitFor();
     const card = (await p.locator('.sheet').innerText()).replaceAll(',', '');
-    for (const detail of [power + ' energy/s at full push', 'Time to full thrust', ramp + ' s', push + ' push', '±10°'])
+    for (const detail of [power + ' energy/s at full push', 'Time to full thrust', ramp + ' s', push + ' push', '±' + tilt + '°'])
       assert(card.includes(detail), detail + ' in ' + card);
     await shot(p, label + '-' + engine);
     await tap(p, 'close');

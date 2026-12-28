@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  MODULES, STARTER, TURN, TICK_RATE, bomOf, withEngines40, type Placed,
+  MODULES, STARTER, TURN, TICK_RATE, bomOf, withEngines40, inspect, type Placed,
 } from '../../src/games/belt-foundry/shared';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { tripLane } from '../../src/games/belt-foundry/core/empty-trip';
@@ -14,6 +14,7 @@ import { step } from '../../src/games/belt-foundry/core/step';
 import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
+import { tripShip } from './colony/trip-ships';
 import { SHIPS } from './flight-lab';
 
 const engines = [
@@ -129,4 +130,30 @@ it.each(['20.41', RULES])('replays a %s large-engine journal and resumes at the 
   step(state);
   next.tick();
   expect(hashOf(next.state)).toBe(hashOf(state));
+});
+
+it.each(['mediumThruster', 'largeThruster'] as const)('matches the absolute angles of a small and a %s on a powered turn', type => {
+  const modules: Placed[] = tripShip('express').map(p => p.type !== 'largeThruster' || type === 'largeThruster'
+    ? p : { ...p, type, x: -4, y: p.y < 0 ? -2 : 1 });
+  expect(inspect(modules).issues).toEqual([]);
+  const { state, ship } = tripLane(modules);
+  const { wheels, thrusters } = planOf(ship);
+  expect(perform(state, 0, { type: 'setActive', ship: ship.id, module: wheels[0].id, on: false }).ok).toBe(true);
+  expect(perform(state, 0, { type: 'stop', ship: ship.id }).ok).toBe(true);
+  for (let i = 0; i < 100; i++) step(state);
+  countPosts(state);
+  for (const direction of [-1, 1]) {
+    ship.spin = direction * TURN / 10;
+    runFlight(state);
+    const fired = thrusters.filter(p => p.push > 0);
+    expect(fired).toHaveLength(2);
+    const small = fired.find(t => t.type === 'thruster')!;
+    const other = fired.find(t => t.type === type)!;
+    const tilt = type === 'mediumThruster' ? 15 : 10;
+    expect(Math.abs(other.swing)).toBe(1);
+    expect(small.swing * 25).toBeCloseTo(other.swing * tilt, 10);
+    expect(small.push * 130).toBeCloseTo(other.push * MODULES[type].thrust!.main, 9);
+    expect([ship.vx, ship.vy]).toEqual([0, 0]);
+    expect(Math.abs(ship.spin)).toBeLessThan(TURN / 10);
+  }
 });

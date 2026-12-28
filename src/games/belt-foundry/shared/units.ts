@@ -12,7 +12,7 @@
 // The end report can show materials stowed again after editing a ship.
 export const CONTRACT = 26;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 43;
+export const RULES_VERSION = 44;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
@@ -22,8 +22,6 @@ export const RATE_TICKS = 60 * TICK_RATE;
 export const CELL = 1000;
 /** Headings are whole numbers. 65536 to a full turn. */
 export const TURN = 65536;
-/** Maximum signed deflection either side of the installed nozzle direction. */
-export const NOZZLE_LIMIT = TURN / 36;
 /** Money is a whole number of cents. 100 to one credit. */
 export const CREDIT = 100;
 

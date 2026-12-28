@@ -3,6 +3,7 @@ import { room } from '../../../src/games/belt-foundry/ui/cutaway';
 import { actuate } from '../../../src/games/belt-foundry/ui/motion';
 
 const engines = ['thruster', 'mediumThruster', 'largeThruster'] as const;
+const limits = { thruster: 25, mediumThruster: 15, largeThruster: 10 };
 const moduleAt = (type: typeof engines[number], swing: number, rot: RivalModuleView['rot'] = 0, power = 1): RivalModuleView =>
   ({ type, rot, x: 0, y: 0, running: !!power, burn: [power, swing], health: 100 });
 
@@ -32,7 +33,7 @@ export function angles() {
       // The same paused tick must draw the same paid angle every frame.
       for (let i = 0; i < 2; i++) actuate(c, m, s, 42, []);
       if (drawn.length !== (swing === null ? 2 : 4)) throw Error(JSON.stringify({ type, rot, s, swing, drawn }));
-      for (const a of drawn) maxError = Math.max(maxError, Math.abs((a + 540 - rot * 90 - 10 * (swing ?? 0)) % 360 - 180));
+      for (const a of drawn) maxError = Math.max(maxError, Math.abs((a + 540 - rot * 90 - limits[type] * (swing ?? 0)) % 360 - 180));
       cases++;
     }
   return { cases, maxError };
@@ -48,17 +49,17 @@ export function sample() {
   c.font = '500 16px system-ui';
   for (const [row, swing] of [-1, 0, 1].entries()) {
     c.fillStyle = '#a7e0eb';
-    c.fillText(['−10°', '0°', '+10°'][row], 12, 85 + row * 160);
-    let x = 76;
+    let x = 80;
     for (const type of engines) {
       const m = moduleAt(type, swing), { w, h, clear = 0 } = MODULES[type];
       const s = 44;
+      c.fillText(`${swing > 0 ? '+' : ''}${swing * limits[type]}°`, x - 51, 85 + row * 160);
       c.save();
       c.translate(x, 80 + row * 160 - h * s / 2);
       room(c, m, s, m, false, true);
       actuate(c, m, s, 42, []);
       c.restore();
-      x += (w + clear) * s + 40;
+      x += (w + clear) * s + 72;
     }
   }
   return canvas.toDataURL();

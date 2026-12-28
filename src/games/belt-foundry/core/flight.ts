@@ -4,7 +4,6 @@ import {
   BOT_RANGE,
   CELL,
   DRAG,
-  NOZZLE_LIMIT,
   PACKET,
   replayingEngines40,
   SPIN_DRAG,
@@ -25,7 +24,10 @@ import {
   headingTo,
   isProtected,
   nearestStation,
+  nozzleDegrees,
+  nozzleLimit,
   replayingFlight39,
+  replayingSteering43,
   sine,
   slowDown,
   speedAfter,
@@ -82,7 +84,7 @@ const known = new WeakMap<Hull, { key: string; value: Handling }>();
 export function handlingNow(hull: Hull): Handling {
   const { thrusters, wheels } = planOf(hull);
   if (replayingFlight39()) return previous.handlingNow(hull);
-  let key = hull.revision + ':' + loadOf(hull) + ':';
+  let key = (replayingSteering43() ? 'old:' : '') + hull.revision + ':' + loadOf(hull) + ':';
   for (const t of thrusters) key += running(t) ? 1 : 0;
   for (const c of wheels) key += running(c) ? 1 : 0;
   const old = known.get(hull);
@@ -296,16 +298,14 @@ function steer(state: State, hull: Hull, thrusters: Part[]) {
   const clean = cleanOf(hull, handling);
   const turn = wish?.turn ?? handling.turn;
   const twist = clamp(turnFor(hull, wish?.heading ?? hull.heading, turn), -turn, turn);
-  // During a powered turn use the gimbals while the target is still
-  // outside their arc. As the hull lines up let pushOn finish the fine
-  // correction, instead of steering the same slip twice. The final brake
-  // directly requests the remaining impulse and can use the entire arc.
+  // Keep the pilot's fine correction zone independent of engine size.
+  // A final brake can still use the entire travel of each powered nozzle.
   // A lost jet changes the turning moment during the burn. Keep the
   // interrupted-power pilot's straight estimates until the bank has at
   // least one packet per working engine and the dry interval has expired.
   const centred = !point?.course || point.dry !== undefined ||
     thrusters.some(t => working(t) && t.energy - t.drain < PACKET) ||
-    (!point.course.braking && Math.abs(turnBetween(hull.heading, wish?.heading ?? hull.heading)) < NOZZLE_LIMIT);
+    (!point.course.braking && Math.abs(turnBetween(hull.heading, wish?.heading ?? hull.heading)) < TURN / 36);
   const { x, y } = within(hull, clean, wish?.ax ?? 0, wish?.ay ?? 0, centred);
   drive(state, hull, thrusters, handling, x, y, twist, centred);
 }
@@ -325,8 +325,14 @@ function within(hull: Hull, { push, ways }: Clean, ax: number, ay: number, fixed
     across = push[y > 0 ? 1 : 3];
   // An absent axis can only get the small cross component of an actual
   // burn along the other axis. Never invent a strafe or a reverse brake.
-  if (along < 1) x = fixed || across < 1 ? 0 : clamp(x, -Math.abs(y) * SLOPE, Math.abs(y) * SLOPE);
-  if (across < 1) y = fixed || along < 1 ? 0 : clamp(y, -Math.abs(x) * SLOPE, Math.abs(x) * SLOPE);
+  if (along < 1) {
+    const limit = fixed || across < 1 ? 0 : Math.abs(y) * bankSlope(hull, y > 0 ? 3 : 1);
+    x = limit ? clamp(x, -limit, limit) : 0;
+  }
+  if (across < 1) {
+    const limit = fixed || along < 1 ? 0 : Math.abs(x) * bankSlope(hull, x > 0 ? 2 : 0);
+    y = limit ? clamp(y, -limit, limit) : 0;
+  }
   const share = Math.max(1, (along >= 1 ? Math.abs(x) / along : 0) + (across >= 1 ? Math.abs(y) / across : 0));
   x /= share;
   y /= share;
@@ -404,6 +410,14 @@ function halt(hull: Hull, handling: Handling, after: number | null, near = 0, le
   const clean = cleanOf(hull, handling);
   // What is left is gone in a moment, as long as nothing pushes.
   if (Math.abs(hull.vx) + Math.abs(hull.vy) < REST_SPEED) return { ax: 0, ay: 0, heading: after ?? hull.heading };
+  // A faster final turn can pull the bow off target while the last
+  // trace of speed remains. If a lined-up bank can cancel that speed
+  // in one tick, request that paid impulse before turning away.
+  if (!replayingSteering43() && left && speed < REST.slow && Math.abs(hull.spin) < REST.spin) {
+    const back = headingTo(-hull.vx, -hull.vy);
+    if (clean.ways.some(w => w.push >= speed * TICK_RATE && Math.abs(turnBetween(hull.heading + w.off, back)) < STRAIGHT))
+      return { ...rest, heading: hull.heading };
+  }
   // Near the end, keep steering to the requested heading while cancelling
   // any residual velocity with the available jets. A small dead band avoids
   // turning back for a marginal correction. Arrival still requires both
@@ -436,12 +450,31 @@ const HEAVY = 8;
 // Use the same small, exactly representable signed fractions for simulation,
 // saves and the two seat views. No trigonometry in the allocator's inner loop.
 const STOPS = 32;
-const arc = Array.from({ length: STOPS * 2 + 1 }, (_, i) => {
-  const angle = ((i - STOPS) / STOPS) * NOZZLE_LIMIT;
-  return { cos: cosine(angle), sin: sine(angle) };
-});
-const SLOPE = sine(NOZZLE_LIMIT) / cosine(NOZZLE_LIMIT);
-const STEP_ANGLE = (NOZZLE_LIMIT * 2 * PI) / (TURN * STOPS);
+function travel(degrees: number) {
+  const limit = degrees * TURN / 360;
+  const arc = Array.from({ length: STOPS * 2 + 1 }, (_, i) => {
+    const angle = ((i - STOPS) / STOPS) * limit;
+    return { cos: cosine(angle), sin: sine(angle) };
+  });
+  return { arc, slope: sine(limit) / cosine(limit), step: (limit * 2 * PI) / (TURN * STOPS) };
+}
+const angles = new Map<number, ReturnType<typeof travel>>();
+function travelOf(p: Part) {
+  const degrees = nozzleDegrees(p.type);
+  let table = angles.get(degrees);
+  if (!table) {
+    table = travel(degrees);
+    angles.set(degrees, table);
+  }
+  return table;
+}
+// Only a working jet pushing on this axis can redirect part of that push.
+// Each nozzle is then clamped separately by the allocator.
+function bankSlope(hull: Hull, rot: number) {
+  let slope = 0;
+  for (const p of planOf(hull).thrusters) if (p.rot === rot && running(p)) slope = Math.max(slope, travelOf(p).slope);
+  return slope;
+}
 
 /** Shares a wanted push and turn out over the thrusters, as well as they can give it. */
 function drive(
@@ -476,8 +509,9 @@ function drive(
       const high = p ? availablePush(p) : 1;
       const along = a.x * wx + a.y * wy;
       const across = a.x * wy - a.y * wx;
-      const target = !p || fixed || along <= 0 ? 0 : Math.round(clamp(across / (along * SLOPE), -1, 1) * STOPS);
-      return { ...a, base: a, stop: 0, target, high, u: p ? clamp(p.push, 0, high) : 0 };
+      const travel = p && !fixed && along > 0 ? travelOf(p) : null;
+      const target = travel ? Math.round(clamp(across / (along * travel.slope), -1, 1) * STOPS) : 0;
+      return { ...a, base: a, stop: 0, target, travel, high, u: p ? clamp(p.push, 0, high) : 0 };
     });
   // Read the previous burn before clearing it for this tick.
   const pairs = !wx && !wy ? turnPairs(thrusters.filter(running), availablePush) : null;
@@ -497,7 +531,7 @@ function drive(
       const fraction = Math.min(1, Math.abs(extra) * handling.inertia * (2 * PI / TURN) / pair.torque);
       for (const jet of [pair.a, pair.b]) {
         jet.push = fraction * pair.force / defOf(jet).thrust!.main;
-        jet.swing = pair.swing;
+        jet.swing = pair.deflection / nozzleLimit(jet.type);
         sip(state, hull, jet, defOf(jet).energy!.use * jet.push);
       }
       return shove(hull, 0, 0, spin + Math.sign(extra) * pair.torque * fraction / handling.inertia * (TURN / (2 * PI)));
@@ -527,10 +561,11 @@ function drive(
       // Trim this nozzle toward the requested course only where it helps the
       // remaining translation and turn. A tilt rotates the whole paid push.
       const { base, stop } = a;
+      const { arc, step } = a.travel!;
       const { cos, sin } = arc[STOPS + stop];
       const dt = base.cross * cos - base.t * sin;
       const slope = -a.y * ex + a.x * ey + HEAVY * dt * et;
-      const rate = (a.x * a.x + a.y * a.y + HEAVY * dt * dt) * u * STEP_ANGLE;
+      const rate = (a.x * a.x + a.y * a.y + HEAVY * dt * dt) * u * step;
       const next = clamp(stop - Math.round(slope / rate), Math.min(0, a.target), Math.max(0, a.target));
       if (next === stop) continue;
       const angle = arc[STOPS + next];

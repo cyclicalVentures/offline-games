@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  CELL, MODULES, STARTER, PACKET, TICK_RATE, TURN, turnBetween, inspect, isBuildableIn,
+  CELL, MODULES, STARTER, PACKET, TICK_RATE, TURN, turnBetween, inspect, isBuildableIn, withSteering43, turnTime,
   type OwnShipView, type Placed,
 } from '../../src/games/belt-foundry/shared';
 import { SHUTTLE } from '../../src/games/belt-foundry/shared/colony-practice';
@@ -34,7 +34,14 @@ it('requires actual steering and warns without preventing a legal build', () => 
   expect(turnAdvice(inspect(oneWay))).toMatch(/both ways/);
   expect(tripText(emptyTrip(oneWay))).toBe('Needs steering');
   expect(turnAdvice(inspect(STARTER.modules))).toBe('');
-  expect(turnAdvice(inspect(shipOf(OPTIONS.map(o => o.name))))).toMatch(/Slow turns/);
+  // This same legal ship now turns in just under the 30 s warning threshold.
+  const grown = shipOf(OPTIONS.map(o => o.name));
+  const previous = withSteering43(() => inspect(grown));
+  expect(turnTime(TURN / 2, previous.handling.turn)).toBeGreaterThan(30);
+  expect(turnAdvice(previous)).toMatch(/Slow turns/);
+  const current = inspect(grown);
+  expect(turnTime(TURN / 2, current.handling.turn)).toBeLessThan(30);
+  expect(turnAdvice(current)).toBe('');
   expect(emptyTrip(jets)).toHaveProperty('ticks');
 });
 

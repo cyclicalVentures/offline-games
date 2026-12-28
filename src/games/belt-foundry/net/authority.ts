@@ -5,7 +5,7 @@ import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
-import { withEngines40, withFlight39 } from '../shared';
+import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
 import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
 import { withCrew42, type State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
@@ -102,10 +102,16 @@ export class Authority {
       // Only new ticks can pull loose parts directly into a planned build.
       // Preserve earlier movement and engine rules for their journals too.
       const resume = () => underRules ? underRules(play) : play();
-      if (rules <= 42) withCrew42(state, resume);
+      if (rules <= 43) withSteering43(() => rules <= 42 ? withCrew42(state, resume) : resume());
       else resume();
     }
     if (replay) upgrade(state);
+    // The last paid angle is visible on a paused save. Convert its signed
+    // fraction once, after the old journal, without changing push or energy.
+    if (rules <= 43) for (const { parts } of state.hulls) for (const p of parts) {
+      const thrust = MODULES[p.type].thrust;
+      if (thrust && p.swing && thrust.tilt !== 10) p.swing *= 10 / thrust.tilt;
+    }
     authority.savedTick = state.tick;
     authority.copied = checkpoint.tick;
     return authority;
@@ -295,7 +301,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

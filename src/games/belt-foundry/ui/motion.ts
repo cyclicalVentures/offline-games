@@ -1,6 +1,6 @@
 import {
   MODULES,
-  NOZZLE_LIMIT,
+  nozzleLimit,
   boxOf,
   progressAt,
   quiet,
@@ -346,16 +346,25 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
     c.beginPath();
     c.rect(-w / 2, -h / 2, w + (d.clear ?? 0) * 100, h);
     c.clip();
-    const pivot = w * 0.1;
+    // Keep the entire angled exhaust inside the existing clearance strip.
+    // At high deflection shorten its tip and narrow the lip, preserving
+    // the host's direction and the same flicker and thrust fraction.
+    const angle = toRadians(nozzleLimit(m.type) * swing);
+    const side = Math.abs(Math.sin(angle));
+    const pivot = w * 0.21;
+    const mouth = w / 2 - 7 - pivot;
+    const width = Math.min(1, (h * 0.48 - (w / 2 - pivot) * side) / (h * 0.45 * Math.cos(angle)));
     c.translate(pivot, 0);
-    c.rotate(toRadians(NOZZLE_LIMIT * swing));
+    c.rotate(angle);
+    c.scale(1, width);
     if (s >= 6) c.drawImage(stamp(m.type, s * Math.min(2, devicePixelRatio || 1), 'bell'), -w / 2 - pivot, -h / 2, w, h);
-    else poly(c, '#234963', 0, -h * 0.18, w * 0.4, -h * 0.45, w * 0.4, h * 0.45, 0, h * 0.18);
+    else poly(c, '#234963', -w * 0.1, -h * 0.18, mouth, -h * 0.45, mouth, h * 0.45, -w * 0.1, h * 0.18);
     if (push) {
-      c.translate(w / 2 - 7 - pivot, 0);
+      c.translate(mouth, 0);
       c.scale(d.h, d.h);
       // Leave room for the flickering tip inside the existing nozzle clearance.
-      const length = Math.min(166.5, (d.clear ?? 0) * 100 / d.h - 10);
+      const reach = side ? (h * 0.48 / side - mouth) / d.h : Infinity;
+      const length = Math.min(166.5, (d.clear ?? 0) * 100 / d.h - 10, reach - 10);
       const r = push * length * (0.92 + (s >= NEAR ? 0.08 * Math.sin(tick * 1.67) : 0));
       poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10 * push, 0, r * 0.48, 21, 0, 32);
       poly(c, '#45deff', 0, -25, r * 0.74, 0, 0, 25);

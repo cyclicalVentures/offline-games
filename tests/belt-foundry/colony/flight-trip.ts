@@ -4,7 +4,7 @@
  * energy or provisions are added after that. For market purchases use economy-trip.ts cash=0.
  */
 import assert from 'node:assert/strict';
-import { CELL, MODULES, NOZZLE_LIMIT, TICK_RATE, TURN, boxOf, cosine, sine, distance, inspect, turnBetween, type Stock } from '../../../src/games/belt-foundry/shared';
+import { CELL, MODULES, nozzleLimit, TICK_RATE, TURN, boxOf, cosine, sine, distance, inspect, turnBetween, type Stock } from '../../../src/games/belt-foundry/shared';
 import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { bag } from '../../../src/games/belt-foundry/core/bag';
 import { peopleOn } from '../../../src/games/belt-foundry/core/colony/folk';
@@ -64,11 +64,11 @@ function leg(destination: number) {
     if (firing.some(p => firing.some(q => Math.abs(q.rot - p.rot) === 2))) {
       assert.equal(firing.length, 2);
       const [a, b] = firing;
-      assert.equal(a.swing, b.swing);
+      assert(Math.abs(a.swing * nozzleLimit(a.type) - b.swing * nozzleLimit(b.type)) < 1e-8);
       const force = a.push * MODULES[a.type].thrust!.main;
       assert(Math.abs(force - b.push * MODULES[b.type].thrust!.main) < 1e-7);
       const A = boxOf(a), B = boxOf(b);
-      const angle = (a.rot + 2) * TURN / 4 + a.swing * NOZZLE_LIMIT;
+      const angle = (a.rot + 2) * TURN / 4 + a.swing * nozzleLimit(a.type);
       const arm = (A.x + A.w / 2 - B.x - B.w / 2) * sine(angle) - (A.y + A.h / 2 - B.y - B.h / 2) * cosine(angle);
       assert(Math.abs(arm * force) > 1e-7, 'opposed jets with no useful torque');
       pairs++;
