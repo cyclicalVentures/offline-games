@@ -144,6 +144,7 @@ const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
   plating() {},
   wedge() {},
   quarters() {},
+  smallBotBay() {},
   corridor({ c, pass }) {
     if (pass) for (const y of [16, 80]) box(c, 34, y, 32, 4, mint, 2);
   },

@@ -97,7 +97,7 @@ function inside(pieces: Placed[]) {
   // bunks of their own keep them on, even when they are cut off from the rest.
   const dead = new Set(
     areas
-      .filter((a) => !a.main && !a.modules.some((i) => pieces[i].type === 'quarters'))
+      .filter((a) => !a.main && !a.modules.some((i) => MODULES[pieces[i].type].bots))
       .flatMap((a) => a.modules.filter((i) => !lit.has(i))),
   );
   for (const i of dead) for (const { x, y } of cellsOf(pieces[i])) unlit.rect(x, y, 1, 1);

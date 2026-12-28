@@ -239,6 +239,8 @@ export interface Body {
 export interface Hull extends Body {
   /** Match tick at which another bot can cross the emergency hatch, either way. */
   commandReady?: Tick;
+  /** Issued freighter. A name or a player-built copy cannot create one. */
+  courier?: true;
   owner: number;
   name: string;
   /** The hull point at `x`, `y`. Fixed for good. */

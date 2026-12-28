@@ -55,7 +55,7 @@ function repairAdvice(v: View, id: ShipId) {
   const tips: string[] = [];
   if (Object.keys(s.ghosts).length && inspect(intended(s), v.project).issues.some(i => i.code === 'detached'))
     tips.push('Remove disconnected plans in Edit Ship.');
-  if (!planned) tips.push('Connect an airlock to Quarters with corridors in Edit Ship.');
+  if (!planned) tips.push('Connect an airlock to a bot bay with corridors in Edit Ship.');
   else if (!units(lacks)) tips.push('Supplies covered. Check bot paths to the airlock.');
   else {
     tips.push('Needed aboard · ' + contents(lacks) + '.');

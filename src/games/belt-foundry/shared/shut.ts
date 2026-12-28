@@ -49,9 +49,9 @@ export interface ShutIn {
 }
 
 /** No ship flies without these. */
-const VITAL: ReadonlySet<ModuleType> = new Set<ModuleType>(['command', 'reactor', 'quarters']);
+const VITAL: ReadonlySet<ModuleType> = new Set<ModuleType>(['command', 'reactor', 'quarters', 'smallBotBay']);
 /** What it can do without, least important first. */
-const SPARE: readonly ModuleType[] = ['plating', 'wedge', 'bathroom', 'cannon', 'shield', 'cafeteria', 'beam', 'drill', 'recHall', 'greenhouse', 'fab2', 'cabin', 'quarters'];
+const SPARE: readonly ModuleType[] = ['plating', 'wedge', 'bathroom', 'cannon', 'shield', 'cafeteria', 'beam', 'drill', 'recHall', 'greenhouse', 'fab2', 'cabin', 'smallBotBay', 'quarters'];
 
 const free = ({ cargo }: OwnShipView, g: Good) => Math.max(0, (cargo.stock[g] ?? 0) - (cargo.held[g] ?? 0));
 const goodsOf = (stock: Stock) => (Object.entries(stock) as [Good, number][]).filter(([, n]) => n > 0);
@@ -75,7 +75,7 @@ const fits = (design: readonly DesignPart[], project: View['project'], before = 
 const joins = (design: readonly DesignPart[], ...kinds: ((part: DesignPart) => boolean)[]) =>
   hallwaysOf(design, doorsOf(design)).some(({ rooms }) => kinds.every((is) => rooms.some((i) => is(design[i]))));
 const isLock = ({ type }: DesignPart) => type === 'airlock';
-const isHome = ({ type }: DesignPart) => type === 'quarters';
+const isHome = ({ type }: DesignPart) => !!MODULES[type].bots;
 
 /**
  * Which of these plans an airlock hangs on. An empty list if it hangs on the ship itself, and null if they do not help. `design` is the ship with

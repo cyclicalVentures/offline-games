@@ -27,6 +27,7 @@ import { begin, takenApart } from './changeover';
 import { bestStore, claimsFor, freeAboard, freeIn, lacks, sources, wanting } from './claims';
 import { letGo, takeFrom } from './crew';
 import { record } from './events';
+import { bunkSpot } from './floor';
 import {
   asPlaced,
   cellNumbers,
@@ -126,12 +127,13 @@ export function newHull(state: State, owner: number, name: string, pivot: Cell):
 export function moveIn(state: State, hull: Hull, part: Part) {
   const { bots } = defOf(part);
   for (let bunk = 0; bunk < (bots ?? 0); bunk++) {
+    const { x, y } = part.type === 'smallBotBay' ? bunkSpot(part, bunk) : { x: part.x + 0.5, y: part.y + 0.5 };
     const bot: Bot = {
       id: state.nextBot++,
       home: hull.id,
       bed: part.id,
       bunk,
-      at: { on: 'hull', hull: hull.id, path: [[part.x + 0.5, part.y + 0.5]], start: state.tick },
+      at: { on: 'hull', hull: hull.id, path: [[x, y]], start: state.tick },
       due: state.tick,
       good: null,
       n: 0,

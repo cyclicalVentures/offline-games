@@ -94,11 +94,14 @@ export const DEPOT = { x: 0, y: 0, radius: 22 * CELL, safe: 100 * CELL };
 export const FOG_TILE = 50 * CELL;
 
 // Exchange
-export const START_CASH = 600 * CREDIT;
+export const START_CASH = 1000 * CREDIT;
+export const PRACTICE_CASH = 600 * CREDIT;
 /** One allowance per corporation, shared across all exchange stations, including goods on the way. */
 export const DEPOT_CAPACITY = 2000;
-/** Aboard every starting ship. Enough for a first fabricator without buying anything, and the steel for a Fabricator II. */
+/** One allowance per player. The Courier takes its share out of this. */
 export const START_CARGO: Stock = { steel: 80, wire: 20, polymer: 10, wafer: 8 };
+/** Enough to fit one drill if the miner is lost. No additional starting goods. */
+export const COURIER_CARGO: Stock = { steel: 12, wire: 6 };
 /** The practice game: its safe zone is small, and the target waits outside it. */
 export const PRACTICE_ZONE = 40 * CELL;
 export const PRACTICE_RANGE = 85 * CELL;

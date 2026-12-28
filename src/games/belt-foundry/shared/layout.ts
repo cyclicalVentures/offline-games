@@ -231,7 +231,7 @@ export const LAYOUT_WORDS: Readonly<Record<LayoutCode, string>> = {
   blockedFront: 'Something of the ship is too close in front of an open side, or behind a thruster.',
   oldRoom: 'This is no longer built in this size.',
   noCommand: 'The ship needs a command module.',
-  noQuarters: 'Add a bot bay (Bots → Quarters).',
+  noQuarters: 'Add a bot bay (Bots → Small Bot Bay or Quarters).',
   noReactor: 'The ship needs a reactor.',
   noAirlock: 'The ship needs an airlock.',
   noAccess: 'No corridor touches this, so bots cannot get in.',

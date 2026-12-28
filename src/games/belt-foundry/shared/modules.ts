@@ -903,6 +903,19 @@ const catalogue = {
     floor: 'room',
     battery: { store: 3000 },
   },
+  // Append only. Saved fleet reports refer to the earlier rooms by index.
+  smallBotBay: {
+    name: 'Small Bot Bay',
+    about: 'Home for 4 bots. They come with the room and return here between jobs.',
+    group: 'bots',
+    w: 2,
+    h: 2,
+    bom: { steel: 10, polymer: 2, wire: 3, motor: 2, control: 2 },
+    mass: 7,
+    integrity: 150,
+    floor: 'room',
+    bots: 4,
+  },
 } satisfies Record<string, ModuleDef>;
 
 export type ModuleType = keyof typeof catalogue;
@@ -971,4 +984,6 @@ export const BED_SPOTS: readonly Spot[] = [{ x: 0.5, y: 0.45 }, { x: 0.5, y: 1.5
 export const LOCKER_SPOTS: readonly Spot[] = [{ x: 1.6, y: 0.4 }, { x: 1.6, y: 1.6 }];
 /** Middles of the cells in a battery room. They line two walls, and each shows an equal share of what it can keep. */
 export const CELL_SPOTS: readonly Spot[] = grid([0.28, 0.64, 1, 1.36, 1.72], [0.36, 1.64]);
+const SMALL_BUNKS = grid([0.5, 1.5], [0.4, 1.6]);
 export const BUNK_SPOTS: readonly Spot[] = grid([0.3, 0.9, 1.5, 2.1, 2.7], [0.4, 1.6]);
+export const bunkSpots = (type: ModuleType) => type === 'smallBotBay' ? SMALL_BUNKS : BUNK_SPOTS;

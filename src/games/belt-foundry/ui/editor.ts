@@ -61,7 +61,7 @@ import { button, icon, tool, esc } from './icons';
 import { contents, moduleText, shortName } from './presentation';
 import { paint } from './dom';
 import { bill, budget, deliveries, planBill, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
-import { DRAFT, readDesign, sameRooms, type Design } from './designs';
+import { DRAFT, freeName, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsKey, pathsOn } from './paths';
 import { TripMeter } from './trip-meter';
@@ -187,7 +187,9 @@ export class Editor {
     // Standalone copies of passenger ships need the living-room catalogue too.
     if (!view && this.plan.pieces.some((p) => COLONY_MODULES.includes(p.type))) this.workshopMode = 'colony';
     if (design) this.plan.design = design.id;
-    this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
+    this.plan.name ||= design?.name ?? (kind === 'ship'
+      ? freeName('Courier', Object.values(view!.ships).filter(s => s.own).map(s => s.name))
+      : kind === 'station' ? 'Foundry' : this.ship!.name);
     el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div><i class="brush-ring" hidden></i></div>`;
     if (kind !== 'station') {
       const trip = document.createElement('div');

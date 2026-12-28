@@ -7,7 +7,7 @@ const walk = (y: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
 
 /**
- * Everyone starts with this ship, in both games. It faces right: drill and a light beam in front, two small thrusters behind
+ * The original single ship, still used for lessons, relief and the Colony rival growth plan. It faces right: drill and a light beam in front, two small thrusters behind
  * and far apart, so that they help it turn, and one in front that brakes. That one lies right beside the main corridor and
  * near the middle, so that it hardly turns the ship. One storage room fills the gap between the thrusters behind.
  */
@@ -34,6 +34,48 @@ export const STARTER: Blueprint = {
   ],
 };
 export const COLONY_STARTER = STARTER;
+
+/** Two engine arms, an aft airlock and a clear cross passage. Its ends
+ * take a factory or hold on either side without relocating a room. */
+const stern = (x: number) => [
+  ...[-3, -2, -1, 1, 2, 3].map(y => put('corridor', x, y)),
+  put('thruster', x - 2, -3, 2),
+  put('thruster', x - 2, 3, 2),
+  put('airlock', x - 1, 0, 2),
+];
+/** Both starting holds open next to the hatch. The notch below the
+ * central corridor fits a Fabricator I beside the reactor. */
+export const PROSPECTOR: Blueprint = {
+  name: STARTER.name,
+  modules: [
+    ...walk(0, -5, 1),
+    ...stern(-5),
+    put('smallStorage', -7, -2),
+    put('smallStorage', -7, 1),
+    put('quarters', -4, -2),
+    put('command', -1, -2),
+    put('reactor', -4, 1),
+    put('corridor', 1, -1),
+    put('beam', 1, -2),
+    put('drill', 2, -1),
+    put('thruster', 0, 1),
+    put('wedge', 0, 2, 1),
+  ],
+};
+/** A short run from the reactor to all three engines. The empty
+ * aft berth below the hatch fits a second 2×2 room. */
+export const COURIER: Blueprint = {
+  name: 'Courier',
+  modules: [
+    ...walk(0, -3, 1),
+    ...stern(-3),
+    put('reactor', -5, -2),
+    put('smallBotBay', -2, -2),
+    put('command', 0, -2),
+    put('largeStorage', -2, 1),
+    put('thruster', 2, 0),
+  ],
+};
 /**
  * Neutral factories. They work, but nobody thought about the ways. In this one ore comes in at one end, the machines stand
  * at the other, and the only reactor is beside the airlock.

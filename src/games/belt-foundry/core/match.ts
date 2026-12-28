@@ -3,6 +3,8 @@ import {
   CELL,
   COLONY_PRICES,
   COLONY_STARTER,
+  COURIER,
+  PROSPECTOR,
   DEFAULT_OPTIONS,
   PRACTICE_STARTER,
   PRACTICE_TARGET,
@@ -28,7 +30,7 @@ import {
 } from '../shared';
 import { COLONY_LESSON_SEED, GENERATOR, PROVISIONS, SHUTTLE } from '../shared/colony-practice';
 import { complete, goesOn } from './adrift';
-import { bag, goBy, pour, type Bag } from './bag';
+import { bag, goBy, pour, toStock, type Bag } from './bag';
 import { COLONY_STREAMS, OUT, colonyPlace, startColony, withColony } from './colony/setup';
 import { MARKET } from './colony/market';
 import { addFirms, belongings } from './firms';
@@ -43,6 +45,8 @@ import { newMind } from './rivals';
 import { oreIn } from './rocks';
 import {
   CONTRACTS,
+  COURIER_CARGO,
+  PRACTICE_CASH,
   DEPOT,
   DEPOT_CAPACITY,
   FIRST_MAP,
@@ -69,12 +73,13 @@ import { makeWorld, nextArrival } from './world';
 // Older hosts cannot advance saved production windows without losing samples.
 // A host using the previous catalog would reprice rooms and recipes from this match.
 // Schema 21 hosts would misprice dense storage and lose the Colony additions on list 9.
-export const SCHEMA = 22;
+// Older hosts do not know the Small Bot Bay, including in fallen ship reports.
+export const SCHEMA = 23;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22];
 
 export interface Setup {
   match: string;
@@ -235,7 +240,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       nextNotice: 1,
       mind: human || practice || colony ? null : newMind(),
     })),
-    accounts: [...sides.map((_, seat) => newAccount('corp', isRaider(seat) ? 0 : START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET.stock, MARKET.outside, MARKET.steep)) : traderAccounts(markets))],
+    accounts: [...sides.map((_, seat) => newAccount('corp', isRaider(seat) ? 0 : practice ? PRACTICE_CASH : START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET.stock, MARKET.outside, MARKET.steep)) : traderAccounts(markets))],
     hulls: [],
     rocks,
     piles: [],
@@ -260,6 +265,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     state.contracts.push(
       contractFor(state, good, n, over, opens - CONTRACTS.notice, opens, opens + CONTRACTS.open),
     );
+  const minerCargo = toStock(pour(bag(START_CARGO), bag(COURIER_CARGO), -1));
   players.forEach((_, seat) => {
     if (lesson) {
       const shuttle = assemble(state, seat, SHUTTLE.name, SHUTTLE.modules, bomOf(GENERATOR.type, state.project));
@@ -270,11 +276,23 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       return;
     }
     const { x, y, angle } = homes[seat];
-    const { name, modules } = practice ? PRACTICE_STARTER : starterOf(state);
-    const hull = assemble(state, seat, name, modules, practice ? PRACTICE_CARGO : START_CARGO);
+    const { name, modules } = practice ? PRACTICE_STARTER : PROSPECTOR;
+    const hull = assemble(state, seat, name, modules, practice ? PRACTICE_CARGO : minerCargo);
     // It faces the first rock, with its back to the edge of the belt.
     Object.assign(hull, { x, y, heading: wrapHeading(angle + TURN / 2) });
     if (practice) bringClose(state, hull);
+  });
+  // Issue all miners first. A seat's first ship, home and initial selection
+  // still agree. Neither the map stream nor the approach to the first rock changes.
+  if (!practice) homes.forEach(({ x, y, angle }, seat) => {
+    const ship = assemble(state, seat, COURIER.name, COURIER.modules, COURIER_CARGO);
+    const side = wrapHeading(angle + TURN / 4);
+    ship.x = x + Math.round(22 * CELL * cosine(side));
+    ship.y = y + Math.round(22 * CELL * sine(side));
+    ship.heading = wrapHeading(angle + TURN / 2);
+    ship.courier = true;
+    // Leave loose ore for the miner unless its owner asks for help.
+    ship.collect = false;
   });
   if (practice && !colony) placeTarget(state, state.hulls[0], players.length);
   if (plan.firms) addFirms(state, plan.firms, players.length);
@@ -304,11 +322,11 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
   runSight(state, true);
   return state;
 }
-/** The ship everybody begins with. */
+/** Relief is still the original single miner, including in earlier saves. */
 const starterOf = ({ mode }: State) => (mode === 'colony' ? COLONY_STARTER : STARTER);
 /**
- * Nobody is out of the race for having lost every ship. The new one is the same
- * that everybody started with, and arrives in the middle of the safe zone. A ship that
+ * Nobody is out of the race for having lost every ship. The replacement miner
+ * arrives in the middle of the safe zone. A ship that
  * will never fly again counts as lost, unless its company made it so. It stays where it is.
  */
 export function runRelief(state: State) {

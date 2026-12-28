@@ -110,7 +110,7 @@ export function botRow(v: View, id: string, b: BotView) {
                     ? 'Carrying'
                     : words(b.task ?? 'idle');
   return `<div class="rule"><div class="row"><span>Bot ${id} · ${state}</span><b>${item}</b></div>
-    <small>${[placeName(v, b.from), placeName(v, b.to)].filter(Boolean).join(' → ') || 'Quarters #' + b.home.module}</small></div>`;
+    <small>${[placeName(v, b.from), placeName(v, b.to)].filter(Boolean).join(' → ') || 'Bot bay #' + b.home.module}</small></div>`;
 }
 export function bots(v: View, id: number, m?: OwnModuleView) {
   return (

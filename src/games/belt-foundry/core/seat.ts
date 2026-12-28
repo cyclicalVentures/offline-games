@@ -594,6 +594,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   return {
     own: true,
     ...(hatch && { emergency: { module: hatch.part.id, ready: hull.commandReady ?? 0 } }),
+    ...(hull.courier && { courier: true as const }),
     ...base(hull, 1),
     route: route(hull),
     activity: activity(state, hull),

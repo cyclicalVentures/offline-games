@@ -2,6 +2,8 @@ import { deflateSync, inflateSync } from 'fflate';
 import {
   BLUEPRINTS,
   CONTRACT,
+  COURIER,
+  PROSPECTOR,
   GOODS,
   MAX_RIVALS,
   MODULES,
@@ -41,7 +43,7 @@ export const fingerprint = (catalogue: unknown) =>
 export const VERSION = [
   CONTRACT,
   RULES,
-  fingerprint([TICK_RATE, GOODS, RECIPES, MODULES, BLUEPRINTS, STARTER, PRACTICE_STARTER]),
+  fingerprint([TICK_RATE, GOODS, RECIPES, MODULES, BLUEPRINTS, STARTER, PRACTICE_STARTER, PROSPECTOR, COURIER]),
 ].join('.');
 
 /** What the whole table can see besides the match itself. */

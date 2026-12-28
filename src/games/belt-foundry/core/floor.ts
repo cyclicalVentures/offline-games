@@ -1,4 +1,4 @@
-import { BUNK_SPOTS, cellNumber, cellOf, hallwaysOf, isHall, slotSpots, spotIn, type Cell } from '../shared';
+import { bunkSpots, cellNumber, cellOf, hallwaysOf, isHall, slotSpots, spotIn, type Cell } from '../shared';
 import { SIZE, beside, cellNumbers, defOf, planOf, type Plan } from './hull';
 import type { Hull, Part } from './state';
 
@@ -155,7 +155,10 @@ export const slotSpot = (part: Part, slot: number) => {
   const spots = slotSpots(part.type);
   return spotIn(part, spots[slot % spots.length]);
 };
-export const bunkSpot = (part: Part, bunk: number) => spotIn(part, BUNK_SPOTS[bunk % BUNK_SPOTS.length]);
+export function bunkSpot(part: Part, bunk: number) {
+  const spots = bunkSpots(part.type);
+  return spotIn(part, spots[bunk % spots.length]);
+}
 
 /**
  * The corridor closest to a cell, for places no door leads to, such as armor

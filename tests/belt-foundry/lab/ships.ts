@@ -26,6 +26,7 @@ export const LETTERS: Record<ModuleType, string> = {
   reactionWheel: '↻',
   radar: 'r',
   quarters: 'Q',
+  smallBotBay: 'q',
   reactor: 'R',
   bigReactor: 'P',
   batteryRoom: 'E',

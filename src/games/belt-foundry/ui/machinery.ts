@@ -1,4 +1,4 @@
-import { BUNK_SPOTS, CELL_SPOTS, MODULES, type ModuleType } from '../shared';
+import { bunkSpots, CELL_SPOTS, MODULES, type ModuleType } from '../shared';
 import { drawings as living } from './colony/art/rooms';
 import { BAYS } from './stacks';
 import { lookOf, type Drawn } from './workshops';
@@ -173,12 +173,13 @@ function reactor(p: Shop) {
   p.stroke('M103 77Q115 70 129 75', '#fff9d8', 4);
   p.console(15, 86, 36, 25);
 }
-function quarters(p: Shop) {
-  p.rect(9, 14, 282, 172, '#264055', 14, 3);
-  p.rect(11, 76, 278, 48, FLOOR, 3);
-  for (const y of [80, 117]) p.rect(19, y, 262, 3, '#c2d1c5');
-  p.conduit('M14 31V13H286V35 M14 157V187H286V158', '#229bad', 5);
-  for (const { x: px, y: py } of BUNK_SPOTS) {
+function quarters(p: Shop, type: 'quarters' | 'smallBotBay' = 'quarters') {
+  const width = MODULES[type].w * 100;
+  p.rect(9, 14, width - 18, 172, '#264055', 14, 3);
+  p.rect(11, 76, width - 22, 48, FLOOR, 3);
+  for (const y of [80, 117]) p.rect(19, y, width - 38, 3, '#c2d1c5');
+  p.conduit(`M14 31V13H${width - 14}V35 M14 157V187H${width - 14}V158`, '#229bad', 5);
+  for (const { x: px, y: py } of bunkSpots(type)) {
     const x = px * 100,
       y = py * 100;
     p.at(x, y, py < 1 ? 0 : Math.PI, () => {
@@ -190,7 +191,7 @@ function quarters(p: Shop) {
       for (const i of [-21, 15]) p.rect(i, -10, 6, 20, pale, 2, 1);
     });
   }
-  p.grille(123, 92, 54, 14, 10);
+  p.grille(width / 2 - 27, 92, 54, 14, 10);
 }
 function warehouse(p: Shop) {
   // Bays painted on the floor, one around each slot. The goods come on top, see `stacks.ts`.
@@ -426,6 +427,7 @@ const drawings: Record<Exclude<ModuleType, Drawn>, (p: Shop) => void> = {
   largeThruster: largeEngine,
   airlock,
   quarters,
+  smallBotBay: (p) => quarters(p, 'smallBotBay'),
   storage: warehouse,
   batteryRoom: accumulator,
   corridor(p) {

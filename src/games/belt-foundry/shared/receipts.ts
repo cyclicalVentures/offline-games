@@ -42,7 +42,7 @@ export const REASONS = {
   moving: 'Stop the ship first.',
   damagedMove: 'A damaged module cannot move or turn until bots have repaired it.',
   obstructed: 'Something is in the way.',
-  coreApart: 'Corridors must join the command module, an airlock, quarters, a reactor and, on a ship, a thruster.',
+  coreApart: 'Corridors must join the command module, an airlock, a bot bay, a reactor and, on a ship, a thruster.',
   coreShort: 'The parts for the core of this ship are not in reach yet. Bring them close first.',
   tooManyShips: 'You already command as many ships as the host allows.',
   nothingToDo: 'That changes nothing.',
