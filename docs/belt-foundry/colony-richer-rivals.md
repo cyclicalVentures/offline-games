@@ -13,7 +13,8 @@ Kenneth: "Also the AI never ended up building fab III ... ending ship is quite b
 **1. The list was short.** Rivals chose from 28 fixed steps (`CHOICES` in `design.ts`), each with a fixed place on the ship. There was no Drill II, no third drill and no Fabricator III on it, and the
 second drill came only after more bunks. So Kenneth is right that they could not even think of most of this.
 
-**2. A Fabricator III cannot be had at all.** It takes 8 lattice, and no exchange offers any. Only the colony has some. The parts would cost about 6,700 credits, and a rival earns about 3,100 in a whole match of 30 minutes.
+**2. A Fabricator III is out of reach.** Its parts cost about 6,700 credits at usual prices, 4,160 of that for 8 lattice, and a rival ends a match of 30 minutes with a profit of about 2,900. The exchanges do have lattice, 38 units at 575 credits. But they never had enough of
+everything else at once: 24 trusses, 16 motors and 20 control units, at none of 39 saved moments.
 
 **3. A longer list alone changes nothing, because the rest does not pay.** That is what most of this page is about.
 
@@ -59,7 +60,8 @@ So a Drill II does dig. It fills the ship in a minute instead of three. But a tr
 
 ### The market
 
-- After six minutes the exchanges take 3 more units of iron at a fair price and no silica, while rocks keep 250 to 585 units each.
+- **Ore.** At 80 % of the usual price or better the exchanges want about 100 units of iron and 70 of ice at a typical moment after minute 3. Carbon and copper they want hardly or not at all at half of the moments, and silica never (45 saved moments). That is less than one full hold of 250 to 300 units, for four rivals together, while rocks keep 250 to 585
+  units each.
 - A company with endless money and goods that took every trade with a profit got 22 to 27 credits a minute out of the whole market with Fabricator I goods. With Fabricator II goods it was 88, of which 52 was one contract for control units. A Fabricator III added 8.
 - A rival digs 17 to 45 units of ore a minute over a match. One Fabricator I works through 40 to 80. A better machine has nothing to do as long as the first one waits for ore, and it needs what the first one makes.
 
@@ -84,7 +86,8 @@ Prices are the middle of what the offers of the moment came to, with corridor, r
 
 - **The first extra drill pays, the next one does not.** In minute 1 a second Drill I brings 49 to 120 credits a minute more, for about 820 credits with its bunks. A Drill II in its place would bring 107 to 147, for about 1,335. After that the market is the limit, and a third
   drill brings 8.
-- **A Drill II takes trusses and motors.** A rival cannot make them with a Fabricator I, and at 15 of 39 moments nobody sells enough of them.
+- **Steel is what is missing, not trusses or motors.** A Drill II takes 28 steel. At a typical moment 19 units are for sale, and 18 of 39 rivals had no fabricator to make any. At all 15 moments where a rival could not have a Drill II it was for want of steel. The same goes for a Fabricator II (60 steel) and a medium engine. Only for two Drills II, and for a Fabricator III, are there too
+  few trusses and motors as well.
 - **A Fabricator II earns less than nothing.** It uses energy and hands, it has to be set up anew for each good, and there is hardly any ore left for it. With three times the demand for everything it paid at 1 of 22 moments, and at a quarter of its price also at 1 of 22.
 <!-- /values -->
 

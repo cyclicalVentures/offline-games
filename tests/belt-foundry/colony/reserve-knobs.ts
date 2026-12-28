@@ -13,6 +13,24 @@ const keeps = ((await import('../../../src/games/belt-foundry/core/rivals/colony
 
 const ORES: readonly Good[] = ['iron', 'copper', 'carbon', 'silica', 'ice'];
 
+/** Makers of the market have so many percent of what they usually have of some goods, and room and money for that. The money is new. */
+function trades(list: readonly Good[], n: number) {
+  for (const maker of MAKERS as unknown as { stock: Stock; cash: number; capacity: number }[]) {
+    const goods = Object.entries(maker.stock) as [Good, number][];
+    const usual = goods.reduce((sum, [good, k]) => sum + k * GOOD_INFO[good].reference, 0);
+    let more = 0,
+      worth = 0;
+    for (const [good, k] of goods) {
+      if (!list.includes(good)) continue;
+      maker.stock[good] = Math.round((k * n) / 100);
+      more += maker.stock[good]! - k;
+      worth += (maker.stock[good]! - k) * GOOD_INFO[good].reference;
+    }
+    maker.capacity += 2 * more;
+    maker.cash = Math.round(maker.cash * (1 + worth / usual));
+  }
+}
+
 /** Numbers that a study can try out for one run, `name:value` with commas between them. Only in memory, before the match is set up. */
 export const KNOBS: Record<string, (value: number) => void> = {
   /** Barrels of water and units of food that a new colony has. */
@@ -40,22 +58,9 @@ export const KNOBS: Record<string, (value: number) => void> = {
     bom.steel = Math.round((all * 0.7) / GOOD_INFO.steel.reference);
     bom.wire = Math.round((all * 0.3) / GOOD_INFO.wire.reference);
   },
-  ore: (n) => {
-    for (const maker of MAKERS as unknown as { stock: Stock; cash: number; capacity: number }[]) {
-      const goods = Object.entries(maker.stock) as [Good, number][];
-      const usual = goods.reduce((sum, [good, k]) => sum + k * GOOD_INFO[good].reference, 0);
-      let more = 0,
-        worth = 0;
-      for (const [good, k] of goods) {
-        if (!ORES.includes(good)) continue;
-        maker.stock[good] = Math.round((k * n) / 100);
-        more += maker.stock[good]! - k;
-        worth += (maker.stock[good]! - k) * GOOD_INFO[good].reference;
-      }
-      maker.capacity += 2 * more;
-      maker.cash = Math.round(maker.cash * (1 + worth / usual));
-    }
-  },
+  ore: (n) => trades(ORES, n),
+  /** The same for steel, of which they then have that much more as well. */
+  steel: (n) => trades(['steel'], n),
   far: (n) => void (out && Object.assign(out, { colony: n * CELL, reach: (n + 800) * CELL })),
 };
 export function apply(set: string) {
