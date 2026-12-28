@@ -1,7 +1,7 @@
 import { BOT_RANGE, CELL, COMMAND_CYCLE, PACE, cellOf, centreOf, distance, toWorld, type Cell } from '../shared';
 import { FAR, bunkSpot, cellAt, floorNear, floorsNear, footOf, inPieces, isFloor, stepsBetween, trail, walkTo, wayTo } from './floor';
 import { cellNumbers, defOf, hullOf, partOf, planOf } from './hull';
-import { portsOf, replaying44, type Port, type Traveller } from './ports';
+import { portsOf, replaying44, replaying45, type Port, type Traveller } from './ports';
 import { FLIGHT, LEG } from './rules';
 import { locksOf } from './relics';
 import { rockOf } from './rocks';
@@ -220,9 +220,17 @@ function aimFor(state: State, from: Cell, to: Found, range = Infinity, who: Trav
   const { hull } = to;
   let best: Aim | null = null,
     least = Infinity;
+  const ports = waysIn(hull, state, who);
+  // A visiting builder can work on the outside of an unlaunched hull.
+  // Until the first ordinary airlock opens, deliver at the planned room
+  // without walking inside. Salvage runs still require their bounded route.
+  if (hull.foundation && hull.claimed === undefined && to.ghost && !to.ghost.lost && who === 'bot' && range === Infinity &&
+      !replaying44() && !replaying45() && !ports.some(p => p.part.type === 'airlock')) {
+    return { at: ghostAt(hull, to.ghost), vx: hull.vx, vy: hull.vy };
+  }
   for (const goal of goalsOf(to)) {
     const steps = walkTo(hull, goal);
-    for (const port of waysIn(hull, state, who)) {
+    for (const port of ports) {
       const { at, part } = port;
       const walk = steps[port.cell];
       if (walk >= FAR) continue;

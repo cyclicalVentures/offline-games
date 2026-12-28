@@ -6,17 +6,20 @@ import type { Hull, Part, State } from './state';
 
 // Like the flight rules, this switch is scoped to synchronous journal replay.
 // Helpers used for path estimates have a hull but not necessarily a match.
-let previous = false;
-export const replaying44 = () => previous;
-export function withPorts44<T>(play: () => T): T {
+let previous: 44 | 45 | undefined;
+export const replaying44 = () => previous === 44;
+export const replaying45 = () => previous === 45;
+function underPorts<T>(rules: 44 | 45, play: () => T): T {
   const before = previous;
-  previous = true;
+  previous = rules;
   try {
     return play();
   } finally {
     previous = before;
   }
 }
+export const withPorts44 = <T>(play: () => T) => underPorts(44, play);
+export const withPorts45 = <T>(play: () => T) => underPorts(45, play);
 
 export type Traveller = 'bot' | 'passenger';
 export interface Port {
@@ -63,9 +66,9 @@ function exposed(plan: Plan, part: Part): Edge[] {
  * physical opening like an airlock. It never powers or staffs the helm. */
 export function portsOf(hull: Hull, state?: State, who: Traveller = 'bot'): Port[] {
   const plan = planOf(hull);
-  const ports = plan.airlocks.filter(p => sound(p) && (previous || (!p.leaving && plan.doors.some(d => d.b === p))))
+  const ports = plan.airlocks.filter(p => sound(p) && (replaying44() || (!p.leaving && plan.doors.some(d => d.b === p))))
     .map(part => ({ part, cell: cellNumbers(part)[0], at: doorstep(hull, part) }));
-  if (previous || who === 'passenger' || (ports.length && !inPieces(plan))) return ports;
+  if (replaying44() || who === 'passenger' || (ports.length && !inPieces(plan))) return ports;
   for (const part of plan.commands) {
     if (!sound(part) || part.leaving || !plan.doors.some(d => d.b === part && d.kind === 'door')) continue;
     if (ports.some(p => stepsBetween(hull, part, p.part) < FAR)) continue;
