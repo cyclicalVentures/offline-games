@@ -17,6 +17,8 @@ export interface Venture {
    * its ship together by itself. The last one is an experiment, and no match uses it unless a test asks for it.
    */
   brain: 'ahead' | 'simple' | 'search';
+  /** It may leave orders in the book, see `offers.ts`. An experiment as well. */
+  rests?: true;
   /** Only for the last of these: the ships that it is thinking about, and what it does after the job at hand. */
   drafts?: Drafts;
   course?: { acts: Act[]; tick: number; makes?: Program['makes'] };
@@ -54,8 +56,8 @@ export const CARGO = 'cargo';
 export interface ColonyMind extends Mind {
   colony: Venture;
 }
-export const newColonyMind = (brain: Venture['brain'] = 'ahead'): ColonyMind => ({
+export const newColonyMind = (brain: Venture['brain'] = 'ahead', rests = false): ColonyMind => ({
   ...newMind(),
-  colony: { brain, job: null, pace: 300, thought: -1e9, chosen: [], yard: {}, look: 0, site: 0, since: 0, open: 0, fits: 0, later: {}, shy: 0, saved: {} },
+  colony: { brain, ...(rests && { rests }), job: null, pace: 300, thought: -1e9, chosen: [], yard: {}, look: 0, site: 0, since: 0, open: 0, fits: 0, later: {}, shy: 0, saved: {} },
 });
 export const isColonyMind = (mind: unknown): mind is ColonyMind => typeof mind === 'object' && mind !== null && 'colony' in mind;

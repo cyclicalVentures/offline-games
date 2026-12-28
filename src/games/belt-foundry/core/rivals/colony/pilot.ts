@@ -5,6 +5,7 @@ import { recover } from '../recover';
 import { far, homeward, isSafe } from '../survey';
 import { unseen } from '../travel';
 import { dangers, healthOf } from '../war';
+import { LOCK } from './design';
 import { WIND_DOWN, type Facts, type Ladder } from './facts';
 import { CARGO } from './mind';
 import { FRESH, joined, rations } from './people';
@@ -43,6 +44,8 @@ const CALLED = 25;
 const SHY = 1800;
 /** Close enough to a wreck. */
 const NEAR = 4 * CELL;
+/** When it may think of parts for another airlock again. */
+const LOCKS = 'airlock';
 /** Food and water for this much more than the trip should take. */
 const LONGER = 1.3;
 /** It pays this much more than usual for what its people need. */
@@ -332,6 +335,17 @@ const DUTIES: Branches<Trip> = {
       return null;
     }
     return view.tick - since < FITTING ? [] : null;
+  },
+  /** What a new airlock takes comes aboard while it is at a station anyway. It does not wait for that. */
+  'keep a spare airlock': (s) => {
+    const { mind, view, ship, facts } = s;
+    const { later, brain } = mind.colony;
+    const { station } = ship.near;
+    if (brain !== 'search' || station === null || station === view.colony?.station || !ship.still || facts.party.n || facts.left < WIND_DOWN || view.tick < (later[LOCKS] ?? 0)) return null;
+    const { orders, done } = stockUp(s, station, LOCK);
+    if (done || !orders.length) return null;
+    if (orders[0].type === 'transfer') later[LOCKS] = view.tick + SHY;
+    return orders;
   },
   dig: (s) => {
     const { mind, view, ship, slots, facts } = s;

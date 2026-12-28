@@ -9,6 +9,7 @@ import { decisionDue, give, isLate, refill } from '../purse';
 import { healthOf, stations, war } from '../war';
 import { sales } from './desk';
 import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
+import { withoutOwn } from './offers';
 import { KNOWS, pilot } from './pilot';
 import type { Facts } from './facts';
 import { program, type Program } from './program';
@@ -46,7 +47,9 @@ const takesWater = ({ colony, asks, left }: Facts): number =>
  * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as
  * many of them as a player can give, like every other rival. `ends` is the tick when the match is over.
  */
-export function decideColony(view: View, mind: ColonyMind, ends: number, difficulty: RivalDifficulty = 'standard', replay35 = false): Command[] {
+export function decideColony(seen: View, mind: ColonyMind, ends: number, difficulty: RivalDifficulty = 'standard', replay35 = false): Command[] {
+  // Its own orders are no offers of others.
+  const view = mind.colony.rests ? withoutOwn(seen) : seen;
   refill(mind, view.tick);
   const s = colonySurvey(view, mind, replay35);
   if (!s) return [];

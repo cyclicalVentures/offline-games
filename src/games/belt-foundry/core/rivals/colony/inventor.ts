@@ -34,10 +34,14 @@ export interface Drafts {
   /** What holds its present ship up, and the cents a second that it brings from now on. */
   strains: Strains | null;
   rate: number;
+  /** Cents a second more that it would bring with the rooms that it has decided on. */
+  adds?: number;
   /** Lists that it has made up, decided on, and dropped before they stood. */
   made: number;
   built: number;
   dropped: number;
+  /** Looks in a row at which the rooms that it has decided on did not seem worth it any more. */
+  doubts?: number;
 }
 export const newDrafts = (): Drafts => ({ pool: [], looks: 0, strains: null, rate: 0, made: 0, built: 0, dropped: 0 });
 
@@ -47,6 +51,8 @@ const ROUND = 10;
 const AGAIN = 4;
 /** It makes up so many at most until one can be had at all. */
 const TRIES = 4;
+/** Looks in a row that have to speak against rooms that it has decided on. What it sees in its head differs from look to look, and to sell the parts again costs it a fifth. */
+const DOUBTS = 3;
 /** What it thought this many ticks ago is old. */
 const OLD = 1800;
 /** Guns and shields save this share of the ship, and no more than so many times their price. */
@@ -114,7 +120,9 @@ export function design(s: ColonySurvey, facts: Facts, program: Program) {
     // Prices, stocks or its own cash may have changed since it decided. What it has bought already counts for what that would bring.
     const worth = late ? null : weighed(s, facts, program, open);
     if (worth) learn(s, worth.now);
-    if (worth && worth.gain > 0) return;
+    drafts.doubts = worth && worth.gain > 0 ? 0 : (drafts.doubts ?? 0) + 1;
+    if (!late && drafts.doubts < DOUBTS) return;
+    drafts.doubts = 0;
     if (late) for (const n of open) colony.later[n] = view.tick + LATER;
     colony.chosen = colony.chosen.filter((n) => done.has(n));
     drafts.dropped++;
@@ -153,6 +161,7 @@ export function design(s: ColonySurvey, facts: Facts, program: Program) {
   colony.chosen.push(...names);
   colony.since = view.tick;
   colony.site = nearest(facts);
+  if (colony.rests) drafts.adds = Math.max(0, (worth.next.gain - worth.now.gain) / worth.now.seconds);
   Object.assign(drafts, { pool: [], looks: 0, built: drafts.built + 1 });
 }
 /** What a second is worth to it, for everything that takes time. */

@@ -5,7 +5,8 @@
  * For every company: its rooms at the end and when each kind came, how much of the time its drills, machines, reactors and bots were
  * at work, its cash, and the people it brought. `force=0:4:second_drill` makes the first rival decide on those rooms in minute 4,
  * and `force=0:4:find:bigDrill` on a Drill II wherever it finds a place for that. `brains=search,ahead` gives the first and third rival one way to
- * plan and the others another one. For every trip to the colony it writes down who and what was aboard, and for every company what it brought there.
+ * plan and the others another one, and `rests=0,2` lets them leave orders in the book. For every trip to the colony it writes down who and what was aboard, and for every company what it brought there,
+ * and with whom it traded.
  */
 import { appendFileSync } from 'node:fs';
 import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
@@ -23,7 +24,7 @@ const { placesOf } = design as Partial<typeof design>;
 const packages = await import('../../../src/games/belt-foundry/core/rivals/colony/packages').catch(() => null);
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split(/=(.*)/s)));
-const { seed = '1', minutes = '30', seats = '4', set = '', json = '', levels = 'standard', arm = '', force = '', brains = '' } = args;
+const { seed = '1', minutes = '30', seats = '4', set = '', json = '', levels = 'standard', arm = '', force = '', brains = '', rests = '' } = args;
 apply(set);
 const list = levels.split(',') as RivalDifficulty[];
 const n = Number(seats);
@@ -32,7 +33,7 @@ const state = colonyMatch({
   minutes: Number(minutes) as 30,
   players: Array.from({ length: n }, (_, i) => ({ name: 'Company ' + (i + 1), human: false, difficulty: list[i % list.length] })),
 });
-if (brains) for (let i = 0; i < n; i++) state.corps[i].mind = newColonyMind(brains.split(',')[i % brains.split(',').length] as 'ahead');
+if (brains) for (let i = 0; i < n; i++) state.corps[i].mind = newColonyMind(brains.split(',')[i % brains.split(',').length] as 'ahead', rests.split(',').includes(String(i)));
 interface Voyage { at: number; people: number; fares: number; sold: number; earned: number; bought: number; paid: number }
 const trips: Voyage[][] = Array.from({ length: n }, () => []);
 const landings: ({ since: number; seen: Omit<Voyage, 'at'> } | null)[] = Array.from({ length: n }, () => null);
@@ -51,6 +52,40 @@ const orders = force.split(',').filter(Boolean).map((f: string) => {
   return { seat: Number(seat), tick: Number(minute) * 600, names: names.replaceAll('_', ' ').split('+') };
 });
 const KINDS: readonly ModuleType[] = ['drill', 'bigDrill', 'fab1', 'fab2', 'fab3', 'quarters', 'reactor', 'bigReactor', 'smallStorage', 'largeStorage', 'denseStorage', 'thruster', 'mediumThruster', 'cabin', 'oxygen', 'cannon', 'shield', 'cafeteria', 'bathroom'];
+/** With whom each company traded, in units and cents, and what became of the orders that it left in the book. */
+const deals = Array.from({ length: n }, () => ({}) as Record<string, [trades: number, units: number, cents: number]>);
+const offers = Array.from({ length: n }, () => ({ placed: 0, units: 0, filled: 0, untouched: 0, cents: 0 }));
+const seenFills = state.accounts.map(() => 0);
+const stands = new Map<string, { owner: number; id: number }>();
+function watch() {
+  const fresh = state.accounts.flatMap((a, owner) => {
+    const list = a.fills.filter((f) => f.id > seenFills[owner]).map((f) => ({ ...f, owner, kind: a.kind }));
+    seenFills[owner] = a.nextFill - 1;
+    return list;
+  });
+  for (const f of fresh) {
+    if (f.owner >= n) continue;
+    const other = fresh.find((o) => o.owner !== f.owner && o.side !== f.side && o.good === f.good && o.price === f.price && o.qty === f.qty);
+    const key = f.side + ' ' + (!other ? 'other' : other.owner < n ? 'company' : other.kind);
+    const sum = (deals[f.owner][key] ??= [0, 0, 0]);
+    sum[0]++, (sum[1] += f.qty), (sum[2] += f.qty * f.price);
+  }
+  const now = new Set<string>();
+  for (const book of state.books)
+    for (const order of [...book.bids, ...book.asks]) {
+      if (order.owner >= n) continue;
+      const key = order.owner + ' ' + order.id;
+      now.add(key);
+      if (!stands.has(key)) stands.set(key, { owner: order.owner, id: order.id }), offers[order.owner].placed++, (offers[order.owner].units += order.qty);
+    }
+  for (const [key, { owner, id }] of stands) {
+    if (now.has(key)) continue;
+    const order = state.accounts[owner].closed.find((o) => o.id === id);
+    if (!order?.filled) offers[owner].untouched++;
+    else (offers[owner].filled += order.filled), (offers[owner].cents += order.cash);
+    stands.delete(key);
+  }
+}
 const books = Array.from({ length: n }, () => ({ most: {} as Record<string, number>, first: {} as Record<string, number>, looks: 0, dig: 0, drills: 0, make: 0, fabs: 0, busy: 0, bots: 0, low: 0, full: 0, sold: {} as Record<string, number>, spent: 0, last: 0, idle: 0, stops: { drill: {}, fab: {} } as Record<'drill' | 'fab', Record<string, number>> }));
 const began = process.cpuUsage();
 while (!state.result) {
@@ -62,6 +97,7 @@ while (!state.result) {
     colony.since = state.tick;
   }
   step(state);
+  watch();
   if (state.tick % 10 === 0) for (let seat = 0; seat < n; seat++) {
     // Before their first look they have no mind.
     const job = (state.corps[seat].mind as ColonyMind | null)?.colony.job;
@@ -132,12 +168,13 @@ const companies = books.map((book, seat) => {
     drilling: share(book.dig, book.drills), making: share(book.make, book.fabs), working: share(book.busy, book.bots), dark: share(book.low, book.looks), full: share(book.full, book.looks), stops: Object.fromEntries(Object.entries(book.stops).map(([k, why]) => [k, Object.fromEntries(Object.entries(why).map(([w, c]) => [w, share(c, k === 'fab' ? book.fabs : book.drills)]).filter(([, c]) => c))])),
     sold: Object.fromEntries(Object.entries(book.sold).map(([g, c]) => [g, Math.round(c)])), spent: Math.round(book.spent), brought: tally.delivered, dead: tally.dead, fares: Math.round(tally.fares / 100),
     chosen: (state.corps[seat].mind as ColonyMind).colony.chosen, brain: (state.corps[seat].mind as ColonyMind).colony.brain,
+    rests: !!(state.corps[seat].mind as ColonyMind).colony.rests, deals: deals[seat], offers: offers[seat],
     trips: trips[seat], jobs: jobs[seat], supplied: goods(gave), earned: Math.round(earned / 100), fetched: goods(took), paid: Math.round(paid / 100),
     layout: rooms.filter((m) => m.type !== 'corridor').map((m) => `${m.type}${m.x},${m.y},${m.rot}`).sort().join(' '),
   };
 });
 const faults = [...problems(state), ...tallyProblems(state)];
 const town = { people: state.colony!.town.people, strength: state.colony!.town.strength, treasury: Math.round(state.accounts[state.colony!.town.account].cash / 100) };
-const row = { arm, brains, town, seed: Number(seed), minutes: Number(minutes), levels, set, force, companies, faults, cpu: Math.round((used.user + used.system) / 1000), ticks: state.tick };
+const row = { arm, brains, rests, town, seed: Number(seed), minutes: Number(minutes), levels, set, force, companies, faults, cpu: Math.round((used.user + used.system) / 1000), ticks: state.tick };
 if (json) appendFileSync(json, JSON.stringify(row) + '\n');
 else console.log(JSON.stringify(row, null, 1));
