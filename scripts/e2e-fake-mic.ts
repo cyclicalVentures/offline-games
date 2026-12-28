@@ -19,7 +19,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('player.id', String(0xabcd)));
   await page.goto(url);
-  await page.getByRole('button', { name: 'Host a table' }).click();
+  await page.getByRole('button', { name: 'Host sound test' }).click();
   await page.locator('[data-ui="roster"]').getByText('WAV Mate', { exact: true }).waitFor({ timeout: 40000 });
   await page.locator('[data-ui="entries"] [data-kind="received"]').filter({ hasText: 'Hello from the microphone' }).waitFor();
   assert.match(await page.locator('[data-ui="mic-backend"]').textContent() ?? '',process.argv.includes('--fallback') ? /ScriptProcessor/ : /AudioWorklet/);

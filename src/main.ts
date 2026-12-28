@@ -1,5 +1,6 @@
 import { mountMending } from './lobby/overlay';
-import { updates } from './lobby/room';
+import { allows, lobbyHint, onRole, titleOf } from './lobby/role';
+import { requestRestart, selectGame, updates } from './lobby/room';
 
 const title = document.title;
 let unlock: (() => void) | undefined;
@@ -22,6 +23,9 @@ async function playing() {
   });
 }
 document.addEventListener('visibilitychange', () => updates.foreground());
+document.addEventListener('offline-games-restart', (event) => {
+  if (requestRestart() || document.documentElement.hasAttribute('data-wifi-lobby')) event.preventDefault();
+});
 try {
   navigator.serviceWorker?.addEventListener('message', ({ data }) => {
     if (data?.type === 'last-light-update' && data.phase === 'ready') updates.installed(data.version);
@@ -36,6 +40,8 @@ async function mount() {
   root.replaceChildren();
   const query = new URLSearchParams(location.search);
   const game = query.get('game');
+  document.documentElement.classList.toggle('has-station', query.has('radio'));
+  selectGame(query.has('classic') ? 'last-light' : game);
   if (game || query.has('classic')) {
     try {
       await playing();
@@ -76,17 +82,10 @@ async function mount() {
       import('./station-view/station'),
     ]);
     const unmount = mountStation(root);
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) location.reload();
-    });
-    window.addEventListener(
-      'pagehide',
-      () => {
-        unmount();
-        void station.stop();
-      },
-      { once: true },
-    );
+    return async () => {
+      unmount();
+      await station.stop();
+    };
   }
 }
 
@@ -113,7 +112,7 @@ function navigate(url?: URL) {
         '<section class="pwa-start">Could not open this game. <a href="./index.html">Reopen Games</a></section>';
     });
 }
-if (!new URLSearchParams(location.search).has('radio')) {
+{
   document.addEventListener('click', (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
     if (
@@ -127,7 +126,12 @@ if (!new URLSearchParams(location.search).has('radio')) {
       e.altKey
     )
       return;
-    if (!a.matches('.lib-game,.lib-back,.fl-library-link,[href="?phones=1"],[href="?game=four"]')) return;
+    if (
+      !a.matches(
+        '.lib-game,.lib-back,.fl-library-link,[href="?phones=1"],[href="?game=four"],[href="./?share-update=1"],[href="?radio=1"],[href="./?radio=1"],.station-shell a[href="./"],.station-shell a[href="./?game=last-light"]',
+      )
+    )
+      return;
     const url = new URL(a.href);
     if (url.origin !== location.origin) return;
     e.preventDefault();
@@ -136,6 +140,16 @@ if (!new URLSearchParams(location.search).has('radio')) {
   window.addEventListener('popstate', () => navigate());
   // It stays in front of whatever is open, the way the lobby does.
   mountMending(new AbortController().signal);
+  onRole(new AbortController().signal, () => {
+    const hint = document.querySelector('[data-lobby-hint]');
+    if (!hint) return;
+    hint.textContent = lobbyHint();
+    const game = titleOf(new URLSearchParams(location.search).get('game'));
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-role=host],[data-action=host-setup]'))
+      b.disabled = !allows(true);
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-role=join],[data-action=join-setup]'))
+      b.disabled = !allows(false, game);
+  });
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) void dispose?.();
   });

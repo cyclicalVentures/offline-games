@@ -1,6 +1,6 @@
 /** The microphone and speaker of one test phone. sound-air.ts loads this into the page and passes the sound on. */
 (() => {
-  if (window.soundAir) return;
+  if (window.soundAir || !window.MediaDevices) return;
   const state = { permission: 'granted', noise: 0, echo: 0, delayMs: 10, ...window.soundAirStart };
   const kept = 'sound-air';
   try {
@@ -41,9 +41,13 @@
     }
   }
   const tracks = new WeakMap();
+  const capture = MediaDevices.prototype.getUserMedia;
   Object.defineProperty(MediaDevices.prototype, 'getUserMedia', {
     configurable: true,
-    value: async () => {
+    value: async (constraints) => {
+      // Only the microphone is simulated. A WebKit test camera opens up
+      // actual local ICE candidates on each fresh document.
+      if (constraints?.video && !constraints.audio) return capture.call(navigator.mediaDevices, constraints);
       // Counted before anything else: the app wanted the microphone, whatever comes of it.
       await window.airNote(navigator.userActivation?.isActive === false ? 'asked without a tap' : 'asked');
       const { permission } = state;

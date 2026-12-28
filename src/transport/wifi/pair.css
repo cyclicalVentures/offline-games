@@ -268,3 +268,58 @@
 .in-belt .ll-pair::backdrop {
   background: #040e1ac4;
 }
+
+/* Pairing, reconnecting, scanning and updating all belong to the launcher.
+   Keep their colours and controls the same above every title. */
+body .ll-pair:is(.ll-pairing, #reader, [data-peer-update], [data-choose-peer]) {
+  --pair-ink: #f4f8fb;
+  --pair-paper: #0d2230;
+  --pair-edge: #ffcd51;
+  --pair-button: #1d3950;
+  --pair-press: #255878;
+  --pair-label: #f4f8fb;
+  --pair-field: #071a26;
+  --pair-focus: #71e3ff;
+  --pair-head: system-ui, sans-serif;
+  --pair-type: system-ui, sans-serif;
+  border-width: 1px;
+  border-radius: 14px;
+  font: 500 15px/1.35 system-ui, sans-serif;
+  max-width: calc(100vw - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)));
+}
+body .ll-pair:is(.ll-pairing, #reader, [data-peer-update], [data-choose-peer]) h2 {
+  margin: 0;
+  font: 700 20px/1.15 system-ui, sans-serif;
+  color: var(--pair-edge);
+}
+body .ll-pair:is(.ll-pairing, #reader, [data-peer-update], [data-choose-peer]) :is(button, .file-button) {
+  font: 650 15px/1.2 system-ui, sans-serif;
+  border-color: #365476;
+  border-radius: 9px;
+}
+body .ll-pair.ll-pairing { padding: 0; }
+.ll-pairing .mend-card {
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  overflow: visible;
+  display: block;
+  text-align: left;
+}
+.ll-pairing .mend-art { float: left; width: 50px; height: 44px; margin-right: 10px; }
+.ll-pairing .dialog-heading { margin-bottom: 6px; }
+.ll-pairing .dialog-heading button { flex: none; }
+.ll-pairing [data-mic] small { color: #c2d5e9; font-size: 14px; }
+.ll-pairing .ll-pair-actions { display: flex; }
+.ll-pairing .ll-pair-actions button { flex: auto; }
+.ll-pairing .ll-pair-progress i { background: #66f4c0; }
+.ll-pairing :is([data-heard],[data-note]) { overflow-wrap: anywhere; }
+.ll-pairing .mend-card [data-sound]:enabled { background: #66f4c0; color: #08241c; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body .ll-pair.ll-pairing { max-height: calc(100dvh - 2 * max(5px, env(safe-area-inset-bottom), env(safe-area-inset-top))); }
+  .ll-pairing .mend-card { padding: 6px 12px; font-size: 14px; line-height: 1.2; }
+  .ll-pairing .mend-card button { padding: 3px 8px; margin: 2px; }
+  .ll-pairing .mend-card p { margin: 5px 0; }
+  .ll-pairing .ll-pair-ways { gap: 0 10px; }
+  .ll-pairing .ll-pair-ways > canvas { height: min(66dvh, 39vw); }
+}

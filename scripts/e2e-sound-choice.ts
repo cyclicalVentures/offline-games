@@ -26,6 +26,14 @@ const browser = safari
   : await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
 const errors: string[] = [];
 const dialog = 'dialog.ll-pairing[open]';
+async function allowTestCamera(page: Page) {
+  if (!safari) return;
+  await page.context().grantPermissions(['camera']);
+  await page.evaluate(async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    stream.getTracks().forEach(track => track.stop());
+  });
+}
 type Store = Record<string, string>;
 
 const shot = async (page: Page, name: string, host?: boolean) => {
@@ -63,6 +71,10 @@ async function phones(
     await prepare?.(page, i);
     await page.goto(i ? oldUrl : url);
     await page.locator('.game-library').waitFor();
+    // WebKitGTK masks the local ICE address until capture has been allowed.
+    // As in the mixed-engine lobby test, enable only the test camera. Sound
+    // permissions are still exercised independently by the microphone fixture.
+    await allowTestCamera(page);
     pages.push(page);
   }
   const air = await connectAir(pages, { microphone });
@@ -94,6 +106,7 @@ const reopen = async (pages: Page[]) => {
   for (const page of pages) {
     await page.reload();
     await page.locator('.game-library').waitFor();
+    await allowTestCamera(page);
   }
 };
 /** How long two phones that met before need by sound, or nothing after this long. */

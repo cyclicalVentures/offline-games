@@ -52,6 +52,7 @@
     else set('checking','Offline copy ready. Checking for updates…','Check for updates',true);
   }
   function openGame(version, fallback = false) {
+    if (!recovery() && !document.dispatchEvent(new Event('offline-games-restart', { cancelable: true }))) return;
     if (!fallback) {
       try { sessionStorage.setItem(updatedKey,version); } catch { /* No storage permission required. */ }
     }
@@ -211,10 +212,13 @@
       this.dataset.offlineReady = String(offlineCopy);
       const label = this.querySelector('[role=status]'), button = this.querySelector('button'), bar = this.querySelector('progress');
       const inMatch = status.phase === 'ready' && document.querySelector('.fl-game, .fl-interlude');
-      const message = inMatch ? status.text + ' Finish your match before restarting.' : status.text;
+      const paired = status.phase === 'ready' && document.documentElement.hasAttribute('data-wifi-lobby');
+      const away = paired && !document.querySelector('.game-library');
+      const message = inMatch ? status.text + ' Finish your match before restarting.' :
+        away ? status.text + ' Return to Games to restart with your lobby.' : status.text;
       if (label.textContent !== message) label.textContent = message;
       button.textContent = status.action;
-      button.disabled = status.busy;
+      button.disabled = status.busy || !!away;
       bar.hidden = status.phase !== 'downloading';
       if (!bar.hidden) { bar.max = status.total; bar.value = status.done; }
       if (recovery()) {

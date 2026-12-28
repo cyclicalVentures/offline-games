@@ -71,11 +71,35 @@ export class Updates {
   private manual = false;
   status = '';
   constructor(private changed: () => void) {}
-  private get scope() {
+  get scope() {
     return new URL(
       document.querySelector<HTMLMetaElement>('meta[name=last-light-scope]')?.content ?? './',
       document.baseURI,
     ).href;
+  }
+  get target() {
+    const source = this.source;
+    if (this.home && !this.staged && source && source.release.version === this.installedVersion)
+      return { version: source.release.version, hash: source.hash };
+  }
+  get manualTransfer() {
+    return this.manual;
+  }
+  get sharingBusy() {
+    if (this.manual || this.task || this.reading || this.activating) return true;
+    const local = this.source?.release;
+    // A peer advertises its new signed inventory after durably staging it.
+    // The gap between the last frame and that receipt still belongs to it.
+    for (const [phone, p] of this.peers) {
+      if (!phone.ready) continue;
+      if (p.waiting || p.bytes) return true;
+      if (local && p.offer && (canAdvance(p.offer.release, local) || canAdvance(local, p.offer.release)))
+        return true;
+    }
+    return false;
+  }
+  retry() {
+    void this.refresh();
   }
   private report(text: string) {
     if (text === this.status) return;
@@ -121,12 +145,14 @@ export class Updates {
       .finally(() => {
         this.reading = undefined;
         void this.activate();
+        this.changed();
       }));
   }
   // Only the launcher can select a verified release. Navigation waits for
   // a commit already in progress. The live document is never reloaded here.
   async launcher(home: boolean) {
     this.home = home;
+    this.changed();
     if (!home) {
       await this.activating;
       return;
@@ -157,14 +183,20 @@ export class Updates {
       .catch((e) => this.report(message(e)))
       .finally(() => {
         this.activating = undefined;
+        this.changed();
         this.schedule();
       });
     return this.activating;
   }
   installed(version: string) {
     // Pairing can finish before the initial online installation completes.
-    if (version !== this.installedVersion && !this.activating && !this.manual && this.peers.size)
-      void this.refresh();
+    if (version !== this.installedVersion && !this.activating && !this.manual) {
+      const refresh = () => {
+        if (version !== this.installedVersion) this.retry();
+      };
+      if (this.reading) void this.reading.then(refresh);
+      else refresh();
+    }
   }
   foreground() {
     if (!document.hidden) {
@@ -173,9 +205,11 @@ export class Updates {
     }
   }
   pauseForManual(active: boolean) {
+    if (active && (this.task || this.activating || this.manual)) return false;
     this.manual = active;
-    if (active) this.task?.abort.abort(Error('Automatic sharing paused.'));
-    else void this.refresh().then(() => this.available());
+    if (!active) void this.refresh().then(() => this.available());
+    this.changed();
+    return true;
   }
   private available() {
     if (this.manual || this.task) return;
@@ -390,6 +424,7 @@ export class Updates {
       clearTimeout(timer!);
       if (this.task === task) this.task = undefined;
       this.available();
+      this.changed();
       this.schedule();
     }
   }

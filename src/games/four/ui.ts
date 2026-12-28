@@ -1,4 +1,5 @@
 import { back, linkButtons, pairingHint, readName, setupName } from '../../library';
+import { allows } from '../../lobby/role';
 import { openWifiRoom } from '../../net/wifi-room';
 import type { GameRoom } from '../../play/room';
 import { escape } from '../naval/fleet/ui/visuals';
@@ -24,7 +25,7 @@ export function mountFour(root: HTMLElement) {
     if (!mode) {
       page(`<section class="lib-card"><h1>Four Fathoms</h1>
       <p>Drop a disc into a column. Line up four across, down or diagonally to win.</p>
-      ${setupName()}<button data-role="local">Pass one phone</button>${linkButtons}<p>${pairingHint}</p></section>`);
+      ${setupName()}<button data-role="local">Pass one phone</button>${linkButtons('four')}<p>${pairingHint}</p></section>`);
       return;
     }
     if (mode !== 'local' && !room?.started) {
@@ -79,6 +80,7 @@ export function mountFour(root: HTMLElement) {
       problem = '';
       try {
         if (role && !mode) {
+          if (role !== 'local' && !allows(role === 'host', 'four')) return;
           name = readName(root);
           mode = role;
           if (role === 'local') {

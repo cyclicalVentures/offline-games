@@ -11,7 +11,7 @@
 ### Keep a Wi-Fi lobby between games
 
 1. On **Offline Games**, open **Wi-Fi lobby**. One phone taps **Pair a phone** and the other taps **Join lobby**. Scan the first code, then scan the reply. Repeat on the same host for up to three guests. Only pair phones you recognize.
-2. Open a game on each phone. Choose its Wi-Fi Host and Join controls or matching saves. The host taps **Pair a phone** in the game. Choose the intended guest if several are available. An existing lobby link handles the invitation without another scan. The game checks the seat separately.
+2. The lobby host opens a game and chooses **Host**. Guests see the chosen title, open it and choose **Join**. In games with a **Pair a phone** button the host picks the guest. The existing link carries the invitation and the game checks the seat separately. Open matching saves to resume. To change roles, disconnect from the lobby first. Single-phone and sound-only games still work independently.
 3. Save and exit the game and tap **Games** to keep playing together. Lobby status shows live links, away phones, backup availability and signed update progress. **Disconnect** closes a link. **Remembered phones → Forget and block** also revokes the browser key.
 4. When the app returns to the foreground, a surviving primary or verified standby can automatically rejoin. Phones cannot discover each other from saved names or keys alone. After a restart or loss of both links, return to **Wi-Fi lobby** for fresh QR codes or choose **Use sound** on previously paired phones. Sound requires microphone consent on both phones. A browser can suspend the app at any time.
 
@@ -83,14 +83,16 @@ A phone still showing 0.2.0 can use the standalone update page while online. It 
 
 With a signed offline install on each phone, the Wi-Fi lobby verifies publisher-signed release lists and requests the newest compatible build available from connected phones. Both the signed timestamp and the numeric version must increase. Peer updates must stay within the same major version. A verified receiver can pass the release along to other paired phones. Only game files transfer. No saves, orders, player hands or device keys are part of an update.
 
-The app requests one chunk at a time while running, yielding to game traffic. It can reuse saved chunks after reconnecting. The worker checks all files before staging and again before selecting a release at **Games**. Return all game tabs to the launcher. Choose **Restart** when everyone is ready. Restarting ends live links. The version printed at the bottom shows what this document is running. Automatic staging needs a service worker with lobby support, installed from the original site. Use **Share update** for manual transfers on older installations.
+The app requests one chunk at a time, yields to game traffic and reuses saved chunks after reconnecting. The worker checks all files before staging and again before selecting a release at **Games**. Return all game tabs to the launcher. After sharing finishes, a paired phone rechecks the installed files and restarts once. On 0.22.5 tap **Restart** for this first upgrade.
+
+Restarting closes the WebRTC link. Keep the phones together so they can reconnect using their remembered identities and roles. If the browser asks, tap **Find by sound**, or choose **Use a code** on both phones. The app checks the phone keys again before admitting anyone. **Audio check** tests the microphone separately. Automatic staging requires a service worker with lobby support installed from the original site.
 
 ### Share a build between phones
 
-1. Open [**Share update**](https://cyclicalventures.github.io/offline-games/?share-update=1) on the **Offline Games** home screen on both phones. Choose **Local Wi-Fi** for the fastest transfer. Use the same network or hotspot. Internet access is optional.
+1. Open [**Updates**](https://cyclicalventures.github.io/offline-games/?share-update=1) on the **Offline Games** home screen on both phones. Choose **Local Wi-Fi** for the fastest transfer. Use the same network or hotspot. Internet access is optional.
 2. Tap **Send update** on the newer phone and **Receive update** on the other. Scan the sender’s code and show your reply code to the sender. **Sound** also works using the carrier and volume set in Audio check. Large updates can take hours over sound.
 3. Keep both screens open. To interrupt the transfer, choose **Pause and close**. Pair again with the same build to continue, even if you switch between Wi-Fi and sound.
-4. Tap **Open updated library** after verification. One restart updates Offline Games, Last Light, Catan Web and Four Fathoms together. Player names, settings and saved games stay on their original phones. The previous library stays playable until the whole update verifies.
+4. Tap **Open updated library** after verification. One restart updates the whole library. Player names, settings and saved games stay on their original phones. The previous library stays playable until the whole update verifies.
 
 The receiver checks each file by content, so renamed files count too. For a changed file it compares SHA-256 hashes of chunks up to 12 KiB and requests only the missing bytes. Peer transfers exchange a signed file list and fetch chunk lists only for changed files. Each received packet is saved before the next request. The progress bar includes local data while the transfer counter counts game files sent over the link. Online updates use HTTP byte ranges for partial files. A server that ignores a range request causes a retry prompt.
 
