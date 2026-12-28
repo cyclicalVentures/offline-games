@@ -1,5 +1,5 @@
 import { isShut, type Command, type RivalDifficulty, type View } from '../../shared';
-import { ferry } from './courier';
+import { ferry, fitDrill, needsDrill } from './courier';
 import { perform } from '../orders';
 import { viewFor } from '../seat';
 import type { State } from '../state';
@@ -45,6 +45,9 @@ export function decide(view: View, mind: Mind, difficulty: RivalDifficulty = 'st
   refill(mind, view.tick);
   const s = survey(view, mind, difficulty);
   if (!s) return [];
+  const missingDrill = needsDrill(s.ship);
+  const drill = missingDrill && fitDrill(s);
+  if (drill) return give(mind, () => [drill]);
   if (replay38) s.replay38 = true;
   // The most urgent comes first. What there is no order left for is worked out again at the next look.
   let off: Command[] | null = null;
@@ -55,7 +58,10 @@ export function decide(view: View, mind: Mind, difficulty: RivalDifficulty = 'st
   if (busy && !off) mind.strength = healthOf(s.ship);
   if (busy || off) mind.duty.main = off ? 'take parts off' : 'fight';
   const turned = filters(s);
-  const way = busy || off ? [] : give(mind, () => travel(s));
+  const way = busy || off ? [] : give(mind, () => {
+    const orders = travel(s);
+    return missingDrill ? orders.filter(c => c.type !== 'mine') : orders;
+  });
   const second = give(mind, () => escort(s), 0);
   // Two designs for one ship at a time would undo each other.
   // Without an airlock nothing gets to a new room or to another ship, and new rooms would take what the airlock needs.

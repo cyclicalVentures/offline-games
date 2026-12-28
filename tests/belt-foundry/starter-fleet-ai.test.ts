@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { indexOf, total } from '../../src/games/belt-foundry/core/bag';
 import { put } from '../../src/games/belt-foundry/core/store';
 import { startTallies } from '../../src/games/belt-foundry/core/tally';
+import { perform } from '../../src/games/belt-foundry/core/orders';
+import { decide } from '../../src/games/belt-foundry/core/rivals';
+import { decideColony } from '../../src/games/belt-foundry/core/rivals/colony';
 import { ferry } from '../../src/games/belt-foundry/core/rivals/courier';
 import { give, PACE } from '../../src/games/belt-foundry/core/rivals/purse';
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
@@ -165,4 +168,36 @@ describe('one rival budget, two hulls', () => {
     expect(hashOf(resumed!)).toBe(hashOf(state));
     expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
   });
+});
+
+it.each(['warp', 'colony'] as const)('can mine with the remaining Courier kit in %s and never orders a drill it cannot pay for', mode => {
+  // Take the primary out of the planner's view. Use a human seat so the host only runs the decisions under test.
+  const state = newMatch({ match: 'lone', seed: 11, mode, players: [{ name: 'A', human: true }], minutes: 30 });
+  const { id, courier } = fleetOf(viewFor(state, 0), newMind())!;
+  const mind = newColonyMind();
+  const plan = (v: ReturnType<typeof viewFor>) => {
+    delete v.ships[id];
+    return mode === 'warp' ? decide(v, mind) : decideColony(v, mind, 18000);
+  };
+  const empty = viewFor(state, 0);
+  const h = empty.ships[courier!.id];
+  if (!h.own) throw Error('lost Courier');
+  h.cargo.held = { wire: 1 };
+  expect(plan(empty).filter(c => c.type === 'mine' || c.type === 'refit')).toEqual([]);
+  Object.assign(mind, newColonyMind());
+  let builds = 0;
+  for (let t = 1; t <= 830; t++) {
+    step(state);
+    if (t % 20) continue;
+    for (const command of plan(viewFor(state, 0))) {
+      if (command.type === 'refit') {
+        builds++;
+        expect(command.modules.filter(m => m.id === null).map(m => m.type)).toEqual(['drill']);
+      }
+      expect(perform(state, 0, command)).toMatchObject({ ok: true });
+    }
+  }
+  expect(builds).toBe(1);
+  expect(total(state.corps[0].tally!.gathered)).toBeGreaterThan(0);
+  expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
 });

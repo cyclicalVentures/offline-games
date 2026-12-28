@@ -1,7 +1,8 @@
 import {
-  CARRY, CELL, GOOD_INFO, MADE, RAW, RECIPES, STACK, TICK_RATE, addStock, flightTime, isShut, quote, remaining, slotsFor,
-  units, usedDepot, type Command, type Good, type OwnShipView, type Stock,
+  CARRY, CELL, GOOD_INFO, MADE, MODULES, RAW, RECIPES, STACK, TICK_RATE, addStock, bomOf, flightTime, inspect, isShut, quote, remaining, slotsFor,
+  units, usedDepot, type Command, type DesignPart, type Good, type ModuleDef, type OwnShipView, type Stock,
 } from '../../shared';
+import { designOf } from './growth';
 import { around } from './guard';
 import { left, marketCheck } from './purse';
 import { far, station, type Survey } from './survey';
@@ -9,6 +10,23 @@ import { far, station, type Survey } from './survey';
 const free = (h: OwnShipView, g: Good) => Math.max(0, (h.cargo.stock[g] ?? 0) - (h.cargo.held[g] ?? 0));
 const space = (h: OwnShipView) => Math.max(0, h.cargo.slots - h.cargo.used - slotsFor(h.cargo.incoming));
 const LOAD = 2 * CARRY;
+
+/** A surviving Courier starts without a drill. Its opening kit pays for one on the lower engine arm.
+ * Only try the unoccupied starter mounting point. Never rearrange a damaged or altered hull. */
+export function needsDrill(ship: OwnShipView) {
+  return ship.courier && !Object.values(ship.modules).some(m => (MODULES[m.type] as ModuleDef).drill);
+}
+
+export function fitDrill({ ship, id, view, mind }: Survey): Command | null {
+  if (!ship.still || ship.route.length || isShut(ship) || Object.keys(ship.ghosts).length || mind.war) return null;
+  if ((mind.courierNext ?? 0) > view.tick || left(mind) < 1) return null;
+  const bill = bomOf('drill', view.project);
+  if (units(remaining(bill, remaining(ship.cargo.stock, ship.cargo.held)))) return null;
+  const modules: DesignPart[] = [...designOf(ship), { id: null, type: 'drill', x: -3, y: 4, rot: 0 }];
+  if (!inspect(modules, view.project).operational) return null;
+  mind.courierNext = view.tick + 20 * TICK_RATE;
+  return { type: 'refit', ship: id, modules };
+}
 
 /** Only take ore that the miner can spare. The Colony keeps its pantry, ingredients, and all ice for water. */
 function surplus(s: Survey, keeps?: Stock): Stock {
