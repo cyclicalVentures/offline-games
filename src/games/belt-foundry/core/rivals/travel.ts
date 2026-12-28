@@ -20,7 +20,8 @@ import {
 import { helm, type Branches } from './helm';
 import { frontOf } from './goals';
 import { recover } from './recover';
-import { far, homeward, isSafe, station, type Mind, type Survey } from './survey';
+import { shelter } from './shut';
+import { MISSES, far, homeward, isSafe, station, type Mind, type Survey } from './survey';
 import { bestStation, trade } from './trade';
 import { ahead, dangers, healthOf, ready } from './war';
 
@@ -159,6 +160,8 @@ const WORK: Branches<Trip> = {
     const { rock } = bestRock(s, (at) => !inReach(view, at, ship.radius));
     return rock === null ? [] : go(s, 'mine', rock, { type: 'mine', ship: id, rock, queue: false });
   },
+  /** Without an airlock nothing comes aboard or leaves it anywhere, so no trip is of any use, see `unlock`. */
+  'shut in': shelter,
   /** Its bots carry everything over to the second ship first. */
   'build the second ship': (s) => (s.site && (s.mind.errand.kind === 'claim' || s.ship.route.every((w) => w.kind === 'mine')) ? [] : null),
   'step aside': (s) => (s.mind.errand.kind === 'aside' && underWay(s) ? [] : null),
@@ -192,7 +195,13 @@ const WORK: Branches<Trip> = {
     const { errand } = s.mind;
     if (errand.kind !== 'depot') return null;
     if (underWay(s)) return [];
-    if (s.ship.near.station === null) return null;
+    if (s.ship.near.station === null) {
+      if (s.replay38) return null;
+      s.mind.missed = (s.mind.missed ?? 0) + 1;
+      if (s.mind.missed >= MISSES.most) s.mind.shut = Math.max(s.mind.shut, s.view.tick + MISSES.rest);
+      return null;
+    }
+    delete s.mind.missed;
     const list = trade(s, s.ship.near.station);
     return list.length || errand === s.mind.errand ? list : null;
   },

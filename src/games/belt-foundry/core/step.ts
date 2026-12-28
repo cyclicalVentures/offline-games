@@ -26,15 +26,19 @@ import { runWorld } from './world';
 
 /** Moves the whole match on by one tick. */
 export function step(state: State) {
-  advance(state, false);
+  advance(state, false, false);
 }
 
 /** Only for finishing a saved journal under the previous Colony planner. */
 export function replayStep35(state: State) {
-  advance(state, true);
+  advance(state, true, true);
+}
+/** The same for one from before rivals knew what to do without an airlock, see `unlock` in `rivals/shut.ts`. */
+export function replayStep38(state: State) {
+  advance(state, false, true);
 }
 
-function advance(state: State, replay35: boolean) {
+function advance(state: State, replay35: boolean, replay38: boolean) {
   if (state.result) return;
   state.tick++;
   ageVolumes(state);
@@ -57,7 +61,7 @@ function advance(state: State, replay35: boolean) {
   if (state.colony) runColony(state, state.colony);
   if (!state.practice) {
     runTraders(state);
-    runRivals(state, replay35);
+    runRivals(state, replay35, replay38);
   }
   forsake(state);
   runRelief(state);
