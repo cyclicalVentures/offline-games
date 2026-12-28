@@ -8,18 +8,18 @@ import type { ColonySurvey } from './survey';
  */
 
 /** It lets go of goods for no less than this share of their usual value, and of anything at all when time runs out. */
-const LEAST = 0.45;
+export const LEAST = 0.45;
 const HURRY = 900;
 /** With its account at the stations this full it takes less, and then whatever it gets, for nothing more fits in, and nothing can be bought. */
-const FULL = [0.7, 0.9] as const;
+export const FULL = [0.7, 0.9] as const;
 const CROWDED = [0.2, 0.01] as const;
 /** Cents that an order has to bring at least. There are only so many of them in a minute. */
-const WORTH = 1500;
+export const WORTH = 1500;
 /** Goods stay for somebody who has announced to buy them soon, if that is not too far off. */
 const SOON = 2400;
 
 /** What it is about to take aboard at a station: food and water for people, or goods for the colony. */
-function fetches({ job }: ColonySurvey['mind']['colony'], station: number, good: Good): boolean {
+export function fetches({ job }: ColonySurvey['mind']['colony'], station: number, good: Good): boolean {
   if (!job || !('station' in job.act) || job.act.station !== station) return false;
   return job.act.do === 'board' ? good === 'food' || good === 'water' : job.act.do === 'load' && !!job.act.goods[good];
 }

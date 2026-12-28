@@ -53,13 +53,13 @@ const SAVES = 0.25;
 /** Seconds for which guns have to be of use. A ship is worth nothing when the match is over. */
 const LASTS = 480;
 /** Cents that stay for food and water once it has beds, for each cabin. */
-const mealsFor = (rooms: readonly { type: string }[], replay35 = false) => {
+export const mealsFor = (rooms: readonly { type: string }[], replay35 = false) => {
   const cabins = rooms.filter((m) => m.type === 'cabin').length;
   return replay35 && cabins ? 23_000 : 5_000 * cabins;
 };
 
-const recipeOf = (good: Good) => (RECIPES as Partial<Record<Good, (typeof RECIPES)[FabGood]>>)[good];
-const limitOf = (good: Good, n: number, fabs: readonly number[]) => Math.ceil(GOOD_INFO[good].reference * (n > FEW && (recipeOf(good)?.tier ?? 9) <= Math.max(0, ...fabs) ? DEAR_OWN : DEAR));
+export const recipeOf = (good: Good) => (RECIPES as Partial<Record<Good, (typeof RECIPES)[FabGood]>>)[good];
+export const limitOf = (good: Good, n: number, fabs: readonly number[]) => Math.ceil(GOOD_INFO[good].reference * (n > FEW && (recipeOf(good)?.tier ?? 9) <= Math.max(0, ...fabs) ? DEAR_OWN : DEAR));
 
 /** Cents for so many units if it sold them instead. Nobody pays the first price for all of them. */
 const brings = ({ bids }: Facts, good: Good, n: number) => proceeds(bids[good], good, 0, n);
@@ -262,6 +262,8 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   colony.chosen.push(...all);
   colony.since = view.tick;
   colony.site = nearest(facts);
+  // Every second that they come later costs that much. Only `offers.ts` asks for it.
+  if (colony.rests) colony.adds = Math.max(0, (worth(best) + costs.price) / (facts.left - costs.wait));
 }
 const nearest = ({ stations, ship }: Facts) =>
   stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(stations[a].x, stations[a].y, ship.x, ship.y) ? i : a), 0);
