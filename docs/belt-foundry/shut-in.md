@@ -49,7 +49,7 @@ Colony, 30 minutes, four standard rivals, same seeds on 0.22.11 and on this bran
 
 | Seed | On 0.22.11 | Now |
 |---|---|---|
-| 41, 42, 46 | no airlock lost | the same (being replayed on the final state) |
+| 41, 42, 46 | no airlock lost | the same match, to the last unit |
 | 43 | shut in from minute 7 to the end, 306 flights to the exchange, ends with 2,314 | free after 6 seconds, ends with 3,882 |
 | 45 | shut in from minute 24 to the end, 43 flights, ends with 3,610 | free after 31 seconds, ends with 5,266 |
 | 44 | shut in from minute 24 to the end, ends with 2,714 | still shut in, see above; gets out of the fight, no flights, ends with 3,100 |
@@ -75,3 +75,13 @@ which none was lost. The books balanced in all of them. These are three cases an
 
 Rules version 39. Journals of 16.36 and 18.38 are finished with the rivals as they were, and the rivals know better from then on. The branch for
 Warp mining (`belt-foundry/warp-mining-progress`) uses the same number and the same function `replayStep38`, so one step covers both when they are merged.
+
+To merge the two: take this branch's side in the three files that conflict (`rivals/index.ts`, `step.ts`, `authority.ts`, only comments and a name
+differ), and delete the second `replay38` in `Survey` in `rivals/survey.ts`. Tried in a scratch folder: the tests of Warp mining (8) and the Warp half
+of these (12) pass together.
+
+## Tests
+
+New: `shut-in.test.ts` (11, a player's orders) and `rivals-shut-in.test.ts` (25, both modes). Older ones that touch the same places: 24 files (267 tests) with
+stranded ships, relief, replay, resume, old saves, refits, logistics, people and rivals. All pass except three in `rivals-saves.test.ts` about rivals of
+version 0.15.0. Those three fail in the same way on the untouched 0.22.11. The whole suite has not been run on this branch.
