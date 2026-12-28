@@ -54,6 +54,8 @@ const CARE = 0.7;
 const MARGINS = [5 * CELL, 1.5 * CELL];
 /** Ticks between two looks for the best way. */
 const LOOK = 5;
+/** Seconds between mining approach updates and the usual drill standoff. */
+const MINE_LOOK = 2, DRILL_GAP = 4.5 * CELL;
 /** Places around a target that an attacker considers. */
 const SPOTS = 24;
 /** Room beside the line of fire: to pick a place, to stop on the way there, and to stay with it when things move. */
@@ -479,12 +481,13 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     // Only what its company can see leads it, never where the rock really is.
     const rock = knownRock(state, hull.owner, point.target);
     if (!rock) return next(state, hull);
-    // It stays where it is for as long as its drills have something to cut.
+    // While cutting, stay alongside the visible rock even if it is drifting.
     if (digging(hull) && closeTo(hull, point)) {
       delete point.held;
-      return hold(hull, point, handling, true);
+      return hold(hull, point, handling, rock);
     }
-    if (state.tick % 20 === hull.id % 20 || point.heading === null) Object.assign(point, mineSpot(state, hull, rock));
+    const every = MINE_LOOK * TICK_RATE;
+    if (state.tick % every === hull.id % every || point.heading === null) Object.assign(point, mineSpot(state, hull, rock));
   }
   if (point.kind === 'attack') {
     const done = pursue(state, hull, point);
@@ -1048,9 +1051,17 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
   const { ways } = cleanOf(hull, handling),
     { turn } = handling;
   const [main] = ways;
-  if (main.push < 1) return { ax: 0, ay: 0, heading: hull.heading };
   const speed = Math.sqrt(hull.vx * hull.vx + hull.vy * hull.vy);
   const far = distance(aim.x, aim.y, 0, 0);
+  if (main.push < 1) {
+    // The staffed helm can still turn while every engine waits for power.
+    // On a fast final approach, line up the planned brake during the outage.
+    const { course } = point;
+    const brake = point.dry !== undefined && !aim.on && course && speed > NIMBLE &&
+      closingOn(aim, hull) > far * speed * 0.9 && far < speed * (turnTime(TURN / 2, turn) + deliveryDelay(hull));
+    const heading = brake ? wrapHeading(headingTo(-hull.vx, -hull.vy) - course.end) : hull.heading;
+    return { ax: 0, ay: 0, heading };
+  }
   const { on } = aim;
   // So slow that it may as well drift the rest of the way, and turn meanwhile.
   if (!on && (!point.course || point.course.braking) && Math.abs(aim.x * hull.vy - aim.y * hull.vx) < speed * aim.near * 0.7 && closingOn(aim, hull) > 0 && speedAfter(far, speed) <= SLOW && drifting(far - aim.near * 0.7, speed) < Math.max(6, aim.after === null ? 0 : turnTo(hull, aim.after, turn))) {
@@ -1193,21 +1204,22 @@ function pushOn(hull: Hull, rate: number, course: NonNullable<Waypoint['course']
 }
 /**
  * Stays at its place. As long as it lies there well enough it pushes with nothing: drag takes what is left of its speed, and only
- * its flywheels turn it. `there` says that it does what it came for, wherever that is.
+ * its flywheels turn it. A working drill measures speed relative to the rock.
  */
-function hold(hull: Hull, point: Waypoint, handling: Handling, there = false): Wish {
+function hold(hull: Hull, point: Waypoint, handling: Handling, rock?: Rock): Wish {
   const heading = point.heading ?? hull.heading;
   const goal = middleOf(hull, { x: point.x, y: point.y, heading }, handling);
   const now = middleOf(hull, hull, handling);
   const dx = goal.x - now.x,
     dy = goal.y - now.y;
-  const far = there ? 0 : Math.sqrt(dx * dx + dy * dy);
-  const speed = Math.sqrt(hull.vx * hull.vx + hull.vy * hull.vy);
+  const far = rock ? 0 : Math.sqrt(dx * dx + dy * dy);
+  const vx = hull.vx - (rock?.vx ?? 0), vy = hull.vy - (rock?.vy ?? 0);
+  const speed = Math.sqrt(vx * vx + vy * vy);
   const keeps = Math.abs(turnBetween(hull.heading, heading)) < ARRIVE.turned ? hull.heading : heading;
   delete point.course;
   if (far < CELL && speed < REST.slow) return { ax: 0, ay: 0, heading: keeps };
   const pull = far > CELL ? 0.3 : 0;
-  return { ax: (dx * pull - hull.vx) / 0.9, ay: (dy * pull - hull.vy) / 0.9, heading: keeps };
+  return { ax: (dx * pull - vx) / 0.9, ay: (dy * pull - vy) / 0.9, heading: keeps };
 }
 const closeTo = (hull: Hull, { x, y }: Waypoint) => distance(hull.x, hull.y, x, y) < 25 * CELL;
 
@@ -1365,7 +1377,8 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
     dx /= long;
     dy /= long;
     const heading = wrapHeading(headingTo(-dx, -dy) - ((face?.rot ?? 0) * TURN) / 4);
-    const gap = 4.5 * CELL;
+    // Leave a further update of braking room for an approaching rim.
+    const gap = DRILL_GAP + clamp(MINE_LOOK * (rock.vx * dx + rock.vy * dy), 0, DRILL_GAP);
     const front = { x: x + dx * gap, y: y + dy * gap };
     if (!face) return { x: Math.round(front.x + dx * radius), y: Math.round(front.y + dy * radius), heading };
     // The pivot belongs where the fronts of the drills come out at that point.
@@ -1393,6 +1406,14 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
       least = far;
       best = spot;
     }
+  }
+  // Lead a visible rock by one update. Limiting both offsets to one gap
+  // keeps the aim inside a standard drill's 14-cell reach. Unseen marks
+  // carry zero velocity.
+  if (rock.vx || rock.vy) {
+    const lead = Math.min(MINE_LOOK, DRILL_GAP / distance(0, 0, rock.vx, rock.vy));
+    best.x += Math.round(rock.vx * lead);
+    best.y += Math.round(rock.vy * lead);
   }
   return best;
 }

@@ -34,7 +34,7 @@ const STRIDE = CELL;
 const SLACK = CELL / 12;
 /** Rubbing makes things turn a little. More of it would make them stick. */
 const RUB = 0.15;
-/** Rocks lose their speed slower than ships do, in seconds. */
+/** Rock damping time in seconds, independent of ship drag. */
 const ROCK_DRAG = 20;
 /** Weight of a cell of rock, next to the masses in the catalogue. */
 export const ROCK_MASS = 7;

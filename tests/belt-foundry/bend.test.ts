@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bend, designs, passage, routes } from './bend-lab';
+import { fly } from './drag-lab';
 
 describe('powered waypoint changes', () => {
   it.each(designs)('passes the bends in order and holds the requested final pose with %s', design => {
@@ -57,5 +58,15 @@ describe('powered waypoint changes', () => {
     expect(f.reroutes).toBe(0);
     expect(f.growth).toBeLessThan(10);
     expect(f.off).toBeLessThan(0.35);
+  });
+
+  it('uses the powered helm to line up braking while the sole engine waits for power', () => {
+    const f = fly('shuttle', 2000, 'restart');
+    expect(f.dry).toBeGreaterThan(10);
+    expect(f.arrived).toBe(true);
+    expect(f.swings).toBe(0);
+    expect(f.backtrack).toBeLessThan(0.5);
+    expect(f.later).toBeLessThan(0.35);
+    expect(f.laterSpeed).toBeLessThan(0.035);
   });
 });

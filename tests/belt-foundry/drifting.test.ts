@@ -42,7 +42,14 @@ describe('a rock that drifts in', () => {
     for (const seat of [1, 2]) expect(mark(seat)).toEqual(first);
     expect(alert(state, rock)).toBe('Rock expected here · Iron ore');
     while (state.tick < first.due!) scene.run(10);
-    if (hidden(state, rock)) expect(mark()).toEqual(first);
+    // Seat 0 briefly saw the incoming rock. Seat 1 never did, so it must
+    // still have the exact original announcement even after the rival mines.
+    expect(mark(1)).toEqual(first);
+    expect(mark()).toMatchObject({ x: first.x, y: first.y, live: false, stock: null, sighting: 1 });
+    expect(mark()!.seen).toBeGreaterThan(first.seen);
+    // A rival can start mining before the rock settles. A collision
+    // would invalidate the original prediction even with correct rock drag.
+    expect(scene.hull(2).touched).toBeNull();
     expect(rock.vx || rock.vy).toBe(0);
     expect(apart(first, rock)).toBeLessThan(1);
   });
