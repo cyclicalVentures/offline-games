@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import type { Table, GameAction } from '../src/library/saves';
-import { exchangeCodes } from './wifi-pair';
+import { background, exchangeCodes } from './wifi-pair';
 
 type Hand = Record<string, number>;
 type Vertex = {
@@ -125,6 +125,8 @@ export async function installActionChecks(p: Page) {
 }
 const prefix = 'offline-games.catan.v1.';
 const button = (p: Page, role: string) => p.locator('[data-role="' + role + '"]');
+const automatic = (p: Page) => button(p, 'auto-roll');
+const countdown = (p: Page) => p.frameLocator('iframe').locator('button[data-auto-roll]');
 const current = (p: Page) => p.frames().find((f) => f.parentFrame() === p.mainFrame())!;
 const raw = (p: Page, id: string) => p.evaluate((k) => localStorage.getItem(k)!, prefix + id);
 const saved = async (p: Page, id: string): Promise<Table> => JSON.parse(await raw(p, id)).table;
@@ -243,6 +245,9 @@ export async function checkGuestMoves(host: Page, guest: Page) {
   });
   await waitBoard(guest, id, 1);
   const initial = await saved(host, id);
+  await automatic(guest).click();
+  assert.equal(await automatic(host).getAttribute('aria-pressed'), 'true');
+  assert.equal(await automatic(guest).getAttribute('aria-pressed'), 'false');
   assert.equal(board(initial).currentPlayerId, guestId);
   assert.deepEqual(initial.state!.devCardDeckOrder.slice(-8), [
     ...Array(3).fill('knight'),
@@ -292,16 +297,24 @@ export async function checkGuestMoves(host: Page, guest: Page) {
   const originalB = await Promise.all([raw(host, other), raw(guest, other)]);
   const unchanged = async () =>
     assert.deepEqual(await Promise.all([raw(host, other), raw(guest, other)]), originalB);
+  await guest.reload();
   await resume(host, guest, id);
   await paired(guest);
   const uncommittedTotal = owned.find((h) => h.numberToken && h.numberToken !== total)?.numberToken ?? total;
   await dice(host, uncommittedTotal);
   await fault(host, id, rev, 'before');
-  await guest
-    .frameLocator('iframe')
-    .getByRole('button', { name: /^roll( dice)?$/i })
-    .first()
-    .click();
+  assert.equal(await automatic(guest).getAttribute('aria-pressed'), 'false');
+  await automatic(guest).click();
+  await countdown(guest).waitFor();
+  assert.equal(await countdown(host).count(), 0);
+  await background(guest, true);
+  await countdown(guest).waitFor({ state: 'hidden' });
+  await guest.waitForTimeout(2100);
+  assert.equal((await saved(host, id)).revision, rev);
+  await background(guest, false);
+  await paired(guest);
+  await countdown(guest).waitFor();
+  console.log('Guest countdown paused while away and resumed on the verified seat.');
   await host.waitForFunction(() => !!window.fault?.candidate);
   const uncommitted = await host.evaluate(() => window.fault!.candidate!);
   verifyPayout(board(before), board(uncommitted), guestId, uncommittedTotal);
@@ -369,6 +382,7 @@ export async function checkGuestMoves(host: Page, guest: Page) {
   console.log(
     'Replayed the identical action on a fresh channel. Dice, payout, log, hands, bank, deck and revision were unchanged.',
   );
+  assert.equal(await automatic(guest).getAttribute('aria-pressed'), 'true');
   await longGame(host, guest, id, guestId, hostId, owned);
   await unchanged();
   console.log('Independent match B remained byte-for-byte unchanged on both phones.');
@@ -389,9 +403,37 @@ async function longGame(host: Page, guest: Page, id: string, guestId: string, ho
     await dice(host, numbers[i % numbers.length]);
     await move(incoming, { type: 'ROLL_DICE' });
   };
+  // Use the real End Turn controls on both phones. A double tap on
+  // the native button during the second countdown must still roll once.
+  for (const i of [0, 1]) {
+    const [outgoing, incoming] = i ? [host, guest] : [guest, host];
+    await dice(host, numbers[i]);
+    await outgoing.frameLocator('iframe').locator('button[title="End Turn"]').click();
+    await waitBoard(guest, id, ++rev);
+    await countdown(incoming).waitFor();
+    assert.equal(await countdown(outgoing).count(), 0);
+    const sent = await guest.evaluate(() => window.sentMoves.length);
+    if (i)
+      await countdown(guest).evaluate((b: HTMLButtonElement) => {
+        b.click();
+        b.click();
+      });
+    await waitBoard(guest, id, ++rev);
+    if (i) {
+      await guest.waitForTimeout(2100);
+      assert.equal(await guest.evaluate(() => window.sentMoves.length), sent + 1);
+    }
+    const rolled = await saved(host, id);
+    assert.equal(rolled.revision, rev);
+    assert.equal(board(rolled).phase, 'action');
+    assert.equal(board(rolled).currentPlayerId, i ? guestId : hostId);
+    assert.equal(board(rolled).log.filter((e) => e.text.startsWith('rolled a ')).length, 2 + i);
+  }
+  console.log('Automatic host roll and rapid guest double tap each committed exactly once.');
+  for (const p of [guest, host]) await automatic(p).click();
   // 201 complete two-player rounds. The 200-entry activity log must wrap
   // many times while both seats continue taking real turns over the wire.
-  for (let i = 0; i < 402; i++) {
+  for (let i = 2; i < 402; i++) {
     await nextTurn(i);
     if (i % 100 === 99) console.log(i + 1, 'legal turns completed');
   }
@@ -411,12 +453,41 @@ async function longGame(host: Page, guest: Page, id: string, guestId: string, ho
   for (let i = 0; i < 8; i++) await move(guest, { type: 'BUY_DEV_CARD' });
   for (let i = 0; i < 3; i++) {
     await nextTurn(0);
-    await nextTurn(1);
+    if (i === 0) await move(host, { type: 'END_TURN' });
+    else await nextTurn(1);
     const now = board(await saved(host, id));
     const empty = now.hexes.find(
       (h) => !h.hasRobber && !now.vertices.some((v) => v.building && v.adjacentHexIds.includes(h.id)),
     )!;
-    await move(guest, { type: 'PLAY_KNIGHT', hexId: empty.id });
+    if (i === 0) {
+      assert.equal(now.phase, 'roll');
+      const frame = guest.frameLocator('iframe');
+      await guest.waitForTimeout(2100);
+      assert.equal((await saved(host, id)).revision, rev);
+      await frame.getByRole('button', { name: 'Dev Cards' }).click();
+      await frame.getByRole('button', { name: /^Knight/i }).click();
+      await frame.getByRole('button', { name: 'Play Knight' }).click();
+      const targets = frame.locator('.robber-targets > g');
+      await targets.first().waitFor();
+      await automatic(guest).click();
+      await guest.waitForTimeout(2100);
+      assert.equal(await countdown(guest).count(), 0);
+      assert.equal((await saved(host, id)).revision, rev);
+      await automatic(guest).click();
+      const index = now.hexes.filter((h) => !h.hasRobber).findIndex((h) => h.id === empty.id);
+      await targets.nth(index).dispatchEvent('click');
+      await waitBoard(guest, id, ++rev);
+      const moved = board(await saved(host, id));
+      assert.equal(moved.phase, 'roll');
+      assert.equal(moved.players.find((p) => p.id === guestId)!.knightsPlayed, 1);
+      await dice(host, numbers[1]);
+      await frame.getByRole('button', { name: /^roll$/i }).click();
+      await waitBoard(guest, id, ++rev);
+      assert.equal(board(await saved(host, id)).phase, 'action');
+      console.log(
+        'Manual mode waited for a legal pre-roll Knight and a manual roll. No roll while targeting.',
+      );
+    } else await move(guest, { type: 'PLAY_KNIGHT', hexId: empty.id });
   }
   const nine = board(await saved(host, id));
   assert.equal(nine.status, 'playing');

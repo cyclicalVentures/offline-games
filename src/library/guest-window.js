@@ -45,7 +45,7 @@ window.addEventListener('message', async function connect(event) {
   };
   try {
     const channels = new Set();
-    let activeRequest, replayTo;
+    let activeRequest, replayTo, autoRoll;
     let boardVersion = 0,
       connectionOnly = false;
     class LocalTabs extends EventTarget {
@@ -57,6 +57,8 @@ window.addEventListener('message', async function connect(event) {
       }
       postMessage(data) {
         if (replayTo && data.to !== replayTo) return;
+        // A manual guest move can precede the parent's pending-action write.
+        if (mode === 'join' && data.payload?.type === 'PLAYER_ACTION') autoRoll(0);
         if (channels.has(this)) port.postMessage({ type: 'send', name: this.name, data });
       }
       close() {
@@ -91,6 +93,7 @@ window.addEventListener('message', async function connect(event) {
       URL.revokeObjectURL(moduleUrl);
     }
     await wait(() => store.getState().previewBoard);
+    autoRoll = watchAutoRoll(store, mode, clientId);
     const snapshot = () => {
       const {
         gameState,
@@ -123,6 +126,7 @@ window.addEventListener('message', async function connect(event) {
       else if (flush) port.postMessage({ type: 'empty' });
     };
     port.onmessage = ({ data: m }) => {
+      if (m.type === 'auto-roll') return autoRoll(m.revision);
       if (m.type === 'flush') return save(true);
       if (m.type === 'offline' && host()?.lobby) {
         const member = host().lobby.players.find((p) => p.id === m.client && !p.isHost && !p.isBot);

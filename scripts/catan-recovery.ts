@@ -96,7 +96,7 @@ export async function recoverTable(host: Page, guest: Page, sound: boolean, stal
   await leave(guest);
   await leave(host);
   await button(host, 'rename').click();
-  await host.locator('dialog.ll-pair input').fill('First voyage');
+  await host.getByRole('textbox', { name: 'Name this saved game' }).fill('First voyage');
   await host.locator('dialog.ll-pair [data-yes]').click();
   await host.getByText(/First voyage/).waitFor();
   await button(host, 'host').click();
@@ -228,13 +228,78 @@ export async function resumeAfterRoll(host: Page, guest: Page) {
   await same(guest, g);
   console.log('Exact post-roll board, hands, bank, turn, log and unrevealed deck survived exit and reload.');
 }
-export async function resumeShared(host: Page) {
-  const id = await host.evaluate(
+async function sharedId(host: Page): Promise<string> {
+  return host.evaluate(
     () =>
       Object.keys(localStorage)
         .map((k) => k.startsWith('offline-games.catan.v1.') && JSON.parse(localStorage.getItem(k)!).table)
         .find((t) => t.role === 'local').id,
   );
+}
+
+export async function checkSharedPass(host: Page) {
+  const id = await sharedId(host);
+  const frame = host.frameLocator('iframe');
+  const read = async () => (await saved(host, id)).state!.gameState!;
+  const count = async () =>
+    (await read()).log.filter((e) => (e as { text: string }).text.startsWith('rolled a ')).length;
+  const first = await read();
+  // A seven on the opening roll requires moving the robber. Pick a hex
+  // without a victim so we can reach End Turn on any randomly dealt board.
+  if (first.phase === 'move_robber') {
+    const hexes = first.hexes as { id: number; hasRobber: boolean }[];
+    const vertices = first.vertices as { building?: { playerId: string }; adjacentHexIds: number[] }[];
+    const legal = hexes.filter((h) => !h.hasRobber);
+    const target = legal.findIndex(
+      (h) =>
+        !vertices.some(
+          (v) =>
+            v.building && v.building.playerId !== first.currentPlayerId && v.adjacentHexIds.includes(h.id),
+        ),
+    );
+    assert.ok(target >= 0);
+    await frame.locator('.robber-targets > g').nth(target).dispatchEvent('click');
+  }
+  await frame.locator('button[title="End Turn"]').click();
+  const reveal = frame.getByRole('button', { name: /show cards/i });
+  const armed = frame.locator('button[data-auto-roll]');
+  for (let i = 0; i < 5; i++) {
+    await reveal.click();
+    const pass = frame.locator('button[title="Pass / Done"]');
+    await pass.waitFor();
+    assert.equal(await armed.count(), 0);
+    await pass.click();
+  }
+  await reveal.waitFor();
+  await host.waitForTimeout(2100);
+  assert.equal(await count(), 1);
+  assert.equal((await read()).currentPlayerId, first.turnOrder[1]);
+  await reveal.click();
+  await armed.waitFor();
+  // Pausing for the exit sheet must not commit a roll underneath it.
+  await button(host, 'leave').click();
+  await armed.waitFor({ state: 'hidden' });
+  await host.waitForTimeout(2100);
+  assert.equal(await count(), 1);
+  await button(host, 'choose').click();
+  await button(host, 'local').waitFor();
+  await host.reload();
+  await resume(host, id);
+  await armed.waitFor();
+  await armed.waitFor({ state: 'hidden' });
+  await frame
+    .locator('.og-announcement')
+    .filter({ hasText: /rolled/ })
+    .waitFor({ state: 'attached' });
+  assert.equal(await count(), 2);
+  assert.equal((await read()).currentPlayerId, first.turnOrder[1]);
+  console.log(
+    'Five special builds passed. No roll under handoff or exit. Resumed and rolled once for the new shared seat.',
+  );
+}
+
+export async function resumeShared(host: Page) {
+  const id = await sharedId(host);
   const state = await saved(host, id);
   await leave(host);
   await host.reload();
