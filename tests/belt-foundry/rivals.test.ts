@@ -229,7 +229,8 @@ it('stays at a rock as long as that gives ore, though its machines use up what c
   expect(processing).toBe(true);
   expect(stops).toBe(7);
   expect(Math.max(0, ...left)).toBeLessThan(100);
-});
+  // It stays longer at each since motors and batteries take only basic goods, so this is half an hour of play.
+}, 240_000);
 
 it('knows what every room costs in a match of today', () => {
   const { project } = race(1);
