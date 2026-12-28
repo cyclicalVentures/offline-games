@@ -214,7 +214,8 @@ describe('the colony', () => {
     const bases = settleArrivals(state, state.colony!, people(4));
     expect(bases.every((b) => b! > 0)).toBe(true);
     expect(state.accounts[0].cash - state.accounts[1].cash).toBe(bases.reduce((sum: number, b) => sum + fareOf(b!, FULL, 0.7 * FULL), 0));
-    expect(state.colony!.town.people).toBe(4);
+    // With the one who lived there before.
+    expect(state.colony!.town.people).toBe(5);
     const { n, cash } = sell(state, 1, 'steel', 5);
     expect(n).toBe(5);
     expect(cash).toBeGreaterThan(0);
@@ -347,7 +348,8 @@ describe('the colony', () => {
     const { town } = state.colony!;
     const beds = town.homes;
     const [first] = settleArrivals(state, state.colony!, people(1));
-    const rest = settleArrivals(state, state.colony!, people(beds - 1, 1));
+    // The first settler of all has a bed as well.
+    const rest = settleArrivals(state, state.colony!, people(beds - 2, 1));
     const none = settleArrivals(state, state.colony!, people(5, 0));
     expect([...rest, ...none].every((b) => b !== null)).toBe(true);
     expect(none[0]!).toBeLessThan(first! / 2);

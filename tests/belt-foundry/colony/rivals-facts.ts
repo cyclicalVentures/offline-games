@@ -10,7 +10,7 @@ export function facts(over: Partial<Facts> = {}): Facts {
   return {
     left: 1200,
     cash: 60_000,
-    ship: { x: 500 * CELL, y: 0, handling: handlingOf(COLONY_STARTER.modules, 0), load: 0, slots: 12, size: 12, cuts: 1.5, carries: 2.5, fabs: [], care: NO_CARE },
+    ship: { x: 500 * CELL, y: 0, handling: handlingOf(COLONY_STARTER.modules, 0), laden: handlingOf(COLONY_STARTER.modules, 0), load: 0, slots: 12, size: 12, cuts: 1.5, carries: 2.5, fabs: [], care: NO_CARE },
     aboard: {},
     stations: [
       { x: 270 * CELL, y: 0, reach: 40 * CELL, lying: {}, waiting: 0, comes: 0 },

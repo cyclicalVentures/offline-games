@@ -14,7 +14,7 @@ import type { Facts } from './facts';
 import { program } from './program';
 import { read } from './read';
 import { colonySurvey } from './survey';
-import { invest, raise, shop } from './yard';
+import { invest, raise, shop, unlock } from './yard';
 
 export { newColonyMind, isColonyMind, type ColonyMind };
 
@@ -53,8 +53,10 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   const makes = program(facts);
 
   let off: Command[] | null = null;
-  const apart = give(mind, () => (off = strip(s)) ?? []);
-  const fight = give(mind, () => war(s));
+  const apart = give(mind, () => (off = strip(s) ?? unlock(s)) ?? []);
+  // With people aboard it looks for no fight and leaves any that it is in. Its guns still answer by themselves.
+  if (facts.party.n) mind.war = null;
+  const fight = facts.party.n ? [] : give(mind, () => war(s));
   const busy = mind.war?.ship === s.id;
   if (busy) {
     mind.strength = healthOf(s.ship);

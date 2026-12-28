@@ -14,7 +14,7 @@ const AMMO = 40;
 const ORE = 0.4;
 
 /** Food and water for each bed. A trip takes about that much. It has them ready before it needs them, in no more than this share of its holds. */
-export const PANTRY = { food: 2.5, water: 7 } as const;
+export const PANTRY = { food: 3.5, water: 4 } as const;
 const LARDER = 0.5;
 
 /** What a colony rival knows when it decides. It has everything that fighting, mending and building of every rival ask for. */
@@ -79,7 +79,8 @@ export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null 
   for (const [g, n] of Object.entries(ship.shortfall) as [Good, number][]) owed[g] = Math.max(owed[g] ?? 0, (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) + n);
   if (units(owed)) steps.unshift({ step: { name: 'repairs', modules: [] }, bill: owed });
   // And with beds, or as soon as it has decided on some, food and water for the next people.
-  const beds = 2 * Math.max(...[Object.values(ship.modules), shipOf(mind.colony.chosen)].map((all) => all.filter((m) => m.type === 'cabin').length));
+  const rooms = [Object.values(ship.modules), shipOf(mind.colony.chosen)];
+  const beds = 2 * Math.max(...rooms.map((all) => all.filter((m) => m.type === 'cabin').length));
   const fed = Math.min(beds, (ship.cargo.slots * LARDER) / (PANTRY.food / stackSize('food') + PANTRY.water / stackSize('water')));
   if (fed >= 1 && (!windingDown || ship.life?.taken)) steps.push({ step: { name: 'supplies', modules: [] }, bill: { food: Math.ceil(fed * PANTRY.food), water: Math.ceil(fed * PANTRY.water) } });
   const now = steps.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);

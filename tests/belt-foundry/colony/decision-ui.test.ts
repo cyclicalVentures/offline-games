@@ -20,6 +20,11 @@ describe('What is public at the colony', () => {
     expect(wantedBy(ticks(600))).toBe(0);
     expect(wantedBy(ticks(660))).toBe(3);
     expect(guide(v).body).toContain('3 settlers per minute after minute 10');
+    // One person lives there from the beginning, and the store lasts for hours.
+    expect(town).toMatchObject({ population: 1, brought: { 0: 0 } });
+    expect(settlement(v)).toContain('≈ 120 min');
+    // Matches that were begun before may still have nobody there, and then there is nothing to reckon.
+    town.population = town.healthy = 0;
     expect(settlement(v)).not.toMatch(/Infinity|NaN|undefined|≈/);
     expect(settlement(v)).toContain('No fares');
     Object.assign(town, {

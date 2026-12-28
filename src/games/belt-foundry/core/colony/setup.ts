@@ -12,16 +12,16 @@ import { startTown } from './town';
 export const COLONY_STREAMS = ['people', 'moods', 'town', 'raiders'] as const;
 
 /**
- * From the middle of the belt to the colony, and how far out ships can fly. A light ship with strong engines, enough power and
- * bots to carry it gets there in less than two minutes, and a loaded liner with small thrusters in nine to ten.
+ * From the middle of the belt to the colony, and how far out ships can fly. That is 3,012 cells from each exchange, half of what it
+ * was in 0.22.2. How long that takes depends on the ship. It is in `docs/belt-foundry/colony-settlers.md`, measured in the game.
+ * A match keeps both numbers in its world, so a match that began with the longer way goes on with that.
  */
-export const COLONY_FAR = 6000 * CELL;
-export const REACH = 6800 * CELL;
+export const OUT = { colony: 3000 * CELL, reach: 3800 * CELL };
 
 /** Straight out from the middle between the two exchanges, so that it is as far from one as from the other. */
 export function colonyPlace([a, b]: readonly Station[], streams: Streams): Station {
   const out = wrapHeading(headingTo(b.x - a.x, b.y - a.y) + TURN / 4 + (below(streams, 'town', 2) * TURN) / 2);
-  return { x: Math.round(cosine(out) * COLONY_FAR), y: Math.round(sine(out) * COLONY_FAR), radius: DEPOT.radius, safe: 80 * CELL, colony: true };
+  return { x: Math.round(cosine(out) * OUT.colony), y: Math.round(sine(out) * OUT.colony), radius: DEPOT.radius, safe: 80 * CELL, colony: true };
 }
 
 /** Every account has a place for goods at every station. At the colony only its own is ever used. */

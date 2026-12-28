@@ -84,13 +84,16 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
   const power = uses ? Math.min(1, makes / uses) : 1;
   // Engines get what is left after everything else.
   const supply = Math.min(makes, Math.max(1, bots - watch) * FETCH);
-  const flight = thrust ? Math.max(WEAK, Math.min(1, (supply - base - breath) / thrust)) : 1;
+  const flight = (air: number) => (thrust ? Math.max(WEAK, Math.min(1, (supply - base - air) / thrust)) : 1);
+  const flying = (share: number) => (share < 1 ? throttled(handling, share) : handling);
   // Energy has to be carried as well, a packet at a time.
   const hands = Math.max(1, bots - posts - uses / 40);
   const carries = Math.max(0.5, Math.min(MOST.hands, hands * HANDS));
   return {
-    ...at,
-    handling: flight < 1 ? throttled(handling, flight) : handling,
+    x: at.x,
+    y: at.y,
+    handling: flying(flight(0)),
+    laden: flying(flight(breath)),
     load,
     slots,
     size,

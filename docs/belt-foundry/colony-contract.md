@@ -175,12 +175,13 @@ can change after it was measured in the real game.
 - To brake, a ship needs a thruster with its nozzle to the front, or it turns round. The autopilot compares both, with the turn to the
   heading that was asked for at the end, and takes what is over sooner. Points on the way are flown through.
 - The ship of the start is the same in both games: two small thrusters behind, one in front that brakes, and two storage rooms of 2 by 2.
-- The colony is 6,000 cells from the middle. Real ships, stocked, with rocks, out, back and out again, on two maps:
+- The colony is 3,000 cells from the middle and 3,012 from each exchange (`OUT` in `core/colony/setup.ts`). Until 0.22.4 it was twice as far, and a
+  match that was begun then keeps the longer way. Real ships, stocked, out with people in every bed and back without:
 
-| Ship | Weight | Parts worth | One way |
-|---|---|---|---|
-| 4 large thrusters, 4 power cores and 2 reactors, 40 bots, 4 berths | 632 | 17,500 | 107 to 116 s |
-| 3 large thrusters, 3 power cores and 2 reactors, 30 bots, 4 berths | 506 | 13,600 | 115 to 116 s |
-| 6 medium thrusters, 7 reactors, 30 bots, 4 berths | 430 | 8,200 | 112 to 146 s |
-| The ship of the start with some cargo | 136 | 2,100 | 4.4 to 4.8 min |
-| Liner, 20 berths, rec hall, stores, 4 small thrusters | 613 | 10,600 | 9.7 to 10.3 min |
+| Ship | Out | Back |
+|---|---|---|
+| Express: 4 berths and strong engines, 17,500 credits of parts | 70 s | 60 s |
+| The ship of the start | 137 s | 136 s |
+| The same with four berths, as rivals build it | 188 s | 183 s |
+| The same with two more engines | 153 s | 150 s |
+| Liner, 20 berths, rec hall, stores, 4 small thrusters | 5.3 to 6.8 min | 5.3 to 6.0 min |

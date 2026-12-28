@@ -39,6 +39,7 @@ import { holdings } from '../../../src/games/belt-foundry/core/tally';
 import { colonyMatch } from './fixture';
 import { apply } from './reserve-knobs';
 import { watchSupply } from './reserve-probe';
+import { watchSettlers } from './settler-probe';
 import { atBids } from './trade-value';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split(/=(.*)/s)));
@@ -51,6 +52,7 @@ const state = colonyMatch({ seats: 1 + Number(rivals), humans: 1, seed: Number(s
 if (cap) for (const account of state.accounts.slice(0, state.corps.length)) account.capacity = Number(cap);
 const colony = state.colony!;
 const supply = watchSupply(state);
+const settlers = watchSettlers(state);
 const me = state.accounts[0];
 const corp = state.corps[0];
 const ends = Number(minutes) * 600;
@@ -104,6 +106,7 @@ const before: Record<number, number> = {};
 const KIND = (good: Good) => (['steel', 'wire', 'coolant', 'polymer', 'wafer'].includes(good) ? 'fab1' : good in RECIPES ? 'fab2' : 'ore');
 function watch() {
   supply.look();
+  settlers.look();
   if (state.tick % 600 === 0) cashes.push(cr(me.cash));
   if (state.tick % 10 === 0) {
     corp.tally!.sold.forEach((n, g) => n && (first[KIND(GOODS[g])] ??= +minute().toFixed(1)));
@@ -792,7 +795,7 @@ const result = {
   role, seed: Number(seed), set, cap: Number(cap) || null,
   cash: cr(me.cash),
   gain: cr(me.cash - startCash),
-  curve, cashes, first, cutoffs, patient, supply: supply.result(),
+  curve, cashes, first, cutoffs, patient, supply: supply.result(), companies: settlers.result(),
   orders: { ...asked, perMinute: +((asked.commands + asked.trades) / Number(minutes)).toFixed(1), choices, choicesPerMinute: +(choices / Number(minutes)).toFixed(1) },
   goods: cr(held.reduce((sum, n, g) => sum + (n ? reach(GOODS[g], 'sell', 1, n).cash : 0), 0)),
   rooms: cr(rooms.reduce((sum, { type }) => sum + (Object.entries(bomOf(type, state.project)) as [Good, number][]).reduce((n, [good, k]) => n + k * ref(good), 0), 0)),

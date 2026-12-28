@@ -17,7 +17,9 @@ export interface Venture {
   pace: number;
   thought: number;
   /** Observed proceeds at the exchanges, by minute, from the most recent ten minutes. */
-  sold?: { fill: number; minutes: { minute: number; cash: number }[] };
+  sold?: { fill: number; minutes: { minute: number; cash: number }[]; /** Minutes in which it carried people and could not dig. */ away?: number[] };
+  /** Cents a second that it really earned with its drills and machines over the last ten minutes. Nothing before minute 5, and in older saves. */
+  earned?: number;
   /** Rooms it has decided on, by the name of the step, and what each of the others is worth, as far as it has looked at them this time. */
   chosen: string[];
   yard: Record<string, number>;
