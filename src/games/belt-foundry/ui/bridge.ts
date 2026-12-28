@@ -6,6 +6,7 @@ import {
   CREDIT,
   PROJECT,
   MODULES,
+  hasBotBay,
   exchanges,
   goodsIn,
   GOOD_INFO,
@@ -893,8 +894,12 @@ export class Bridge {
     const done = this.shelf.act(key, arg, e, false);
     if (!done) return false;
     if (done.close) this.panel = '';
-    if (done.open) e.load(done.open);
-    if (done.open || done.note) this.toast(done.open ? `“${done.open.name}” is on the grid. Undo brings back what was there.` : done.note);
+    if (done.open) {
+      e.load(done.open);
+      // A toast covers the instruction to add Quarters on small screens.
+      if (hasBotBay(e.pieces)) this.toast(`“${done.open.name}” is on the grid. Undo brings back what was there.`);
+      else this.query('.toast').textContent = '';
+    } else if (done.note) this.toast(done.note);
     return true;
   }
   /** Leaving for a warning has exactly the same draft semantics as Back.
@@ -952,6 +957,8 @@ export class Bridge {
     const e = this.editor;
     if (!e || e.connecting || !this.ship || this.busy) return;
     if (e.kind !== 'refit' && !this.positioning) {
+      const issue = e.issue;
+      if (issue) return this.toast(issue);
       // What is not in reach yet is on the list of parts.
       if (e.short) this.panel = 'materials';
       else this.placeHull();
@@ -2147,7 +2154,7 @@ export class Bridge {
       <span class="instruction">${warning || (this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.short ? ' · Parts for the core are out of reach' : this.editor?.missing ? ' · ' + this.editor.missing + ' parts can come later' : '') : this.state.queue ? 'Tap each stop' : 'Tap where to go') + ' · Drag to turn'}</span>
       ${
         this.positioning
-          ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !this.state.goal || this.busy || !!this.editor?.short)
+          ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !this.state.goal || this.busy || !!this.editor?.short || !hasBotBay(this.editor!.pieces))
           : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '') +
             (this.state.queue && s.route.length ? button('pop', 'Undo', 'undo') : '')
       }`;

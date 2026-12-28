@@ -6,6 +6,8 @@ import {
   GRID_MAX,
   MODULES,
   isBuildableIn,
+  hasBotBay,
+  LAYOUT_WORDS,
   isOld,
   nowadays,
   MAX_BLUEPRINT,
@@ -240,7 +242,7 @@ export class Editor {
   }
   get issue() {
     const { plan, ship: s } = this;
-    if (this.view && !s) return 'Ship lost. This plan can only be saved as a blueprint.';
+    if (this.view && !s) return hasBotBay(this.pieces) ? 'Ship lost. This plan can only be saved as a blueprint.' : LAYOUT_WORDS.noQuarters;
     // Only while the hand is on something. It takes over the present rooms when it lets go.
     if (s && plan.stale(s)) return 'The ship just changed.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
@@ -743,7 +745,7 @@ export class Editor {
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design', '', !!pending)}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
-          ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || (!!ghost && !this.laid))
+          ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))
           : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!pending || !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
@@ -888,7 +890,8 @@ export class Editor {
     c.restore();
     this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
-    const warning = this.tip || (this.suppressWarnings || pending ? '' : problem || (this.hint ? warn : this.issue || warn) || turnAdvice(report));
+    const fault = report.bots ? problem : LAYOUT_WORDS.noQuarters;
+    const warning = this.tip || (this.suppressWarnings || pending ? '' : fault || (this.hint ? warn : this.issue || warn) || turnAdvice(report));
     const short = pending || warning || this.hint || this.current || this.select ? '' : this.short;
     output.classList.toggle('error', !!warning);
     // The text gives way to a part that is dragged to where it is.

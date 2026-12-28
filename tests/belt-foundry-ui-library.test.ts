@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODULES, parseCommand, type Placed } from '../src/games/belt-foundry/shared';
+import { keepBlueprint } from '../src/games/belt-foundry/ui/attack';
+import { cardAction } from '../src/games/belt-foundry/ui/shelf';
 import { begun, cleanName, designs, DRAFT, dropDesign, freeName, readDesign, writeDesign } from '../src/games/belt-foundry/ui/designs';
 import { Plan, changes, installed, layOver, placed, renew, suggested, validate, type Piece } from '../src/games/belt-foundry/ui/plan';
 import { Scene, UNARMED } from './belt-foundry/scene';
@@ -42,6 +44,44 @@ describe('designs kept on this phone', () => {
       { id: 'a', name: 'Courier', pieces: rooms, updated: 1 },
     ]);
   });
+  it('requires a bot bay on new saves and replacements while retaining older blueprints and drafts', () => {
+    const pieces = rooms.filter(m => m.type !== 'quarters');
+    const legacy = { id: 'early', name: 'Early tug', pieces };
+    const bytes = JSON.stringify({ name: legacy.name, pieces, updated: 1 });
+    saved['belt-foundry.design.1.early'] = bytes;
+    writeDesign({ id: 'valid', name: 'Courier', pieces: rooms });
+    const before = { ...saved };
+    expect(readDesign(legacy.id)?.pieces).toEqual(pieces);
+    expect(() => cardAction('copyDesign', legacy.id, () => {})).toThrow(/bot bay.*Quarters/);
+    for (const id of ['fresh', 'valid', legacy.id]) {
+      expect(() => writeDesign({ ...legacy, id })).toThrow(/bot bay.*Quarters/);
+    }
+    expect(saved).toEqual(before);
+    const plan = new Plan(DRAFT + legacy.id, -1, 'design', pieces);
+    plan.edit([...pieces, { type: 'corridor', x: 10, y: 10, rot: 0 }]);
+    const again = new Plan(plan.key, -1, 'design', pieces);
+    expect(again.pieces.map(placed)).toEqual(plan.pieces.map(placed));
+    expect(readDesign(legacy.id)?.pieces).toEqual(pieces);
+    expect(writeDesign({ ...legacy, pieces: rooms }).pieces).toEqual(rooms);
+  });
+
+  it('recovers a lost ship without a bay as one editable workshop draft', () => {
+    const plan = new Plan({ match: 'lost', seat: 1 }, 7, 'refit', rooms.map((p, id) => ({ ...p, id })));
+    plan.name = 'Unfinished';
+    plan.edit(plan.pieces.filter(p => p.type !== 'quarters'));
+    const original = saved[plan.key];
+    keepBlueprint(plan);
+    keepBlueprint(plan);
+    expect(saved[plan.key]).toBe(original);
+    expect(designs()).toEqual([]);
+    expect(begun()).toHaveLength(1);
+    const [draft] = begun();
+    const open = new Plan(DRAFT + draft.id, -1, 'design', []);
+    expect(open.name).toBe(plan.name);
+    expect(open.pieces.map(placed)).toEqual(plan.pieces.map(placed));
+    expect(validate(open.pieces, 'design').problem).toMatch(/bot bay/);
+  });
+
   it('do not depend on each other: a broken entry hides only itself and is not thrown away', () => {
     writeDesign({ id: 'a', name: 'Courier', pieces: rooms }, 1);
     saved['belt-foundry.design.1.b'] = '{"name":"Lost","pieces":[{"type":"castle"}]}';

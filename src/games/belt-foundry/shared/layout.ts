@@ -231,7 +231,7 @@ export const LAYOUT_WORDS: Readonly<Record<LayoutCode, string>> = {
   blockedFront: 'Something of the ship is too close in front of an open side, or behind a thruster.',
   oldRoom: 'This is no longer built in this size.',
   noCommand: 'The ship needs a command module.',
-  noQuarters: 'The ship needs quarters for its bots.',
+  noQuarters: 'Add a bot bay (Bots → Quarters).',
   noReactor: 'The ship needs a reactor.',
   noAirlock: 'The ship needs an airlock.',
   noAccess: 'No corridor touches this, so bots cannot get in.',
@@ -328,6 +328,9 @@ export function pieces(modules: readonly Placed[]): number[][] {
   });
 }
 
+/** Check the intended rooms, including planned replacements. Live bot counts can fall to zero in combat. */
+export const hasBotBay = (modules: readonly Placed[]) => modules.some(({ type }) => MODULES[type].bots);
+
 /** Checks a whole design. The host runs the same check before it accepts one. Modules that exist already have an `id`. */
 export function inspect(modules: readonly (Placed & { id?: ModuleId | null })[], project?: Pick<ProjectSpec, 'bom' | 'prices'>): Layout {
   const issues: LayoutIssue[] = [];
@@ -351,7 +354,7 @@ export function inspect(modules: readonly (Placed & { id?: ModuleId | null })[],
     if (isOld(m.type) && (m.id ?? null) === null) flag('oldRoom', i);
   });
   if (!modules.some((m) => m.type === 'command')) flag('noCommand');
-  if (!defs.some((d) => d.bots)) flag('noQuarters');
+  if (!hasBotBay(modules)) flag('noQuarters');
   if (!defs.some((d) => d.reactor)) flag('noReactor');
   if (!modules.some((m) => m.type === 'airlock')) flag('noAirlock');
 

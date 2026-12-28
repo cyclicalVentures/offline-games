@@ -1,7 +1,7 @@
-import { TICK_RATE, type View } from '../shared';
+import { TICK_RATE, hasBotBay, type View } from '../shared';
 import { button, esc, icon } from './icons';
 import { company } from './identity';
-import { designs, freeName, newId, sameRooms, writeDesign } from './designs';
+import { DRAFT, begun, designs, freeName, newId, readDraft, sameRooms, writeDesign } from './designs';
 import { Plan, renew } from './plan';
 
 // A private notice can arrive before the next ship update or from an older host.
@@ -41,6 +41,17 @@ export function keepBlueprint(plan: Plan) {
   const saved = designs();
   const rooms = renew(plan.pieces);
   if (saved.some((d) => sameRooms(d.pieces, rooms))) return;
+  // Work without a bay stays editable in the workshop even after its hull is gone.
+  if (!hasBotBay(rooms)) {
+    const drafts = begun();
+    if (drafts.some((d) => sameRooms(d.pieces, rooms))) return;
+    const id = newId();
+    const draft = new Plan(DRAFT + id, -1, 'design', rooms);
+    draft.name = freeName(plan.name, [...saved, ...drafts].map((d) => d.name));
+    draft.save();
+    if (!readDraft(id)) throw Error('Could not keep the unfinished draft.');
+    return;
+  }
   const name = freeName(plan.name, saved.map((d) => d.name));
   writeDesign({ id: newId(), name, pieces: rooms });
 }
