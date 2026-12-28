@@ -19,9 +19,12 @@ import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
 import { ACROSS, cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
-import { hasInputs } from './industry';
+import { hasInputs, underLimit } from './industry';
+import { connected, Materials, sharedTrip, stillFree } from './materials';
 import { freeSpaceAt, needsOf, type Need } from './needs';
 import { releaseSale, sellDelivered } from './delivery';
+import { delivered, returnParcels, takeParcels, useDepotParcels } from './parcels';
+import { runPurchases } from './purchases';
 import { drop } from './rocks';
 import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE } from './rules';
 import { crewOf, fewest, inFight, staffScore, vital } from './staff';
@@ -31,6 +34,7 @@ import { takeOver } from './claiming';
 import { inLine, liftAt, lineSpot, queueUp } from './storing';
 import { awayFrom, colonyAt, dealDone, dealLeft, tellDeal } from './colony/deals';
 import { dealRoom, handOver, pickUp } from './colony/economy/deals';
+import { replaying34 } from './state';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
@@ -40,7 +44,23 @@ import { notify } from './notices';
  */
 export function runCrew(state: State) {
   for (const corp of state.corps) {
-    for (const bot of corp.bots) if (bot.due <= state.tick) act(state, corp, bot);
+    if (corp.purchases) runPurchases(state, corp);
+    for (const bot of corp.bots) {
+      const job = bot.job;
+      if (job?.shared) {
+        const home = hullOf(state, bot.home);
+        if (!home || !connected(state, home, job.from!, job) || (!bot.n && !requested(state, job))) {
+          halt(state, bot);
+          const { due } = bot;
+          delete bot.act;
+          // Give up the promise immediately. Finish any physical step already
+          // under way, then carry a collected load to a real storage slot.
+          reroute(state, corp, bot);
+          bot.due = due;
+        }
+      }
+      if (bot.due <= state.tick) act(state, corp, bot);
+    }
     if (corp.transfers.length) sellDelivered(state, corp);
     for (const hull of state.hulls) if (hull.owner === corp.seat) look(state, corp, hull);
     if (state.tick % 10 === 0) finishTransfers(state, corp);
@@ -71,7 +91,8 @@ function act(state: State, corp: Corp, bot: Bot) {
   if (job.step === 'toSource') {
     const from = job.from!;
     if (!sourceHas(state, corp, job)) return quit(state, bot);
-    const went = goTo(state, bot, from, fetchSpot(state, bot, job));
+    const checked = job.transfer !== undefined && corp.transfers.some((t) => t.id === job.transfer && t.parcels);
+    const went = goTo(state, bot, from, fetchSpot(state, bot, job), checked || (job.shared && job.task !== 'build'));
     if (went === 'stuck') return quit(state, bot);
     const shelves = went === 'there' && liftAt(state, from);
     if (shelves) {
@@ -98,7 +119,7 @@ function act(state: State, corp: Corp, bot: Bot) {
   }
   if (job.step === 'toTarget') {
     if (!wanted(state, bot, job)) return reroute(state, corp, bot);
-    const went = goTo(state, bot, job.to, targetSpot(state, bot, job));
+    const went = goTo(state, bot, job.to, targetSpot(state, bot, job), job.shared && job.task !== 'build');
     if (went === 'stuck') {
       if (!mayOpen(state, bot, job)) return reroute(state, corp, bot);
       job.noWay ??= state.tick;
@@ -126,6 +147,7 @@ function act(state: State, corp: Corp, bot: Bot) {
       return;
     }
     if (went === 'there') {
+      delete job.shared;
       job.step = 'working';
       bot.due = state.tick + (job.task === 'operate' ? 20 : HANDLE);
       const act = (what: Act['do'], n: number) =>
@@ -175,6 +197,19 @@ function targetSpot(state: State, bot: Bot, job: Job) {
 const inside = (bot: Bot, hull: Hull, part: Part) =>
   bot.at.on === 'hull' && bot.at.hull === hull.id && planOf(hull).at.get(cellUnder(bot.at)) === part;
 
+function requested(state: State, job: Job) {
+  const target = find(state, job.to);
+  if (!target || !('hull' in target)) return false;
+  const g = job.good!;
+  if (target.ghost) return wanting(state, target.ghost)[g] > 0;
+  const { part, hull } = target;
+  if (job.task === 'repair') return lacks(state, part)[g] > 0;
+  if (!wantsInput(part, g)) return false;
+  if (part.fab) return !part.fab.queue?.paused && underLimit(state, hull, part) &&
+    part.input![g] < BATCHES[part.fab.good!]!.inputs[g];
+  return inFight(state, hull) && inputRoom(part, g) > 0;
+}
+
 function sourceHas(state: State, corp: Corp, job: Job): boolean {
   const from = find(state, job.from!);
   if (!from) return false;
@@ -207,11 +242,25 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
     job.n = Math.min(job.n, transfer.left[good]);
   }
   let n = Math.min(job.n, CARRY);
+  if (job.shared) {
+    const home = hullOf(state, bot.home);
+    if (!home) return false;
+    n = Math.min(n, stillFree(state, corp, home, job));
+    if (!n) return false;
+  }
   const colony = 'station' in from ? colonyAt(state, from.station) : null;
   if (colony) n = transfer ? pickUp(state, colony, corp.seat, transfer, good, n) : 0;
   else if ('station' in from) {
     const { stock, held } = state.accounts[corp.seat];
     n = Math.min(n, stock[from.station][good] - held[from.station][good]);
+    if (n <= 0) return false;
+    if (transfer?.parcels) {
+      const lots = takeParcels(transfer.parcels, n);
+      if (lots.length) job.parcels = lots;
+    } else if (!transfer?.pickup) {
+      const lots = useDepotParcels(corp, from.station, good, n);
+      if (job.task === 'transfer' && lots.length) job.parcels = lots;
+    }
     stock[from.station][good] -= n;
     state.ledger.stations[from.station].taken[good] += n;
   } else if ('pile' in from) {
@@ -219,7 +268,8 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
     from.pile.n -= n;
     countIn(corp, 'gathered', good, n);
     if (!from.pile.n) state.piles = state.piles.filter((p) => p !== from.pile);
-  } else if ('hull' in from) n = takeFrom(from.part!, good, n);
+  } else if ('hull' in from && from.hull.owner === corp.seat) n = takeFrom(from.part!, good, n);
+  else return false;
   if (n <= 0) return false;
   if (transfer) transfer.left[good] -= n;
   bot.good = good;
@@ -277,6 +327,7 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
   const to = find(state, job.to)!;
   const transfer = corp.transfers.find((t) => t.id === job.transfer);
   const give = (n: number) => {
+    if (job.parcels) delivered(corp, job.parcels, n);
     bot.n -= n;
     if (!bot.n) bot.good = null;
     if (transfer) transfer.moved += n;
@@ -383,7 +434,7 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   bot.due = state.tick;
   if (!bot.n && !bot.packet) return;
   const here = bot.at.on === 'hull' ? hullOf(state, bot.at.hull) : undefined;
-  const places = [here, hullOf(state, bot.home)].filter((h, i, all): h is Hull => !!h && all.indexOf(h) === i);
+  const places = [here, hullOf(state, bot.home)].filter((h, i, all): h is Hull => h?.owner === corp.seat && all.indexOf(h) === i);
   const claims = claimsFor(state, corp);
   // A manual pickup already left the depot. Reroute that load without requesting a second copy.
   const transfer = corp.transfers.find((t) => t.id === old?.transfer);
@@ -408,6 +459,7 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
     if (!room) continue;
     bot.job = {
       task: 'store',
+      ...(old?.parcels && { parcels: old.parcels }),
       good: bot.good,
       n: bot.n,
       from: null,
@@ -464,7 +516,8 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const claims = claimsFor(state, corp);
   const prefix = hull.id + ':';
   const since = (key: string) => corp.waits[prefix + key];
-  const needs = needsOf(state, corp, hull, claims);
+  const materials = new Materials(state, corp, claims);
+  const needs = needsOf(state, corp, hull, claims, materials);
   const urgent = needs.filter(
     (n) => n.urgent && (!n.sources || n.sources.length) && state.tick - (since(n.key) ?? state.tick) >= PATIENCE,
   );
@@ -487,7 +540,7 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const open = new Set<string>();
   for (const need of needs) {
     if (idle.length) {
-      const found = match(state, corp, need, idle, claims);
+      const found = match(state, corp, need, idle, claims, materials, hull);
       if (found) {
         const { bot, from } = found;
         idle.splice(idle.indexOf(bot), 1);
@@ -498,6 +551,7 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
           from,
           to: need.to,
           step: from ? 'toSource' : 'toTarget',
+          ...(!replaying34(state) && from && sharedTrip(need, from) && { shared: true as const }),
           ...(need.transfer === undefined ? {} : { transfer: need.transfer }),
         });
         claim(claims, bot);
@@ -521,6 +575,8 @@ function match(
   need: Need,
   idle: Bot[],
   claims: Claims,
+  materials: Materials,
+  home: Hull,
 ): { bot: Bot; from: Spot | null } | null {
   const quickest = (spot: Spot): { bot: Bot; time: number } | null => {
     let best: Bot | null = null,
@@ -574,7 +630,9 @@ function match(
     }
     if (gap && !sameHull(from, need.to)) continue;
     const pickup = 'station' in from && need.transfer !== undefined && claims.loads?.has(need.transfer);
-    const n = need.good === null ? PACKET : pickup ? need.n : freeAt(state, corp, claims, from, need.good, need.transfer);
+    let n = need.good === null ? PACKET : pickup ? need.n : freeAt(state, corp, claims, from, need.good, need.transfer);
+    if (!replaying34(state) && n > 0 && need.good !== null && sharedTrip(need, from))
+      n = Math.min(n, materials.available(home, from, need, need.good));
     if (n <= 0) continue;
     if (need.good === null && energyFree(state, claims, from) < PACKET) continue;
     const found = quickest(from);
@@ -712,6 +770,7 @@ function finishTransfers(state: State, corp: Corp) {
     t.left.every((n) => !n) && !fetching.has(t.id) && !carried.has(t.id);
   const gone = (t: Transfer) => [t.from, t.to].some((end) => end !== 'depot' && !hullOf(state, end));
   for (const t of corp.transfers) {
+    if (t.parcels && gone(t)) returnParcels(corp, t.parcels);
     if (t.sale) {
       if (gone(t)) releaseSale(state, corp, t);
       continue;

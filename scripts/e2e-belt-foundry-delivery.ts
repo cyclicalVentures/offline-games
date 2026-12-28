@@ -203,10 +203,12 @@ try {
       await key('leaveMarket');
       taps = 0;
       for (const k of ['resources', 'trade:buy:wire', 'inc:qty']) await key(k);
+      await choose(p, 'buyTo', 'depot');
+      taps += 2;
       await look('buy', 'submit', true);
       await key('submit');
-      assert.equal(taps, 4);
-      console.log(name, 'buy two wire', taps, 'taps');
+      assert.equal(taps, 6);
+      console.log(name, 'buy two wire to depot', taps, 'taps');
       await p.waitForFunction(() => window.watchBelt.view.me.depot.stations[0].stock.wire === 2, undefined, { timeout: 90000 });
       const bought = await me();
       assert.equal(bought.orders[3].filled, 2);

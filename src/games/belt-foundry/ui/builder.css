@@ -34,6 +34,24 @@
   max-width: 350px;
   text-align: center;
 }
+.bf .drydock .corridor-bill {
+  flex: 1;
+  text-align: center;
+  color: #b5f1ff;
+}
+.bf .drydock .corridor-bill b::before {
+  display: inline-block;
+  content: '';
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.5em;
+  border: 1px dashed currentColor;
+  background: #217797;
+}
+.bf .drydock .corridor-bill small {
+  display: block;
+  font-size: var(--size-meta);
+}
 .bf .tree {
   grid-area: parts;
   background: #132636;
@@ -357,6 +375,10 @@
   .bf .console .drydock :is(header, footer) button {
     padding-inline: 6px;
   }
+  .bf .drydock header [data-do='leaveGrid'] span,
+  .bf .drydock header [data-do='materials']:not([title]) svg {
+    display: none;
+  }
   .bf .console .partrow [data-part] img {
     width: 30px;
     height: 30px;
@@ -412,6 +434,21 @@
 }
 .bf .design small {
   line-height: 1.2;
+}
+.bf .design.example {
+  flex: none;
+}
+.bf .design.example > button:first-child:not([title]) {
+  padding-block: 8px;
+  white-space: normal;
+}
+.bf .design.example img {
+  width: clamp(64px, 13vw, 88px);
+  height: auto;
+}
+.bf .design.example small {
+  font-weight: 500;
+  text-wrap: pretty;
 }
 .bf .design-name {
   display: flex;
@@ -488,4 +525,22 @@
   .bf .drydock footer:has([data-do='rotate']) .grow {
     letter-spacing: -0.015em;
   }
+}
+
+.bf .build-queue .part-balance {
+  padding-block: 8px;
+  border-block-end: 1px solid var(--edge);
+}
+.bf .build-queue dl {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 5px 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.bf .build-queue dt {
+  font-size: 0.78em;
+}
+.bf .build-queue dd {
+  margin: 0;
 }

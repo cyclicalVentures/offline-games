@@ -64,7 +64,7 @@ export function after(party: Party, care: Care, seconds: number, there: Supplies
   const steps = Math.min(STEPS, Math.max(1, Math.ceil(seconds / STEP)));
   const dt = seconds / steps;
   const share = dt / 60;
-  const meals = care.seats ? turns(care.seats, MEAL.seconds, dt, n) : Math.min(1, dt / (SNACK + WALK)),
+  const meals = care.replay35 || care.seats ? turns(care.seats, MEAL.seconds, dt, n) : Math.min(1, dt / (SNACK + WALK)),
     baths = turns(care.stalls, WASH.seconds, dt, n),
     games = turns(care.halls, PLAY.seconds, dt, n);
   /** Seconds without air for those that no generator has any for: first the reserve of the ship, then their suits. */

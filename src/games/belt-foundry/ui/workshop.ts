@@ -5,7 +5,8 @@ import { Editor } from './editor';
 import { button, esc, tool } from './icons';
 import { switchCoverage } from './coverage';
 import { switchPaths } from './paths';
-import { Shelf, card, cardAction } from './shelf';
+import { Shelf, card, cardAction, exampleCards } from './shelf';
+import { exampleDraft } from './examples';
 import { sheet, type SheetData } from './widgets';
 
 /** Designing without a match. It needs no connection and no other player. */
@@ -47,7 +48,7 @@ export class Workshop {
       'keydown',
       (e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
-        this.run(this.panel ? 'close' : this.editor ? 'leaveGrid' : 'home');
+        this.run(this.panel ? 'close' : this.editor?.connecting ? 'cancelCorridors' : this.editor ? 'leaveGrid' : 'home');
       },
       { signal },
     );
@@ -74,7 +75,7 @@ export class Workshop {
       this.el,
       `<main class="menu-bg setup"><section class="window pad stack designs">
       <div class="row"><h2>My blueprints</h2>${tool('home', 'Back', 'close')}</div>
-      <div class="stack scroll">${cards.join('') || '<p>Design a ship here, then build it in any match. Solo, as host or as guest.</p>'}</div>
+      <div class="stack scroll">${cards.join('')}${exampleCards()}</div>
       <div role="status">${esc(this.note)}</div>
       <div class="actions">${button('newDesign', 'New blueprint', 'plus', 'hot')}</div></section></main>`,
     );
@@ -131,6 +132,9 @@ export class Workshop {
         this.edit({ id: newId(), name: freeName('Blueprint', names) });
         // An untouched design is worth keeping too: its place in the list is the way back to it.
         this.editor!.plan.save();
+      } else if (key === 'example') {
+        const copy = exampleDraft(arg);
+        if (copy) this.edit(copy);
       } else if (key === 'openDesign') {
         const design = readDesign(arg) ?? begun().find((d) => d.id === arg);
         if (design) this.edit(design);

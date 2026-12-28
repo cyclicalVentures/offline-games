@@ -15,10 +15,13 @@ const ORE = 0.4;
 
 /** Food and water for each bed. A trip takes about that much. It has them ready before it needs them, in no more than this share of its holds. */
 export const PANTRY = { food: 3.5, water: 4 } as const;
+export const OLD_PANTRY = { food: 2.5, water: 7 } as const;
 const LARDER = 0.5;
 
 /** What a colony rival knows when it decides. It has everything that fighting, mending and building of every rival ask for. */
 export interface ColonySurvey extends Survey {
+  /** Only while replaying saved orders. Never part of a view or a saved mind. */
+  replay35?: boolean;
   mind: ColonyMind;
   /** Steps that stand, by name. */
   done: Set<string>;
@@ -36,7 +39,7 @@ function withPirates(view: View, { sights }: ColonyMind): View {
   return owners.length ? { ...view, corps: { ...view.corps, ...Object.fromEntries(owners.map((seat) => [seat, PIRATES])) } } : view;
 }
 
-export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null {
+export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false): ColonySurvey | null {
   const view = withPirates(seen, mind);
   const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
   const manned = mine.filter(([, ship]) => ship.crew.bots);
@@ -81,8 +84,9 @@ export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null 
   // And with beds, or as soon as it has decided on some, food and water for the next people.
   const rooms = [Object.values(ship.modules), shipOf(mind.colony.chosen)];
   const beds = 2 * Math.max(...rooms.map((all) => all.filter((m) => m.type === 'cabin').length));
-  const fed = Math.min(beds, (ship.cargo.slots * LARDER) / (PANTRY.food / stackSize('food') + PANTRY.water / stackSize('water')));
-  if (fed >= 1 && (!windingDown || ship.life?.taken)) steps.push({ step: { name: 'supplies', modules: [] }, bill: { food: Math.ceil(fed * PANTRY.food), water: Math.ceil(fed * PANTRY.water) } });
+  const pantry = replay35 ? OLD_PANTRY : PANTRY;
+  const fed = Math.min(beds, (ship.cargo.slots * LARDER) / (pantry.food / stackSize('food') + pantry.water / stackSize('water')));
+  if (fed >= 1 && (!windingDown || ship.life?.taken)) steps.push({ step: { name: 'supplies', modules: [] }, bill: { food: Math.ceil(fed * pantry.food), water: Math.ceil(fed * pantry.water) } });
   const now = steps.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);
   const { raw } = expand(now, stock);
   const keeps = addStock({}, now);
@@ -100,6 +104,7 @@ export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null 
   for (const [g, n] of Object.entries(ore) as [Good, number][]) keeps[g] = (keeps[g] ?? 0) + Math.ceil(n * share);
   if ((!windingDown || mind.war) && Object.values(ship.modules).some((m) => (MODULES[m.type] as ModuleDef).weapon?.steel)) addStock(keeps, { steel: AMMO });
   return {
+    ...(replay35 && { replay35 }),
     view,
     mind,
     id,

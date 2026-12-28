@@ -45,6 +45,7 @@ export const vital = (part: Part) => part.type === 'command' || !!defOf(part).re
 /** How much a module needs its operators now. Null when they would have nothing to do. */
 export function staffScore(state: State, hull: Hull, part: Part): number | null {
   if (!working(part)) return null;
+  if (part.fab?.queue?.paused) return null;
   const def = defOf(part);
   const rank = RANK[part.priority];
   if (part.type === 'command') return 5000;

@@ -97,6 +97,7 @@ function instrument(id: Good, view: View, icon: number) {
     stock: stations.reduce((n, { stock }) => n + (stock[id] ?? 0), 0),
     locked: stations.reduce((n, { held }) => n + (held[id] ?? 0), 0),
     reserved: stations.map(({ held }) => held[id] ?? 0),
+    receivers: Object.entries(view.ships).flatMap(([key, s]) => s.own ? [{ id: +key, ship: s }] : []),
     free: stations.map(({ stock, held }) => (stock[id] ?? 0) - (held[id] ?? 0)),
     cargo: Object.entries(view.ships).flatMap(([key, s]) => {
       if (!s.own || !s.cargo.stock[id]) return [];

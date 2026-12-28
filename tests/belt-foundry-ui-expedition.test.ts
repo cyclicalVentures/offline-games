@@ -21,6 +21,33 @@ const start = (minutes: MatchMinutes = 40) => newMatch({
 });
 
 describe('Colony cash deadline', () => {
+  it('shares only public competitors’ scores, uses cash including holds and ranks tied winners together', () => {
+    const players = ['A <B>', 'Ben', 'Juniper', 'Skye'].map((name, seat) => ({ name, human: seat < 2 }));
+    const state = newMatch({ players, seed: 7, match: 'scores', mode: 'colony', minutes: 30 });
+    const colony = state.colony!;
+    state.accounts[0].cash = state.accounts[2].cash = 60123;
+    state.accounts[0].cashHeld = 60000;
+    state.accounts[3].cash = 77700;
+    state.corps[3].conceded = true;
+    for (const seat of [0, 1]) {
+      const v = viewFor(state, seat);
+      expect(v.colony!.scores).toEqual({ 0: 60123, 1: 60000, 2: 60123, 3: 77700 });
+      expect(v.corps[1 - seat]).not.toHaveProperty('cashHeld');
+      const board = guide(v).body.match(/<ol.*?<\/ol>/s)![0];
+      expect(board).toContain(`data-key="seat-${seat}" class="mine"`);
+      expect(board).toMatch(/>1<.*A &lt;B&gt;.*601\.23 cr.*>1<.*Juniper.*>AI<.*601\.23 cr.*>3<.*Ben.*600 cr.*Skye.*Conceded/s);
+    }
+    state.tick = colony.clock.ends;
+    runClock(state, colony);
+    expect(state.result?.winners).toEqual([0, 2]);
+    extend(state, colony);
+    state.accounts[1].cash = 60200;
+    expect(guide(viewFor(state, 0)).body).toMatch(/>1<.*Ben.*602 cr.*>2<.*601\.23 cr/s);
+    const warp = viewFor(newMatch({ players, seed: 7, match: 'w' }), 0);
+    expect(warp.colony).toBeUndefined();
+    for (const corp of Object.values(warp.corps)) expect(Object.keys(corp)).not.toContain('scores');
+  });
+
   it('shows cash including reservations on the map and keeps settlement stock out of pickups', () => {
     const v = viewFor(start(), 0);
     v.me.cash = 60000;

@@ -87,20 +87,20 @@ function logarithm(x: number): number {
   return twos * 0.6931471805599453 + 2 * s * (1 + q * (1 / 3 + q * (1 / 5 + q * (1 / 7 + q / 9))));
 }
 /** Drag takes a fixed share of the speed in a second, and more of it the faster a ship is: it doubles at this speed. */
-const DOUBLE = DRAG.still / DRAG.each;
+const doubleAt = () => DRAG.still / DRAG.each;
 /** How far a ship gets in so many seconds without a push, and the speed that it keeps. */
 export function glide(speed: number, seconds: number): { far: number; kept: number } {
   if (speed <= 0 || seconds <= 0) return { far: 0, kept: Math.max(0, speed) };
   const left = fading(DRAG.still * seconds),
-    more = 1 + (speed / DOUBLE) * (1 - left);
+    more = 1 + (speed / doubleAt()) * (1 - left);
   return { far: logarithm(more) / DRAG.each, kept: (speed * left) / more };
 }
 /** The speed that is left after gliding this far. Below 0 it never gets there. */
-export const speedAfter = (far: number, speed: number) => (speed + DOUBLE) * fading(far * DRAG.each) - DOUBLE;
+export const speedAfter = (far: number, speed: number) => (speed + doubleAt()) * fading(far * DRAG.each) - doubleAt();
 /** Seconds to glide this far. Infinity when it never gets there. */
 export function glideTime(far: number, speed: number): number {
   if (far <= 0) return 0;
-  const left = 1 - ((1 / fading(far * DRAG.each) - 1) * DOUBLE) / speed;
+  const left = 1 - ((1 / fading(far * DRAG.each) - 1) * doubleAt()) / speed;
   return left > 0 ? -logarithm(left) / DRAG.still : Infinity;
 }
 /** What it takes to turn for so many seconds, gliding on, and only then to brake with this push. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, PACKET, botAt } from '../../src/games/belt-foundry/shared';
+import { step } from '../../src/games/belt-foundry/core/step';
+import { CELL, PACKET, TICK_RATE, botAt, dragAt } from '../../src/games/belt-foundry/shared';
 import { Scene, at, g, UNARMED } from './scene';
 
 describe('bots', () => {
@@ -49,12 +50,17 @@ describe('bots', () => {
     reactor.on = false;
     for (const part of [reactor, ...hull.parts.filter((p) => p.type === 'thruster')]) scene.drain(part);
     scene.until(() => scene.own(hull).activity === 'noEnergy', 300);
-    // It glides on, and only the dust slows it down: by a twentieth of its speed a second, or a little more.
+    // Every powerless tick follows the linear and quadratic coast, with no hidden braking.
     const speed = () => Math.hypot(hull.vx, hull.vy);
-    const before = speed();
-    scene.run(600);
-    expect(hull.parts.some((p) => p.push || p.swing)).toBe(false);
-    expect(speed()).toBeLessThan(before / 15);
+    let expected = speed();
+    expect(expected).toBeGreaterThan(0);
+    for (let i = 0; i < 60 * TICK_RATE; i++) {
+      expected *= 1 - dragAt(expected) / TICK_RATE;
+      step(scene.state);
+      expect(hull.parts.some((p) => p.push || p.swing)).toBe(false);
+      expect(speed()).toBeCloseTo(expected, 7);
+    }
+    scene.check();
     reactor.on = true;
     scene.until(() => !hull.route.length, 3000);
   });

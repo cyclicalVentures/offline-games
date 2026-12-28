@@ -61,12 +61,12 @@ import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 15;
+export const SCHEMA = 17;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16];
 
 export interface Setup {
   match: string;
@@ -96,6 +96,12 @@ export function upgrade(state: State) {
     for (const account of state.accounts)
       if (account.kind === 'corp') account.capacity = Math.max(account.capacity, DEPOT_CAPACITY);
   }
+  // Schema 16 protects sharing choices, queued recipes and shared loads from
+  // older hosts. Absent fields mean sharing on, manual recipes and existing
+  // jobs unchanged. Never recreate a pickup or reassign a carried load here.
+  // Schema 17 protects paid parcels in stores, transfers and bots from hosts
+  // that know nothing about pickup reservations. Legacy orders stay depot-only.
+  // There is no new stock to add and no pickup to start when loading them.
   state.schema = SCHEMA;
 }
 /** It had one depot, which is its only station now. */

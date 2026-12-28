@@ -11,18 +11,29 @@ import { runFreight } from './freight';
 import { runIndustry } from './industry';
 import { notify } from './notices';
 import { runPhysics } from './physics';
+import { runProduction } from './production';
 import { runQuasar } from './quasar';
 import { runRefits } from './refit';
 import { runRivals } from './rivals';
 import { runSight } from './sight';
 import { runRelief } from './match';
 import { countPosts, operating } from './staff';
+import { replaying34 } from './state';
 import type { State } from './state';
 import { runTraders } from './traders';
 import { runWorld } from './world';
 
 /** Moves the whole match on by one tick. */
 export function step(state: State) {
+  advance(state, false);
+}
+
+/** Only for finishing a saved journal under the previous Colony planner. */
+export function replayStep35(state: State) {
+  advance(state, true);
+}
+
+function advance(state: State, replay35: boolean) {
   if (state.result) return;
   state.tick++;
   countPosts(state);
@@ -34,6 +45,7 @@ export function step(state: State) {
   runSight(state);
   runCombat(state);
   runQuasar(state);
+  if (!replaying34(state)) runProduction(state);
   runIndustry(state);
   runCrew(state);
   runFirms(state);
@@ -43,7 +55,7 @@ export function step(state: State) {
   if (state.colony) runColony(state, state.colony);
   if (!state.practice) {
     runTraders(state);
-    runRivals(state);
+    runRivals(state, replay35);
   }
   forsake(state);
   runRelief(state);

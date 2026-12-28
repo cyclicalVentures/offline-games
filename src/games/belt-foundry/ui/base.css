@@ -443,6 +443,14 @@
   width: 100%;
   flex: none;
 }
+.bf [data-lobby-hint] {
+  text-align: center;
+  background: #08162cd9;
+  border-radius: 6px;
+  padding: 3px 8px;
+  overflow-wrap: anywhere;
+  color: #e4f2ff;
+}
 .bf .menu-bg .home {
   width: clamp(234px, 38vw, 410px);
   margin-block: auto;

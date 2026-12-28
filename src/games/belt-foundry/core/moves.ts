@@ -146,7 +146,9 @@ export function gets(hull: Hull, from: Part, goals: readonly Part[]): boolean {
   return here !== null && !!across(hull, here, goals);
 }
 /** Whether bots can carry something to a part from outside. */
-export const carriedIn = (hull: Hull) => (to: Part) => waysIn(hull).some(({ part }) => walkTo(hull, to)[cellNumbers(part)[0]] < FAR);
+export const carriedIn = (hull: Hull, depot?: Cell & { radius: number }) => (to: Part) =>
+  waysIn(hull).some(({ part, at }) => (!depot || (part.type === 'airlock' && !part.leaving &&
+    distance(at.x, at.y, depot.x, depot.y) - depot.radius <= BOT_RANGE)) && walkTo(hull, to)[cellNumbers(part)[0]] < FAR);
 
 /** World distance from a hull's nearest airlock to a point. */
 export function lockGap(hull: Hull, to: Cell): number {
@@ -186,10 +188,11 @@ interface Aim {
   into?: { hull: Hull; part: Part };
 }
 /** Where outside a bot has to fly to get at a spot. */
-function aimFor(state: State, from: Cell, to: Found): Aim | null {
+function aimFor(state: State, from: Cell, to: Found, range = Infinity): Aim | null {
   if ('station' in to) {
     const depot = state.world.stations[to.station];
     const far = Math.max(1, distance(from.x, from.y, depot.x, depot.y));
+    if (far - depot.radius > range) return null;
     const r = depot.radius + CELL / 2;
     return {
       at: { x: depot.x + ((from.x - depot.x) * r) / far, y: depot.y + ((from.y - depot.y) * r) / far },
@@ -211,7 +214,9 @@ function aimFor(state: State, from: Cell, to: Found): Aim | null {
     for (const { part, at } of waysIn(hull)) {
       const walk = steps[cellNumbers(part)[0]];
       if (walk >= FAR) continue;
-      const cost = distance(from.x, from.y, at.x, at.y) / (FLIGHT / 10) + walk * PACE;
+      const far = distance(from.x, from.y, at.x, at.y);
+      if (far > range || (range !== Infinity && (part.type !== 'airlock' || part.leaving))) continue;
+      const cost = far / (FLIGHT / 10) + walk * PACE;
       if (cost < least) {
         least = cost;
         best = { at, vx: hull.vx, vy: hull.vy, into: { hull, part } };
@@ -230,14 +235,14 @@ const TOUCH = 1.6 * CELL;
  * exact point it should stand on aboard. Legs are planned one at a time from
  * where the bot is, so nothing goes stale when ships move or change shape.
  */
-export function goTo(state: State, bot: Mover, spot: Spot, end: Cell | null = null): 'there' | 'going' | 'stuck' {
+export function goTo(state: State, bot: Mover, spot: Spot, end: Cell | null = null, bounded = false): 'there' | 'going' | 'stuck' {
   const to = find(state, spot);
   if (!to) return 'stuck';
   const { at } = bot;
   if (at.on === 'depot') {
     if ('station' in to && to.station === at.station) return 'there';
     const depot = state.world.stations[at.station];
-    const goal = aimFor(state, depot, to);
+    const goal = aimFor(state, depot, to, bounded ? depot.radius + BOT_RANGE : Infinity);
     if (!goal) return 'stuck';
     const far = Math.max(1, distance(depot.x, depot.y, goal.at.x, goal.at.y));
     const from = {
@@ -278,12 +283,16 @@ export function goTo(state: State, bot: Mover, spot: Spot, end: Cell | null = nu
     return 'going';
   }
   // Out through the airlock that makes the whole trip shortest.
+  // An automatic crossing must use the actual pair in range. A longer
+  // flight from a door with a shorter walk may otherwise score better.
+  const range = bounded ? BOT_RANGE : Infinity;
   let best: Part | null = null,
     least = Infinity;
   for (const { part, at: door } of waysIn(hull)) {
+    if (bounded && (part.type !== 'airlock' || part.leaving)) continue;
     const steps = walkTo(hull, part)[here];
     if (steps >= FAR) continue;
-    const goal = aimFor(state, door, to);
+    const goal = aimFor(state, door, to, range);
     if (!goal) continue;
     const cost = steps * PACE + distance(door.x, door.y, goal.at.x, goal.at.y) / (FLIGHT / 10);
     if (cost < least) {
@@ -294,7 +303,7 @@ export function goTo(state: State, bot: Mover, spot: Spot, end: Cell | null = nu
   if (!best) return 'stuck';
   if (walk(state, bot, hull, here, best, null) === 'going') return 'going';
   const door = waysIn(hull).find((w) => w.part === best)!.at;
-  fly(state, bot, door, aimFor(state, door, to)!);
+  fly(state, bot, door, aimFor(state, door, to, range)!);
   return 'going';
 }
 function walk(

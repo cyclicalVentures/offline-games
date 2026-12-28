@@ -139,6 +139,7 @@ function partWith(state: State, hull: Hull, parts: Part[], by?: number) {
     moved: state.tick,
     stance: hull.stance,
     collect: hull.collect,
+    ...(hull.privateStock && { privateStock: true as const }),
   });
   if (air) piece.air = air;
   state.hulls.push(piece);

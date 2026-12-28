@@ -106,7 +106,7 @@ export function tripMatch({ file, seats = 1, seat = 0 }: { file?: string; seats?
     park(state, h, 0);
     h.y += (i % 2 ? -1 : 1) * (planOf(express).radius + planOf(h).radius + 10 * CELL);
   });
-  // What ten settlers make in a few minutes. Nobody lives there yet.
+  // What ten settlers make in a few minutes. The first resident has no supply of this yet.
   endow(state, { lattice: 5 });
   // Bots bring water to the generators, and the reactors charge.
   for (let i = 0; i < 300; i++) step(state);
@@ -181,7 +181,7 @@ export async function beginWith(host: Page, guest: Page, origin: string, state: 
   await Promise.all(both.map(watch));
   await tap(host, 'mode:' + state.mode);
   if (state.colony) await tap(host, 'minutes:30');
-  await tap(host, 'rivals:0');
+  await tap(host, 'rivals:' + state.corps.filter(c => !c.human && !c.raider).length);
   await Promise.all(both.map((p) => tap(p, 'ready')));
   await host.locator('[data-do=start]:enabled').waitFor();
   await host.evaluate(

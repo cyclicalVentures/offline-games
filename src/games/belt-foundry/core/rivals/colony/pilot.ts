@@ -75,7 +75,7 @@ function think(s: Trip): Command[] {
     for (const lode of near.slice(2)) m.lodes.delete(lode.id);
   }
   const best = colony.brain === 'ahead' ? plan(m, colony.pace, relaxed ? { depth: 2, width: 2 } : {}) : greedy(m);
-  const next = (colony.brain === 'ahead' && callsNow(m, best, colony.earned ?? colony.pace)) || best;
+  const next = (!s.replay35 && colony.brain === 'ahead' && callsNow(m, best, colony.earned ?? colony.pace)) || best;
   return next ? begin(s, next) : [];
 }
 function begin(s: Trip, { acts: [act] }: Plan): Command[] {
@@ -193,7 +193,7 @@ const DUTIES: Branches<Trip> = {
     const { mind, view, facts } = s;
     if (!s.hit || s.safe || view.tick - mind.fled <= 600 || (mind.war && !s.danger.length)) return null;
     // On the way to the colony it leaves everybody behind who stays in the belt. Turning round takes longer and costs the trip.
-    if (facts.party.n && mind.colony.job?.act.do === 'land' && underWay(s)) return null;
+    if (!s.replay35 && facts.party.n && mind.colony.job?.act.do === 'land' && underWay(s)) return null;
     mind.fled = view.tick;
     mind.colony.job = null;
     mind.errand = { kind: 'home', target: 0, since: view.tick };
@@ -253,6 +253,7 @@ const DUTIES: Branches<Trip> = {
     const { station } = ship.near;
     if (!Object.keys(ship.ghosts).length || station === null || station === view.colony?.station) return null;
     const since = mind.colony.fits ?? 0;
+    if (s.replay35) return view.tick - since < FITTING ? [] : null;
     if (view.tick - since < SETTLES) return [];
     const lying = freeAt(view, station);
     if ((Object.entries(ship.shortfall) as [Good, number][]).some(([g, n]) => n > (lying[g] ?? 0))) {
@@ -294,7 +295,7 @@ const DUTIES: Branches<Trip> = {
     if (job.stage === 'way' && !away) {
       const goods = unload(s);
       // It comes for its next rooms, not to sell. They can only be built, or their ingredients fetched, once it lies still.
-      if (!units(goods)) return underWay(s) && isReady(s) ? [] : (mind.colony.job = null);
+      if (!units(goods)) return !s.replay35 && underWay(s) && isReady(s) ? [] : (mind.colony.job = null);
       job.stage = 'work';
       job.since = view.tick;
       return [{ type: 'transfer', from: id, to: 'depot', goods }];
@@ -424,7 +425,7 @@ const DUTIES: Branches<Trip> = {
   think: (s) => {
     const { mind, view, ship, id, facts } = s;
     // Everything for the next rooms is there: it has them built first, and sells what it has at the same place.
-    if (isReady(s) && !facts.party.n && !lastCall(s)) return begin(s, { acts: [{ do: 'sell', station: mind.colony.site }], gain: 0, seconds: 0, score: 0 });
+    if (isReady(s) && !facts.party.n && (s.replay35 || !lastCall(s))) return begin(s, { acts: [{ do: 'sell', station: mind.colony.site }], gain: 0, seconds: 0, score: 0 });
     // Plan the next routine trip at the market check. People already aboard
     // and the last trip before closing cannot wait for that.
     if (s.difficulty === 'relaxed' && !facts.party.n && facts.left >= 120 && !marketCheck(view.tick, view.seat)) return [];
@@ -464,7 +465,7 @@ function rethink(s: Trip): Command[] {
   if (colony.brain !== 'ahead') return [];
   const m = model(facts, program);
   const best = plan(m, colony.pace, { doing: colony.job!.act });
-  const call = colony.job!.act.do === 'dig' && callsNow(m, best, colony.earned ?? colony.pace);
+  const call = !s.replay35 && colony.job!.act.do === 'dig' && callsNow(m, best, colony.earned ?? colony.pace);
   if (call) return begin(s, call);
   if (!best || same(best.acts[0], colony.job!.act) || best.score < (best.held ?? -Infinity) + SWITCH) return [];
   return begin(s, best);

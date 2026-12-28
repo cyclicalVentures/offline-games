@@ -176,7 +176,7 @@ function settlement(list: Company[], report: ColonyReport) {
   const row = (name: string, format: (t: ColonyTally) => string): Row =>
     [name, (_, __, seat) => report.companies[seat] ? format(report.companies[seat]) : UNKNOWN];
   const average = (value: number, n: number) => n ? fmt(Math.round(value / n)) + '%' : '—';
-  return `<p>${fmt(report.population)} settlers · ${fmt(report.wanted)} wanted · ${cr(report.cash)} in the treasury</p>` +
+  return `<p>${plural(report.population, 'settler')} · ${fmt(report.wanted)} wanted · ${cr(report.cash)} in the treasury</p>` +
     table(list, [
       ['Passengers', [
         row('Boarded', (t) => fmt(t.boarded)),
@@ -206,7 +206,7 @@ export function outcome(v: View, page: Page, host = false, busy = false) {
   const some = list.some((c) => c.data?.tally);
   const body =
     page === 'overall' || !known
-      ? `<div class="standings">${list.map((c, i) => card(v, c, i + 1)).join('')}</div>${colony ? `<p class="note">Only cash counts. The colony grew to ${fmt(colony.population)} people.</p>` : known ? '<p class="note">Goods and what is built into ships count at the last price paid in this match, or the usual price for what nobody traded.</p>' : '<p class="note">The phone that ran this match has a version of the game that does not send more than this.</p>'}`
+      ? `<div class="standings">${list.map((c, i) => card(v, c, i + 1)).join('')}</div>${colony ? `<p class="note">Only cash counts. ${colony.population === 1 ? '1 person lives' : fmt(colony.population) + ' people live'} in the colony.</p>` : known ? '<p class="note">Goods and what is built into ships count at the last price paid in this match, or the usual price for what nobody traded.</p>' : '<p class="note">The phone that ran this match has a version of the game that does not send more than this.</p>'}`
       : page === 'colony' && colony ? settlement(list, colony)
       : page === 'ships'
         ? ships(v, list)

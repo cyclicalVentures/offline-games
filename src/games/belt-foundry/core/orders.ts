@@ -21,8 +21,10 @@ import { colonyOrder, extend, isColonyOrder } from './colony/orders';
 import { besideOf, inReach } from './claiming';
 import { claimsFor, freeAboard, freeIn, neighbours, queued, sources, stationBy } from './claims';
 import { pickup, releaseSale, unload } from './delivery';
-import { reroute, takeFrom } from './crew';
-import { digging, cancelBatch } from './industry';
+import { collectPurchases, routePurchase, stopTransfer } from './purchases';
+import { takeFrom } from './crew';
+import { cancelProduction, queueParts, setProduct } from './production';
+import { digging } from './industry';
 import { depotSpot, mineSpot } from './flight';
 import { defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { cancelOrder, freeGoods, placeOrder } from './market';
@@ -156,29 +158,17 @@ export function perform(state: State, seat: number, command: Command): Answer {
         }
       }
       if (part?.fab) {
-        if (part.fab.good !== good) {
-          cancelBatch(part);
-          choose(state, fab.tier, part.fab, good);
-          part.fab.recent = part.fab.recent.map(() => 0);
-          // Bots that bring something it no longer needs turn round at once.
-          for (const bot of corp.bots) {
-            const to = bot.job?.to;
-            if (bot.job?.task !== 'supply' || !to || !('part' in to) || to.part !== part.id)
-              continue;
-            if (bot.n) {
-              halt(state, bot);
-              const { due } = bot;
-              reroute(state, corp, bot);
-              bot.due = due;
-            } else {
-              bot.job = null;
-              halt(state, bot);
-            }
-          }
-        }
-        part.fab.limit = command.limit;
+        // A manual change always wins, including a limit on the active recipe.
+        delete part.fab.queue;
+        setProduct(state, corp, part, good, command.limit);
       }
       return done;
+    }
+    case 'queueParts': {
+      const site = own(command.ship);
+      if (!site) return no('noShip');
+      const problem = queueParts(state, site, command);
+      return problem ? no(problem) : done;
     }
     case 'setStorage': {
       const place = module(command.ship, command.module)?.part ?? plan(command.ship, command.module);
@@ -190,6 +180,13 @@ export function perform(state: State, seat: number, command: Command): Answer {
     }
     case 'setFirst':
       return setFirst(state, seat, command);
+    case 'setSharing': {
+      const hull = own(command.ship);
+      if (!hull) return no('noShip');
+      if (command.on) delete hull.privateStock;
+      else hull.privateStock = true;
+      return done;
+    }
     case 'setCollect': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
@@ -234,23 +231,19 @@ export function perform(state: State, seat: number, command: Command): Answer {
       return transfer(state, seat, command, own);
     case 'pickup':
       return pickup(state, corp, command);
+    case 'routePurchase':
+      return routePurchase(state, corp, command.order, command.ship);
+    case 'collectPurchases':
+      return collectPurchases(state, corp, command);
     case 'unload':
     case 'sellCargo':
       return unload(state, corp, command);
     case 'cancelTransfer': {
       const t = corp.transfers.find((t) => t.id === command.transfer);
       if (!t) return no('noTransfer');
+      if (t.automatic !== undefined) return routePurchase(state, corp, t.automatic, null);
       releaseSale(state, corp, t);
-      corp.transfers = corp.transfers.filter((t) => t.id !== command.transfer);
-      for (const bot of corp.bots) {
-        if (bot.job?.transfer !== command.transfer) continue;
-        // Goods already in a bot's hands are delivered. Everything else stops here.
-        if (bot.n) delete bot.job.transfer;
-        else {
-          bot.job = null;
-          halt(state, bot);
-        }
-      }
+      stopTransfer(state, corp, t);
       return done;
     }
     case 'jettison': {
@@ -283,6 +276,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const whole = state.hulls.some((h) => h.owner === seat && complete(h));
       const answer = refit(state, hull, command.modules);
       if (!answer.ok) return answer;
+      cancelProduction(state, hull);
       if (able && !state.hulls.some((h) => h.owner === seat && steerable(h))) corp.exposed = true;
       if (whole && !state.hulls.some((h) => h.owner === seat && complete(h))) corp.stripped = true;
       return { ok: true, made: { type: 'refit', built: answer.built, ghosts: answer.ghosts } };
@@ -290,7 +284,9 @@ export function perform(state: State, seat: number, command: Command): Answer {
     case 'cancelRefit': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
-      return cancelRefit(state, hull) ? done : no('nothingToDo');
+      if (!cancelRefit(state, hull)) return no('nothingToDo');
+      cancelProduction(state, hull);
+      return done;
     }
     case 'buildShip': {
       const near = own(command.near);
@@ -311,6 +307,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const free = freeGoods(state, seat, station, good);
       if (kept && qty <= free && qty > free - kept) return no('reserved');
       const placed = placeOrder(state, seat, {
+        destination: command.destination,
         kind,
         side,
         good,

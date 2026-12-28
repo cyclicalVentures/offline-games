@@ -21,8 +21,8 @@ export { newMind, type Mind };
 /** Matches from before there was a second kind have rivals without the mark. They go on as they began. */
 const isNew = (mind: Mind | first.Mind): mind is Mind => 'brain' in mind;
 
-export function runRivals(state: State) {
-  if (state.colony) return runColonyRivals(state);
+export function runRivals(state: State, replay35 = false) {
+  if (state.colony) return runColonyRivals(state, replay35);
   for (const corp of state.corps) {
     if (corp.human || corp.conceded || !decisionDue(state.tick, corp.seat, corp.difficulty)) continue;
     const mind = (corp.mind ??= newMind()) as Mind | first.Mind;

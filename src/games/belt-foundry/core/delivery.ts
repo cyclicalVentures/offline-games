@@ -4,6 +4,7 @@ import { atStation, freeAtDepot, reservedFor, type Reserved } from './building';
 import { claimsFor, freeIn, queued, reserveRoom, stationBy, unloadStores, type Claims } from './claims';
 import { hullOf } from './hull';
 import { freeSpace, placeOrder, reportUnfilled } from './market';
+import { useDepotParcels } from './parcels';
 import type { Answer } from './orders';
 import { MAX_TRANSFERS } from './rules';
 import type { Corp, Hull, State, Transfer } from './state';
@@ -35,7 +36,9 @@ export function pickup(state: State, corp: Corp, c: Extract<Command, { type: 'pi
   const id = corp.nextTransfer;
   if (!reserveRoom(claims, hull, id, good, qty)) return { ok: false, code: 'noStorage' };
   corp.nextTransfer++;
-  corp.transfers.push({ id, station, from: 'depot', to: ship, left: bag({ [c.good]: qty }), moved: 0, pickup: true });
+  const parcels = useDepotParcels(corp, station, good, qty);
+  corp.transfers.push({ id, station, from: 'depot', to: ship, left: bag({ [c.good]: qty }), moved: 0, pickup: true,
+    ...(parcels.length && { parcels }) });
   return { ok: true, made: { type: 'transfer', transfer: id } };
 }
 

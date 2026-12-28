@@ -12,6 +12,7 @@ import './ui/expedition/expedition.css';
 import { home, help } from './ui/home';
 import { button } from './ui/icons';
 import { installed, noteScreen } from '../../library/screen';
+import { allows, lobbyHint, onRole } from '../../lobby/role';
 
 /** The page around the game has the dark colour of the game while it is open, also below the home bar. */
 function dress(signal: AbortSignal) {
@@ -50,6 +51,18 @@ export function mountBelt(root: HTMLElement, name: string) {
   watchViewport(shell, life.signal);
   watchScreen(shell, life.signal);
   const launcher = new Launcher(el, name, menu);
+  function roles() {
+    const host = el.querySelector<HTMLButtonElement>('.home [data-do=host]');
+    const guest = el.querySelector<HTMLButtonElement>('.home [data-do=guest]');
+    const hint = el.querySelector<HTMLElement>('[data-lobby-hint]');
+    if (host) host.disabled = !allows(true);
+    if (guest) guest.disabled = !allows(false, 'belt-foundry');
+    if (hint) {
+      hint.textContent = lobbyHint();
+      hint.hidden = !hint.textContent;
+    }
+  }
+  onRole(life.signal, roles);
   let workshop: Workshop | undefined;
   function menu(note = '') {
     workshop?.close();
@@ -60,6 +73,11 @@ export function mountBelt(root: HTMLElement, name: string) {
     <div class="actions">${button('slots', 'Resume', 'save')}${button('workshop', 'Blueprints', 'design')}</div>`,
       note,
     );
+    const hint = document.createElement('small');
+    hint.dataset.lobbyHint = '';
+    hint.setAttribute('role', 'status');
+    el.querySelector('.menu-bg > .row')!.firstElementChild!.after(hint);
+    roles();
     offerFullscreen(shell);
     el.onclick = (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;

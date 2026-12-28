@@ -47,6 +47,7 @@ import { spill } from './rocks';
 import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
 import { countIn } from './tally';
+import { replaying34 } from './state';
 import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
 
 export const newPart = (id: number, { type, x, y, rot }: Placed): Part => {
@@ -213,6 +214,7 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
     return [fresh];
   });
   if (!change) return { ok: false, code: 'nothingToDo' };
+  delete hull.launching;
   const built = settle(state, hull);
   return { ok: true, built, ghosts: hull.ghosts.filter((g) => added.includes(g.id)).map((g) => g.id) };
 }
@@ -243,6 +245,7 @@ export function cancelRefit(state: State, hull: Hull): boolean {
     spill(state, partCentre(hull, ghost), ghost.made);
   }
   hull.ghosts = [];
+  delete hull.launching;
   for (const part of hull.parts) {
     if (part.move || part.leaving) any = true;
     part.move = null;
@@ -487,6 +490,7 @@ export function runRefits(state: State) {
     }
     settle(state, hull);
     if (hull.foundation) launch(state, hull);
+    if (!hull.ghosts.length) delete hull.launching;
   }
 }
 /** Tells the owner when a new hull first works on its own. */
@@ -495,6 +499,7 @@ function launch(state: State, hull: Hull) {
   const ready = works(isCommand) && works((p) => defOf(p).reactor) && works((p) => defOf(p).bots);
   const thrusters = hull.ghosts.some((g) => defOf(g).thrust) && !works((p) => defOf(p).thrust);
   if ((!ready || thrusters || coreLeft(hull)?.length) && (hull.ghosts.length || hull.claimed !== undefined)) return;
+  if (!replaying34(state) && hull.foundation && hull.ghosts.length) hull.launching = true;
   hull.foundation = false;
   delete hull.claimed;
   notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: hull.id });

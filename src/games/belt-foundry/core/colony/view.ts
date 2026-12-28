@@ -113,6 +113,7 @@ export function colonyView(state: State, seat: number, { clock, people, station,
     strangers[p.id] = view;
   }
   return {
+    scores: Object.fromEntries(state.corps.filter(c => !c.raider).map(c => [c.seat, state.accounts[c.seat].cash])),
     clock: { ends: clock.ends, minutes: clock.minutes, extended: clock.extended.length },
     station,
     town: { ...now, brought: Object.fromEntries(Object.entries(now.brought).filter(([one]) => !state.corps[Number(one)].raider)) },

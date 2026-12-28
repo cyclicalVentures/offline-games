@@ -163,7 +163,7 @@ function title(v: View, id: Endpoint, station?: number) {
 }
 /** One stack accepts one kind. Reserve enough stacks for everything already on
  * the way, including other kinds that will occupy a currently empty stack. */
-export function spaceFor(ship: OwnShipView, good: Good) {
+export function spaceFor(ship: Pick<OwnShipView, 'modules'>, good: Good) {
   let space = 0;
   for (const m of Object.values(ship.modules)) {
     const bins = m.storage;
@@ -327,8 +327,9 @@ export function pendingSale(v: View, id: string, t: TransferView) {
     <small>${there === qty ? 'Cancel an open order to continue.' : 'Cancel to stop pickups. Bots deliver what they carry.'}</small>
   </div>`;
 }
-export function transfers(v: View) {
+export function transfers(v: View, hideAutomatic = false) {
   return Object.entries(v.me.transfers)
+    .filter(([, t]) => !hideAutomatic || t.automatic === undefined)
     .map(
       ([id, t]) => t.sale ? pendingSale(v, id, t) :
         `<div class="rule"><div class="row"><b>${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,

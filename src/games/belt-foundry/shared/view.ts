@@ -11,8 +11,9 @@ import type { BotId, ModuleId, OrderId, PileId, RockId, Rot, Seat, ShipId, Tick 
 
 /**
  * Everything one seat may know. The host builds it field by field for that seat
- * and sends nothing else, so a guest never holds another player's cargo, cash,
- * orders or unseen ships. Treat it as read-only. Unchanged parts keep their
+ * and sends nothing else. Other players' cargo, account breakdown, orders
+ * and unseen ships stay private. Only Colony shares cash totals as scores.
+ * Treat it as read-only. Unchanged parts keep their
  * object identity between updates.
  *
  * Money is in cents, positions and ranges in world units (1000 to a hull cell),
@@ -151,6 +152,8 @@ export interface OwnCorpView {
   };
   /** Open orders, and the last 20 that closed. */
   orders: Record<OrderId, OrderView>;
+  /** Paid deliveries belong only to this seat, including after an order scrolls out of history. */
+  purchases?: Record<OrderId, PurchaseView>;
   /**
    * What you bought at the other station and a freighter brings to the one you chose. It is yours and paid for, and in none
    * of the other lists until it is there. From then on it lies in the depot, and stays here for a minute as `ready`.
@@ -218,6 +221,19 @@ export interface OwnShipView extends ShipBase {
   target: ShipId | null;
   /** Bots bring in loose goods floating near this ship. */
   collect: boolean;
+  privateStock?: true;
+  /** Host forecast for the committed plan, including intermediate ingredients. */
+  materials?: {
+    needed: Stock;
+    aboard: Stock;
+    nearby: Stock;
+    depot: Stock;
+    incoming: Stock;
+    missing: Stock;
+    batches: Stock;
+    machine?: { ship: ShipId; module: ModuleId; tier: Tier };
+    queue?: { made: number; paused: boolean; waiting: boolean };
+  };
   /** What its bots can reach through an airlock right now. */
   /** `station` is the number of the one that its bots can cross to. */
   near: { ships: ShipId[]; station: number | null; wrecks?: RockId[] };
@@ -314,6 +330,7 @@ export interface OwnModuleView {
   /** Finished goods waiting for a bot. */
   output?: Stock;
   fab?: {
+    queue?: { site: ShipId; manual: FabGood | null; limit: number | null; paused: boolean };
     good: FabGood | null;
     /** What it is set up for, or is being set up for. It keeps that without a recipe too. See `changeTime`. */
     set: FabGood | null;
@@ -409,6 +426,7 @@ export interface GhostView {
 }
 
 export interface TransferView {
+  automatic?: OrderId;
   /** The station that is one of its ends. */
   station?: number;
   from: ShipId | 'depot';
@@ -620,6 +638,20 @@ export type Unfilled =
   /** You cancelled it. */
   | 'cancelled';
 
+export interface PurchaseView {
+  good: Good;
+  station: number;
+  ship: ShipId | null;
+  lost?: true;
+  paid: number;
+  delivered: number;
+  loading: number;
+  transit: number;
+  due?: Tick;
+  status: 'Waiting for fill' | 'In transit' | 'Ready for pickup' | 'Waiting for range' | 'Waiting for space' |
+    'Waiting for bots' | 'Waiting for transfer slot' | 'Loading' | 'Complete' | 'Ship lost' | 'Released';
+  available: { fill: number; trip: number; qty: number }[];
+}
 export interface OrderView {
   kind: OrderKind;
   side: Side;

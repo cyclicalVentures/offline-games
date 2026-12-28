@@ -1,4 +1,4 @@
-import { CARGO_MASS, GOODS, RECIPES, STACK, distance, flightTime, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
+import { CARGO_MASS, DRAG, GOODS, RECIPES, STACK, distance, flightTime, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
 import { ladderAt, later, wantsAt } from './forecast';
 import { WIND_DOWN, type ColonyFacts, type Facts, type Ladder, type Lode, type Party, type Place } from './facts';
 import { FRESH, NOBODY, after, joined, quality, rations, type Supplies } from './people';
@@ -149,7 +149,8 @@ export function model(facts: Facts, p: Program = program(facts)): Model {
       value = 0;
     for (const [i, n] of list) (units += n), (value += n * worth[i]);
     // Ore between bare rock takes longer.
-    return { ...l, list, units, each: units ? value / units : 0, speed: Math.max(0.05, ship.cuts * Math.min(1, 0.35 + 1.5 * l.rich)) };
+    const cuts = ship.cuts * Math.min(1, 0.35 + 1.5 * l.rich);
+    return { ...l, list, units, each: units ? value / units : 0, speed: Math.max(0.05, ship.care.replay35 ? Math.min(cuts, ship.carries) : cuts) };
   });
   // The best ones from where it is, and from the stations. Everything else is too far off or too poor to come up.
   const places = [ship, ...facts.stations];
@@ -227,7 +228,7 @@ function timeFor({ facts: { ship }, trips }: Model, heap: number, step: number, 
   let seconds = trips.get(key);
   if (seconds === undefined) {
     const h = loaded(laden ? ship.laden : ship.handling, heap * HEAP - ship.load);
-    const code = `${h.ahead},${h.astern},${h.left},${h.right},${h.turn},${step}`;
+    const code = `${DRAG.still},${h.ahead},${h.astern},${h.left},${h.right},${h.turn},${step}`;
     seconds = flights.get(code);
     if (seconds === undefined) {
       seconds = (flightTime(h, 2000 * STEPS ** step) ?? 1e6) * DETOURS;
@@ -512,9 +513,9 @@ function landed(list: readonly (readonly [number, number])[], before: number, n:
 }
 
 /** Cents for people in full health. While the colony waits for some, it offers more for each of the next ones. */
-function faresFor({ fares, climbs }: ColonyFacts, settled: number, n: number): number {
+function faresFor({ fares, climbs, replay35 }: ColonyFacts, settled: number, n: number): number {
   if (!fares.length) return 0;
-  return landed(fares, Math.max(0, settled), n) + Math.min(Math.max(0, -settled) * climbs, fares[0][0] * RISES) * n;
+  return landed(fares, Math.max(0, settled), n) + Math.min(Math.max(0, -settled) * climbs, fares[0][0] * (replay35 ? 1.2 : RISES)) * n;
 }
 
 /** Cents for everything aboard, if there is still time to sell it. */
@@ -623,7 +624,7 @@ export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'
   const { asks, ship, colony } = m.facts;
   const { care } = ship;
   /** It can only spend what it has. With less than for a full table it still goes, with a smaller one. */
-  let purse = m.facts.cash + n.cash;
+  let purse = care.replay35 ? Infinity : m.facts.cash + n.cash;
   // It asks the same again and again for people who all come aboard alike.
   const time = Math.ceil(way / 10) * 10;
   const trial = (share: number): Trial => {
@@ -642,12 +643,14 @@ export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'
   if (there < breath) return null;
   const drinks = (k: number) => cost(asks.water, n.bought[WATER], Math.max(0, k - (there - unsold(asks.water, n.bought[WATER])))) ?? Infinity;
   let water = Math.min(all.water, Math.floor(there));
-  if (drinks(water) > purse) water = breath;
-  purse -= drinks(water);
-  if (purse < 0) return null;
+  if (!care.replay35) {
+    if (drinks(water) > purse) water = breath;
+    purse -= drinks(water);
+    if (purse < 0) return null;
+  }
   const owned = n.have[FOOD] + (stored.food ?? 0);
   const most = Math.min(all.food, Math.floor(owned + unsold(asks.food, n.bought[FOOD])));
-  let best = Math.min(most, Math.floor(owned)),
+  let best = care.replay35 ? most : Math.min(most, Math.floor(owned)),
     pays = -Infinity;
   for (const share of [1, 0.5, 0]) {
     const food = Math.ceil(most * share);
@@ -837,7 +840,7 @@ export function plan(m: Model, pace: number, { doing, from = root(m), depth: dee
     front = spreadOut(next, width, from.acts.length);
   }
   // If it takes its time to be worth more than anything brings, a short errand for nothing would look best and it would never leave.
-  if (best && best.score < 0 && quick) best = quick;
+  if (!m.facts.ship.care.replay35 && best && best.score < 0 && quick) best = quick;
   // Nothing is better than something that brings nothing.
   return best && best.gain > 0 ? { ...best, held } : null;
 }

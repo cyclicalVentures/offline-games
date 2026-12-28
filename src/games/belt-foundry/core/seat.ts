@@ -58,7 +58,7 @@ import {
 import { availableCargo } from './delivery';
 import { handlingNow, running } from './flight';
 import { freightersOf, loadsOf } from './freight';
-import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
+import { defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf, insideOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
@@ -70,8 +70,11 @@ import { lineAt } from './storing';
 import { opens } from './store';
 import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
+import { Materials } from './materials';
+import { productionView } from './production';
+import { purchasesView } from './purchases';
 import { inReach } from './claiming';
-import { constructionView } from './construction';
+import { constructionView, waitsFor } from './construction';
 import { ENGAGED } from './rules';
 import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
@@ -94,11 +97,17 @@ export function viewFor(state: State, seat: number): View {
   const { world } = state;
   const claims = claimsFor(state, corp);
   const saved = reservedFor(state, corp, claims);
+  const materials = new Materials(state, corp, claims, saved);
   const eyes = eyesOf(state, corp);
   const ships: Record<number, ShipView> = {};
-  for (const hull of hullsOf(state, seat)) ships[hull.id] = ownShip(state, hull, claims, saved);
+  for (const hull of hullsOf(state, seat)) {
+    const ship = ownShip(state, hull, claims, saved);
+    const plan = productionView(state, hull, materials);
+    if (plan) ship.materials = plan;
+    ships[hull.id] = ship;
+  }
   const me = account(state, corp, claims, saved);
-  if (corp.human) constructionView(state, corp, claims, saved, ships, me);
+  if (corp.human) constructionView(materials, ships, me);
   const contacts: View['contacts'] = {};
   for (const c of corp.contacts) {
     if (c.live) {
@@ -331,6 +340,7 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
       expansion: null,
     },
     orders,
+    ...(corp.purchases?.length && { purchases: purchasesView(state, corp, claims) }),
     ...(loads.length && { freight: Object.fromEntries(loads) }),
     fills: Object.fromEntries(
       mine.fills.map((f) => [
@@ -382,6 +392,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       else if (!goods.some(fits)) how = 'noRoom';
     }
     list[id] = {
+      ...(transfer.automatic !== undefined && { automatic: transfer.automatic }),
       ...(station === undefined ? {} : { station }),
       from,
       to,
@@ -559,6 +570,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     stance: hull.stance,
     target: hull.target?.hull ?? null,
     collect: hull.collect,
+    ...(hull.privateStock && { privateStock: true as const }),
     near: { ships: near, station: hull.parts.length ? stationBy(state, hull) : null, ...(wrecks.length ? { wrecks } : {}) },
     ...(hull.claim === undefined ? {} : { claim: hull.claim }),
     modules,
@@ -587,13 +599,9 @@ function shortfall(state: State, hull: Hull, pool: Bag): Stock {
 }
 function ghostViews(state: State, hull: Hull, claims: Claims, saved: Reserved): OwnShipView['ghosts'] {
   const list: Record<ModuleId, GhostView> = {};
-  const { solid } = planOf(hull);
   for (const ghost of hull.ghosts) {
     const { type, x, y, rot } = ghost;
     const need = wanting(state, ghost);
-    const cells = cellNumbers(ghost);
-    const taken = cells.some((c) => solid[c]);
-    const joined = !hull.parts.length || cells.some((c) => solid[c - 1] || solid[c + 1] || solid[c - 64] || solid[c + 64]);
     list[ghost.id] = {
       type,
       x,
@@ -603,7 +611,7 @@ function ghostViews(state: State, hull: Hull, claims: Claims, saved: Reserved): 
       wanting: toStock(need),
       incoming: toStock(claims.into.get(ghost.id) ?? none),
       ...(saved.rooms.has(ghost.id) ? { core: toStock(saved.rooms.get(ghost.id)!) } : {}),
-      waits: taken ? 'space' : !joined ? 'support' : !ghost.lost && !isStill(hull) ? 'stop' : 'materials',
+      waits: waitsFor(hull, ghost),
     };
   }
   return list;
@@ -696,6 +704,11 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
     const { good, limit, left, recent, set, until } = part.fab;
     const batch = BATCHES[good ?? -1] ?? null;
     view.fab = {
+      ...(part.fab.queue && { queue: {
+        site: part.fab.queue.site, paused: !!part.fab.queue.paused,
+        manual: part.fab.queue.manual === null ? null : GOODS[part.fab.queue.manual] as FabGood,
+        limit: part.fab.queue.limit,
+      } }),
       good: good === null ? null : (GOODS[good] as FabGood),
       set: set === null ? null : (GOODS[set] as FabGood),
       tier: def.fab!.tier,

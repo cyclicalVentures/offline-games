@@ -25,6 +25,10 @@ import type { Talk } from './hearsay';
 import type { Streams } from './random';
 import type { Tally } from './tally';
 
+/** Only Authority.restore can step a schema 15 state, to finish the journal
+ * written before shared pickups and production queues were introduced. */
+export const replaying34 = (state: State) => state.schema === 15;
+
 /**
  * The whole match, as plain JSON. Nothing that affects the future lives
  * anywhere else, so a saved state continues exactly like the original.
@@ -137,6 +141,8 @@ export interface Corp {
   relief: Tick | null;
   nextTransfer: number;
   transfers: Transfer[];
+  /** Independent of the bounded market history and the lifetime of a ship. */
+  purchases?: Purchase[];
   bots: Bot[];
   /** Fabricators it took apart a moment ago, see `takenApart`. */
   apart?: { tier: Tier; set: number; until?: Tick; gone: Tick }[];
@@ -230,10 +236,14 @@ export interface Hull extends Body {
   provoked: { hull: number; tick: Tick } | null;
   /** Bots bring in loose goods. */
   collect: boolean;
+  /** Opt out of donating to other ships. A manual transfer is always explicit. */
+  privateStock?: true;
   /** When it last touched something solid. */
   touched: Tick | null;
   /** True until everything it needs to work is there. */
   foundation: boolean;
+  /** Finish the original layout at the site the builder placed within airlock range. */
+  launching?: true;
   /** The wreck that one of its bots is to take over. */
   claim?: number;
   /** The wreck it flies to for the people in it. Only in colony matches. */
@@ -261,9 +271,17 @@ export interface Waypoint {
    * What it has made up its mind to do on the way to a place: the speed that it wants, and which way it pushes for that. After that
    * it drifts until it brakes. `go` and `end` are how far beside its nose it pushes for the one and for the other, in heading units.
    */
-  course?: { x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean };
+  course?: {
+    x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean;
+    /** First tick spent holding the brake heading for a known incoming packet. */
+    waiting?: Tick;
+  };
   /** Nobody said how it should lie there. The autopilot settles that once nothing lies in between any more. */
   free?: true;
+  /** The pilot chose the heading before another point was queued. */
+  autoHeading?: true;
+  /** Last tick a powered manoeuvre had to wait for a thruster delivery. */
+  dry?: Tick;
   /** It is on the last stretch, sliding into place. */
   slide?: boolean;
   /** Where the way bends around solid things, the goal last. */
@@ -321,6 +339,16 @@ export interface Part {
   leaving: boolean;
 }
 export interface Fab {
+  /** One temporary job. The normal recipe resumes when the site is supplied. */
+  queue?: {
+    site: number;
+    manual: number | null;
+    limit: number | null;
+    made: number;
+    /** Wait for an already running manual batch before changing the setup. */
+    waiting?: true;
+    paused?: true;
+  };
   good: number | null;
   limit: number | null;
   /** What it is set up for, also while it has no recipe. */
@@ -399,6 +427,25 @@ export interface Arrival {
   good: number;
 }
 
+/** A fill may span several freighters. Trip zero is a local execution. */
+export interface Parcel {
+  order: number;
+  fill: number;
+  trip: number;
+  qty: number;
+}
+export interface Purchase {
+  order: number;
+  good: number;
+  station: number;
+  ship: number | null;
+  lost?: true;
+  open: boolean;
+  paid: number;
+  delivered: number;
+  /** Only unassigned units, with a due tick until the actual landing. */
+  parcels: (Parcel & { due?: Tick })[];
+}
 /** Moves goods between two of a corporation's hulls, or one and its account. */
 export interface Transfer {
   id: number;
@@ -412,6 +459,10 @@ export interface Transfer {
   unload?: true;
   /** A pickup of existing depot stock holds the goods and compatible spaces aboard. */
   pickup?: true;
+  /** Paid units assigned here but still at the exchange. */
+  parcels?: Parcel[];
+  /** Orders explicitly assigned to a ship can resume if range or space changes. */
+  automatic?: number;
   /** This delivery and any stock already staged at the depot form one future sell order. */
   sale?: { good: number; qty: number; ready: number; limit: number | null; stop: number | null };
   /** With the colony: its bots trade each load as they hand it over. `cash` is what that came to so far, in cents. */
@@ -456,7 +507,11 @@ export interface Act {
   end: Tick | null;
 }
 export interface Job {
+  /** Paid units already in hand, including after a pickup was stopped. */
+  parcels?: Parcel[];
   task: Task;
+  /** An automatic pickup outside the ship. Recheck the link before loading. */
+  shared?: true;
   /** Null for energy and labour. */
   good: number | null;
   /** Units of the good, or energy. */

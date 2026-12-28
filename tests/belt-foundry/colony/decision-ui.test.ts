@@ -3,8 +3,9 @@ import { announceDelivery } from '../../../src/games/belt-foundry/core/notices';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { step } from '../../../src/games/belt-foundry/core/step';
-import { handlingOf, ticks, wantedBy } from '../../../src/games/belt-foundry/shared';
+import { distance, flightTime, handlingOf, ticks, wantedBy } from '../../../src/games/belt-foundry/shared';
 import { guide } from '../../../src/games/belt-foundry/ui/expedition/guide';
+import { outcome } from '../../../src/games/belt-foundry/ui/outcome';
 import { Exchange } from '../../../src/games/belt-foundry/ui/exchange';
 import { directTrip, settlement } from '../../../src/games/belt-foundry/ui/expedition/offers';
 import { passengerSheet } from '../../../src/games/belt-foundry/ui/expedition/passengers';
@@ -14,6 +15,16 @@ import { colonyMatch, pass, reopened } from './fixture';
 import { EXPRESS, liner, park, serve, shipAt, waiting } from './people-ships';
 
 describe('What is public at the colony', () => {
+  it('reports a single resident on both results pages without crediting any company', () => {
+    const state = colonyMatch();
+    state.colony!.clock.ends = 1;
+    step(state);
+    const v = viewFor(state, 0);
+    expect(outcome(v, 'overall')).toContain('1 person lives in the colony.');
+    expect(outcome(v, 'colony')).toContain('1 settler ·');
+    expect(Object.values(v.colony!.town.brought).every((n) => n === 0)).toBe(true);
+  });
+
   it('separates target, cumulative arrivals and current residents, and uses only residents for consumption', () => {
     const v = viewFor(colonyMatch(), 0);
     const { town, waiting } = v.colony!;
@@ -22,9 +33,11 @@ describe('What is public at the colony', () => {
     expect(guide(v).body).toContain('3 settlers per minute after minute 10');
     // One person lives there from the beginning, and the store lasts for hours.
     expect(town).toMatchObject({ population: 1, brought: { 0: 0 } });
+    expect(settlement(v)).toContain('1 settler</strong>');
     expect(settlement(v)).toContain('≈ 120 min');
     // Matches that were begun before may still have nobody there, and then there is nothing to reckon.
     town.population = town.healthy = 0;
+    expect(settlement(v)).toContain('0 settlers</strong>');
     expect(settlement(v)).not.toMatch(/Infinity|NaN|undefined|≈/);
     expect(settlement(v)).toContain('No fares');
     Object.assign(town, {
@@ -53,7 +66,14 @@ describe('What is public at the colony', () => {
     ship.handling = handlingOf(modules, 0);
     const empty = directTrip(v, ship, target);
     expect(empty).toContain('Direct flight ≈');
+    const at = v.map.stations[target];
+    const gap = distance(ship.x, ship.y, at.x, at.y) - ship.radius - at.radius;
+    const seconds = flightTime(ship.handling, gap)!;
     ship.handling = handlingOf(modules, 100);
+    expect(flightTime(ship.handling, gap)).toBeGreaterThan(seconds);
+    // At this distance the empty and 100-unit trips now round to the same five seconds.
+    // Use 200 units (ten of sixteen stacks) to check the displayed change too.
+    ship.handling = handlingOf(modules, 200);
     const loaded = directTrip(v, ship, target);
     expect(loaded).toContain('Current load');
     expect(loaded).not.toEqual(empty);

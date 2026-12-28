@@ -19,14 +19,14 @@ import { invest, raise, shop, unlock } from './yard';
 export { newColonyMind, isColonyMind, type ColonyMind };
 
 /** Once a tick, after people, the town and the market. Every rival sees the view of its own seat and nothing else. */
-export function runColonyRivals(state: State) {
+export function runColonyRivals(state: State, replay35 = false) {
   for (const corp of state.corps) {
     // Keep yard comparisons and life support on the same schedule. A slower
     // yard can accidentally win by skipping investments and banking the cash.
     if (corp.human || corp.conceded || !decisionDue(state.tick, corp.seat)) continue;
     const mind = (corp.mind ??= newColonyMind()) as ColonyMind;
     const view = viewFor(state, corp.seat);
-    for (const command of decideColony(view, mind, view.colony!.clock.ends, corp.difficulty)) {
+    for (const command of decideColony(view, mind, view.colony!.clock.ends, corp.difficulty, replay35)) {
       const answer = perform(state, corp.seat, command);
       if (command.type !== 'refit') continue;
       if (answer.ok) mind.blocked = 0;
@@ -42,9 +42,9 @@ const takesWater = ({ colony, asks, left }: Facts): number =>
  * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as
  * many of them as a player can give, like every other rival. `ends` is the tick when the match is over.
  */
-export function decideColony(view: View, mind: ColonyMind, ends: number, difficulty: RivalDifficulty = 'standard'): Command[] {
+export function decideColony(view: View, mind: ColonyMind, ends: number, difficulty: RivalDifficulty = 'standard', replay35 = false): Command[] {
   refill(mind, view.tick);
-  const s = colonySurvey(view, mind);
+  const s = colonySurvey(view, mind, replay35);
   if (!s) return [];
   s.difficulty = difficulty;
   const left = Math.max(0, (ends - view.tick) / 10);
@@ -53,10 +53,11 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   const makes = program(facts);
 
   let off: Command[] | null = null;
-  const apart = give(mind, () => (off = strip(s) ?? unlock(s)) ?? []);
+  const apart = give(mind, () => (off = strip(s) ?? (replay35 ? null : unlock(s))) ?? []);
   // With people aboard it looks for no fight and leaves any that it is in. Its guns still answer by themselves.
-  if (facts.party.n) mind.war = null;
-  const fight = facts.party.n ? [] : give(mind, () => war(s));
+  const carrying = !replay35 && facts.party.n;
+  if (carrying) mind.war = null;
+  const fight = carrying ? [] : give(mind, () => war(s));
   const busy = mind.war?.ship === s.id;
   if (busy) {
     mind.strength = healthOf(s.ship);

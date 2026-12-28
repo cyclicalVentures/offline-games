@@ -57,6 +57,7 @@ export interface Craft {
 }
 /** What a ship offers to people, all of it for as long as there are goods and energy. */
 export interface Care {
+  replay35?: boolean;
   beds: number;
   /** People that its generators can give air to, and barrels a minute that takes for each of them. */
   air: number;
@@ -77,6 +78,7 @@ export interface Party {
   needs: readonly number[];
 }
 export interface ColonyFacts extends Place {
+  replay35?: boolean;
   /** Food and water there, for a look at what is left when a ship arrives. Without it, only what it buys right now counts. */
   needs?: readonly Need[];
   /** What it buys and sells right now, by good. */

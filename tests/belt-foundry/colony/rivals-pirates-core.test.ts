@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { hashOf, problems } from '../../../src/games/belt-foundry/core/audit';
+import { loadOf } from '../../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../../src/games/belt-foundry/core/match';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import type { PirateMind } from '../../../src/games/belt-foundry/core/rivals/colony/pirates';
@@ -72,6 +73,35 @@ describe('the seat of the pirates', () => {
 });
 
 describe('raids', () => {
+  it('lets the loaded starter pull clear of an actual first-wave Skiff', () => {
+    const state = pass(soon(1), 5);
+    const [pirate] = fleet(state);
+    const prey = state.hulls.find(h => h.owner === 0)!;
+    // Face the same way on the unprotected side of the belt. The Skiff
+    // has its real crew, ammunition, AI and orders from here on.
+    const y = 500 * CELL;
+    for (const [h, x] of [[prey, 500], [pirate, 430]] as const)
+      Object.assign(h, { x: x * CELL, y, heading: 0, moved: state.tick });
+    expect(pirate.name).toBe('Skiff');
+    expect(loadOf(prey)).toBeGreaterThanOrEqual(100);
+    expect(isProtected(state.world, prey)).toBe(false);
+    expect(isProtected(state.world, pirate)).toBe(false);
+    expect(perform(state, 0, { type: 'move', ship: prey.id, x: 2500 * CELL, y, heading: null, queue: false }).ok).toBe(true);
+    let chased = false, nearest = Infinity;
+    for (let i = 0; i < 400; i++) {
+      step(state);
+      chased ||= pirate.route[0]?.kind === 'attack';
+      nearest = Math.min(nearest, distance(prey.x, prey.y, pirate.x, pirate.y) / CELL);
+    }
+    const separation = distance(prey.x, prey.y, pirate.x, pirate.y) / CELL;
+    expect(chased).toBe(true);
+    expect(nearest).toBeGreaterThan(50);
+    expect(separation).toBeGreaterThan(320);
+    expect(prey.touched).toBeNull();
+    expect(state.corps[0].tally!.taken).toBe(0);
+    expect(problems(state)).toEqual([]);
+  });
+
   it('bring one ship for every company that still races, tell everybody, and count all that comes', () => {
     const state = soon(3);
     // Whoever has left gets none.

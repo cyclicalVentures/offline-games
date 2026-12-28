@@ -1,9 +1,8 @@
 /** Two independent signed installations, no HTTP origin after boot. */
 import { versionLabel } from '../src/pwa/version.js';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { fixtures } from './lobby-fixtures';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
@@ -16,34 +15,6 @@ import type { Table } from '../src/library/saves';
 const temp = await mkdtemp(join(tmpdir(), 'offline-games-lobby-'));
 const older = process.env.LOBBY_FROM ? resolve(process.env.LOBBY_FROM) : join(temp, 'older');
 const newer = process.env.LOBBY_FROM ? resolve('dist') : join(temp, 'newer');
-// Both test releases share a disposable trust root. Never issue a release
-// with the publisher's credentials just to exercise version skew.
-async function fixtures() {
-  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  for (const path of ['src', 'scripts', 'docs', 'public', 'index.html', 'vite.config.ts', 'tsconfig.json'])
-    await cp(path, join(temp, path), { recursive: true });
-  await symlink(resolve('node_modules'), join(temp, 'node_modules'), 'dir');
-  await writeFile(
-    join(temp, 'src/peer-update/publisher.json'),
-    JSON.stringify(publicKey.export({ format: 'jwk' })),
-  );
-  await writeFile(join(temp, 'release-lock.json'), JSON.stringify({ version: '0.0.0', built: 1 }));
-  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
-  for (const [i, dir] of [older, newer].entries()) {
-    await writeFile(join(temp, 'package.json'), JSON.stringify({ ...pkg, version: '0.7.' + i }));
-    execFileSync(
-      resolve('node_modules/.bin/vite'),
-      ['build', '--mode', 'release', '--outDir', dir, '--logLevel', 'error'],
-      {
-        cwd: temp,
-        env: {
-          ...process.env,
-          LAST_LIGHT_SIGNING_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-        },
-      },
-    );
-  }
-}
 let dist = older,
   online = true;
 const types: Record<string, string> = {
@@ -135,7 +106,7 @@ const waitMarker = async (p: Page, path: string) => {
 const version = async (dir: string) =>
   JSON.parse(await readFile(join(dir, 'version.json'), 'utf8')).version as string;
 try {
-  if (!process.env.LOBBY_FROM) await fixtures();
+  if (!process.env.LOBBY_FROM) await fixtures(temp, older, newer);
   const target = await version(newer);
   assert.notEqual(target, await version(older));
   for (const dir of [older, newer]) await readFile(join(dir, 'peer-release.bin'));
@@ -323,6 +294,14 @@ try {
   const untouched = await save(host, otherId);
   await home();
   await waitMarker(host, '.offline-complete');
+  // Exercise the multi-tab game gate while continuing to inspect the original
+  // connection. The separate return test covers reload and reauthentication.
+  await host.evaluate(() => new Promise<void>(ready => {
+    void navigator.locks.request('offline-games.play', { mode: 'shared' }, () => {
+      ready();
+      return new Promise<void>(() => {}); // released when this page reloads
+    });
+  }));
   await host.locator('[data-lobby-update]').filter({ hasText: 'Installed' }).waitFor({ state: 'attached' });
   assert.equal(await marker(host, '.offline-complete'), true);
   assert.equal(await marker(guest, '.offline-complete'), false);
@@ -338,11 +317,15 @@ try {
     await p.locator('[data-lobby=' + mode + ']').click();
   }
   await exchangeCodes(host, neighbor);
-  // The existing manual sharing dialog temporarily owns the bandwidth.
+  // Only starting a manual transfer takes bandwidth. Opening Updates alone
+  // should leave the automatic transfer running.
   await host.locator('.lib-share').click();
+  await host.locator('[data-peer-update] [data-send]').click();
+  await host.locator('dialog.ll-pairing[open]').waitFor();
   await neighbor.locator('.lib-lobby[data-connected]').waitFor();
   await neighbor.locator('[data-lobby-update]').filter({ hasText: 'Phone is busy' }).waitFor();
   assert.equal(await marker(neighbor, '.offline-staged'), false);
+  await host.locator('dialog.ll-pairing [data-cancel]').click();
   await host.locator('[data-peer-update] [data-close]').click();
   await neighbor.evaluate(() => {
     const { testChannels } = window as unknown as { testChannels: RTCDataChannel[] };

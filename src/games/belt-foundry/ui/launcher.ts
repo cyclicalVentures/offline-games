@@ -3,6 +3,7 @@ import {
   type BeltSession, type GameMode, type LobbySeat, type MatchOptions, type RivalDifficulty, type SaveSlot,
 } from '../shared';
 import { COLONY_LESSON_SEED } from '../shared/colony-practice';
+import { allows } from '../../../lobby/role';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
@@ -119,6 +120,10 @@ export class Launcher {
     };
   }
   async enter(mode: BeltSession['mode'] | 'slots', match?: string, practice?: 'warp' | 'colony') {
+    if ((mode === 'host' || mode === 'guest') && !allows(mode === 'host', 'belt-foundry')) {
+      this.window('<p>Return to Games and leave the Wi-Fi lobby to change roles or games.</p>');
+      return;
+    }
     const scope = (this.scope = new AbortController());
     this.error = '';
     this.launched = false;
@@ -194,7 +199,7 @@ export class Launcher {
     const hint = solo || link.problem
       ? ''
       : centre && !guests.length
-        ? `This phone joined ${centre.name}’s lobby. If more people play, ${centre.name} should host.`
+        ? `${centre.name} hosts this lobby. Go back and tap Join.`
         : host
           ? nearby.length
             ? 'They only need to open Belt Foundry and tap Join.'

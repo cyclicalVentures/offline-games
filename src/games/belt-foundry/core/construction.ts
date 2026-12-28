@@ -1,96 +1,142 @@
-import { addStock, ghostBill, repairBill, type BuildSupply, type OwnShipView, type Stock, type View } from '../shared';
+import { addStock, type BuildSupply, type GhostView, type OwnShipView, type View } from '../shared';
 import { bag, pour, toStock, type Bag } from './bag';
-import { atStation, freeAtDepot, open, queueOf, type Place, type Reserved } from './building';
-import { freeAboard, neighbours, stationBy, type Claims } from './claims';
-import { hullsOf } from './hull';
+import { atStation, open, queueOf, type Place } from './building';
+import { freeAboard, lacks, neighbours, queued, stationBy, wanting } from './claims';
+import { cellNumbers, defOf, hullsOf, planOf } from './hull';
+import { atExchange, linkedShips, type Materials } from './materials';
 import { calm } from './moves';
-import type { Corp, Hull, State } from './state';
+import { isStill } from './refit';
+import type { Ghost, Hull } from './state';
 
-/**
- * Divide the free goods seen by one player between their pending rooms. This is
- * a forecast only. It never consumes stock, creates jobs or changes the save.
- * Claims already exclude goods assigned to jobs, even before pickup.
- */
-export function constructionView(state: State, corp: Corp, claims: Claims, saved: Reserved, ships: View['ships'], me: View['me']) {
+export function waitsFor(hull: Hull, ghost: Ghost): GhostView['waits'] {
+  const { solid } = planOf(hull);
+  const cells = cellNumbers(ghost);
+  if (cells.some((c) => solid[c])) return 'space';
+  if (hull.parts.length && !cells.some((c) => solid[c - 1] || solid[c + 1] || solid[c - 64] || solid[c + 64])) return 'support';
+  return !ghost.lost && !isStill(hull) ? 'stop' : 'materials';
+}
+
+/** One forecast for the pending rooms, the editor and the fabrication queue.
+ * Physical reservations still belong exclusively to the carrier jobs. */
+function divide(materials: Materials) {
+  const { state, corp, claims, saved } = materials;
   const hulls = hullsOf(state, corp.seat);
   const free = new Map<Place, Bag>();
-  const stockAt = (where: Place, have: Bag) => {
-    const held = saved.get(where);
-    free.set(where, held ? have.map((n, g) => Math.max(0, n - held[g])) : have);
-  };
-  for (const hull of hulls) stockAt(hull.id, freeAboard(hull, claims));
-  me.depot.stations.forEach((_, i) => stockAt(atStation(i), bag().map((_, g) => Math.max(0, freeAtDepot(state, corp, claims, i, g)))));
+  const offered = new Map<Place, Bag>();
+  for (const h of hulls) {
+    const held = saved.get(h.id);
+    const waiting = queued(corp, claims, h.id);
+    const stock = freeAboard(h, claims).map((n, g) => Math.max(0, n - waiting[g] - (held?.[g] ?? 0)));
+    free.set(h.id, stock);
+    offered.set(h.id, stock.map((n, g) => n && materials.spare(h, g)));
+  }
+  state.world.stations.forEach((_, i) => free.set(atStation(i), bag().map((_, g) => materials.depot(i, g))));
   const places = (hull: Hull): Place[] => {
     const station = stationBy(state, hull);
-    const ids: Place[] = [hull.id, ...neighbours(state, hull).map((s) => s.id)];
-    if (station !== null) ids.push(atStation(station));
+    const ids: Place[] = [hull.id, ...neighbours(state, hull).filter((h) => linkedShips(h, hull)).map((s) => s.id)];
+    if (station !== null && atExchange(state, hull, station)) ids.push(atStation(station));
     return ids;
   };
-  const pool = (places: Place[]) => places.reduce((sum, place) => pour(sum, free.get(place)!), bag());
-  const owned = bag(me.owned);
-  const jobs: { need: Bag; sources: Place[]; supply: BuildSupply; joined: boolean }[] = [];
-  for (const hull of hulls) {
-    const ship = ships[hull.id] as OwnShipView;
-    const here = places(hull);
-    // Same immediate sources as buildShip, including free outputs of machines.
-    ship.buildStock = toStock(pool(here));
+  const usable = (site: Hull, place: Place) => {
+    const stock = free.get(place)!;
+    const share = place !== site.id && offered.get(place);
+    return share ? stock.map((n, g) => Math.min(n, share[g])) : stock;
+  };
+  const pool = (site: Hull, places: Place[]) => places.reduce<Bag>((sum, place) => pour(sum, usable(site, place)), bag());
+  const jobs: { need: Bag; sources: Place[]; id: number; site: Hull; joined: boolean; repair: boolean; available: Bag }[] = [];
+  const previews = new Map<number, { build: Bag; shortfall: Bag; used: Map<Place, Bag> }>();
+  for (const site of hulls) {
+    const here = places(site);
     const unpaid = bag();
-    const add = (bill: Stock, sources: Place[], joined: boolean): BuildSupply => {
-      const need = bag(bill);
+    const add = (id: number, bill: Bag, sources: Place[], joined: boolean, repair: boolean) => {
+      const incoming = (repair ? claims.repairs : claims.into).get(id);
+      const held = saved.rooms.get(id);
+      const need = bill.map((n, g) => Math.max(0, n - (incoming?.[g] ?? 0) - (held?.[g] ?? 0)));
       pour(unpaid, need);
-      const supply = { available: {}, owned: {} };
-      jobs.push({ need, sources, supply, joined });
-      return supply;
+      jobs.push({ need, sources, id, site, joined, repair, available: bag() });
     };
-    for (const part of Object.values(ship.modules))
-      if (part.lacks && !part.leaving) part.repairSupply = add(repairBill(part), here, true);
-    if (hull.ghosts.length) {
-      // A neighbour's bots may still be fetching from its own depot.
-      const helpers = neighbours(state, hull).filter((h) => calm(h) && open(h) && corp.bots.some((b) => b.home === h.id));
+    for (const p of site.parts)
+      if (!p.leaving && p.hp < defOf(p).integrity) add(p.id, lacks(state, p), here, true, true);
+    if (site.ghosts.length) {
+      const helpers = site.foundation || site.launching ? neighbours(state, site).filter((h) =>
+        !h.privateStock && calm(h) && open(h) && corp.bots.some((b) => b.home === h.id)) : [];
       const reachable = [...new Set([...here, ...helpers.flatMap(places)])];
-      // queueOf lists only the core while a foundation is being built.
-      for (const ghost of new Set([...queueOf(hull), ...hull.ghosts])) {
-        const g = ship.ghosts[ghost.id];
-        g.supply = add(ghostBill(g), reachable, g.waits !== 'support' && g.waits !== 'space');
+      for (const ghost of new Set([...queueOf(site), ...site.ghosts])) {
+        const waits = waitsFor(site, ghost);
+        add(ghost.id, wanting(state, ghost), reachable, waits !== 'support' && waits !== 'space', false);
       }
     }
-    ship.shortfall = toStock(unpaid.map((n, g) => Math.max(0, n - free.get(hull.id)![g])));
+    previews.set(site.id, { build: pool(site, here), shortfall: unpaid.map((n, g) => Math.max(0, n - free.get(site.id)![g])), used: new Map() });
   }
 
   // Prefer connected rooms that can finish, then partially supplied ones.
   // No depot, stack or unit owned elsewhere can back two rooms at once.
-  const allocate = ({ need, sources, supply }: typeof jobs[number]) => {
-    const available = bag();
+  const allocate = ({ site, need, sources, available, repair }: typeof jobs[number]) => {
+    const { used } = previews.get(site.id)!;
     for (const place of sources) {
       const stock = free.get(place)!;
+      const share = place !== site.id && offered.get(place);
       need.forEach((n, g) => {
-        const amount = Math.min(n, stock[g], owned[g]);
+        const amount = Math.min(n, stock[g], share ? share[g] : Infinity);
+        if (!amount) return;
         stock[g] -= amount;
-        owned[g] -= amount;
+        if (share) share[g] -= amount;
         need[g] -= amount;
         available[g] += amount;
+        if (repair) return;
+        if (!used.has(place)) used.set(place, bag());
+        used.get(place)![g] += amount;
       });
     }
-    supply.available = toStock(available);
   };
   const waiting = [];
   for (const job of jobs) {
-    const total = pool(job.sources);
+    const total = pool(job.site, job.sources);
     if (job.joined && job.need.every((n, g) => n <= total[g])) allocate(job);
     else waiting.push(job);
   }
   for (const job of waiting) allocate(job);
-  for (const { need, supply } of jobs) {
-    const share = need.map((n, g) => Math.min(n, owned[g]));
+
+  // An edit or queue can reuse a site's own share plus what nobody needs.
+  const funds = (site: Hull) => {
+    const { used } = previews.get(site.id)!;
+    const aboard = bag(), nearby = bag(), depot = bag();
+    const at = (place: Place) => place === site.id ? aboard : typeof place === 'number' ? nearby : depot;
+    for (const place of places(site)) pour(at(place), usable(site, place));
+    for (const [place, stock] of used) pour(at(place), stock);
+    return { aboard, nearby, depot };
+  };
+  return { hulls, jobs, previews, funds, pool, places };
+}
+
+// Claims and this cache live for a single evaluation, never for a tick or a save.
+const forecasts = new WeakMap<Materials, ReturnType<typeof divide>>();
+export function construction(materials: Materials) {
+  let result = forecasts.get(materials);
+  if (!result) forecasts.set(materials, result = divide(materials));
+  return result;
+}
+
+export function constructionView(materials: Materials, ships: View['ships'], me: View['me']) {
+  const { hulls, jobs, previews, pool, places } = construction(materials);
+  const owned = bag(me.owned);
+  for (const job of jobs) pour(owned, job.available, -1);
+  for (const { site, id, need, repair, available } of jobs) {
+    const ship = ships[site.id] as OwnShipView;
+    const share = need.map((n, g) => Math.max(0, Math.min(n, owned[g])));
     pour(owned, share, -1);
-    supply.owned = toStock(pour(share, bag(supply.available)));
+    const supply: BuildSupply = { available: toStock(available), owned: toStock(pour(share, available)) };
+    if (repair) ship.modules[id].repairSupply = supply;
+    else ship.ghosts[id].supply = supply;
   }
-  // An edit replaces its own queue. Give the preview that queue's share
-  // plus the remainder, leaving other ships and active repairs accounted for.
-  if (jobs.length) for (const hull of hulls) {
+  for (const hull of hulls) {
     const ship = ships[hull.id] as OwnShipView;
-    const left = pool(places(hull));
-    const available = toStock(left.map((n, g) => Math.min(n, owned[g])));
+    const { build, shortfall } = previews.get(hull.id)!;
+    ship.buildStock = toStock(build);
+    ship.shortfall = toStock(shortfall);
+    if (!jobs.length) continue;
+    const left = pool(hull, places(hull));
+    const available = toStock(left.map((n, g) => Math.max(0, Math.min(n, owned[g]))));
     const all = toStock(owned);
     for (const ghost of Object.values(ship.ghosts)) {
       addStock(available, ghost.supply!.available);

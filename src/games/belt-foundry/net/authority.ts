@@ -1,9 +1,9 @@
-import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
+import { replayPreviousFlight, OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
-import { step } from '../core/step';
+import { replayStep35, step } from '../core/step';
 import type { State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
 
@@ -14,6 +14,11 @@ const MARK = 10;
 const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
+// Both prior builds used the same Colony planner. Only the earlier one
+// also needs the pre-logistics crew rules while replaying the journal.
+const PRE_LOGISTICS = '15.34';
+const previousPlanner = (rules: string) => rules === PRE_LOGISTICS || rules === '16.35';
+const previousFlight = (rules: string) => previousPlanner(rules) || rules === '16.36';
 /** Matches of 0.15 with a bigger thruster are marked `10b.`, so that older versions leave them alone. */
 const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 /** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
@@ -57,27 +62,35 @@ export class Authority {
     const { slot, checkpoint, journal } = row;
     const problem = problemOf(row);
     if (problem) throw Error(problem);
-    const rules = Number(rulesOf(checkpoint)!.split('.')[1]);
+    const savedRules = rulesOf(checkpoint)!;
+    const rules = Number(savedRules.split('.')[1]);
     const state = JSON.parse(keepSizes(checkpoint.state, rules)) as State;
     openOlder(state, rules);
-    upgrade(state);
+    // Retain the saved schema during replay, including schema 15's crew
+    // behavior. The first flush writes a full copy before any new journal.
+    const replay = previousFlight(savedRules);
+    const advance = previousPlanner(savedRules) ? replayStep35 : step;
+    if (!replay) upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
     // Under other rules the orders after the full copy would lead somewhere else. The match goes on from the copy, and
     // the next one takes the place of those orders, so their numbers are used up.
-    const old = goesBack(row) > 0;
-    if (old) authority.entry = journal.at(-1)!.n;
-    // The same steps and commands in the same order lead to the same match.
-    else for (const { n, tick, action } of journal) {
-      while (state.tick < tick) step(state);
-      if (action) {
-        const { envelope, receipt } = action;
-        const again = authority.apply(envelope);
-        if (JSON.stringify(again) !== JSON.stringify(receipt))
-          throw Error('The saved match does not add up.');
+    const play = (): undefined => {
+      for (const { n, tick, action } of journal) {
+        while (state.tick < tick) advance(state);
+        if (action) {
+          const { envelope, receipt } = action;
+          const again = authority.apply(envelope);
+          if (JSON.stringify(again) !== JSON.stringify(receipt))
+            throw Error('The saved match does not add up.');
+        }
+        authority.entry = n;
       }
-      authority.entry = n;
-    }
+    };
+    if (goesBack(row) > 0) authority.entry = journal.at(-1)!.n;
+    else if (replay) replayPreviousFlight(play);
+    else play();
+    if (replay) upgrade(state);
     authority.savedTick = state.tick;
     authority.copied = checkpoint.tick;
     return authority;
@@ -231,7 +244,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || previousFlight(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

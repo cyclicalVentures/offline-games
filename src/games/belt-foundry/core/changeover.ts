@@ -1,5 +1,6 @@
 import { CHANGE, changeTime, ticks, type Tier } from '../shared';
 import { defOf } from './hull';
+import { replaying34 } from './state';
 import type { Corp, Fab, Ghost, Part, State } from './state';
 
 /** What a player chose for a fabricator, and how far it is with that. A planned one has the same. */
@@ -18,7 +19,9 @@ export function choose(state: State, tier: Tier, fab: Setting, good: number | nu
   else delete fab.until;
 }
 /** What a plan has to remember of the fabricator that stood there. */
-export const settingOf = ({ good, limit, set, until }: Fab): NonNullable<Ghost['fab']> => ({ good, limit, set, ...(until && { until }) });
+export const settingOf = ({ good, limit, set, until, queue }: Fab): NonNullable<Ghost['fab']> => ({
+  good: queue ? queue.manual : good, limit: queue ? queue.limit : limit, set, ...(until && { until }),
+});
 
 const fresh = (state: State, { tier, gone }: { tier: Tier; gone: number }) => state.tick < gone + ticks(CHANGE[tier]);
 /**
@@ -51,4 +54,5 @@ export function begin(state: State, corp: Corp, { type, fab }: Part, plan: Ghost
     else delete corp.apart;
   }
   fab.set ??= fab.good;
+  if (!replaying34(state) && fab.good !== fab.set) choose(state, tier, fab, fab.good);
 }

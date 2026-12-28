@@ -63,7 +63,7 @@ async function screens() {
     const at = await p.evaluate(() => window.watchBelt.place(window.watchBelt.view.map.stations.at(-1)!));
     await p.touchscreen.tap(at.x, at.y);
     await p.waitForTimeout(400);
-    assert.match(await p.locator('.sheet').innerText(), /people live there/);
+    assert.match(await p.locator('.sheet').innerText(), /1 person lives there/);
     assert.equal(await action(p, 'transfer:depot').count(), 0, 'nobody has a depot at the colony');
     await look('town-tapped');
     await tap(p, 'close');

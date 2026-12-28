@@ -114,6 +114,7 @@ try {
     await tap(p, 'resources');
     await tap(p, 'floor:colony');
     const panel = p.locator('.manifest-pane');
+    assert.match(await panel.innerText(), /1 settler\b/);
     assert.match(await panel.innerText(), /Base fares/);
     assert.match(await panel.innerText(), /waiting/);
     assert.match(await panel.innerText(), /short/);
@@ -195,7 +196,8 @@ try {
     assert.match(await p.locator('.deliveries').innerText(), /Ben\s+4/);
     await areas[i]('companies');
     await p.locator('.town-stock').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    assert.match(await p.locator('.town-stock').innerText(), /4\/min/);
+    assert.equal(await p.evaluate(() => window.beltTable.view.colony!.town.population), 5);
+    assert.match(await p.locator('.town-stock').innerText(), /5\/min/);
     await areas[i]('supplies');
     await tap(p, 'leaveMarket');
   });

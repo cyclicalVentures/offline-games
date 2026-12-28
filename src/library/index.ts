@@ -4,6 +4,7 @@ import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
 import { partner } from './packages';
 import { mountLobby } from '../lobby/view';
+import { allows, lobbyHint, type Title } from '../lobby/role';
 import { measureScreen, screens } from './screen';
 import './library.css';
 
@@ -22,8 +23,9 @@ export function readName(root: HTMLElement) {
   return value;
 }
 export const back = '<a href="./" class="lib-back">' + icon('back') + 'Games</a>';
-export const linkButtons = `<button data-role="host">${icon('radio')} Host over Wi-Fi</button>
-  <button data-role="join">${icon('people')} Join a game</button>`;
+export const linkButtons = (game: Title) => `<button data-role="host" ${allows(true) ? '' : 'disabled'}>${icon('radio')} Host over Wi-Fi</button>
+  <button data-role="join" ${allows(false, game) ? '' : 'disabled'}>${icon('people')} Join a game</button>
+  <small data-lobby-hint>${escape(lobbyHint())}</small>`;
 export const pairingHint =
   'Use the Wi-Fi lobby or scan the host’s code and show them your reply code.';
 const games = [
@@ -90,7 +92,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
       <button type="button" class="lib-share" data-action="share-update" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 7h17m-5-5 5 5-5 5m6 5H4m5 5-5-5 5-5"/>
-        </svg>Share update
+        </svg>Updates
       </button>
       <small><span data-testid="fleet-version">${escape(version)}</span> · <a href="?phones=1">Remembered phones</a></small>
       <p class="lib-error" role="alert"></p>

@@ -57,6 +57,10 @@ export const noClaims = (): Claims => ({
 });
 export function claimsOf(corp: Corp): Claims {
   const claims = noClaims();
+  // A paid lot only holds goods after landing. As soon as it goes onto
+  // a transfer the transfer and carrier take over that same claim.
+  for (const p of corp.purchases ?? []) if (p.ship !== null)
+    for (const lot of p.parcels) if (lot.due === undefined) more(claims.depotOut, p.station, p.good, lot.qty);
   for (const { id, deal } of corp.transfers) if (deal) claims.deals.add(id);
   for (const bot of corp.bots) claim(claims, bot);
   for (const t of corp.transfers) {
@@ -78,7 +82,8 @@ export function claimsFor(state: State, corp: Corp): Claims {
     if (t.pickup && t.to !== 'depot') {
       const hull = hullOf(state, t.to);
       if (hull) t.left.forEach((n, g) => {
-        if (n) reserveRoom(claims, hull, t.id, g, n - (claims.fetching.get(t.id)?.[g] ?? 0));
+        if (n) reserveUpTo(claims, hull, t.id, g, n - (claims.fetching.get(t.id)?.[g] ?? 0),
+          t.parcels ? state.world.stations[t.station!] : undefined);
       });
       continue;
     }
@@ -113,18 +118,23 @@ export function unloadStores(hull: Hull) {
 
 /** Give a manual pickup only slots an incoming bot can use, in normal storage priority order. */
 export function reserveRoom(claims: Claims, hull: Hull, id: number, g: number, n: number) {
+  return reserveUpTo(claims, hull, id, g, n) === n;
+}
+export function reserveUpTo(claims: Claims, hull: Hull, id: number, g: number, n: number,
+  depot?: State['world']['stations'][number]) {
+  const wanted = n;
   const loads = new Map<number, Bag>();
   (claims.loads ??= new Map()).set(id, loads);
-  const reachable = carriedIn(hull);
+  const reachable = carriedIn(hull, depot);
   while (n > 0) {
     const next = bestStore(hull, claims, g, (p) => !p.leaving && reachable(p));
-    if (!next) return false;
+    if (!next) break;
     const amount = Math.min(n, next.room);
     more(loads, next.part.id, g, amount);
     more(claims.into, next.part.id, g, amount);
     n -= amount;
   }
-  return true;
+  return wanted - n;
 }
 
 /** Ordinary transfers have no claim until a bot is assigned. Count their outstanding requests once when queueing more. */
