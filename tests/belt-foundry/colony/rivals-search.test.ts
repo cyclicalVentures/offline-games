@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chance } from '../../../src/games/belt-foundry/core/rivals/colony/chance';
 import type { Facts, Ladder } from '../../../src/games/belt-foundry/core/rivals/colony/facts';
-import { newDrafts } from '../../../src/games/belt-foundry/core/rivals/colony/inventor';
-import { newColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony/mind';
 import { foundBy } from '../../../src/games/belt-foundry/core/rivals/colony/packages';
 import { apply, model, root, type Model } from '../../../src/games/belt-foundry/core/rivals/colony/plan';
 import { strainOf } from '../../../src/games/belt-foundry/core/rivals/colony/read';
@@ -10,8 +8,6 @@ import { WORK, season } from '../../../src/games/belt-foundry/core/rivals/colony
 import { complete, invent, layOut } from '../../../src/games/belt-foundry/core/rivals/colony/shapes';
 import { manifest, voyages } from '../../../src/games/belt-foundry/core/rivals/colony/voyage';
 import { CELL, COLONY_STARTER, GOODS, GOOD_INFO, MODULES, RAW, inspect, stackSize, type Good, type ModuleDef, type ModuleType, type Placed } from '../../../src/games/belt-foundry/shared';
-import { step } from '../../../src/games/belt-foundry/core/step';
-import { colonyMatch } from './fixture';
 import { CARE, COLONY, facts } from './rivals-facts';
 
 /** Rivals that put their trips and their ships together by themselves, on made up facts. `rivals-search-match.test.ts` has whole matches. */
@@ -212,26 +208,4 @@ describe('ships that a rival makes up', () => {
     expect(beds).toHaveLength(2);
     for (const n of beds) expect(foundBy(n)!.modules.some((m) => m.type === 'oxygen')).toBe(true);
   });
-});
-
-describe('rooms that it has decided on', () => {
-  it('are dropped when they do not pay any more, but not after one bad look', () => {
-    const state = colonyMatch({ seed: 1, minutes: 30, seats: 2, humans: 0 });
-    const mind = newColonyMind('search');
-    state.corps[0].mind = mind;
-    state.corps[1].mind = newColonyMind('search');
-    // It begins anew once it has seen its ship.
-    while (state.tick < 100) step(state);
-    // Nobody sells enough for a machine of that kind, and it could never pay for one.
-    Object.assign(mind.colony, { chosen: layOut(COLONY_STARTER.modules, ['fab3']), drafts: newDrafts(), since: state.tick });
-    const doubts: number[] = [];
-    while (!mind.colony.drafts!.dropped && state.tick < 3000) {
-      step(state);
-      const n = mind.colony.drafts!.doubts ?? 0;
-      if (n && n !== doubts.at(-1)) doubts.push(n);
-    }
-    expect(doubts).toEqual([1, 2]);
-    expect(mind.colony.drafts!.dropped).toBe(1);
-    expect(mind.colony.chosen).toEqual([]);
-  }, 30_000);
 });
