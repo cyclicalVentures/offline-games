@@ -1,4 +1,4 @@
-import { CARRY, CELL, PACKET } from '../shared';
+import { CARRY, CELL, PACKET, distance } from '../shared';
 import { BATCHES, BINS, bag, type Bag } from './bag';
 import {
   bestStore,
@@ -18,7 +18,7 @@ import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
-import { ACROSS, cellUnder, find, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
+import { ACROSS, TOUCH, cellUnder, find, ghostAt, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs, underLimit } from './industry';
 import { connected, Materials, sharedTrip, stillFree } from './materials';
 import { freeSpaceAt, needsOf, type Need } from './needs';
@@ -34,6 +34,7 @@ import { takeOver } from './claiming';
 import { inLine, liftAt, lineSpot, queueUp } from './storing';
 import { awayFrom, colonyAt, dealDone, dealLeft, tellDeal } from './colony/deals';
 import { dealRoom, handOver, pickUp } from './colony/economy/deals';
+import { replaying46 } from './worksite';
 import { replaying34, replaying42 } from './state';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
@@ -163,7 +164,8 @@ function act(state: State, corp: Corp, bot: Bot) {
       return;
     }
     if (went === 'there') {
-      delete job.shared;
+      // An outside installer must stay within reach through the last tick of work.
+      if (replaying46() || job.task !== 'build' || bot.at.on !== 'space') delete job.shared;
       job.step = 'working';
       bot.due = state.tick + (job.task === 'operate' ? 20 : HANDLE);
       const act = (what: Act['do'], n: number) =>
@@ -184,6 +186,19 @@ function act(state: State, corp: Corp, bot: Bot) {
     else if (find(state, job.to)) job.step = 'toTarget';
     else quit(state, bot);
     return;
+  }
+  // The four ticks of work are long enough for a coasting site to
+  // move beyond arm's reach. Close the remaining gap with the same load.
+  if (!replaying46() && job.task === 'build' && bot.at.on === 'space') {
+    const target = find(state, job.to);
+    if (target && 'ghost' in target && target.ghost) {
+      const site = ghostAt(target.hull, target.ghost);
+      if (distance(bot.at.x, bot.at.y, site.x, site.y) > TOUCH) {
+        delete bot.act;
+        job.step = 'toTarget';
+        return;
+      }
+    }
   }
   if (job.task === 'repair') heal(state, job);
   else {

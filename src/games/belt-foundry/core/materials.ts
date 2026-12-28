@@ -4,6 +4,7 @@ import { atStation, freeAtDepot, reservedFor, type Reserved } from './building';
 import { claimsFor, freeIn, lacks, queued, sources, wanting, type Claims } from './claims';
 import { defOf, hullOf, sound, working } from './hull';
 import { underLimit } from './industry';
+import { together } from './worksite';
 import { calm, find, ghostAt, serviceOf, walks } from './moves';
 import { portsOf, replaying44 } from './ports';
 import { inFight } from './staff';
@@ -49,7 +50,7 @@ export function doors(hull: Hull, part?: Part, state?: State) {
     !door.leaving && (!goals || walks(hull, door, goals)) ? [at] : []);
 }
 export function linkedShips(a: Hull, b: Hull, source?: Part, target?: Part, state?: State) {
-  if (a.owner !== b.owner || a.privateStock) return false;
+  if (a.owner !== b.owner || a.privateStock || !together(a, b)) return false;
   const ends = doors(b, target, state);
   return doors(a, source, state).some((x) => ends.some((y) => distance(x.x, x.y, y.x, y.y) <= BOT_RANGE));
 }
@@ -73,6 +74,7 @@ export function connected(state: State, home: Hull, from: Spot, route: Route) {
   const to = find(state, route.to);
   if (!to || !('hull' in to) || home.owner !== to.hull.owner || !calm(home) || !calm(to.hull)) return false;
   const site = to.hull;
+  if (!together(home, site)) return false;
   // A helper can fit a missing exterior airlock from outside, just as it
   // starts a new hull. This never admits it to a sealed storage room.
   const repair = !replaying44() && to.ghost?.type === 'airlock' && home !== site && !portsOf(site, state).length;
@@ -86,7 +88,7 @@ export function connected(state: State, home: Hull, from: Spot, route: Route) {
   }
   const source = find(state, from);
   if (!source || !('hull' in source) || !source.part || source.hull.owner !== site.owner ||
-    source.hull.privateStock || source.part.leaving || !sound(source.part)) return false;
+    !together(source.hull, site) || !together(source.hull, home) || source.hull.privateStock || source.part.leaving || !sound(source.part)) return false;
   if (outside && doors(source.hull, source.part, state).some((d) => distance(d.x, d.y, face.x, face.y) <= BOT_RANGE)) return true;
   return linkedShips(source.hull, site, source.part, to.part, state);
 }

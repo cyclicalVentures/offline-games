@@ -1,8 +1,9 @@
-import { coreOf, isHall, type Placed } from '../shared';
+import { BOT_RANGE, coreOf, isHall, type Placed } from '../shared';
 import { KINDS, bag, type Bag } from './bag';
 import { freeAboard, neighbours, stationBy, wanting, type Claims } from './claims';
 import { cellNumbers, defOf, hullsOf } from './hull';
-import { calm } from './moves';
+import { calm, replaying46, together } from './worksite';
+import { lockGap } from './moves';
 import { portsOf } from './ports';
 import { reachable } from './status';
 import type { Corp, Ghost, Hull, State } from './state';
@@ -146,8 +147,8 @@ export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved 
       return want;
     });
     const all = [...need];
-    const builders = neighbours(state, site).filter((h) => h.parts.length && calm(h));
-    const from = new Set([site, ...builders, ...builders.flatMap((h) => neighbours(state, h))]);
+    const builders = neighbours(state, site).filter((h) => h.parts.length && calm(h) && together(h, site));
+    const from = new Set([site, ...builders, ...builders.flatMap((h) => neighbours(state, h).filter((s) => together(s, h) && together(s, site)))]);
     held ??= new Map();
     const take = (key: Place, free: (g: number) => number) => {
       const mine = held!.get(key) ?? bag();
@@ -177,11 +178,14 @@ export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved 
 }
 
 /** What bots of a hull may use to build something new: free goods aboard, in own ships beside it, and at the depot. */
-export function inReach(state: State, corp: Corp, hull: Hull, claims: Claims): Bag {
+export function inReach(state: State, corp: Corp, hull: Hull, claims: Claims, site?: Hull): Bag {
   const held = reservedFor(state, corp, claims);
   const sum = bag();
   for (const h of [hull, ...neighbours(state, hull)]) {
-    if (h.privateStock) continue;
+    if (h.privateStock || !together(hull, h)) continue;
+    // A donor beside the parent must be able to deliver to the proposed
+    // hull as well. Rotation can put it outside the relative speed limit.
+    if (site && h !== hull && !replaying46() && (!together(h, site) || lockGap(h, site, state) > BOT_RANGE)) continue;
     const mine = held.get(h.id);
     freeAboard(h, claims).forEach((n, g) => (sum[g] += Math.max(0, n - (mine?.[g] ?? 0))));
   }

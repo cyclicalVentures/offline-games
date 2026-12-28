@@ -1,3 +1,4 @@
+import { calm } from './worksite';
 import { BOT_RANGE, CELL, COMMAND_CYCLE, PACE, cellOf, centreOf, distance, toWorld, type Cell } from '../shared';
 import { FAR, bunkSpot, cellAt, floorNear, floorsNear, footOf, inPieces, isFloor, stepsBetween, trail, walkTo, wayTo } from './floor';
 import { cellNumbers, defOf, hullOf, partOf, planOf } from './hull';
@@ -110,7 +111,7 @@ const closest = (hull: Hull, goals: readonly Part[], here: number): Part | undef
   goals.reduce<Part | undefined>((best, goal) => (best && walkTo(hull, best)[here] <= walkTo(hull, goal)[here] ? best : goal), undefined);
 
 /** Slower than this, bots may leave the ship. */
-export const calm = (hull: Hull) => hull.vx * hull.vx + hull.vy * hull.vy < (2.5 * CELL) ** 2;
+export { calm };
 /**
  * Added to the time of a way outside between two parts of one ship. However long the way along the corridors is, it
  * takes less than this, so a bot, a source or a room that corridors lead to always comes before one across a gap.
@@ -248,7 +249,7 @@ function aimFor(state: State, from: Cell, to: Found, range = Infinity, who: Trav
 }
 
 /** Close enough to step in, take or hand over. */
-const TOUCH = 1.6 * CELL;
+export const TOUCH = 1.6 * CELL;
 
 // Spend the cycle only at the instant of crossing. An approaching or
 // reassigned bot never owns it. Waiters keep their jobs and loads, and

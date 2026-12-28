@@ -37,7 +37,7 @@ const walk: [ModuleType, string][] = [
     'command',
     'A bot at the controls steers your ship. Move lets you set a destination and drag to aim the bow.',
   ],
-  ['thruster', 'The rear thrusters push the ship forward. Stop before editing.'],
+  ['thruster', 'The rear thrusters push the ship forward. You can edit in flight.'],
   ['plating', 'Plating protects rooms. Bots can’t walk through it.'],
   ['quarters', 'Your bots live here. They return between jobs. Build quarters to add more bots.'],
   ['corridor', 'Bots walk along corridors. Put one beside every room, and its door appears by itself.'],
@@ -208,7 +208,7 @@ export class Lesson {
     const fights = s.route.some((w) => w.kind === 'attack');
     const instructions: Record<Phase, [string, string]> = {
       intro: goal[this.index] ?? goal[0],
-      tour: [MODULES[this.tourRoom].name, brake ? 'The rear thrusters push you forward. The front thruster brakes. Stop before editing.' : title[1]],
+      tour: [MODULES[this.tourRoom].name, brake ? 'The rear thrusters push you forward. The front thruster brakes. You can edit in flight.' : title[1]],
       drill: [
         'Add a drill',
         editing ? 'Use Place at the bow, then Apply.' : 'Open Build. The drill fits at the bow.',
@@ -229,9 +229,7 @@ export class Lesson {
         'Add Fabricator I',
         editing
           ? 'Tap Place, then Apply.'
-          : !s.still
-            ? 'Let the ship stop before you build.'
-            : 'Open Build to add a fabricator. It turns ore into parts, the first step to a warp drive.',
+          : 'Open Build to add a fabricator. It turns ore into parts, the first step to a warp drive.',
       ],
       recipe: [
         suggestion ? 'Choose a recipe' : 'Gather ingredients',

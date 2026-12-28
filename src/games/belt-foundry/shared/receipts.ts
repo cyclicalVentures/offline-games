@@ -40,6 +40,8 @@ export const REASONS = {
   // Construction
   badLayout: 'This design does not work yet.',
   moving: 'Stop the ship first.',
+  launchSpeed: 'Slow down to start a new ship. Max 2 cells/s and 1°/s turn.',
+  siteSpeed: 'The build site is moving too fast. Slow down or choose a closer spot.',
   damagedMove: 'A damaged module cannot move or turn until bots have repaired it.',
   obstructed: 'Something is in the way.',
   coreApart: 'Corridors must join the command module, an airlock, a bot bay, a reactor and, on a ship, a thruster.',

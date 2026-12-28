@@ -44,6 +44,7 @@ import {
   type Stretch,
 } from '../shared';
 import { firstOnLine, inViewOf, spares } from './cover';
+import { replaying46 } from './worksite';
 import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working } from './hull';
 import { digging } from './industry';
 import { timeTo } from './moves';
@@ -255,6 +256,7 @@ export function runFlight(state: State) {
     const { thrusters, choked } = planOf(hull);
     for (const t of choked) t.push = t.swing = 0;
     if (!thrusters.length) {
+      if (!replaying46() && hull.ghosts.some((g) => defOf(g).thrust)) continue;
       if (hull.route[0]?.kind !== 'attack') hull.route = hull.route.filter((w) => w.kind === 'attack');
       continue;
     }

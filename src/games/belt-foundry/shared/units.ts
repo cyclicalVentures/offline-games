@@ -13,6 +13,7 @@
 // The owner can see when a bot may next pass through Command.
 // A private ship view distinguishes the issued freighter from a later build.
 // Ship production orders and machine assignments are private to the owner.
+// Owners also see when a new hull would be moving too fast to start.
 export const CONTRACT = 29;
 /** Also part of the local empty trip cache key. */
 export const RULES_VERSION = 47;

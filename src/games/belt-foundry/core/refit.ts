@@ -10,6 +10,8 @@ import {
   coreOf,
   distance,
   inspect,
+  inTheWay,
+  occupancy,
   objection,
   pieces,
   pivotOf,
@@ -45,7 +47,8 @@ import { insideOf } from './industry';
 import { newMeter } from './throughput';
 import { groundOf, lockGap, regroup } from './moves';
 import { notify } from './notices';
-import { blockedAt, blockedCell, shapeOf } from './physics';
+import { blockedAt, blockedCell, blockedRoom, shapeOf } from './physics';
+import { atSite, launchSlow, replaying46, together } from './worksite';
 import { spill } from './rocks';
 import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
@@ -152,7 +155,7 @@ export function moveOut(state: State, hull: Hull, part: Part): number {
   return gone.length;
 }
 
-/** Slow enough to build. */
+/** The helm's rest indicator and the refit threshold for old journals. */
 export const isStill = (hull: Hull) =>
   hull.vx * hull.vx + hull.vy * hull.vy <= STILL.speed ** 2 && Math.abs(hull.spin) <= STILL.spin;
 
@@ -165,7 +168,7 @@ const samePlace = (a: Where, b: Where) => a.x === b.x && a.y === b.y && a.rot ==
 
 /** Takes a whole new design for a hull, or says what is wrong with it. */
 export function refit(state: State, hull: Hull, design: readonly DesignPart[]): RefitAnswer {
-  if (!isStill(hull)) return { ok: false, code: 'moving' };
+  if (replaying46() && !isStill(hull)) return { ok: false, code: 'moving' };
   const listed = new Map<number, number>();
   for (let i = 0; i < design.length; i++) {
     const { id, type } = design[i];
@@ -231,6 +234,7 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
 }
 /** Something solid is where a new module would go. */
 function walled(state: State, hull: Hull, placed: Placed): boolean {
+  if (!replaying46()) return blockedRoom(state, hull, placed);
   for (const cell of cellNumbers(placed)) {
     const at = toWorld(hull, hull.pivot, {
       x: ((cell % 64) + GRID_MIN + 0.5) * CELL,
@@ -265,7 +269,7 @@ export function cancelRefit(state: State, hull: Hull): boolean {
  */
 export function settle(state: State, hull: Hull): number[] {
   const built: number[] = [];
-  const steady = isStill(hull);
+  const steady = !replaying46() || isStill(hull);
   for (let i = 0; i < 80; i++) {
     const moved = steady && rearrange(state, hull);
     const ghost = install(state, hull, steady);
@@ -276,6 +280,31 @@ export function settle(state: State, hull: Hull): number[] {
 }
 export const unsettled = (hull: Hull) =>
   hull.ghosts.length > 0 || hull.parts.some((p) => p.move !== null || p.leaving);
+
+/** The grid stays in its world pose. Keep the velocity and destinations,
+ * but recompute handling, braking and the way around obstacles for this shape. */
+function refresh(hull: Hull) {
+  changed(hull);
+  if (replaying46()) return;
+  for (const point of hull.route) {
+    delete point.course;
+    delete point.way;
+    delete point.tight;
+    delete point.slide;
+    delete point.held;
+  }
+}
+
+/** The final design was checked at Apply. Also check each intermediate
+ * arrangement at the time it would actually become solid. */
+export function fitsNow(state: State, hull: Hull, kept: readonly Placed[], added: readonly Placed[]) {
+  if (replaying46() || !added.length) return true;
+  if (added.some((m) => blockedRoom(state, hull, m))) return false;
+  const fresh = occupancy(added);
+  if (kept.some((m) => defOf(m).clear && inTheWay(m, fresh).length)) return false;
+  const all = occupancy([...kept, ...added]);
+  return !added.some((m) => defOf(m).clear && inTheWay(m, all).length);
+}
 
 /** Applies moves and removals, all at once if possible and otherwise one by one. */
 function rearrange(state: State, hull: Hull): boolean {
@@ -301,6 +330,8 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
   const fill = pieces(after).length === 1 ? [] : fillers(state, hull, going, moving, seen);
   if (fill.length && pieces([...after, ...fill]).length !== 1) return false;
   if (!fill.length && pieces(after).length !== 1) return false;
+  if ((moving.size || fill.length) && !fitsNow(state, hull,
+    after.filter((_, i) => !moving.has(rest[i])), [...after.filter((_, i) => moving.has(rest[i])), ...fill])) return false;
   if (!rest.some(isCommand) && !fill.some(isCommand)) return false;
   // The last working one stays until another works.
   if (hull.parts.some((p) => isCommand(p) && sound(p)) && !rest.some((p) => isCommand(p) && sound(p)))
@@ -337,7 +368,7 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
     part.dig = null;
   }
   const done = fill.map((ghost) => become(state, hull, ghost));
-  changed(hull);
+  refresh(hull);
   regroup(state, hull, ground);
   for (const { part, over } of done) greet(state, hull, part, over);
   if (loose.length) keepAirlockParts(state, hull, loose);
@@ -453,8 +484,9 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
       if (ghost.lost) continue;
       free ??= unheld(state, hull);
       if (need.some((n, g) => n > free![g])) continue;
-      pay(state, hull, ghost, need);
     }
+    if (!fitsNow(state, hull, hull.parts, [ghost])) continue;
+    if (total(need)) pay(state, hull, ghost, need);
     finish(state, hull, ghost);
     return ghost.id;
   }
@@ -481,7 +513,7 @@ const touches = (hull: Hull, cells: readonly number[]) => {
 function finish(state: State, hull: Hull, ghost: Ghost) {
   const ground = groundOf(hull);
   const { part, over } = become(state, hull, ghost);
-  changed(hull);
+  refresh(hull);
   regroup(state, hull, ground);
   greet(state, hull, part, over);
 }
@@ -560,20 +592,29 @@ export function buildShip(
   const core = coreOf(modules);
   if (!core) return { ok: false, code: 'coreApart' };
   if (distance(0, 0, x, y) > state.world.radius) return { ok: false, code: 'offMap' };
+  if (!replaying46() && !launchSlow(near)) return { ok: false, code: 'launchSpeed' };
+  const speed = replaying46() ? { vx: 0, vy: 0 } : atSite(near, { x, y });
   const pivot = pivotOf(modules);
-  const probe = { ...newHullAt(near, name, pivot), x, y, heading };
+  const probe = { ...newHullAt(near, name, pivot), x, y, heading, ...speed, spin: 0 };
   probe.parts = modules.map((m, i) => newPart(-1 - i, m));
   if (lockGap(near, { x, y }, state) > BOT_RANGE) return { ok: false, code: 'outOfRange' };
+  if (!replaying46()) {
+    if (!together(near, probe)) return { ok: false, code: 'siteSpeed' };
+    // Keep a cell between the swept outlines when turning or coasting.
+    if ((near.vx || near.vy || near.spin) && distance(near.x, near.y, x, y) < planOf(near).radius + planOf(probe).radius + CELL)
+      return { ok: false, code: 'obstructed' };
+    if (modules.some((m) => blockedRoom(state, probe, m))) return { ok: false, code: 'obstructed' };
+  }
   if (blockedAt(state, probe, shapeOf(probe))) return { ok: false, code: 'obstructed' };
   // Room for the other plans of this company as well.
   for (const other of state.hulls)
     if (!other.parts.length && distance(other.x, other.y, x, y) < planOf(probe).radius + 6 * CELL)
       return { ok: false, code: 'obstructed' };
   // The core has to be paid for by what bots can take right now. Nothing is bought for it. The rest may come later.
-  const free = inReach(state, corp, near, claimsFor(state, corp));
+  const free = inReach(state, corp, near, claimsFor(state, corp), probe);
   if (bag(coreBill(modules, state.project, core)).some((n, g) => n > free[g])) return { ok: false, code: 'coreShort' };
   const hull = newHull(state, corp.seat, name.slice(0, MAX_NAME), pivot);
-  Object.assign(hull, { x, y, heading, foundation: true });
+  Object.assign(hull, { x, y, heading, ...speed, foundation: true });
   hull.ghosts = buildOrder(modules, core).map((m) => newGhost(state.nextModule++, m));
   state.hulls.push(hull);
   return { ok: true, hull };

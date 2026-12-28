@@ -6,6 +6,8 @@ import {
   SPIN_DRAG,
   TOP_SPIN,
   TURN,
+  boxOf,
+  centreOf,
   cellNumber,
   cosine,
   distance,
@@ -16,7 +18,9 @@ import {
   turnBetween,
   wrapHeading,
   type Cell,
+  type Placed,
 } from '../shared';
+import { replaying46 } from './worksite';
 import { loadOf, planOf } from './hull';
 import { KEEP_OFF, REST as SETTLED } from './rules';
 import type { Body, Hull, Rock, State, World } from './state';
@@ -176,8 +180,10 @@ function partsFor(state: State, all: readonly Live[]): number {
 export function runPhysics(state: State) {
   const all: Live[] = [];
   for (const body of [...state.hulls, ...state.rocks]) {
-    if (!isRock(body) && !(body as Hull).parts.length) continue;
-    const shape = shapeOf(body);
+    // An empty plan has no solid cells. It coasts independently from the
+    // first tick, with the same damping as a ship, until its first room fits.
+    const empty = !isRock(body) && !(body as Hull).parts.length;
+    if (empty && (replaying46() || !(body as Hull).foundation || !(body.vx || body.vy))) continue;
     const kept = 1 - 0.1 * (isRock(body) ? 1 / ROCK_DRAG : dragAt(Math.sqrt(body.vx * body.vx + body.vy * body.vy)));
     body.vx *= kept;
     body.vy *= kept;
@@ -186,6 +192,14 @@ export function runPhysics(state: State) {
     if (Math.abs(body.vx) + Math.abs(body.vy) < REST && !pushed(body)) body.vx = body.vy = 0;
     // The same goes for one that is so heavy that its flywheels take a while to get it turning.
     if (Math.abs(body.spin) < REST_SPIN && !turning(body)) body.spin = 0;
+    if (empty) {
+      body.x += body.vx * 0.1;
+      body.y += body.vy * 0.1;
+      confine(state.world, body, 0, state.world.reach);
+      body.moved = state.tick;
+      continue;
+    }
+    const shape = shapeOf(body);
     const { x, y } = toWorld(body, shape.pivot, shape.centre);
     all.push({ body, shape, cx: x, cy: y, awake: !!(body.vx || body.vy || body.spin) });
   }
@@ -487,6 +501,43 @@ export function blockedCell(state: State, hull: Hull, at: Cell): boolean {
     if (distance(at.x, at.y, other.x, other.y) > shape.radius + CELL) continue;
     const point = toHull(other, shape.pivot, at);
     if (shape.solid(Math.floor(point.x / CELL), Math.floor(point.y / CELL))) return true;
+  }
+  return false;
+}
+
+/** Check the proposed rectangle at the current pose, including a corner
+ * grazing another moving grid. Test the two axes of each grid. A shared
+ * edge is OK. Checking only cell centres misses oblique intersections. */
+export function blockedRoom(state: State, hull: Hull, placed: Placed): boolean {
+  const here = centreOf(placed);
+  const at = toWorld(hull, hull.pivot, here);
+  const { w, h } = boxOf(placed);
+  const a = w * CELL / 2, b = h * CELL / 2;
+  const reach = Math.sqrt(a * a + b * b);
+  for (const wall of wallsOf(state.world)) {
+    if (distance(wall.x, wall.y, at.x, at.y) >= wall.radius + reach) continue;
+    const p = toHull(hull, hull.pivot, wall);
+    const dx = Math.max(0, Math.abs(p.x - here.x) - a);
+    const dy = Math.max(0, Math.abs(p.y - here.y) - b);
+    if (dx * dx + dy * dy < wall.radius ** 2) return true;
+  }
+  for (const other of [...state.hulls, ...state.rocks]) {
+    if (other === hull || (!isRock(other) && !(other as Hull).parts.length)) continue;
+    const shape = shapeOf(other);
+    if (distance(at.x, at.y, other.x, other.y) >= shape.radius + reach) continue;
+    const p = toHull(other, shape.pivot, at);
+    const c = cosine(hull.heading - other.heading), s = sine(hull.heading - other.heading);
+    // Round-off from the two heading transforms must not turn tangency into overlap.
+    const epsilon = 0.01;
+    const rx = Math.abs(c) * a + Math.abs(s) * b - epsilon;
+    const ry = Math.abs(s) * a + Math.abs(c) * b - epsilon;
+    const r = CELL * (Math.abs(c) + Math.abs(s)) / 2 - epsilon;
+    for (let x = Math.floor((p.x - rx) / CELL); x <= Math.floor((p.x + rx) / CELL); x++)
+      for (let y = Math.floor((p.y - ry) / CELL); y <= Math.floor((p.y + ry) / CELL); y++) {
+        if (!shape.solid(x, y)) continue;
+        const dx = (x + 0.5) * CELL - p.x, dy = (y + 0.5) * CELL - p.y;
+        if (Math.abs(dx * c + dy * s) < a + r && Math.abs(dy * c - dx * s) < b + r) return true;
+      }
   }
   return false;
 }

@@ -242,7 +242,9 @@ export interface OwnShipView extends ShipBase {
   attackedAt?: Tick;
   /** How it handles with its current cargo, working thrusters and damage. */
   handling: Handling;
-  /** Stopped, so that a new design can be applied. */
+  /** Too fast or spinning too quickly to lay a separate foundation. */
+  launchBlocked?: true;
+  /** At rest for the helm and activity indicator. */
   still: boolean;
   stance: Stance;
   target: ShipId | null;
