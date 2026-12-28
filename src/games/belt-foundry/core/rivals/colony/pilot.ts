@@ -8,8 +8,11 @@ import { dangers, healthOf } from '../war';
 import { WIND_DOWN, type Facts, type Ladder } from './facts';
 import { CARGO } from './mind';
 import { FRESH, joined, rations } from './people';
-import { ICE_EACH, apply, callsNow, canArrive, goodsFrom, greedy, model, options, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
+import { ICE_EACH, SPARE, apply, callsNow, canArrive, goodsFrom, greedy, model, options, plan, provisions, root, surplus, trip, valueOf, type Act, type Plan } from './plan';
+import { chance, seedOf } from './chance';
 import type { Program } from './program';
+import { longView, playOut } from './season';
+import { making, voyages } from './voyage';
 import type { ColonySurvey } from './survey';
 import { inputs, isReady } from './yard';
 
@@ -74,9 +77,76 @@ function think(s: Trip): Command[] {
     const near = [...m.lodes.values()].sort((a, b) => far(facts.ship, a) - far(facts.ship, b) || a.id - b.id);
     for (const lode of near.slice(2)) m.lodes.delete(lode.id);
   }
+  if (colony.brain === 'search') {
+    const course = composed(s, m);
+    return course ? begin(s, course) : [];
+  }
   const best = colony.brain === 'ahead' ? plan(m, colony.pace, relaxed ? { depth: 2, width: 2 } : {}) : greedy(m);
   const next = (!s.replay35 && colony.brain === 'ahead' && callsNow(m, best, colony.earned ?? colony.pace)) || best;
   return next ? begin(s, next) : [];
+}
+/** Steps that it may try out for trips of its own making, and for each look at what comes after one of them. */
+const WORK = 90;
+const AFTER = 90;
+/** How far it looks besides, and how many trips of its own it thinks through to the end. */
+const GLANCE = { depth: 3, width: 4 };
+const TRIPS = 2;
+/** Cents by which something new has to be better than what it had in mind or is at, for its looks ahead differ by about that, and ticks for which it remembers that. */
+const STICKS = 15_000;
+const TURNS_BACK = 25_000;
+export const KNOWS = 3000;
+type Course = Plan & { makes?: Program['makes'] };
+/**
+ * The best thing to do next. It puts trips together from what is asked for and sold right now, takes what the usual look ahead finds, and what it had in
+ * mind before. For each of them it plays the rest of the match in its head, and the one after which it has most in the end wins. So a rock on
+ * the way, a trip that has to leave now and one that can wait are all weighed alike. The score is what it has in the end, in cents.
+ */
+function composed(s: Trip, seen: ReturnType<typeof model>, doing?: Act): Course | null {
+  const { mind, view, ship } = s;
+  const { colony } = mind;
+  const { pace, course } = colony;
+  const from = root(seen);
+  const rows: Pick<Course, 'acts' | 'makes'>[] = [];
+  const add = (acts: Act[], makes?: Program['makes']) => {
+    const key = JSON.stringify(acts);
+    if (acts.length && !rows.some((row) => JSON.stringify(row.acts) === key)) rows.push({ acts, ...(makes?.length && { makes }) });
+  };
+  // What it is at, or what it wanted to do next, comes first.
+  const known = course && view.tick - course.tick < KNOWS ? course : null;
+  if (doing || known) add([...(doing ? [doing] : []), ...(known?.acts ?? [])], known?.makes);
+  const old = rows.length;
+  if (doing) add([doing]);
+  const usual = plan(seen, pace, { ...GLANCE, ...(doing && { doing }) });
+  if (usual) add(usual.acts);
+  const trips = voyages(seen, from, { pace, work: { left: WORK }, luck: chance(seedOf(view)), ...(doing?.do === 'dig' && { rock: doing.lode }) });
+  for (const { acts, voyage } of trips.slice(0, TRIPS)) add(acts, voyage.makes);
+  const m = longView(seen);
+  const start = valueOf(m, from);
+  let best: Course | null = null,
+    held = -Infinity;
+  rows.forEach(({ acts, makes }, i) => {
+    let n: ReturnType<typeof apply> = from;
+    const does = making(m, makes ?? []);
+    for (const act of acts) if (!(n = apply(does, n, act))) return;
+    const work = { left: AFTER };
+    const { end } = playOut(m, n, work);
+    // When it runs out of steps before the end, the rest goes on as it went until there, but not better than usual.
+    const rest = work.left > 8 ? 0 : Math.max(0, m.facts.left - SPARE - end.t);
+    const score = valueOf(m, end) - start + rest * Math.min(pace, Math.max(0, (valueOf(m, end) - start) / Math.max(1, end.t)));
+    if (doing ? same(acts[0], doing) : i < old) held = Math.max(held, score);
+    if (!best || score > best.score) best = { acts, ...(makes && { makes }), gain: valueOf(m, n) - start, seconds: n.t, score };
+  });
+  if (!best) return null;
+  let next: Course = best;
+  // The first row is what it had in mind.
+  if (!doing && old && next.score < held + STICKS && held > -Infinity) next = { ...next, ...rows[0], score: held };
+  if (next.score <= 0) return null;
+  const [act, ...rest] = next.acts;
+  if (!doing) colony.course = { acts: rest, tick: view.tick, ...(next.makes && { makes: next.makes }) };
+  if (act.do !== 'load') return { ...next, held };
+  // The order for its bots says how much is to be aboard in the end, and the plan how much comes on top of what is there.
+  const goods = Object.fromEntries((Object.entries(act.goods) as [Good, number][]).map(([g, n]) => [g, n + (ship.cargo.stock[g] ?? 0)])) as Stock;
+  return { ...next, acts: [{ ...act, goods }, ...rest], held };
 }
 function begin(s: Trip, { acts: [act] }: Plan): Command[] {
   const { mind, view, id } = s;
@@ -462,12 +532,13 @@ function rethink(s: Trip): Command[] {
   const { mind, view, facts, program } = s;
   const { colony } = mind;
   colony.thought = view.tick;
-  if (colony.brain !== 'ahead') return [];
+  if (colony.brain === 'simple') return [];
   const m = model(facts, program);
-  const best = plan(m, colony.pace, { doing: colony.job!.act });
-  const call = !s.replay35 && colony.job!.act.do === 'dig' && callsNow(m, best, colony.earned ?? colony.pace);
+  const best: Course | null = colony.brain === 'search' ? composed(s, m, colony.job!.act) : plan(m, colony.pace, { doing: colony.job!.act });
+  const call = !s.replay35 && colony.brain === 'ahead' && colony.job!.act.do === 'dig' && callsNow(m, best, colony.earned ?? colony.pace);
   if (call) return begin(s, call);
-  if (!best || same(best.acts[0], colony.job!.act) || best.score < (best.held ?? -Infinity) + SWITCH) return [];
+  if (!best || same(best.acts[0], colony.job!.act) || best.score < (best.held ?? -Infinity) + (colony.brain === 'search' ? TURNS_BACK : SWITCH)) return [];
+  if (colony.brain === 'search') colony.course = { acts: best.acts.slice(1), tick: view.tick, ...(best.makes?.length && { makes: best.makes }) };
   return begin(s, best);
 }
 

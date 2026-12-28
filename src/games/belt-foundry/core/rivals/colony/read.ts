@@ -152,13 +152,15 @@ function flies(modules: readonly Placed[], load: number): Handling {
   }
   return handling;
 }
-const standing = (ship: OwnShipView): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && m.on);
+const standing = (ship: OwnShipView, off: boolean): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && (m.on || off));
 
 export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, keeps, lacks, replay35 }: Pick<Facts, 'keeps' | 'lacks'> & { stock: Stock; replay35?: boolean }, left: number): Facts {
   const { me, map, market, tick } = view;
   const load = GOODS.reduce((n, g) => n + (ship.cargo.stock[g] ?? 0), 0);
+  // In a fight it switches its drills off for a while. One that plans until the end knows that they are still there.
+  const searches = mind.colony.brain === 'search';
   // Not how it flies at this moment, for its engines may just be waiting for energy.
-  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship, undefined, replay35);
+  const craft = craftOf(standing(ship, searches), load, ship.cargo.slots - ship.cargo.used, ship, undefined, replay35);
   const book = (side: 'bids' | 'asks') => Object.fromEntries(GOODS.map((g) => [g, market[g][side].map(([price, qty]) => [price, qty] as const)])) as unknown as Record<Good, Ladder>;
   const racing = Object.values(view.corps).filter((c) => !c.conceded).length || 1;
   const deals = Object.values(view.news).flatMap((n): Deal[] =>
@@ -180,7 +182,7 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, k
     bids: book('bids'),
     asks: book('asks'),
     promises: deals,
-    colony: colonyOf(view, replay35),
+    colony: colonyOf(view, replay35, searches),
     buys: (mind.colony.later[CARGO] ?? 0) <= tick,
     party: partyOf(Object.values(view.colony?.people ?? {}).filter((p) => p.berth?.ship === mind.ship && (p.state === 'aboard' || p.state === 'boarding'))),
     lost: lostIn(view, mind, ship),
@@ -208,13 +210,26 @@ function climb(fares: Ladder): number {
   }
   return 0;
 }
-function colonyOf(view: View, replay35 = false): ColonyFacts | null {
+/** As much of these fares as there is money for. */
+function affords(fares: Ladder, cash: number): Ladder {
+  const list: [number, number][] = [];
+  for (const [price, qty] of fares) {
+    const n = Math.min(qty, Math.floor(cash / price));
+    if (n > 0) list.push([price, n]);
+    if (n < qty) break;
+    cash -= n * price;
+  }
+  return list;
+}
+function colonyOf(view: View, replay35 = false, searches = false): ColonyFacts | null {
   if (!view.colony) return null;
   const { station, town } = view.colony;
   const { x, y } = view.map.stations[station];
   const { bids, asks, fares } = town.quotes;
   const opens = Math.max(0, (OPENS - view.tick) / 10);
-  const pays = fares.length || !opens ? fares : GUESS_FARES;
+  const guess = fares.length || !opens ? fares : GUESS_FARES;
+  // Everybody sees what the colony has. It cannot pay more than that.
+  const pays = searches ? affords(guess, town.cash) : guess;
   const others = Object.entries(town.brought).reduce((n, [seat, k]) => n + (Number(seat) === view.seat ? 0 : k), 0);
   const grows = Math.max(0, GROWS - others / Math.max(TELLS, (view.tick - OPENS) / 10));
   return { ...(replay35 && { replay35 }), x, y, reach: BESIDE, bids, asks, fares: pays, climbs: climb(pays), grows, opens, walks: WALKS, ...(SUPPLY.foresees && { needs: needsOf(view) }) };

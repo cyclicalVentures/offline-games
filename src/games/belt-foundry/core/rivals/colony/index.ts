@@ -9,11 +9,12 @@ import { decisionDue, give, isLate, refill } from '../purse';
 import { healthOf, stations, war } from '../war';
 import { sales } from './desk';
 import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
-import { pilot } from './pilot';
+import { KNOWS, pilot } from './pilot';
 import type { Facts } from './facts';
-import { program } from './program';
+import { program, type Program } from './program';
 import { read } from './read';
 import { colonySurvey } from './survey';
+import { design } from './inventor';
 import { invest, raise, shop, unlock } from './yard';
 
 export { newColonyMind, isColonyMind, type ColonyMind };
@@ -35,6 +36,9 @@ export function runColonyRivals(state: State, replay35 = false) {
   }
 }
 
+/** On a trip that it put together itself, its machines first make what it is to bring. */
+const onCourse = (all: Program, { colony: { course } }: ColonyMind, tick: number): Program =>
+  course?.makes?.length && tick - course.tick < KNOWS ? { ...all, makes: [...course.makes, ...all.makes.filter(({ good }) => !course.makes!.some((m) => m.good === good))] } : all;
 /** Barrels that the colony takes for more than the ice for them costs, by the time that a ship is there. */
 const takesWater = ({ colony, asks, left }: Facts): number =>
   colony?.needs ? wantsAt(paysSoon(colony, 'water', left) ?? [], (asks.ice[0]?.[0] ?? GOOD_INFO.ice.reference) / RECIPES.water.output) : 0;
@@ -50,7 +54,7 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   const left = Math.max(0, (ends - view.tick) / 10);
   if (!Object.keys(s.ship.ghosts).length) mind.colony.fits = view.tick;
   const facts = read(view, mind, s.ship, s, left);
-  const makes = program(facts);
+  const makes = onCourse(program(facts), mind, view.tick);
 
   let off: Command[] | null = null;
   const apart = give(mind, () => (off = strip(s) ?? (replay35 ? null : unlock(s))) ?? []);
@@ -67,7 +71,7 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   const last = left < 120 ? give(mind, () => sales(s, left), 0) : [];
   const way = busy || off ? [] : give(mind, () => pilot(s, facts, makes));
   // Rooms are for later, so it thinks about them when it has not just thought about where to fly.
-  if (mind.colony.thought !== view.tick) invest(s, facts, makes);
+  if (mind.colony.thought !== view.tick) (mind.colony.brain === 'search' ? design : invest)(s, facts, makes);
   const rooms = off ? apart : give(mind, () => raise(s));
   const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
   const late = settings(s);

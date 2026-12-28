@@ -1,15 +1,16 @@
 /**
- * node --import tsx tests/belt-foundry/colony/rival-ships.ts seed=1 minutes=30 seats=4 levels=standard set=... force=... json=file arm=name
+ * node --import tsx tests/belt-foundry/colony/rival-ships.ts seed=1 minutes=30 seats=4 levels=standard brains=ahead set=... force=... json=file arm=name
  *
  * What ships the rivals of the game end with, what those ships really did, and what that brought. Nobody plays but those rivals.
  * For every company: its rooms at the end and when each kind came, how much of the time its drills, machines, reactors and bots were
  * at work, its cash, and the people it brought. `force=0:4:second_drill` makes the first rival decide on those rooms in minute 4,
- * and `force=0:4:find:bigDrill` on a Drill II wherever it finds a place for that.
+ * and `force=0:4:find:bigDrill` on a Drill II wherever it finds a place for that. `brains=search,ahead` gives the first and third rival one way to
+ * plan and the others another one. For every trip to the colony it writes down who and what was aboard, and for every company what it brought there.
  */
 import { appendFileSync } from 'node:fs';
 import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import * as design from '../../../src/games/belt-foundry/core/rivals/colony/design';
-import type { ColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony/mind';
+import { newColonyMind, type ColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony/mind';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { step } from '../../../src/games/belt-foundry/core/step';
 import { COLONY_PRICES, GOOD_INFO, GOODS, MODULES, bomOf, pieces, type ModuleDef, type ModuleType, type RivalDifficulty } from '../../../src/games/belt-foundry/shared';
@@ -22,7 +23,7 @@ const { placesOf } = design as Partial<typeof design>;
 const packages = await import('../../../src/games/belt-foundry/core/rivals/colony/packages').catch(() => null);
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split(/=(.*)/s)));
-const { seed = '1', minutes = '30', seats = '4', set = '', json = '', levels = 'standard', arm = '', force = '' } = args;
+const { seed = '1', minutes = '30', seats = '4', set = '', json = '', levels = 'standard', arm = '', force = '', brains = '' } = args;
 apply(set);
 const list = levels.split(',') as RivalDifficulty[];
 const n = Number(seats);
@@ -31,6 +32,19 @@ const state = colonyMatch({
   minutes: Number(minutes) as 30,
   players: Array.from({ length: n }, (_, i) => ({ name: 'Company ' + (i + 1), human: false, difficulty: list[i % list.length] })),
 });
+if (brains) for (let i = 0; i < n; i++) state.corps[i].mind = newColonyMind(brains.split(',')[i % brains.split(',').length] as 'ahead');
+interface Voyage { at: number; people: number; fares: number; sold: number; earned: number; bought: number; paid: number }
+const trips: Voyage[][] = Array.from({ length: n }, () => []);
+const landings: ({ since: number; seen: Omit<Voyage, 'at'> } | null)[] = Array.from({ length: n }, () => null);
+const jobs: Record<string, number>[] = Array.from({ length: n }, () => ({}));
+const lastJob = Array.from({ length: n }, () => -1);
+const sum = (bag: readonly number[]) => bag.reduce((a, b) => a + b, 0);
+/** What a company has done at the colony so far. */
+const dealt = (seat: number) => {
+  const { sold, earned, bought, paid } = state.colony!.town.dealings[seat],
+    tally = state.colony!.people.tallies[seat];
+  return { people: tally.delivered, fares: tally.fares, sold: sum(sold), earned, bought: sum(bought), paid };
+};
 const orders = force.split(',').filter(Boolean).map((f: string) => {
   const [seat, minute, ...rest] = f.split(':');
   const names = rest.join(':');
@@ -48,6 +62,19 @@ while (!state.result) {
     colony.since = state.tick;
   }
   step(state);
+  if (state.tick % 10 === 0) for (let seat = 0; seat < n; seat++) {
+    // Before their first look they have no mind.
+    const job = (state.corps[seat].mind as ColonyMind | null)?.colony.job;
+    if (job && job.since !== lastJob[seat]) (lastJob[seat] = job.since), (jobs[seat][job.act.do] = (jobs[seat][job.act.do] ?? 0) + 1);
+    const on = landings[seat];
+    if (on && (job?.act.do !== 'land' || state.result)) {
+      const now = dealt(seat),
+        d = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v - on.seen[k as keyof typeof now]])) as Omit<Voyage, 'at'>;
+      if (d.people || d.sold || d.bought) trips[seat].push({ at: Math.round(on.since / 60) / 10, ...d, fares: Math.round(d.fares / 100), earned: Math.round(d.earned / 100), paid: Math.round(d.paid / 100) });
+      landings[seat] = null;
+    }
+    if (job?.act.do === 'land' && !landings[seat]) landings[seat] = { since: state.tick, seen: dealt(seat) };
+  }
   if (state.tick % 50) continue;
   for (let seat = 0; seat < n; seat++) {
     const view = viewFor(state, seat),
@@ -97,15 +124,20 @@ const companies = books.map((book, seat) => {
   const rooms = ship?.own ? Object.values(ship.modules) : [];
   const end = Object.fromEntries(KINDS.map((k) => [k, rooms.filter((m) => m.type === k).length]).filter(([, k]) => k));
   const tally = state.colony!.people.tallies[seat];
+  const { sold: gave, earned, bought: took, paid } = state.colony!.town.dealings[seat];
+  const goods = (bag: readonly number[]) => Object.fromEntries(bag.flatMap((k, i) => (k ? [[GOODS[i], k]] : [])));
   return {
     seat, cash: Math.round(state.accounts[seat].cash / 100), gain: Math.round(state.accounts[seat].cash / 100) - 600, end, most: book.most, first: book.first,
     rooms: rooms.length, price: Math.round(rooms.reduce((sum, m) => sum + priceOf(m.type), 0)), corridors: rooms.filter((m) => m.type === 'corridor').length, whole: pieces(rooms).length === 1,
     drilling: share(book.dig, book.drills), making: share(book.make, book.fabs), working: share(book.busy, book.bots), dark: share(book.low, book.looks), full: share(book.full, book.looks), stops: Object.fromEntries(Object.entries(book.stops).map(([k, why]) => [k, Object.fromEntries(Object.entries(why).map(([w, c]) => [w, share(c, k === 'fab' ? book.fabs : book.drills)]).filter(([, c]) => c))])),
     sold: Object.fromEntries(Object.entries(book.sold).map(([g, c]) => [g, Math.round(c)])), spent: Math.round(book.spent), brought: tally.delivered, dead: tally.dead, fares: Math.round(tally.fares / 100),
-    chosen: (state.corps[seat].mind as ColonyMind).colony.chosen,
+    chosen: (state.corps[seat].mind as ColonyMind).colony.chosen, brain: (state.corps[seat].mind as ColonyMind).colony.brain,
+    trips: trips[seat], jobs: jobs[seat], supplied: goods(gave), earned: Math.round(earned / 100), fetched: goods(took), paid: Math.round(paid / 100),
+    layout: rooms.filter((m) => m.type !== 'corridor').map((m) => `${m.type}${m.x},${m.y},${m.rot}`).sort().join(' '),
   };
 });
 const faults = [...problems(state), ...tallyProblems(state)];
-const row = { arm, seed: Number(seed), minutes: Number(minutes), levels, set, force, companies, faults, cpu: Math.round((used.user + used.system) / 1000), ticks: state.tick };
+const town = { people: state.colony!.town.people, strength: state.colony!.town.strength, treasury: Math.round(state.accounts[state.colony!.town.account].cash / 100) };
+const row = { arm, brains, town, seed: Number(seed), minutes: Number(minutes), levels, set, force, companies, faults, cpu: Math.round((used.user + used.system) / 1000), ticks: state.tick };
 if (json) appendFileSync(json, JSON.stringify(row) + '\n');
 else console.log(JSON.stringify(row, null, 1));

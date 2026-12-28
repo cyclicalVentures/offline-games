@@ -14,7 +14,7 @@ import { strainOf } from './read';
 const FOUND = '@';
 const ROOM = /^(\w+):(-?\d+),(-?\d+),([0-3])$/;
 export const isFound = (name: string) => name.startsWith(FOUND);
-const nameOf = (modules: readonly Placed[]) => FOUND + modules.map(({ type, x, y, rot }) => `${type}:${x},${y},${rot}`).join('|');
+export const nameOf = (modules: readonly Placed[]) => FOUND + modules.map(({ type, x, y, rot }) => `${type}:${x},${y},${rot}`).join('|');
 /** Steps by such a name. They never change. */
 const FINDS = new Map<string, Step | null>();
 const MOST = 200;

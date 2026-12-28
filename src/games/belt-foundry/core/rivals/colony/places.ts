@@ -17,6 +17,10 @@ const BELOW = 3;
 const BEHIND = 90;
 /** Cells that a drill may stand up or down from the first one, and back from it. Any further out, it turns the ship more than it digs. */
 const FAR = 9;
+/** Cells beside its corridors that a ship which goes on growing keeps free, how far it goes for that, and what it counts for one less. A room at the end of the only corridor shuts out all that come after it. */
+const DOORS = 3;
+const FARTHER = 7;
+const SHUT = 6000;
 /** Cells ahead of a drill, and behind a nozzle, in which nothing of the ship stands. */
 const OPEN = 8;
 
@@ -70,7 +74,7 @@ function ahead(m: Placed) {
 }
 
 /** The best place for one more room, with the pieces of corridor that it takes, or null when there is none nearby. It stays away from the places of rooms that may come `later`. */
-export function placeFor(ship: readonly Placed[], type: ModuleType, later: readonly Placed[] = []): Placed[] | null {
+export function placeFor(ship: readonly Placed[], type: ModuleType, later: readonly Placed[] = [], grows = false): Placed[] | null {
   const { taken, kept, open, cx, cy, bow } = groundOf(ship, later);
   const def = defOf(type);
   const free = (x: number, y: number) => {
@@ -80,6 +84,9 @@ export function placeFor(ship: readonly Placed[], type: ModuleType, later: reado
   const out = (x: number, y: number) => (x - cx) ** 2 + (y - cy) ** 2;
   let best: { room: Placed; way: Cell[] } | null = null,
     least = Infinity;
+  /** Free cells beside a list of corridors. */
+  const beside = (halls: readonly Cell[]) => halls.flatMap((h) => STEPS.flatMap(({ x, y }) => (free(h.x + x, h.y + y) ? [cellNumber(h.x + x, h.y + y)] : [])));
+  const doors = grows ? beside(ship.filter(isHall)) : [];
   const tried = new Map<number, number>();
   const look = (end: Cell, way: Cell[]) => {
     const mine = new Set(way.map((c) => cellNumber(c.x, c.y)));
@@ -107,6 +114,12 @@ export function placeFor(ship: readonly Placed[], type: ModuleType, later: reado
           const room = put(type, x, y, rot);
           if (!cellsOf(room).every((c) => free(c.x, c.y) && !mine.has(cellNumber(c.x, c.y)))) continue;
           if (numbers(ahead(room)).some((c) => taken.has(c) || kept.has(c) || mine.has(c))) continue;
+          if (grows) {
+            const gone = new Set([...numbers(cellsOf(room)), ...numbers(ahead(room)), ...mine]);
+            const left = new Set([...doors, ...beside(way)].filter((c) => !gone.has(c))).size;
+            cost += Math.max(0, DOORS - left) * SHUT;
+            if (cost >= least) continue;
+          }
           least = cost;
           best = { room, way };
         }
@@ -118,7 +131,7 @@ export function placeFor(ship: readonly Placed[], type: ModuleType, later: reado
     look(m, []);
     for (const step of STEPS) {
       const way: Cell[] = [];
-      for (let i = 1; i <= WAY; i++) {
+      for (let i = 1; i <= (grows ? FARTHER : WAY); i++) {
         const c = { x: m.x + step.x * i, y: m.y + step.y * i };
         if (!free(c.x, c.y)) break;
         way.push(c);

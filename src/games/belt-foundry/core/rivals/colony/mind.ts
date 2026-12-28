@@ -1,6 +1,8 @@
 import type { Stock } from '../../../shared';
 import { newMind, type Mind } from '../survey';
+import type { Drafts } from './inventor';
 import type { Act } from './plan';
+import type { Program } from './program';
 
 /** What a colony rival is doing, and what it found out while doing that. Plain JSON, like all of the state. */
 export interface Job {
@@ -10,8 +12,14 @@ export interface Job {
   stage: 'way' | 'work' | 'back';
 }
 export interface Venture {
-  /** How it decides: it looks ahead, or takes what pays best at once. The second is there to compare with. */
-  brain: 'ahead' | 'simple';
+  /**
+   * How it decides: it looks ahead and builds by a plan, or takes what pays best at once, which is there to compare with, or puts its trips and
+   * its ship together by itself. The last one is an experiment, and no match uses it unless a test asks for it.
+   */
+  brain: 'ahead' | 'simple' | 'search';
+  /** Only for the last of these: the ships that it is thinking about, and what it does after the job at hand. */
+  drafts?: Drafts;
+  course?: { acts: Act[]; tick: number; makes?: Program['makes'] };
   job: Job | null;
   /** Cents a second that its ship earns if it goes on like this, and when it last thought. */
   pace: number;

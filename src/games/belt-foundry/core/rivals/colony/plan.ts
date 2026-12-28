@@ -43,17 +43,17 @@ const LODES = 3;
 const PICKED = 8;
 const WRECKS = 2;
 /** Units it digs in one go before it thinks again. */
-const CHUNK = 100;
+export const CHUNK = 100;
 /** Seconds that coming alongside and the orders take. */
-const DOCK = 12;
+export const DOCK = 12;
 /** Goods aboard count this much of what they are worth: they still have to be sold. */
 const LATER = 0.8;
 /** A trip to the colony may take this much longer than it reckons. */
-const LONGER = 1.2;
+export const LONGER = 1.2;
 /** Seconds until it thinks again when it has nothing to do. */
 const LOOKS = 30;
 /** Seconds to spare at the end. Whatever comes later than that comes too late. */
-const SPARE = 20;
+export const SPARE = 20;
 /**
  * Seconds in which a list of prices gets over most of what was sold or bought. Measured in the game: the next 80 units of
  * most goods still brought a fifth to a half less several minutes after the first 80 were sold.
@@ -73,7 +73,7 @@ export const ICE_EACH = 2;
 /** Something bought to be sold elsewhere has to bring this much more than it costs, for prices change on the way. */
 const MARGIN = 1.15;
 /** Share of the time that a machine really runs. */
-const RUNS = 0.6;
+export const RUNS = 0.6;
 /** Different goods that it loads at a time. */
 const LOADS = 3;
 const N = GOODS.length;
@@ -134,6 +134,8 @@ export interface Model {
   trips: Map<number, number>;
   /** How people who just came aboard fare, by their number, the time, and the share of their food. */
   fares: Map<number, Trial>;
+  /** The share of what the colony asks for now that it goes on asking for. Without it, all of that fades away. */
+  lasts?: number;
 }
 interface Trial {
   needs: Supplies;
@@ -186,12 +188,12 @@ export const root = ({ facts }: Model): Node => ({
   acts: [],
 });
 const copy = (n: Node, act: Act): Node => ({ ...n, have: n.have.slice(), sold: n.sold.slice(), landed: n.landed.slice(), bought: n.bought.slice(), fetched: n.fetched.slice(), there: n.there.slice(), dug: { ...n.dug }, taken: [...n.taken], acts: [...n.acts, act] });
-function loadOf({ have }: Pick<Node, 'have'>): number {
+export function loadOf({ have }: Pick<Node, 'have'>): number {
   let sum = 0;
   for (let i = 0; i < N; i++) sum += have[i];
   return sum;
 }
-function slotsOf({ have }: Pick<Node, 'have'>): number {
+export function slotsOf({ have }: Pick<Node, 'have'>): number {
   let sum = 0;
   for (let i = 0; i < N; i++) sum += Math.ceil(have[i] / SIZES[i]);
   return sum;
@@ -303,6 +305,9 @@ function rest(m: Model, n: Node, i: number): number {
   if (n.party.n && m.facts.colony && (i === FOOD || i === WATER)) keep += rations(n.party, m.facts.ship.care, trip(m, n, m.facts.colony) * LONGER)[i === FOOD ? 'food' : 'water'];
   return keep;
 }
+
+/** How much of its orders the colony still has so many seconds from now. */
+export const stays = ({ lasts = 0 }: Model, seconds: number) => Math.max(lasts, Math.exp(-seconds / FADES));
 
 /** Does one thing, or null when that makes no sense. */
 export function apply(m: Model, before: Node, act: Act): Node | null {
@@ -426,7 +431,7 @@ export function apply(m: Model, before: Node, act: Act): Node | null {
       if (brews(m)) brewOn(m, n, n.t - left);
       let moved = 0,
         cash = 0;
-      const still = Math.exp(-n.t / FADES);
+      const still = stays(m, n.t);
       for (let i = 0; i < N; i++) {
         const g = GOODS[i];
         const k = Math.floor(n.have[i] - m.keeps[i]);
@@ -480,7 +485,7 @@ export function apply(m: Model, before: Node, act: Act): Node | null {
   }
 }
 /** The place of a good among those that the colony cannot do without, or -1. */
-const needFor = ({ needs }: ColonyFacts, i: number): number => needs?.findIndex((need) => need.good === i) ?? -1;
+export const needFor = ({ needs }: ColonyFacts, i: number): number => needs?.findIndex((need) => need.good === i) ?? -1;
 /** Seconds until the ship is at the colony with as much as it can load at an exchange, by way of the nearest one. */
 function arrival(m: Model, n: Node): number {
   const { colony, stations, ship } = m.facts;
@@ -492,7 +497,7 @@ function arrival(m: Model, n: Node): number {
   return soon + DOCK + units / ship.carries;
 }
 /** What it pays for food or water when a ship gets there after so many seconds more. */
-function paysThen({ facts: { colony } }: Model, n: Node, need: number, seconds: number): Ladder {
+export function paysThen({ facts: { colony } }: Model, n: Node, need: number, seconds: number): Ladder {
   const what = colony!.needs![need];
   return ladderAt(what, colony!.bids[GOODS[what.good]] ?? [], later(what, n.there[need], n.t, seconds), n.t + seconds, n.landed[what.good] >= 1);
 }
@@ -519,7 +524,7 @@ function faresFor({ fares, climbs, replay35 }: ColonyFacts, settled: number, n: 
 }
 
 /** Cents for everything aboard, if there is still time to sell it. */
-function stockValue(m: Model, n: Node): number {
+export function stockValue(m: Model, n: Node): number {
   const { facts } = m;
   const load = loadOf(n);
   let near = Infinity;
@@ -552,7 +557,7 @@ export interface Judge {
   start: number;
 }
 /** Money it has made by then, with what is still aboard. */
-const valueOf = (m: Model, n: Node) => n.cash - n.used + stockValue(m, n) + partyValue(m, n);
+export const valueOf = (m: Model, n: Node) => n.cash - n.used + stockValue(m, n) + partyValue(m, n);
 
 /** Everything that makes sense from here, not more than about a dozen things. */
 export function options(m: Model, n: Node): Act[] {
@@ -591,7 +596,7 @@ export function options(m: Model, n: Node): Act[] {
   if (colony && (n.party.n || GOODS.some(takes))) list.push({ do: 'land' });
   return list;
 }
-function lodeValue(m: Model, n: Node, l: Dig): number {
+export function lodeValue(m: Model, n: Node, l: Dig): number {
   const units = Math.min(CHUNK, l.units - (n.dug[l.id] ?? 0));
   return units < 8 ? 0 : (l.calm * l.each * units) / (trip(m, n, l) + units / l.speed + 5);
 }
@@ -689,7 +694,7 @@ function unsold(list: Ladder, before: number): number {
   return sum - before;
 }
 /** Beds for people of that station: free ones with air, and somebody to sleep in them by then. */
-function roomFor({ facts: { ship, stations } }: Model, n: Node, station: number): number {
+export function roomFor({ facts: { ship, stations } }: Model, n: Node, station: number): number {
   const { care } = ship;
   const { waiting, comes } = stations[station];
   return Math.floor(Math.min(care.beds - n.party.n, care.air - n.party.n, waiting + comes * n.t - n.taken[station]));
