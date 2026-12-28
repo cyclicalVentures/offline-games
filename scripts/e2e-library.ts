@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { exchangeCodes, trackChannels, interruptPhone, background } from './wifi-pair';
-import { firstBoard, recoverTable, resumeAfterRoll, resumeShared } from './catan-recovery';
+import { firstBoard, recoverTable, resumeAfterRoll, resumeShared, checkSharedPass } from './catan-recovery';
 import { installActionChecks, checkGuestMoves } from './catan-actions';
 const actions = process.argv.includes('--actions');
 const recovery = process.argv.includes('--recovery');
@@ -84,18 +84,14 @@ async function checkRoll(group: Page[]) {
     );
     assert.ok(await guestApp(p).locator('svg[data-wool] g').count());
   }
-  let rolled = false;
-  for (const p of group) {
-    const roll = guestApp(p)
-      .getByRole('button', { name: /^roll( dice)?$/i })
-      .first();
-    if ((await roll.isVisible()) && (await roll.isEnabled())) {
-      await roll.click();
-      rolled = true;
-      break;
-    }
-  }
-  assert.ok(rolled, 'A player must be able to roll');
+  const armed = group.map((p) => guestApp(p).locator('button[data-auto-roll]'));
+  assert.equal(
+    (await Promise.all(armed.map((b) => b.count()))).reduce((a, b) => a + b),
+    1,
+    'Only the active player should be counting down',
+  );
+  for (const p of group)
+    assert.equal(await p.locator('[data-role=auto-roll]').getAttribute('aria-pressed'), 'true');
   await Promise.all(
     group.map((p) =>
       guestApp(p)
@@ -327,6 +323,7 @@ try {
       if (await reveal.isVisible()) await reveal.click();
     }
     await checkRoll([host]);
+    await checkSharedPass(host);
     if (recovery) await resumeShared(host);
   }
   assert.deepEqual(errors, []);

@@ -8,6 +8,12 @@ Each host checkpoint contains the publisher's game state, lobby and settings, pr
 
 The storage version detects an older window trying to overwrite a changed or deleted record. Keep one active window per game. Each write replaces one record atomically. A checksum detects accidental damage. The checksum does not authenticate local storage. Someone who controls this browser can inspect or modify its saved games. Browser storage quota, eviction and an OS kill before a pending message reaches storage can still lose progress. Exit waits for a final host or shared-phone checkpoint. A guest can exit offline with its last confirmed view.
 
+## Auto roll
+
+**Auto roll** starts on. Turn it off in the Catan bar to play a Knight before rolling. Each browser remembers this setting for its own tables. Shared-phone players use the same switch. The line on **Roll** counts down for 1.8 seconds. You can still roll by hand during the countdown.
+
+The library enables the timer for a saved roll phase. A guest must also have a confirmed link and no pending move. In the sandbox, `auto-roll.js` checks the active human seat, device handoff, visibility and the pinned game's Roll button at scheduling and dispatch. It sends the publisher's usual `ROLL_DICE` action once for that revision. An in-flight guest request uses the existing retry and receipt path. The host or shared phone remains the only place that draws dice. A resumed game waits for a new countdown only if the turn still needs a roll.
+
 ## Interrupted guest moves
 
 Both phones must support the `catan-web-v2` pairing protocol. Older saves for the same pinned release still load. The guest stores one pending action with a UUID and the original board revision before sending. A fresh pairing or standby switch replaces the route and synchronization token. Once the original seat is confirmed, the guest retries the same action. After three unanswered sends the guest keeps the move and asks for a fresh pairing.

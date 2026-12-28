@@ -345,3 +345,27 @@ svg[data-wool] {
     animation: og-appear 160ms ease-out !important;
   }
 }
+
+/* Countdown on the native Roll button. Leave the label and hit area intact. */
+[data-auto-roll] {
+  position: relative;
+}
+[data-auto-roll]::after {
+  content: '';
+  position: absolute;
+  inset: auto 10% 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: #16424a;
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-auto-roll]::after {
+    animation: og-roll-countdown 1.8s linear forwards;
+  }
+}
+@keyframes og-roll-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
