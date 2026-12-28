@@ -1,8 +1,8 @@
 import { addStock, type Stock } from './goods';
-import { ALL_ROUND, CARGO_MASS, MODULES, withEngines40, isOld, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
+import { ALL_ROUND, CARGO_MASS, MODULES, nozzleLimit, withEngines40, isOld, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
 import { cosine, distance, sine } from './math';
 import { bomOf, type ProjectSpec } from './project';
-import { BOT_RANGE, CELL, GRID_MAX, GRID_MIN, NOZZLE_LIMIT, TURN, cellNumber, type ModuleId, type Rot } from './units';
+import { BOT_RANGE, CELL, GRID_MAX, GRID_MIN, TURN, cellNumber, type ModuleId, type Rot } from './units';
 
 /** `x` and `y` name the top-left cell after rotation. */
 export interface Placed {
@@ -453,7 +453,8 @@ export const TOP_SPIN = TURN / 5;
 interface Couple<P> {
   a: P;
   b: P;
-  swing: number;
+  /** Shared deflection in heading units, even for different engine sizes. */
+  deflection: number;
   force: number;
   torque: number;
 }
@@ -474,11 +475,12 @@ export function turnPairs<P extends Placed>(engines: readonly P[], power: (m: P)
     if (!force) continue;
     const A = boxOf(a), B = boxOf(b);
     const x = A.x + A.w / 2 - B.x - B.w / 2, y = A.y + A.h / 2 - B.y - B.h / 2;
-    for (const swing of [0, -1, 1]) {
-      const angle = ((a.rot + 2) * TURN) / 4 + swing * NOZZLE_LIMIT;
+    const limit = Math.min(nozzleLimit(a.type), nozzleLimit(b.type));
+    for (const deflection of [0, -limit, limit]) {
+      const angle = ((a.rot + 2) * TURN) / 4 + deflection;
       const torque = force * (x * sine(angle) - y * cosine(angle));
-      if (torque > (right?.torque ?? 0)) right = { a, b, force, swing, torque };
-      if (-torque > (left?.torque ?? 0)) left = { a, b, force, swing, torque: -torque };
+      if (torque > (right?.torque ?? 0)) right = { a, b, force, deflection, torque };
+      if (-torque > (left?.torque ?? 0)) left = { a, b, force, deflection, torque: -torque };
     }
   }
   return { left, right };
@@ -503,7 +505,7 @@ export interface Handling {
 }
 
 /**
- * Rated push with each bell centred. Steering a burn by up to ten degrees
+ * Rated push with each bell centred. Tilting a burn
  * gives no independent sideways or reverse rating. An obstructed nozzle
  * cannot fire. Reaction wheels contribute only to turning.
  */

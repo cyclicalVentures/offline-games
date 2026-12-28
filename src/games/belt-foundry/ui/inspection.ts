@@ -241,7 +241,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const passive = !d.floor && !d.energy;
   const packets = d.battery && energy ? Math.floor(energy.stored / PACKET) : 0;
   const does = effect(m.type);
-  const burn = m.burn?.[0] ?? 0;
+  const [burn, swing] = m.burn ?? [0, 0];
   const draw = d.thrust ? fmt(burn * d.energy!.use) + '/s now' : power(m.type, true);
   const until = changingUntil(m) ?? 0,
     changing = until > v.tick;
@@ -265,7 +265,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(steered && !m.on ? toggle : '')}
     ${slot(livingRoom(v, id, m))}
     <div class="wrap readings">
-    ${d.thrust ? `<b class="does">${fmt(burn * d.thrust.main)} / ${fmt(d.thrust.main)} push</b>` : ''}
+    ${d.thrust ? `<b class="does">${fmt(burn * d.thrust.main)} / ${fmt(d.thrust.main)} push</b><span>Nozzle ${swing > 0 ? '+' : ''}${fmt(swing * d.thrust.tilt)}°</span>` : ''}
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${'drill' in d && staff.have ? drillPace(staff.have, staff.need) : `${staff.have}/${staff.need} staffed`}</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
     ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : draw}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}

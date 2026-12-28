@@ -227,6 +227,6 @@ export function capacityPanel(modules: readonly Placed[], making?: Making, cargo
     <h3>${icon('move')} Thrust to weight</h3>
     <p><b>${one((now ?? empty).ahead)} ahead${now ? ' with what is aboard now' : ' without cargo'}.</b> Each value is the total push in that direction divided by the mass of the ship.</p>
     ${rows([['Empty', ways(empty)], ['Now', !!now && ways(now) + ` with ${fmt(cargo!)} units aboard`]])}
-    <small>In cells a second gained every second at full power. These ratings use centred nozzles. Each nozzle can tilt up to 10° while firing.</small>
+    <small>In cells a second gained every second at full power. These ratings use centred nozzles. Nozzle travel is ±${MODULES.thruster.thrust!.tilt}° for small thrusters, ±${MODULES.mediumThruster.thrust!.tilt}° for medium and ±${MODULES.largeThruster.thrust!.tilt}° for large.</small>
     <small>Only advice, worked out from the rooms, the ways between them, average recipes and an average rock. You can build with less.</small></div>`;
 }

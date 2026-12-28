@@ -351,7 +351,7 @@ export interface Part {
   dig: { rock: number; cell: number; done: number } | null;
   /** Fraction of rated thrust paid for on this tick. */
   push: number;
-  /** Signed fraction of NOZZLE_LIMIT. A cold nozzle is centred. */
+  /** Signed fraction of this nozzle's travel. A cold nozzle is centred. */
   swing: number;
   /** Until when it is worth keeping operators at its posts. */
   busy: Tick;

@@ -31,9 +31,16 @@ it.each([
   // No traders, rivals or replacement ships in the clear lane.
   state.practice = true;
   let pushed = false, braked = false, turned = false;
+  let closest = Infinity;
   while (state.tick < TRIP_LIMIT && (ship.route.length || ship.vx || ship.vy || ship.spin)) {
     const last = ship.vx;
     step(state);
+    if (modules === starter) {
+      // Keep the last turn from driving back out of the landing area.
+      const gap = distance(ship.x, ship.y, goal.x, goal.y);
+      closest = Math.min(closest, gap);
+      expect(gap - closest).toBeLessThan(CELL);
+    }
     const powered = planOf(ship).thrusters.some(p => p.push);
     pushed ||= powered && ship.vx > last;
     braked ||= powered && ship.vx < last;

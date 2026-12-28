@@ -399,7 +399,7 @@ export interface OwnModuleView {
   drill?: { rock: RockId; x: number; y: number; cut: Progress } | null;
   /**
    * Paid fraction of full thrust (0 to 1) and the actual signed fraction of
-   * NOZZLE_LIMIT, clockwise positive in the module's local frame.
+   * the installed nozzle’s travel, clockwise positive in the module's local frame.
    */
   burn?: [push: number, swing: number];
   /** On guns: the heading it points at, on the hull (0 is where the hull faces), or absent. */
