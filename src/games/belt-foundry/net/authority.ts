@@ -241,7 +241,9 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || previousPlanner(rules) || !journal.length) return 0;
+  // Live 16.36 used this flight model and planner. Its orders lack a
+  // destination and replay unchanged without creating pickup reservations.
+  if (!checkpoint || !rules || rules === RULES || rules === '16.36' || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 
