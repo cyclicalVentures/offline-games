@@ -13,7 +13,7 @@
 // The owner can see when a bot may next pass through Command.
 export const CONTRACT = 27;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 45;
+export const RULES_VERSION = 46;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

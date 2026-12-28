@@ -7,7 +7,7 @@ import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
 import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
-import { withPorts44 } from '../core/ports';
+import { withPorts44, withPorts45 } from '../core/ports';
 import { withCrew42, type State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
 
@@ -105,6 +105,7 @@ export class Authority {
       const resume = () => underRules ? underRules(play) : play();
       const steering = () => rules <= 43 ? withSteering43(() => rules <= 42 ? withCrew42(state, resume) : resume()) : resume();
       if (rules <= 44) withPorts44(steering);
+      else if (rules === 45) withPorts45(steering);
       else steering();
     }
     if (replay) upgrade(state);
@@ -303,7 +304,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

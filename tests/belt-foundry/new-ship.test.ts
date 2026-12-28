@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PRICES, CELL, TURN, addStock, bomOf, inspect, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
-import { problems } from '../../src/games/belt-foundry/core/audit';
+import { portsOf, withPorts45 } from '../../src/games/belt-foundry/core/ports';
+import { Authority } from '../../src/games/belt-foundry/net/authority';
+import { MemoryStore } from '../../src/games/belt-foundry/net/store';
+import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { lockGap } from '../../src/games/belt-foundry/core/moves';
 import { perform } from '../../src/games/belt-foundry/core/orders';
@@ -32,17 +35,17 @@ const BOW: Placed[] = [
 const BLUEPRINTS = { bow: BOW, 'first ship': renew(UNARMED.modules) } as const;
 /** The first ship with one more storage room. Its ten bots bring the parts one after the other, so gaps stay open for long. */
 const yardOf = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
-function yard(cargo: Stock) {
-  const scene = new Scene();
+function yard(cargo: Stock, mode: 'warp' | 'colony') {
+  const scene = new Scene({ mode });
   const near = scene.ship(yardOf);
   Object.assign(near, { x: 0, y: 330 * CELL, heading: 0, collect: false });
   scene.give(near, addStock({ steel: 60, wire: 20 }, cargo));
   return { scene, state: scene.state, near };
 }
 const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: PRICES })), {} as Stock);
-function lay(modules: readonly Placed[], far: number, heading = 0) {
+function lay(modules: readonly Placed[], far: number, heading = 0, mode: 'warp' | 'colony' = 'warp') {
   expect(inspect(modules).operational).toBe(true);
-  const { state, near } = yard(billOf(modules));
+  const { state, near } = yard(billOf(modules), mode);
   expect(perform(state, 0, { type: 'buildShip', near: near.id, x: far * CELL, y: 330 * CELL, heading, blueprint: { name: 'New', modules: [...modules] } })).toMatchObject({ ok: true });
   return { state, near, fresh: hullsOf(state, 0).at(-1)! };
 }
@@ -79,5 +82,48 @@ describe('a new ship beside one that has everything for it', () => {
     const again = saved.hulls.find((h) => h.id === fresh.id)!;
     expect(saved.corps[0].bots.some((b) => b.home === again.id)).toBe(true);
     expect(build(saved, () => !again.ghosts.length)).toBe(true);
+  });
+});
+
+describe.each(['warp', 'colony'] as const)('%s exterior work on a new foundation', (mode) => {
+  it('delivers at the planned room before there is an airlock without entering Command', () => {
+    const { state, fresh } = lay(BOW, 36, 0, mode);
+    let hatch = false;
+    while (state.tick < 900 && !fresh.parts.some((p) => p.type === 'airlock')) {
+      step(state);
+      hatch ||= portsOf(fresh, state).some((p) => p.part.type === 'command');
+      if (fresh.commandReady) throw Error('Crossed Command during exterior work at tick ' + state.tick);
+    }
+    expect(hatch).toBe(true);
+    expect(portsOf(fresh, state).map((p) => p.part.type)).toContain('airlock');
+    expect(build(state, () => !fresh.ghosts.length)).toBe(true);
+    expect(fresh.foundation).toBe(false);
+  });
+
+  it('replays the 22.45 queue, then uses exterior deliveries after the last recorded tick', async () => {
+    const { state, fresh } = lay(BOW, 36, 0, mode);
+    const store = new MemoryStore();
+    const { match } = state;
+    withPorts45(() => {
+      while (state.tick < 300) step(state);
+    });
+    const tick = state.tick;
+    const checkpoint = JSON.stringify(state);
+    withPorts45(() => {
+      while (state.tick < tick + 120) step(state);
+    });
+    expect(fresh.commandReady).toBeGreaterThan(tick);
+    await store.commit(match, {
+      slot: { match, tick: state.tick, mode: 'solo', phase: 'playing', title: '', names: ['P0'], devices: [], updated: 0 },
+      checkpoint: { rules: '22.45', tick, state: checkpoint, after: 0, seats: [{ last: 0, receipts: [] }] },
+      journal: [{ n: 1, action: null, tick: state.tick }],
+    });
+    const host = await Authority.restore(store, match);
+    expect(hashOf(host.state)).toBe(hashOf(state));
+    const resumed = host.state.hulls.find((h) => h.id === fresh.id)!;
+    expect(build(host.state, () => !resumed.ghosts.length)).toBe(true);
+    expect(resumed.foundation).toBe(false);
+    await host.flush(true);
+    expect(hashOf((await Authority.restore(store, match)).state)).toBe(hashOf(host.state));
   });
 });
