@@ -10,7 +10,7 @@
     <link rel="modulepreload" crossorigin href="../assets/upgrades-Crw87w5W.js">
     <link rel="modulepreload" crossorigin href="../assets/visuals-gVJAdZdj.js">
     <link rel="modulepreload" crossorigin href="../assets/map-BelKR5xx.js">
-  <meta name="last-light-build" content="0.22.7-b20261228.0034"><meta name="last-light-scope" content="../"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
+  <meta name="last-light-build" content="0.22.8-b20261228.0058"><meta name="last-light-scope" content="../"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
 app-update .pwa-detail { flex:1; min-width:0; }
 app-update [role=status] { display:block; font: 500 13px/1.25 system-ui,sans-serif; overflow-wrap: anywhere; }
 app-update progress { display:block; width:100%; height:4px; margin-top:5px; accent-color:#ecb969; }
@@ -162,6 +162,7 @@ function versionLabel(version, built) {
     else set('checking','Offline copy ready. Checking for updates…','Check for updates',true);
   }
   function openGame(version, fallback = false) {
+    if (!recovery() && !document.dispatchEvent(new Event('offline-games-restart', { cancelable: true }))) return;
     if (!fallback) {
       try { sessionStorage.setItem(updatedKey,version); } catch { /* No storage permission required. */ }
     }
@@ -321,10 +322,13 @@ function versionLabel(version, built) {
       this.dataset.offlineReady = String(offlineCopy);
       const label = this.querySelector('[role=status]'), button = this.querySelector('button'), bar = this.querySelector('progress');
       const inMatch = status.phase === 'ready' && document.querySelector('.fl-game, .fl-interlude');
-      const message = inMatch ? status.text + ' Finish your match before restarting.' : status.text;
+      const paired = status.phase === 'ready' && document.documentElement.hasAttribute('data-wifi-lobby');
+      const away = paired && !document.querySelector('.game-library');
+      const message = inMatch ? status.text + ' Finish your match before restarting.' :
+        away ? status.text + ' Return to Games to restart with your lobby.' : status.text;
       if (label.textContent !== message) label.textContent = message;
       button.textContent = status.action;
-      button.disabled = status.busy;
+      button.disabled = status.busy || !!away;
       bar.hidden = status.phase !== 'downloading';
       if (!bar.hidden) { bar.max = status.total; bar.value = status.done; }
       if (recovery()) {
