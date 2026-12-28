@@ -1,0 +1,134 @@
+# Colony mode: can rivals build richer ships?
+
+A study on the separate branch `belt-foundry/colony-richer-rivals`, on top of the passenger branch `belt-foundry/colony-settlers` (`262d201`). Colony only. Nothing here
+is released, and the passenger branch does not wait for it.
+
+Kenneth: "Also the AI never ended up building fab III ... ending ship is quite basic", "Also it didn't even make a drill II or more than one drill I" and "Can't the AI be a bit more complex?"
+
+<!-- outcome -->
+<!-- /outcome -->
+
+## Why the ships are basic
+
+**1. The list was short.** Rivals chose from 28 fixed steps (`CHOICES` in `design.ts`), each with a fixed place on the ship. There was no Drill II, no third drill and no Fabricator III on it, and the
+second drill came only after more bunks. So Kenneth is right that they could not even think of most of this.
+
+**2. A Fabricator III cannot be had at all.** It takes 8 lattice, and no exchange offers any. Only the colony has some. The parts would cost about 6,700 credits, and a rival earns about 3,100 in a whole match of 30 minutes.
+
+**3. A longer list alone changes nothing, because the rest does not pay.** That is what most of this page is about.
+
+One thing did not turn out as reported. On the passenger branch every one of 44 rivals in 11 matches bought a second Drill I, half of them by minute 2 and the last one in minute 6. 37 of them still had it at the end. The other seven had lost it. I could not see
+Kenneth's match itself, so I do not know why no rival had one there.
+
+The look ahead of 600 seconds was not the reason either. The yard already counted what rooms bring until the end of the match and not until the end of the look. A test holds that now, with Kenneth's numbers: rooms for 400 credits that bring 75 a minute from
+the fifth minute on are worth +350 with 15 minutes left, −175 with 8, and −25 if only 10 minutes counted. Letting rivals think seven moves ahead instead of three changed their estimates by less than 1 %.
+
+## What is new on this branch
+
+- **Rivals think of 16 packages beside their plan** (`packages.ts`): one or two more Drills I, one or two Drills II, a Drill II with a bigger engine, Fabricator I, II and III, small and medium engines, passenger rooms with a
+  bigger engine, bunks, two kinds of storage, and a second gun with a second shield.
+- **They find places by themselves** (`places.ts`), on any ship: beside a corridor, with new corridor if it takes some, nothing in front of drills, guns, nozzles and airlocks, near the middle so that the ship still turns, and never where the passenger
+  rooms of the plan go. The same check that players have says whether the ship can be built.
+- **Power and bunks come along as needed.** Reactors while energy would be short, bunks while the drills would cut more than the bots bring in, three rooms at most.
+- **The same accounts as for everything else.** Parts at the offers of the moment, the time to fetch and build, less turning, more weight, energy, hands, what the exchanges still take, and the time that is left. Nothing is free and nothing is known that a player does not see.
+- **The plan comes first.** Only if none of its steps is worth it, a rival thinks about five packages, then about its plan again. With so many packages one always looks good by chance, so it takes only the best of all, if it brings a quarter of its price on top, and if it still does when
+  weighed a second time.
+- **The forecast of digging was measured anew**, with whole ships at real rocks. A Drill II was never in it before.
+
+Rooms that a rival found are saved by their names and places. Old saves need nothing new.
+
+## What limits a rival
+
+Where the time of four rivals goes in 30 minutes, seeds 1 to 3: 60 to 70 % flying, 14 to 31 % at a rock. Their drills cut 5 to 20 % of the time and their fabricators run 4 to 27 %; most of the rest the fabricators have nothing to make that sells.
+
+### Digging
+
+Units a second that whole ships bring in at a rock, three rocks each, in the real game:
+
+| Ship | Units a second |
+|---|---|
+| One Drill I | 1.4 |
+| Two | 1.6 to 2.2 |
+| Three | 1.8 to 2.5 |
+| Four | 2.5 to 3.3 |
+| Two and a Drill II, low at the back | 1.7 to 2.7 |
+| Two and a Drill II, in a good place, with bunks | 2.7 to 3.4 |
+| Two Drills II and one Drill I, with bunks | 4.4 to 5.4 |
+
+So a Drill II does dig. It fills the ship in a minute instead of three. But a trip is mostly flying, and what comes home has to be sold.
+
+### The market
+
+- After six minutes the exchanges take 3 more units of iron at a fair price and no silica, while rocks keep 250 to 585 units each.
+- A company with endless money and goods that took every trade with a profit got 22 to 27 credits a minute out of the whole market with Fabricator I goods. With Fabricator II goods it was 88, of which 52 was one contract for control units. A Fabricator III added 8.
+- A rival digs 17 to 45 units of ore a minute over a match. One Fabricator I works through 40 to 80. A better machine has nothing to do as long as the first one waits for ore, and it needs what the first one makes.
+
+## What each package is worth
+
+What rivals reckon at 51 saved moments of three matches, for all that could decide just then. "Pays" means 30 credits or more over the price until the end of the match.
+
+<!-- values -->
+| Rooms, once the second drill stands | Price | More a minute | Worth until the end: middle, best | Pays | Pays at half the price | Parts not to be had |
+|---|---|---|---|---|---|---|
+| Third Drill I | 274 | +8 | −211, +451 | 5 of 29 | 9 of 29 | 6 of 39 |
+| Third and fourth Drill I | 418 | +11 | −336, +442 | 3 of 20 | 5 of 20 | 15 of 39 |
+| Drill II | 770 | +35 | −358, +1,272 | 4 of 20 | 11 of 20 | 15 of 39 |
+| Two Drills II | – | – | – | – | – | 24 of 39, no place in the others |
+| Drill II and medium engine | 1,612 | +26 | −1,229, −344 | 0 of 17 | 2 of 17 | 18 of 39 |
+| One more Fabricator I | 258 | −5 | −338, +1,499 | 4 of 34 | 6 of 34 | 5 of 39 |
+| Fabricator II | 1,020 | −15 | −1,301, −285 | 0 of 22 | 1 of 22 | 17 of 39 |
+| Fabricator III | – | – | – | – | – | 39 of 39 |
+| Medium engine | 737 | +4 | −723, −269 | 0 of 19 | 1 of 19 | 16 of 39 |
+
+Prices are the middle of what the offers of the moment came to, with corridor, reactors and bunks. For this table drills could stand anywhere. In the game rivals keep the places of the passenger rooms free, and then a Drill II has no good place at about half of the moments.
+
+- **The first extra drill pays, the next one does not.** In minute 1 a second Drill I brings 49 to 120 credits a minute more, for about 820 credits with its bunks. A Drill II in its place would bring 107 to 147, for about 1,335. After that the market is the limit, and a third
+  drill brings 8.
+- **A Drill II takes trusses and motors.** A rival cannot make them with a Fabricator I, and at 15 of 39 moments nobody sells enough of them.
+- **A Fabricator II earns less than nothing.** It uses energy and hands, it has to be set up anew for each good, and there is hardly any ore left for it. With three times the demand for everything it paid at 1 of 22 moments, and at a quarter of its price also at 1 of 22.
+<!-- /values -->
+
+## Do rivals reckon right?
+
+<!-- forced -->
+<!-- /forced -->
+
+## The matches
+
+<!-- matches -->
+<!-- /matches -->
+
+## What did not work
+
+Per rival, against the passenger branch on the same seeds 1 to 6, 30 minutes. ± is two standard errors of the mean of the pairs, about a 95 % range.
+
+<!-- rejected -->
+| Version | Profit | People a match | Ships | Why not |
+|---|---|---|---|---|
+| Passenger branch | 3,142 | 19.7 | never more than two drills | |
+| Packages weighed together with the plan, seven moves ahead, digging as fast as in the lab | −381 ± 477 | 10.0 | third drill in 6 of 24, Drill II in 4 of 24 | Half the passengers. Money for a Drill II is not there for berths |
+| Plan first, digging as fast as in the lab | −233 ± 590 | 16.7 | 1.2 drills instead of 1.8 | They thought that one drill is enough |
+| Plan first, careful forecast, packages after every round | −238 ± 449 | 19.3 | nothing but one engine | Took what looked good by chance |
+| The same, and half the price of rooms still counts at the end | −362 ± 402 | 16.7 | no more drills either | Pays with money that is gone when the match is over |
+<!-- /rejected -->
+
+## Other ideas from the order
+
+- **An escort or a supply ship of its own.** A rival steers one ship, and so does everybody's planner. A second one needs a crew, reactor, engine and command room (about 1,500 credits) and a second pilot in the computer player. With the trades above it has nothing to carry that the first
+  ship cannot. Not built. A second gun and a second shield on the same ship are among the packages.
+- **Buying ingredients for idle fabricators.** Would bring about 6 credits a minute for each rival and about 100 once. Not built.
+
+## What would make richer ships worth it
+
+<!-- incentives -->
+<!-- /incentives -->
+
+## Limits
+
+<!-- limits -->
+<!-- /limits -->
+
+## Checks
+
+<!-- checks -->
+<!-- /checks -->

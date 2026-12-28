@@ -32,6 +32,14 @@ export const KNOBS: Record<string, (value: number) => void> = {
       for (const good of Object.keys(bom) as Good[]) bom[good] = Math.ceil((bom[good]! * n) / 100);
     }
   },
+  /** A Drill II of nothing but steel and wire, which a Fabricator I makes, for this share of its usual price in percent. */
+  plain: (n) => {
+    const bom: Stock = MODULES.bigDrill.bom;
+    const all = (Object.entries(bom) as [Good, number][]).reduce((sum, [good, k]) => sum + k * GOOD_INFO[good].reference, 0) * (n / 100);
+    for (const good of Object.keys(bom) as Good[]) delete bom[good];
+    bom.steel = Math.round((all * 0.7) / GOOD_INFO.steel.reference);
+    bom.wire = Math.round((all * 0.3) / GOOD_INFO.wire.reference);
+  },
   ore: (n) => {
     for (const maker of MAKERS as unknown as { stock: Stock; cash: number; capacity: number }[]) {
       const goods = Object.entries(maker.stock) as [Good, number][];
