@@ -512,9 +512,9 @@ function landed(list: readonly (readonly [number, number])[], before: number, n:
 }
 
 /** Cents for people in full health. While the colony waits for some, it offers more for each of the next ones. */
-function faresFor({ fares, climbs }: ColonyFacts, settled: number, n: number): number {
+function faresFor({ fares, climbs, replay35 }: ColonyFacts, settled: number, n: number): number {
   if (!fares.length) return 0;
-  return landed(fares, Math.max(0, settled), n) + Math.min(Math.max(0, -settled) * climbs, fares[0][0] * RISES) * n;
+  return landed(fares, Math.max(0, settled), n) + Math.min(Math.max(0, -settled) * climbs, fares[0][0] * (replay35 ? 1.2 : RISES)) * n;
 }
 
 /** Cents for everything aboard, if there is still time to sell it. */
@@ -623,7 +623,7 @@ export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'
   const { asks, ship, colony } = m.facts;
   const { care } = ship;
   /** It can only spend what it has. With less than for a full table it still goes, with a smaller one. */
-  let purse = m.facts.cash + n.cash;
+  let purse = care.replay35 ? Infinity : m.facts.cash + n.cash;
   // It asks the same again and again for people who all come aboard alike.
   const time = Math.ceil(way / 10) * 10;
   const trial = (share: number): Trial => {
@@ -642,12 +642,14 @@ export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'
   if (there < breath) return null;
   const drinks = (k: number) => cost(asks.water, n.bought[WATER], Math.max(0, k - (there - unsold(asks.water, n.bought[WATER])))) ?? Infinity;
   let water = Math.min(all.water, Math.floor(there));
-  if (drinks(water) > purse) water = breath;
-  purse -= drinks(water);
-  if (purse < 0) return null;
+  if (!care.replay35) {
+    if (drinks(water) > purse) water = breath;
+    purse -= drinks(water);
+    if (purse < 0) return null;
+  }
   const owned = n.have[FOOD] + (stored.food ?? 0);
   const most = Math.min(all.food, Math.floor(owned + unsold(asks.food, n.bought[FOOD])));
-  let best = Math.min(most, Math.floor(owned)),
+  let best = care.replay35 ? most : Math.min(most, Math.floor(owned)),
     pays = -Infinity;
   for (const share of [1, 0.5, 0]) {
     const food = Math.ceil(most * share);
@@ -837,7 +839,7 @@ export function plan(m: Model, pace: number, { doing, from = root(m), depth: dee
     front = spreadOut(next, width, from.acts.length);
   }
   // If it takes its time to be worth more than anything brings, a short errand for nothing would look best and it would never leave.
-  if (best && best.score < 0 && quick) best = quick;
+  if (!m.facts.ship.care.replay35 && best && best.score < 0 && quick) best = quick;
   // Nothing is better than something that brings nothing.
   return best && best.gain > 0 ? { ...best, held } : null;
 }

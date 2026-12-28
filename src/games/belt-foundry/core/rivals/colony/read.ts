@@ -38,7 +38,7 @@ const GUESS_FARES: Ladder = [[11_000, 4], [9_500, 6], [8_000, 10]];
 
 const defOf = (type: Placed['type']) => MODULES[type] as ModuleDef;
 /** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building, which it has to work out how it flies. */
-export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load)): Craft {
+export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load), replay35 = false): Craft {
   let bots = 0,
     posts = 0,
     watch = 0,
@@ -92,7 +92,7 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
   return {
     x: at.x,
     y: at.y,
-    handling: flying(flight(0)),
+    handling: flying(flight(replay35 ? breath : 0)),
     laden: flying(flight(breath)),
     load,
     slots,
@@ -100,7 +100,7 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     cuts: drills * DRILL * power,
     carries,
     fabs: power < 1 ? fabs.slice(0, Math.max(1, Math.round(fabs.length * power))) : fabs,
-    care,
+    care: replay35 ? { ...care, replay35 } : care,
   };
 }
 /** No ship is so short of energy that it does not get anywhere. */
@@ -123,11 +123,11 @@ function flies(modules: readonly Placed[], load: number): Handling {
 }
 const standing = (ship: OwnShipView): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && m.on);
 
-export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, keeps, lacks }: Pick<Facts, 'keeps' | 'lacks'> & { stock: Stock }, left: number): Facts {
+export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, keeps, lacks, replay35 }: Pick<Facts, 'keeps' | 'lacks'> & { stock: Stock; replay35?: boolean }, left: number): Facts {
   const { me, map, market, tick } = view;
   const load = GOODS.reduce((n, g) => n + (ship.cargo.stock[g] ?? 0), 0);
   // Not how it flies at this moment, for its engines may just be waiting for energy.
-  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship);
+  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship, undefined, replay35);
   const book = (side: 'bids' | 'asks') => Object.fromEntries(GOODS.map((g) => [g, market[g][side].map(([price, qty]) => [price, qty] as const)])) as unknown as Record<Good, Ladder>;
   const racing = Object.values(view.corps).filter((c) => !c.conceded).length || 1;
   const deals = Object.values(view.news).flatMap((n): Deal[] =>
@@ -149,7 +149,7 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, k
     bids: book('bids'),
     asks: book('asks'),
     promises: deals,
-    colony: colonyOf(view),
+    colony: colonyOf(view, replay35),
     buys: (mind.colony.later[CARGO] ?? 0) <= tick,
     party: partyOf(Object.values(view.colony?.people ?? {}).filter((p) => p.berth?.ship === mind.ship && (p.state === 'aboard' || p.state === 'boarding'))),
     lost: lostIn(view, mind, ship),
@@ -177,7 +177,7 @@ function climb(fares: Ladder): number {
   }
   return 0;
 }
-function colonyOf(view: View): ColonyFacts | null {
+function colonyOf(view: View, replay35 = false): ColonyFacts | null {
   if (!view.colony) return null;
   const { station, town } = view.colony;
   const { x, y } = view.map.stations[station];
@@ -186,7 +186,7 @@ function colonyOf(view: View): ColonyFacts | null {
   const pays = fares.length || !opens ? fares : GUESS_FARES;
   const others = Object.entries(town.brought).reduce((n, [seat, k]) => n + (Number(seat) === view.seat ? 0 : k), 0);
   const grows = Math.max(0, GROWS - others / Math.max(TELLS, (view.tick - OPENS) / 10));
-  return { x, y, reach: BESIDE, bids, asks, fares: pays, climbs: climb(pays), grows, opens, walks: WALKS, ...(SUPPLY.foresees && { needs: needsOf(view) }) };
+  return { ...(replay35 && { replay35 }), x, y, reach: BESIDE, bids, asks, fares: pays, climbs: climb(pays), grows, opens, walks: WALKS, ...(SUPPLY.foresees && { needs: needsOf(view) }) };
 }
 /** Minutes until bots at the airlock have put down what they are to carry in. */
 const CARRIED = 0.5;

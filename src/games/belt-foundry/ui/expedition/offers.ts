@@ -88,7 +88,7 @@ export function settlement(v: View, interactive = true) {
   const town = v.colony!.town;
   const { farms, healthy, homes, short, wanted, population, works } = town;
   const waiting = exchangesOf(v).map((_, i) => stationName(v, i) + ' · ' + fmt(v.colony!.waiting[i].count) + ' waiting');
-  return `<div class="row"><strong>${fmt(population)} settlers</strong><span>${credits(town.cash)}</span></div>
+  return `<div class="row"><strong>${fmt(population)} ${population === 1 ? 'settler' : 'settlers'}</strong><span>${credits(town.cash)}</span></div>
     <div class="row"><span>Target ${fmt(wanted)}</span><b>${wanted > population ? fmt(wanted - population) + ' short' : 'No shortfall'}</b></div>
     ${fares(town.quotes.fares)}
     <small>${waiting.join(' · ')}</small>

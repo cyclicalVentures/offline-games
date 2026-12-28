@@ -106,7 +106,7 @@ export function tripMatch({ file, seats = 1, seat = 0 }: { file?: string; seats?
     park(state, h, 0);
     h.y += (i % 2 ? -1 : 1) * (planOf(express).radius + planOf(h).radius + 10 * CELL);
   });
-  // What ten settlers make in a few minutes. Nobody lives there yet.
+  // What ten settlers make in a few minutes. The first resident has no supply of this yet.
   endow(state, { lattice: 5 });
   // Bots bring water to the generators, and the reactors charge.
   for (let i = 0; i < 300; i++) step(state);

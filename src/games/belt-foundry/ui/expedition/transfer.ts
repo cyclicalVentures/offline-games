@@ -264,7 +264,7 @@ export class TransferPlan {
         ${fares(tiers)}
         ${stale ? '<p class="coral">The passenger list changed. Clear your selection and choose again.</p>' :
           fare ? `<b>Estimated payout · ${credits(fare.total)}</b>` :
-          this.selected.size ? `<p class="coral">The colony has fares for ${total(tiers)} people. Select fewer passengers.</p>` : ''}
+          this.selected.size ? `<p class="coral">The colony has fares for ${total(tiers)} ${total(tiers) === 1 ? 'person' : 'people'}. Select fewer passengers.</p>` : ''}
         ${leaving ? button('recall', 'Recall passengers · ' + leaving, 'back') : ''}
         ${aboard.map(({ id, person: p }) => `<button data-do="traveller:${id}" class="row person" aria-pressed="${this.selected.has(id)}">
           <span>${esc(personName(p.looks))}</span>${this.selected.has(id) ? icon('check') : ''}

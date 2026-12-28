@@ -1886,7 +1886,7 @@ export class Bridge {
             title: stationName(v, station),
             body: `<b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>
         ${directTrip(v, s, station)}
-        <p>${population} people live there, ${healthy} of them fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>Out of ${esc(short.map((g) => GOOD_INFO[g].name.toLowerCase()).join(', '))}.</p>` : ''}`,
+        <p>${population === 1 ? '1 person lives' : population + ' people live'} there. ${healthy} fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>Out of ${esc(short.map((g) => GOOD_INFO[g].name.toLowerCase()).join(', '))}.</p>` : ''}`,
             foot: button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
               button('transfer:colony', 'Colony', 'trade', s.near.station === station ? 'go' : ''),
           };

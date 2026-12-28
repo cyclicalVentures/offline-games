@@ -24,7 +24,7 @@ import { runTraders } from './traders';
 import { runWorld } from './world';
 
 /** Moves the whole match on by one tick. */
-export function step(state: State) {
+export function step(state: State, replay35 = false) {
   if (state.result) return;
   state.tick++;
   countPosts(state);
@@ -46,7 +46,7 @@ export function step(state: State) {
   if (state.colony) runColony(state, state.colony);
   if (!state.practice) {
     runTraders(state);
-    runRivals(state);
+    runRivals(state, replay35);
   }
   forsake(state);
   runRelief(state);

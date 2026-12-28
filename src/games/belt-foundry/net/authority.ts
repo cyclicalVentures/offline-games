@@ -14,8 +14,10 @@ const MARK = 10;
 const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
-// Only the immediately preceding logistics rules have a compatible replay path.
+// Both prior builds used the same Colony planner. Only the earlier one
+// also needs the pre-logistics crew rules while replaying the journal.
 const PRE_LOGISTICS = '15.34';
+const previousPlanner = (rules: string) => rules === PRE_LOGISTICS || rules === '16.35';
 /** Matches of 0.15 with a bigger thruster are marked `10b.`, so that older versions leave them alone. */
 const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 /** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
@@ -64,7 +66,9 @@ export class Authority {
     openOlder(state, rules);
     // Leave schema 15 in place only for this synchronous replay. The first
     // flush writes a full copy under the new rules before any new journal.
-    const replay = rulesOf(checkpoint) === PRE_LOGISTICS;
+    const savedRules = rulesOf(checkpoint)!;
+    const replay = savedRules === PRE_LOGISTICS;
+    const oldPlanner = previousPlanner(savedRules);
     if (!replay) upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
@@ -74,7 +78,7 @@ export class Authority {
     if (old) authority.entry = journal.at(-1)!.n;
     // The same steps and commands in the same order lead to the same match.
     else for (const { n, tick, action } of journal) {
-      while (state.tick < tick) step(state);
+      while (state.tick < tick) step(state, oldPlanner);
       if (action) {
         const { envelope, receipt } = action;
         const again = authority.apply(envelope);
@@ -237,7 +241,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === PRE_LOGISTICS || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 
