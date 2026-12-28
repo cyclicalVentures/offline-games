@@ -197,7 +197,7 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
     expect(hashOf(again)).toBe(hashOf(game.state));
   }, 60_000);
 
-  it.each(['16.36', '18.38'])('finishes a journal of rules %s as the rivals of that time did, and only then knows better', async (rules) => {
+  it.each(['16.36', '18.38', '19.38'])('finishes a journal of rules %s as the rivals of that time did, and only then knows better', async (rules) => {
     const { state } = rival({ mode, chosen: ['more bunks'], cargo: { steel: 20 } });
     state.schema = Number(rules.split('.')[0]);
     const { match, tick } = state;

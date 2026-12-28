@@ -20,9 +20,9 @@ export const RULES = SCHEMA + '.' + RULES_VERSION;
 // also needs the pre-logistics crew rules while replaying the journal.
 const PRE_LOGISTICS = '15.34';
 const previousPlanner = (rules: string) => rules === PRE_LOGISTICS || rules === '16.35';
-// These two differ from today only in what rivals do without an airlock.
+// These differ from today only in what rivals do without an airlock. 19.38 also counts what a ship makes and uses, which changes nothing else.
 // Orders of 16.36 lack a destination and replay unchanged without creating pickup reservations.
-const previousRivals = (rules: string) => rules === '16.36' || rules === '18.38';
+const previousRivals = (rules: string) => rules === '16.36' || rules === '18.38' || rules === '19.38';
 /** Matches of 0.15 with a bigger thruster are marked `10b.`, so that older versions leave them alone. */
 const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 /** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
