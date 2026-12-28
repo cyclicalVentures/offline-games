@@ -16,6 +16,7 @@ export * from './view';
 export * from './colony';
 export * from './bots';
 export * from './supply';
+export * from './shut';
 export * from './zones';
 export * from './quasar';
 export * from './aim';

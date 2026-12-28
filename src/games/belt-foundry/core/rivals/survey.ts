@@ -86,9 +86,15 @@ export interface Mind {
   picked: number;
   /** What it brought to a station to sell although it has a use for it later on. */
   offers?: Stock;
+  /** Flights to an exchange in a row that did not get it alongside. Not there without any. */
+  missed?: number;
+  /** When a room last came apart for the sake of its airlock. Not there without one. */
+  apart?: number;
   /** Orders it can still give. */
   purse: Purse;
 }
+/** After so many of those it thinks of something else for as many ticks. Trying again at every look would never end. */
+export const MISSES = { most: 3, rest: 600 };
 export const newMind = (): Mind => ({
   brain: 2,
   ship: 0,
@@ -124,6 +130,8 @@ export const newMind = (): Mind => ({
 
 /** What it knows when it decides. */
 export interface Survey {
+  /** Only while replaying saved orders. Never part of a view or a saved mind. */
+  replay38?: boolean;
   difficulty?: RivalDifficulty;
   view: View;
   mind: Mind;

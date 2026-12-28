@@ -168,7 +168,7 @@ const STUCK = 300;
  * Then it puts off everything else that is planned, so that nothing goes there, and takes parts off that hold what it
  * lacks, one at a time. Null as long as there is no call for that.
  */
-export function strip({ view, mind, ship, id, stock }: Survey): Command[] | null {
+export function strip({ view, mind, ship, id, stock, replay38 }: Survey): Command[] | null {
   const ghosts = Object.values(ship.ghosts);
   const short = (Object.keys(ship.shortfall) as Good[]).filter((g) => ship.shortfall[g] && !stock[g]);
   const stands = ship.still && ship.activity.startsWith('no') && short.length > 0 && ghosts.some((m) => MOVES.has(m.type));
@@ -176,7 +176,8 @@ export function strip({ view, mind, ship, id, stock }: Survey): Command[] | null
   else mind.stuck ||= view.tick;
   if (!stands || view.tick - mind.stuck! < STUCK) return null;
   const all = designOf(ship);
-  const needed = all.filter((m) => !ship.ghosts[m.id!] || MOVES.has(m.type));
+  // Without an airlock in its plans no other room may be taken apart.
+  const needed = all.filter((m) => !ship.ghosts[m.id!] || MOVES.has(m.type) || (!replay38 && m.type === 'airlock'));
   if (needed.length < all.length) return inspect(needed, view.project).buildable ? [{ type: 'refit', ship: id, modules: needed }] : null;
   if (Object.values(ship.modules).some((m) => m.leaving)) return [];
   for (const type of PARTS)

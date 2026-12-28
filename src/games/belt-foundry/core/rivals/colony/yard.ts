@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock } from '../../../shared';
+import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, isShut, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
 import { CHOICES, OPTIONS, billOf, bundle, optionBy, planOf, shipOf } from './design';
@@ -300,6 +300,7 @@ function modelOf({ mind, ship, done, fit }: ColonySurvey, facts: Facts, program:
 /** Whether everything for the next of its rooms is aboard or at the station where it has them built. */
 export function isReady(s: ColonySurvey): boolean {
   const { view, mind, steps, ship } = s;
+  if (!s.replay38 && isShut(ship)) return false;
   const [next] = steps;
   // A repair or an unfinished room can be the only reason to fly back.
   if (!next || next.step.name === 'supplies') return false;
@@ -378,12 +379,8 @@ export function shop(s: ColonySurvey): Command[] {
 /** Below this share of its strength in percent a room does not work, what rivals give up for an airlock, least important first. */
 const SOUND = 30;
 const SPARES: readonly ModuleType[] = ['plating', 'wedge', 'bathroom', 'cannon', 'shield', 'cafeteria', 'beam', 'drill'];
-/**
- * Its last airlock is shot to pieces, and what it takes to mend it is not aboard. It could lie beside an exchange for ever, for nothing comes
- * in any other way. So it puts off what is still to be built and takes a room apart that holds what it lacks. Null as long as there is no
- * call for that.
- */
-export function unlock({ view, ship, id, stock }: ColonySurvey): Command[] | null {
+/** Only while replaying orders from before `unlock` in `../shut.ts`. It did not know about a second set of quarters, full holds or a plan that is gone. */
+export function unlock38({ view, ship, id, stock }: ColonySurvey): Command[] | null {
   const rooms = Object.values(ship.modules);
   if (!ship.still || rooms.some((m) => m.type === 'airlock' && m.health >= SOUND)) return null;
   const short = (Object.keys(bomOf('airlock', view.project)) as Good[]).filter((g) => ship.shortfall[g] && !stock[g]);
