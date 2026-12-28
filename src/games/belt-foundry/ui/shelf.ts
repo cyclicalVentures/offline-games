@@ -1,4 +1,6 @@
-import { MAX_NAME, boundsOf, type Placed } from '../shared';
+import { CELL, MAX_NAME, boundsOf, inspect, type GameMode, type Placed } from '../shared';
+import { exampleDraft, examplesFor } from './examples';
+import { contents } from './presentation';
 import { incompatible } from './expedition/planning';
 import type { Editor } from './editor';
 import { cleanName, designs, dropDesign, freeName, newId, readDesign, writeDesign, type Design } from './designs';
@@ -38,6 +40,23 @@ export function summary(pieces: Placed[]) {
   const size = pieces.length + (pieces.length === 1 ? ' room' : ' rooms');
   return `<small>${report.mobile ? 'Ship' : 'Station'} · ${size}</small>${problem ? `<small class="coral">Not finished. ${esc(problem)}</small>` : ''}`;
 }
+/** Only copies enter the editor. No save, delete or build actions on an original. */
+export function exampleCards(mode?: GameMode) {
+  const ships = examplesFor(mode);
+  return `<h3>Example ships · ${ships.length}</h3><small>Tap to edit a copy. Building costs the materials shown.</small>` +
+    ships.map(({ key, name, note, pieces }) => {
+      const { bom, bots, output, handling } = inspect(pieces);
+      return `<div class="design example" data-key="example-${key}">
+        <button type="button" class="plain" data-do="example:${key}">
+          ${picture('example/' + key, pieces)}
+          <span><b>${esc(name)}${key === 'shuttle' ? ' · Colony only' : ''}</b>
+          <small>${esc(note)}</small>
+          <small class="sky">${bots} bots · ${output} energy/s · ${(handling.speed / CELL).toFixed(1)} cells/s max empty</small>
+          <small class="gold">Cost · ${esc(contents(bom))}</small></span>
+        </button></div>`;
+    }).join('');
+}
+
 /** One design in a list. The first tap on the bin asks, the second one deletes. */
 export function card(d: Omit<Design, 'updated'> & { updated?: number }, asking: boolean, note = '') {
   return asking
@@ -86,6 +105,11 @@ export class Shelf {
     const all = designs();
     const mine = all.find((d) => d.id === e.plan.design);
     const { problem } = validate(renew(e.pieces), 'design');
+    const saved = all
+      .filter((d) => !home || d !== mine)
+      .map((d) => card(d, this.asking === d.id, incompatible(home ? undefined : e.mode, d.pieces)))
+      .join('');
+    const examples = !home && e.kind === 'ship' ? exampleCards(e.mode) : '';
     return `<label class="design-name">Name<input name="designName" maxlength="${MAX_NAME}" autocomplete="off" value="${esc(this.name)}"></label>
       <div class="actions">${
         home
@@ -95,13 +119,8 @@ export class Shelf {
       }</div>
       <div role="alert">${esc(this.problem)}</div>
       ${problem ? `<small>Not finished. ${esc(problem)} You can still save it.</small>` : ''}
-      <h3>Open blueprint</h3>
-      ${
-        all
-          .filter((d) => !home || d !== mine)
-          .map((d) => card(d, this.asking === d.id, incompatible(e.mode, d.pieces)))
-          .join('') || '<p>No other blueprint saved yet.</p>'
-      }
+      ${saved ? `<h3>Saved on this phone</h3>${saved}` : examples ? '' : '<p>No other blueprint saved yet.</p>'}
+      ${examples}
       <small>Blueprints stay on this phone. Each match has its own set of rooms.</small>`;
   }
   /** Returns what to tell the player. Undefined means that the key is not for the shelf. */
@@ -120,10 +139,14 @@ export class Shelf {
         this.name = e.plan.name;
         return { note: `Saved “${saved.name}” on this phone.`, close: true };
       }
+      if (key === 'example' && !home && e.kind === 'ship') {
+        const copy = exampleDraft(arg, e.mode);
+        return copy ? { note: '', close: true, open: copy } : { note: 'Unavailable in this match.' };
+      }
       if (key === 'openDesign') {
         const design = readDesign(arg);
         if (design) {
-          const reason = incompatible(e.mode, design.pieces);
+          const reason = incompatible(home ? undefined : e.mode, design.pieces);
           if (reason) {
             this.problem = reason;
             return { note: reason };

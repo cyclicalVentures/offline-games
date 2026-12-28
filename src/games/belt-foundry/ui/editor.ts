@@ -1,5 +1,6 @@
 import {
   BLUEPRINTS,
+  COLONY_MODULES,
   PRICES,
   GRID_MIN,
   GRID_MAX,
@@ -157,10 +158,11 @@ export class Editor {
   private get chosen(): ReadonlySet<Piece> {
     return this.select ? this.group : new Set(this.choice && [this.choice]);
   }
-  /** The ship that is edited or builds. A design outside of a match has none. */
+  private readonly workshopMode?: GameMode;
   get mode() {
-    return this.view?.mode;
+    return this.view?.mode ?? this.workshopMode;
   }
+  /** The ship that is edited or builds. A design outside of a match has none. */
   get ship() {
     const ship = this.view?.ships[this.id];
     return ship?.own ? ship : undefined;
@@ -176,6 +178,8 @@ export class Editor {
     design?: Pick<Design, 'id' | 'name'> & Partial<Design>,
   ) {
     this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship, view?.mode));
+    // Standalone copies of passenger ships need the living-room catalogue too.
+    if (!view && this.plan.pieces.some((p) => COLONY_MODULES.includes(p.type))) this.workshopMode = 'colony';
     if (design) this.plan.design = design.id;
     this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
     el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div><i class="brush-ring" hidden></i></div>`;
@@ -186,7 +190,7 @@ export class Editor {
     this.holding = dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
     this.observer = new ResizeObserver(() => this.camera());
     this.observer.observe(this.canvas);
-    if (preferred) for (const key of pathTo(preferred.type, foldersIn(view?.mode ?? 'warp'))) opened.add(key);
+    if (preferred) for (const key of pathTo(preferred.type, foldersIn(this.mode ?? 'warp'))) opened.add(key);
     this.refresh(view);
     this.fit();
     if (preferred) this.pickPart(preferred.type, false);
@@ -704,7 +708,7 @@ export class Editor {
     const treeKey = [...opened, ghost?.type, view?.project.variant, JSON.stringify(spare)].join('/');
     if (treeKey !== this.treeKey) {
       this.treeKey = treeKey;
-      paint(this.el.querySelector('aside')!, tree(view ?? HOME, opened, ghost?.type, spare));
+      paint(this.el.querySelector('aside')!, tree(view ?? { ...HOME, mode: this.mode }, opened, ghost?.type, spare));
     }
     const missing = this.missing;
     const home = this.kind === 'design',
