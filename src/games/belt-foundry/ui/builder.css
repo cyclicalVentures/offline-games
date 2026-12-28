@@ -435,6 +435,21 @@
 .bf .design small {
   line-height: 1.2;
 }
+.bf .design.example {
+  flex: none;
+}
+.bf .design.example > button:first-child:not([title]) {
+  padding-block: 8px;
+  white-space: normal;
+}
+.bf .design.example img {
+  width: clamp(64px, 13vw, 88px);
+  height: auto;
+}
+.bf .design.example small {
+  font-weight: 500;
+  text-wrap: pretty;
+}
 .bf .design-name {
   display: flex;
   align-items: center;
