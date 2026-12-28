@@ -91,6 +91,18 @@ Prices are the middle of what the offers of the moment came to, with corridor, r
 ## Do rivals reckon right?
 
 <!-- forced -->
+Yes, as far as these matches can say. All four rivals were made to buy the rooms, with their own money and as soon as they had it, on seeds 1 to 3. They are compared with the same companies that chose for themselves (3,640 credits a rival).
+
+| Made to buy | Built it | A rival that built it, against the same company | All rivals of a match | People a match |
+|---|---|---|---|---|
+| A Drill II first, instead of the second Drill I | 11 of 12, minute 3.3 to 8.9 | −942 | −896 ± 937 | 18.7, was 18.7 |
+| A Drill II in minute 6 | 2 of 12, minute 9.8 and 11.8 | −1,970 | −757 ± 823 | 16.0 |
+| A Fabricator II in minute 6 | 7 of 12, minute 9.7 to 13.8 | −1,136 | −262 ± 733 | 14.7 |
+
+- With the Drill II first, a rival sold goods for 5,820 credits instead of 5,008, and spent 4,624 instead of 3,442. So it does earn more, but less than it costs. Rivals had reckoned with a gain, so they are too hopeful about it and not too careful.
+- With the Fabricator II it was 5,888 sold and 4,219 spent.
+- The others could not get the parts, or had no place for the room.
+- This is only 12 companies each, and one company is easily 1,500 credits better or worse from match to match. The direction is the same everywhere, the size is not certain.
 <!-- /forced -->
 
 ## The matches
