@@ -3,7 +3,7 @@ import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
-import { step } from '../core/step';
+import { replayStep35, step } from '../core/step';
 import type { State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
 
@@ -61,14 +61,14 @@ export class Authority {
     const { slot, checkpoint, journal } = row;
     const problem = problemOf(row);
     if (problem) throw Error(problem);
-    const rules = Number(rulesOf(checkpoint)!.split('.')[1]);
+    const savedRules = rulesOf(checkpoint)!;
+    const rules = Number(savedRules.split('.')[1]);
     const state = JSON.parse(keepSizes(checkpoint.state, rules)) as State;
     openOlder(state, rules);
     // Leave schema 15 in place only for this synchronous replay. The first
     // flush writes a full copy under the new rules before any new journal.
-    const savedRules = rulesOf(checkpoint)!;
     const replay = savedRules === PRE_LOGISTICS;
-    const oldPlanner = previousPlanner(savedRules);
+    const advance = previousPlanner(savedRules) ? replayStep35 : step;
     if (!replay) upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
@@ -78,7 +78,7 @@ export class Authority {
     if (old) authority.entry = journal.at(-1)!.n;
     // The same steps and commands in the same order lead to the same match.
     else for (const { n, tick, action } of journal) {
-      while (state.tick < tick) step(state, oldPlanner);
+      while (state.tick < tick) advance(state);
       if (action) {
         const { envelope, receipt } = action;
         const again = authority.apply(envelope);

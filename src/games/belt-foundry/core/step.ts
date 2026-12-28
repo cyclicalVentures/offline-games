@@ -24,7 +24,16 @@ import { runTraders } from './traders';
 import { runWorld } from './world';
 
 /** Moves the whole match on by one tick. */
-export function step(state: State, replay35 = false) {
+export function step(state: State) {
+  advance(state, false);
+}
+
+/** Only for finishing a saved journal under the previous Colony planner. */
+export function replayStep35(state: State) {
+  advance(state, true);
+}
+
+function advance(state: State, replay35: boolean) {
   if (state.result) return;
   state.tick++;
   countPosts(state);
