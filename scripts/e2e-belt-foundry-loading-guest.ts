@@ -30,6 +30,8 @@ try {
       await guest.waitForFunction(() => !!window.beltTable.view.me.transfers[1]?.carried.wire);
       assert.equal(await host.evaluate(() => window.beltTable.view.me.purchases), undefined);
       await guest.waitForFunction(() => window.beltTable.view.me.purchases?.[1]?.status === 'Waiting for space');
+      await tap(guest, 'showOrders');
+      await guest.locator('.paid-load', { hasText: 'Waiting for space' }).waitFor();
       await shot(guest, mode + '-waiting-for-space');
       for (const key of ['leaveMarket', 'ships', 'choose:' + b.id]) await tap(guest, key);
       assert.match(await action(guest, 'ships').innerText(), /Factory B/);

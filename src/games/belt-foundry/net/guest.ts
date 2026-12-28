@@ -233,6 +233,7 @@ export class GuestSession implements BeltSession {
           presence: 'here',
         },
       ],
+      ...(table?.lobby.recording && { recording: true }),
       options: table?.lobby.options ?? DEFAULT_OPTIONS,
       canStart: false,
     };
@@ -345,7 +346,7 @@ export class GuestSession implements BeltSession {
   }
   private introduce() {
     this.asked = this.device.clock.now();
-    this.say({ t: 'hello', token: this.token, version: VERSION, name: this.name });
+    this.say({ t: 'hello', debugNotice: true, token: this.token, version: VERSION, name: this.name });
   }
   private say(message: GuestMessage) {
     if (!this.line?.up) return;

@@ -162,6 +162,13 @@ class PhoneLine implements Line {
     return this.channel?.bufferedAmount ?? 0;
   }
 
+  async gameStats() {
+    const pc = this.phone.pc;
+    if (!this.up || !pc?.getStats) return;
+    const report = await pc.getStats();
+    if (this.up && this.phone.pc === pc) return report;
+  }
+
   private follow() {
     const { phone } = this;
     if (phone.channel && phone.channel !== this.channel) this.attach(phone.channel);

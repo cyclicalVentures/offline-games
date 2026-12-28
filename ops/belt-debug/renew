@@ -1,0 +1,14 @@
+#!/bin/sh
+# Executed only by the root oneshot. Stay within this node's issued DNS name.
+set -eu
+umask 077
+cd /etc/belt-debug
+host=$(cat hostname)
+if test -s tls.key && openssl x509 -checkend 1209600 -noout -in tls.crt; then exit 0; fi
+tailscale cert --min-validity=360h --cert-file=next.crt --key-file=next.key "$host"
+openssl verify -verify_hostname "$host" -untrusted next.crt next.crt
+test "$(openssl x509 -in next.crt -pubkey -noout)" = "$(openssl pkey -in next.key -pubout)"
+chmod 0600 next.crt next.key
+mv -f next.key tls.key
+mv -f next.crt tls.crt
+systemctl try-restart belt-debug.service

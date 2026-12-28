@@ -142,8 +142,8 @@ try {
   await snap('budget');
   await key('submit');
   await p
-    .locator('.toast')
-    .filter({ hasText: /2 unfilled.*budget/i })
+    .locator('.trade-result [role=status]')
+    .filter({ hasText: /Partial.*budget/i })
     .waitFor();
   await snap('fill');
   const after = await p.evaluate(() => window.watchBelt.view);

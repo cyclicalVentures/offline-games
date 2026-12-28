@@ -3,7 +3,7 @@ import { bag, pour, total } from './bag';
 import { settingOf } from './changeover';
 import { blast, goAlong, putOut, strand, takeAir } from './colony/survivors';
 import { letGo } from './crew';
-import { record } from './events';
+import { observedHealth, record } from './events';
 import {
   asPlaced,
   cellNumbers,
@@ -38,7 +38,9 @@ function shed(all: number, part: Part): number {
 export function hurt(state: State, hull: Hull, part: Part, damage: number, at: Cell, by?: number) {
   const worked = sound(part);
   countHit(state, hull.owner, by, Math.min(part.hp, damage));
+  const oldHp = part.hp;
   part.hp = Math.max(0, part.hp - damage);
+  observedHealth(state,hull,part,oldHp,at,by);
   if (!part.hp) {
     shatter(state, hull, part, at, by);
     return;

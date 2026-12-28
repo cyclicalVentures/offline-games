@@ -1,6 +1,7 @@
 import { BARREL, LIFE, TICK_RATE, ticks } from '../../shared';
 import { defOf, planOf, sip, sound } from '../hull';
 import type { Hull, Part, State } from '../state';
+import { recordGoods } from '../throughput';
 import { WATER } from './folk';
 import type { Person } from './state';
 
@@ -14,11 +15,12 @@ export const madeFor = (hull: Hull) => planOf(hull).airs.reduce((n, part) => n +
 export const roomForAir = (hull: Hull) => madeFor(hull) * ticks(LIFE.reserve);
 
 /** Opens a barrel when the open one does not have that much left. From then on it is gone from the goods of the match. */
-export function pourOut(state: State, part: Part, shares: number): boolean {
+export function pourOut(state: State, hull: Hull, part: Part, shares: number): boolean {
   const room = part.room!;
   while (room.opened < shares && part.input![WATER] > 0) {
     part.input![WATER]--;
     state.ledger.consumed[WATER]++;
+    recordGoods(state, hull, 'used', WATER, 1);
     room.opened += BARREL;
   }
   if (room.opened < shares) return false;
@@ -40,7 +42,7 @@ export function breathe(state: State, hull: Hull, people: readonly Person[]): Re
     const room = part.room!;
     const { people: most, use } = defOf(part).air!;
     let n = wanted && makesAir(part) ? Math.min(most, wanted) : 0;
-    while (n && !pourOut(state, part, n * waterOf(part))) n--;
+    while (n && !pourOut(state, hull, part, n * waterOf(part))) n--;
     if (n) sip(state, hull, part, n * use);
     if (n !== (room.making ?? 0)) room.making = n;
     wanted -= n;

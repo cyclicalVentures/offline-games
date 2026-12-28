@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -I
+"""One authorized filesystem read. Receipt ID on stdin and verified gzip on stdout."""
+import gzip
+import hashlib
+import os
+import re
+import stat
+import sys
+
+def fetch():
+    if len(sys.argv) != 1 or sys.stdout.isatty():
+        raise ValueError()
+    line = sys.stdin.buffer.read(66)
+    if not re.fullmatch(rb'[0-9a-f]{64}\n?', line):
+        raise ValueError()
+    key = line.strip().decode('ascii')
+    directory = os.open('/var/lib/belt-debug', os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    meta = os.fstat(directory)
+    if meta.st_uid != os.geteuid() or stat.S_IMODE(meta.st_mode) != 0o700:
+        raise ValueError()
+    fd = os.open(key + '.ndjson.gz', os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as f:
+        row = os.fstat(fd)
+        if not (stat.S_ISREG(row.st_mode) and row.st_uid == meta.st_uid and
+                stat.S_IMODE(row.st_mode) == 0o600 and row.st_size <= 25_000_000):
+            raise ValueError()
+        with gzip.GzipFile(fileobj=f) as packed:
+            raw = packed.read(25_000_001)
+        if len(raw) > 25_000_000 or hashlib.sha256(raw).hexdigest() != key:
+            raise ValueError()
+        f.seek(0)
+        sys.stdout.buffer.write(f.read(25_000_000))
+
+try:
+    fetch()
+except Exception:
+    sys.exit(1)

@@ -1,7 +1,9 @@
 import {
   CONTRACT,
   GOODS,
+  PACKET,
   PROJECT,
+  RATE_TICKS,
   TICK_RATE,
   boltAt,
   distance,
@@ -22,6 +24,7 @@ import {
   type Good,
   type GhostView,
   type FabGood,
+  type MaterialFlow,
   type ModuleId,
   type OwnModuleView,
   type OwnShipView,
@@ -83,6 +86,7 @@ import { eyesOf } from './sight';
 import { discoveredRegions } from './starting-map';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, statusOf } from './status';
+import { readMeter } from './throughput';
 import { publicVolume } from './volume';
 import { reportOf } from './tally';
 import type { Bot, Corp, Find, Hull, Order, Part, Position, Rock, Spot, State } from './state';
@@ -531,11 +535,12 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     pour(held, claims.out.get(part.id) ?? none);
     pour(incoming, claims.into.get(part.id) ?? none);
   }
-  let output = 0,
+  const { flow, machines, generated, consumed } = readMeter(hull, state.tick);
+  let rated = 0,
     stored = 0,
     capacity = 0;
   for (const part of plan.reactors) {
-    if (staffed(state, part) && sound(part) && part.on) output += defOf(part).reactor!.output;
+    rated += defOf(part).reactor!.output;
     stored += part.energy;
     capacity += defOf(part).reactor!.store;
   }
@@ -553,7 +558,21 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     manned += Math.min(defOf(part).posts!.length, staffed(state, part));
   }
   const modules: Record<ModuleId, OwnModuleView> = {};
-  for (const part of hull.parts) modules[part.id] = ownModule(state, hull, part, claims);
+  const buffer = { stored: 0, capacity: 0, carried: crew.reduce((n, bot) => n + bot.packet, 0) };
+  const delivery = { rooms: 0, needed: 0, assigned: 0 };
+  for (const part of hull.parts) {
+    const room = ownModule(state, hull, part, claims, machines.get(part.id));
+    modules[part.id] = room;
+    buffer.stored += part.energy;
+    buffer.capacity += energyRoom(part);
+    // A top-up request alone doesn't mean a room is short of power.
+    const block = room.status.blockers.find((b) => b.code === 'noEnergy');
+    if (!block || !part.on || !sound(part)) continue;
+    const needed = PACKET * Math.ceil((block.need - block.stored) / PACKET);
+    delivery.rooms++;
+    delivery.needed += needed;
+    delivery.assigned += Math.min(needed, room.energy!.incoming);
+  }
   const set = saved.get(hull.id);
   if (set) set.forEach((n, g) => (held[g] = Math.min(stock[g], held[g] + n)));
   const corp = state.corps[hull.owner];
@@ -582,9 +601,11 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     modules,
     ghosts,
     cargo: { stock: toStock(stock), held: toStock(held), incoming: toStock(incoming), used, slots, size: 20 },
+    flow,
     energy: {
-      output,
-      used: Math.round(hull.used.reduce((a, b) => a + b, 0) / 10),
+      output: generated,
+      used: consumed,
+      rated, buffer, delivery,
       stored: steps(stored, capacity),
       capacity,
       ...(kept.capacity ? { kept } : {}),
@@ -664,7 +685,7 @@ const progress = (state: State, done: number, all: number, pace: number): Progre
     ? { done: 0, at: Math.round((state.tick - done / pace) * 100) / 100, pace: pace / all }
     : { done: Math.round((done / all) * 1000) / 1000, at: 0, pace: 0 };
 
-function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnModuleView {
+function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: MaterialFlow): OwnModuleView {
   const def = defOf(part);
   const view: OwnModuleView = {
     type: part.type,
@@ -707,7 +728,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
     view.output = toStock(out);
   }
   if (part.fab) {
-    const { good, limit, left, recent, set, until } = part.fab;
+    const { good, limit, left, set, until } = part.fab;
     const batch = BATCHES[good ?? -1] ?? null;
     view.fab = {
       ...(part.fab.queue && { queue: {
@@ -722,7 +743,8 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       limit,
       have: good === null ? 0 : haveOf(state, hull, good),
       batch: batch && left ? progress(state, Math.max(0, batch.ticks - left), batch.ticks, +operating(state, part)) : null,
-      rate: recent.reduce((a, b) => a + b, 0) / 2,
+      flow,
+      rate: good !== null && flow?.ticks ? ((flow.made[GOODS[good]] ?? 0) * RATE_TICKS) / flow.ticks : 0,
       bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
     };
   }

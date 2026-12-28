@@ -108,6 +108,9 @@ try {
       else {
         assert.match(await p.locator('.ticket-body').innerText(), /After delivery · ≈ 2\/2/);
         await key('sellCargo');
+        await p.locator('.trade-result [role=status]').filter({ hasText: 'Sale after delivery' }).waitFor();
+        assert.equal(taps, 4);
+        await tap(p, 'showOrders'); // Optional inspection after the sale was accepted.
         await p.locator('.sale-progress').waitFor();
         assert.equal(Object.keys((await me()).orders).length, 0);
         await look('moving', 'market:orders');
@@ -189,12 +192,14 @@ try {
       console.log(name, 'one depot sale', taps, 'taps');
       await p.waitForFunction(() => !!window.watchBelt.view.me.orders[2]);
       assert.equal((await me()).orders[2].qty, 1);
+      await key('showOrders');
       await key('good:steel');
       await key('side:sell');
       await choose(p, 'kind', 'limit');
       for (const k of ['digits:price', 'digit:9', 'digit:9', 'acceptDigits']) await key(k);
       await look('limit', 'sellCargo', true);
       await key('sellCargo');
+      await key('showOrders');
       await p.locator('.sale-progress [data-do^="cancelTransfer:"]').tap();
       await p.waitForFunction(() => !Object.keys(window.watchBelt.view.me.transfers).length);
       assert.equal(Object.keys((await me()).orders).length, 2);
@@ -218,6 +223,7 @@ try {
       assert.equal(paid[0].order?.cash, bought.orders[3].cash);
       assert.equal(paid[0].order?.side, 'buy');
       assert.equal((await ship()).cargo.stock.wire, 20);
+      await key('showOrders');
       await key('pickup:wire:0');
       assert.equal(await amount.inputValue(), '2');
       await key('sendTransfer');

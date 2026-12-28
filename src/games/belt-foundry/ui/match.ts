@@ -6,6 +6,7 @@ import {
   GOOD_INFO,
   reasonFor,
   type Notice,
+  type Command,
   type Receipt,
   type RockView,
 } from '../shared';
@@ -142,6 +143,7 @@ export class Alerts {
   private read = 0;
   private seen = 0;
   private partial = new Map<number, number>();
+  private inline: { tick: number; matches: (n: Notice) => boolean }[] = [];
   private deliveries: Notice[] = [];
   private joined: number;
   private reconnecting = false;
@@ -172,6 +174,15 @@ export class Alerts {
     const n = this.deliveries.shift();
     return n && noticeText(n, v);
   }
+  /** A fill in the ticket or parts receipt still goes in Alerts. Suppress only
+   * its immediate duplicate toast, never subsequent fills or other orders. */
+  confirmed(command: Command, receipt: Receipt) {
+    if (command.type !== 'placeOrder' || !receipt.ok || receipt.made?.type !== 'order' || !receipt.made.filled) return;
+    const { tick, made } = receipt;
+    this.inline.push({ tick, matches: n => n.tick === tick && n.good === command.good &&
+      n.order?.side === command.side && n.order.qty === command.qty && n.n === made.filled &&
+      n.order.cash === made.cash && (made.order === null || made.order === n.order.id) });
+  }
   /** Never toast the initial snapshot, a repeated patch, or a burst of partial fills on one order. */
   update(v: View, live = true) {
     if (v.colony && (!live || this.reconnecting)) {
@@ -180,10 +191,11 @@ export class Alerts {
       this.deliveries.length = 0;
     }
     const fresh = Object.entries(v.feed).filter(([id, n]) => +id > this.seen && (n.order || isDelivery(n)));
+    const interval = 5 * TICK_RATE;
+    if (this.inline.length) this.inline = this.inline.filter(r => v.tick - r.tick < interval);
     if (!fresh.length) return;
     this.seen = +fresh.at(-1)![0];
     this.save();
-    const interval = 5 * TICK_RATE;
     for (const [id, tick] of this.partial) if (v.tick - tick >= interval) this.partial.delete(id);
     const lines = new Map<number, string>();
     for (const [, n] of fresh) {
@@ -191,6 +203,11 @@ export class Alerts {
         // The host stamps the last crossing, before the quiet period used to
         // group a batch. A restored save can still contain an unfinished group.
         if (v.colony && n.tick > this.joined && live) this.deliveries.push(n);
+        continue;
+      }
+      const duplicate = this.inline.findIndex(r => r.matches(n));
+      if (duplicate >= 0) {
+        this.inline.splice(duplicate, 1);
         continue;
       }
       const { id } = n.order;

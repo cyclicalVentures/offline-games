@@ -40,6 +40,7 @@ import {
   sound,
 } from './hull';
 import { insideOf } from './industry';
+import { newMeter } from './throughput';
 import { groundOf, lockGap, regroup } from './moves';
 import { notify } from './notices';
 import { blockedAt, isRock, shapeOf, wallsOf } from './physics';
@@ -117,6 +118,7 @@ export function newHull(state: State, owner: number, name: string, pivot: Cell):
     touched: null,
     foundation: false,
     used: Array(10).fill(0),
+    meter: newMeter(state.tick),
   };
 }
 /** New quarters come with their bots. */
@@ -452,6 +454,7 @@ function finish(state: State, hull: Hull, ghost: Ghost) {
 function become(state: State, hull: Hull, ghost: Ghost): { part: Part; over: Bag } {
   hull.ghosts = hull.ghosts.filter((g) => g !== ghost);
   const part = newPart(ghost.id, ghost);
+  if (part.fab) part.fab.installed = state.tick;
   part.made = bag(bomOf(ghost.type, state.project));
   if (ghost.lost) part.hp = Math.ceil(part.hp * REBUILT);
   part.priority = ghost.priority;

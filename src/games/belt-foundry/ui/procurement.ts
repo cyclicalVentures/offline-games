@@ -123,6 +123,15 @@ export async function purchase(cart: Checkout, current: () => View | undefined,
   }
 }
 
+export function purchaseSummary(cart: Checkout) {
+  if (!cart.results || cart.stopped) return;
+  const fills = Object.values(cart.results);
+  const n = fills.reduce((sum, r) => sum + r.filled, 0);
+  const cost = fills.reduce((sum, r) => sum + r.cash, 0);
+  const need = cart.units + cart.short;
+  return n ? `${n < need ? 'Partial' : 'Filled'} ${n}/${need} · ${credits(cost)}` : undefined;
+}
+
 export function checkoutPanel(v: View, cart: Checkout, busy: boolean): SheetData {
   const { ship, station, rows, results, total, units, short } = cart;
   const done = Object.values(results ?? {});

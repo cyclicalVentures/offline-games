@@ -29,6 +29,7 @@ const LAG = 10;
 export interface Desk {
   /** A seat for this phone, or the reason it cannot have one. */
   admit(hello: {
+    debugNotice?: true;
     version: string;
     name: string;
   }): { match: string; seat: Seat; next: number; table: Table } | string;
@@ -161,9 +162,9 @@ export class Remote {
     }
   }
 
-  private welcome({ token, version, name }: GuestMessage & { t: 'hello' }) {
+  private welcome({ token, version, name, debugNotice }: GuestMessage & { t: 'hello' }) {
     // The guest repeats itself until our answer arrives.
-    const seat = this.desk.admit({ version, name });
+    const seat = this.desk.admit({ version, name, debugNotice });
     if (typeof seat === 'string') {
       this.send({ t: 'refused', token, problem: seat });
       return this.desk.refused(seat);

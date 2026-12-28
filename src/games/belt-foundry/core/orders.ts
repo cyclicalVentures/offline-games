@@ -45,8 +45,22 @@ export type Answer =
 const done: Answer = { ok: true, made: null };
 const no = (code: RejectCode): Answer => ({ ok: false, code });
 
+// Optional host diagnostics live outside the save, RNG and decision functions.
+type Watch = (seat: number, command: Command, answer: Answer) => void;
+const observers = new WeakMap<State, Watch>();
+export function observeRivals(state: State, watch?: Watch) {
+  if (watch) observers.set(state, watch);
+  else observers.delete(state);
+}
+
 /** Applies one command for one seat, completely or not at all. */
 export function perform(state: State, seat: number, command: Command): Answer {
+  const answer = apply(state, seat, command);
+  if (!state.corps[seat]?.human) observers.get(state)?.(seat, command, answer);
+  return answer;
+}
+
+function apply(state: State, seat: number, command: Command): Answer {
   const corp = state.corps[seat];
   if (isColonyOrder(command) && !state.colony) return no('notInMode');
   // The host can let a colony match go on once its time is up. Nothing else happens after the end.

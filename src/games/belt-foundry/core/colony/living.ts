@@ -3,6 +3,7 @@ import { claimsFor, freeIn } from '../claims';
 import { hullOf, partOf, planOf, sound, working } from '../hull';
 import { ACROSS, goTo, halt, timeTo } from '../moves';
 import { take } from '../store';
+import { recordGoods } from '../throughput';
 import type { Hull, Part, Spot, State } from '../state';
 import { FOOD, WATER, now, type Walker } from './folk';
 import { ACTS, GIVES, REMEDY, choose, comeIn, leave, serviceOf, stocked, useUp, waitAt, type Visit } from './rooms';
@@ -167,9 +168,9 @@ function visit(state: State, hull: Hull, p: Walker, errand: Visit, people: reado
     room.users[errand.spot] = null;
     return again(state, p);
   }
-  useUp(state, part, service.uses);
+  useUp(state, hull, part, service.uses);
   if (service.kind === 'meal' && p.health < FULL && p.mend <= 0 && stocked(part, LIFE.heal.extra)) {
-    useUp(state, part, LIFE.heal.extra);
+    useUp(state, hull, part, LIFE.heal.extra);
     p.mend = points(REMEDY);
   }
   p.due = state.tick + ticks(service.seconds);
@@ -217,6 +218,7 @@ function snack(state: State, hull: Hull, p: Walker, errand: Extract<Errand, { do
   const some = (good: number, n: number) => {
     const taken = take(part, good, Math.min(n, freeIn(claims, part, good)));
     state.ledger.consumed[good] += taken;
+    recordGoods(state, hull, 'used', good, taken);
     return taken;
   };
   // Who only came for a drink leaves the food where it is.

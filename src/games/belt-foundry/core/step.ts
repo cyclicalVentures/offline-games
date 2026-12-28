@@ -21,6 +21,7 @@ import { countPosts, operating } from './staff';
 import { replaying34 } from './state';
 import type { State } from './state';
 import { runTraders } from './traders';
+import { advanceMeter } from './throughput';
 import { ageVolumes } from './volume';
 import { runWorld } from './world';
 
@@ -38,6 +39,7 @@ function advance(state: State, replay35: boolean) {
   if (state.result) return;
   state.tick++;
   ageVolumes(state);
+  for (const hull of state.hulls) advanceMeter(hull, state.tick);
   countPosts(state);
   forget(state);
   runWorld(state);

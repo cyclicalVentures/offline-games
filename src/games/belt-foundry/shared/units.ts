@@ -7,12 +7,13 @@
  */
 
 /** Bump when a command, view or receipt changes shape. Both phones must match. */
-// 21 belonged to a separate flight build. Destinations and paid pickups
-// need matching commands on both phones before a seat is admitted.
-export const CONTRACT = 22;
+// Owner views now carry actual 60-second ship and machine throughput.
+export const CONTRACT = 23;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
+/** Production and power use the last minute of simulated time. */
+export const RATE_TICKS = 60 * TICK_RATE;
 /** World units to one hull cell. World positions, distances and ranges use world units. */
 export const CELL = 1000;
 /** Headings are whole numbers. 65536 to a full turn. */

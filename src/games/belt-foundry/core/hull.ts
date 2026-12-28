@@ -26,6 +26,7 @@ import {
 } from '../shared';
 import { KINDS, bag, total, type Bag } from './bag';
 import { contents } from './store';
+import { recordPower } from './throughput';
 import type { Fab, Hull, Part, State } from './state';
 
 export const defOf = (part: { type: Part['type'] }): ModuleDef => MODULES[part.type];
@@ -211,6 +212,7 @@ export function draw(state: State, hull: Hull, part: Part, amount: number): bool
   if (part.energy < amount) return false;
   part.energy -= amount;
   state.ledger.energyUsed += amount;
+  recordPower(state, hull, 'used', amount);
   hull.used[Math.floor(state.tick / 10) % 10] += amount;
   return true;
 }

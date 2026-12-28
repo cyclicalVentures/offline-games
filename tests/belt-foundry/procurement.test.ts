@@ -8,7 +8,7 @@ import { countPosts } from '../../src/games/belt-foundry/core/staff';
 import type { Command, GameMode, Good, Receipt, View } from '../../src/games/belt-foundry/shared';
 import { Plan, intended } from '../../src/games/belt-foundry/ui/plan';
 import { onOrder } from '../../src/games/belt-foundry/ui/parts';
-import { checkoutPanel, orderFor, purchase, purchaseButton, review, shortages, type Checkout } from '../../src/games/belt-foundry/ui/procurement';
+import { checkoutPanel, orderFor, purchase, purchaseButton, purchaseSummary, review, shortages, type Checkout } from '../../src/games/belt-foundry/ui/procurement';
 import { endow } from './settled';
 import { park } from './colony/people-ships';
 
@@ -54,6 +54,7 @@ describe.each(['warp', 'colony'] as const)('%s builder purchases', mode => {
     const cash = view().me.cash;
     await Promise.all([purchase(buy, view, submit), purchase(buy, view, submit)]);
     expect(sent).toHaveLength(2);
+    expect(purchaseSummary(buy)).toBe('Partial 6/14 · 7.95 cr');
     expect(view().me.cash).toBe(cash - 795);
     expect(view().me.depot.stations[1].stock.motor).toBe(2);
     expect(onOrder(view()).motor).toBe(3);
@@ -97,6 +98,7 @@ describe.each(['warp', 'colony'] as const)('%s builder purchases', mode => {
       return r;
     });
     expect(buy.stopped).toMatch(/interrupted/);
+    expect(purchaseSummary(buy)).toBeUndefined();
     await purchase(buy, view, submit);
     expect(sent).toHaveLength(1);
     const retry = cart();
@@ -138,6 +140,7 @@ describe.each(['warp', 'colony'] as const)('%s builder purchases', mode => {
     });
     expect(attempted).toBe(1);
     expect(basket.stopped).toBeTruthy();
+    expect(purchaseSummary(basket)).toBeUndefined();
     expect(basket.results).toEqual({});
     audit();
   });

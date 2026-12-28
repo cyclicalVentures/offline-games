@@ -299,15 +299,19 @@ export function cut(
   cell: number,
   pull: Cell,
   unwanted: (good: number) => boolean = () => false,
+  mined?: (good: number, units: number) => void,
 ): { good: number; n: number } | null {
   const x = cell % 64,
     y = Math.floor(cell / 64);
   const good = goodIn(rock.rows[y].charCodeAt(x));
   const n = good >= 0 ? unitsIn(rock, cell) : 0;
-  if (good >= 0) loosen(state, rock, x, y, good, n, pull, unwanted(good));
+  if (good >= 0) {
+    loosen(state, rock, x, y, good, n, pull, unwanted(good));
+    mined?.(good, n);
+  }
   clear(rock, x, y);
   crack(state, rock, { x, y });
-  breakApart(state, rock, pull, unwanted);
+  breakApart(state, rock, pull, unwanted, mined);
   return good >= 0 ? { good, n } : null;
 }
 function clear(rock: Rock, x: number, y: number) {
@@ -329,7 +333,8 @@ function loosen(state: State, rock: Rock, x: number, y: number, good: number, n:
 
 /** Fewer cells than this do not stay together. */
 const CRUMBS = 5;
-function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: number) => boolean) {
+function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: number) => boolean,
+  mined?: (good: number, units: number) => void) {
   const { rows } = rock;
   const group = rows.map((row) => Array<number>(row.length).fill(-1));
   const groups: Cell[][] = [];
@@ -355,7 +360,11 @@ function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: numbe
   const crumble = (cells: Cell[]) => {
     for (const { x, y } of cells) {
       const good = goodIn(rock.rows[y].charCodeAt(x));
-      if (good >= 0) loosen(state, rock, x, y, good, unitsIn(rock, rockCell(x, y)), pull, unwanted(good));
+      if (good >= 0) {
+        const n = unitsIn(rock, rockCell(x, y));
+        loosen(state, rock, x, y, good, n, pull, unwanted(good));
+        mined?.(good, n);
+      }
     }
   };
   const relic = rock.ship;

@@ -30,15 +30,16 @@ async function buy() {
   }));
   assert(offered.some(([, qty]) => qty > 0));
   await key('confirmParts');
-  await sheet.locator('h2').filter({ hasText: 'Purchase results' }).waitFor();
-  const fills = await sheet.locator('[data-good]').evaluateAll(rows => rows.map(r => [
-    r.getAttribute('data-good')!, Number(r.querySelector('span:last-child')!.textContent!.split('/')[0]),
-  ] as const));
-  for (const [good, qty, need] of offered) {
+  const count = offered.reduce((sum, [, qty]) => sum + qty, 0);
+  await sheet.locator('.parts-result').filter({ hasText: 'Filled ' + count + '/' + count }).waitFor();
+  const fills = offered.map(([good, qty, need]) => {
     assert.equal(qty, need);
-    assert.equal(fills.find(([g]) => g === good)![1], qty);
-  }
-  await key('close');
+    return [good, qty] as const;
+  });
+  // Inspect the actual stock of the returned materials panel as the
+  // authoritative inventory catches up with the receipts.
+  await p.waitForFunction(() => [...document.querySelectorAll('.sheet .materials tbody tr')].every(
+    r => Number(r.lastElementChild?.textContent) === 0));
   return new Map(fills);
 }
 const core = sheet.locator('[data-part=core]');

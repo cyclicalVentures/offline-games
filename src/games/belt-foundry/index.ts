@@ -6,9 +6,11 @@ import './ui/base.css';
 import './ui/bridge.css';
 import './ui/builder.css';
 import './ui/exchange.css';
+import './ui/throughput.css';
 import './ui/outcome.css';
 import './ui/paths.css';
 import './ui/expedition/expedition.css';
+import { debugMenu } from './ui/debug';
 import { home, help } from './ui/home';
 import { button } from './ui/icons';
 import { installed, noteScreen } from '../../library/screen';
@@ -51,7 +53,15 @@ export function mountBelt(root: HTMLElement, name: string) {
   watchViewport(shell, life.signal);
   watchScreen(shell, life.signal);
   const launcher = new Launcher(el, name, menu);
+  const portrait = document.createElement('button');
+  portrait.className = 'turn-debug';
+  portrait.textContent = 'Debug';
+  portrait.onclick = () => debugMenu(shell, life.signal);
+  shell.querySelector('.turn')!.append(portrait);
   function roles() {
+    const debug = el.querySelector<HTMLButtonElement>('.menu-bg [data-do=debug]');
+    portrait.hidden = !allows(true);
+    if (debug) debug.hidden = portrait.hidden;
     const host = el.querySelector<HTMLButtonElement>('.home [data-do=host]');
     const guest = el.querySelector<HTMLButtonElement>('.home [data-do=guest]');
     const hint = el.querySelector<HTMLElement>('[data-lobby-hint]');
@@ -83,6 +93,7 @@ export function mountBelt(root: HTMLElement, name: string) {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
       if (!key) return;
       if (key === 'home') menu();
+      else if (key === 'debug') debugMenu(shell, life.signal);
       else if (key === 'help' || key.startsWith('lesson:'))
         el.innerHTML = '<main class="menu-bg setup">' + help(Number(key.split(':')[1] ?? 0), 'home') + '</main>';
       else if (key === 'workshop') workshop = new Workshop(el, menu);

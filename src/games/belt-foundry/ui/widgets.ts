@@ -33,9 +33,10 @@ export interface SheetData {
   body: string;
   foot?: string;
   wide?: boolean;
+  status?: string;
 }
 export const sheet = (data: SheetData, key: string) =>
-  `<section data-key="${esc(key)}" class="sheet${data.wide ? ' wide' : ''}" aria-label="${esc(data.title)}"><header><h2>${esc(data.title)}</h2>${tool('close', 'Close', 'close', 'plain')}</header><div class="scroll stack">${data.body}</div>${data.foot ? '<footer class="actions">' + data.foot + '</footer>' : ''}</section>`;
+  `<section data-key="${esc(key)}" class="sheet${data.wide ? ' wide' : ''}" aria-label="${esc(data.title)}"><header><h2>${esc(data.title)}</h2>${tool('close', 'Close', 'close', 'plain')}</header>${data.status ? `<small class="parts-result mint" role="status">${esc(data.status)}</small>` : ''}<div class="scroll stack">${data.body}</div>${data.foot ? '<footer class="actions">' + data.foot + '</footer>' : ''}</section>`;
 export function sprite(index: number) {
   return `<i class="bf-ore" style="background-position:${((index % 4) * 100) / 3}% ${index >= 4 ? 100 : 0}%"></i>`;
 }

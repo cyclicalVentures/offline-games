@@ -13,7 +13,7 @@ import {
   wantsInput,
   type Claims,
 } from './claims';
-import { record } from './events';
+import { observedHealth, record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
@@ -401,6 +401,7 @@ export function heal(state: State, job: Job) {
   const before = sound(part);
   const more = mendable(state, part);
   part.hp += more;
+  if (more) observedHealth(state,hull,part,part.hp - more,hull);
   if (more && part.hp >= defOf(part).integrity) record(state, 'repaired', hull, part);
   if (before !== sound(part)) hull.revision++;
 }

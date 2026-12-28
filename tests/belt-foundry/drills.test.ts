@@ -77,6 +77,17 @@ function shell(core: number, thick: number) {
   );
 }
 
+it('credits only the drilling ship for ore loosened, including fragments, before any bot collects it', () => {
+  const bench = new Bench('drill', 1);
+  bench.rock(['aaaa'], 1);
+  const before = ore(bench.state);
+  bench.run(160);
+  expect(ore(bench.state)).toBe(0);
+  expect(bench.scene.own(bench.hull).flow).toMatchObject({ mined: { iron: before }, made: {}, used: {} });
+  expect(bench.scene.own(bench.scene.hull()).flow!.mined).toEqual({});
+  expect(bench.scene.stock(bench.hull, 'iron')).toBe(0);
+});
+
 describe.each(DRILLS)('the bots at a %s', (type) => {
   const { drill, energy, posts } = defOf(type);
   const crew = posts.length;

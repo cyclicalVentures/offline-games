@@ -11,6 +11,7 @@ import {
   type Cell,
 } from '../shared';
 import { STEEL } from './bag';
+import { recordGoods } from './throughput';
 import { carried, firstOnLine, inViewOf, spares, type Contact } from './cover';
 import { hurt } from './damage';
 import {
@@ -235,6 +236,7 @@ function spend(state: State, hull: Hull, gun: Part) {
   if (steel) {
     gun.input![STEEL] -= steel;
     state.ledger.fired[STEEL] += steel;
+    recordGoods(state, hull, 'used', STEEL, steel);
   }
   gun.timer = reload * TICK_RATE;
 }

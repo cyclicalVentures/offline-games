@@ -52,6 +52,8 @@ export interface LobbySeat {
   presence: Presence;
 }
 export interface LobbyView {
+  /** Disclosure only. Guests never receive any recording payload. */
+  recording?: boolean;
   seats: LobbySeat[];
   options: MatchOptions;
   /** Every human seat is connected and ready. Only the host can start. */
@@ -99,6 +101,10 @@ export type SessionChange = 'lobby' | 'link' | 'pause' | 'view' | 'receipt' | 's
 
 /** One player's seat at a match. The same for a host, a guest and solo play. */
 export interface BeltSession {
+  /** Local host only. Never sent as a table message or seat view. */
+  readonly debugStatus?: 'off' | 'recording' | 'failed' | 'full';
+  readonly debugWriter?: string;
+  recordDebug?(on: boolean): void;
   readonly mode: 'solo' | 'host' | 'guest';
   readonly match: string;
   readonly phase: SessionPhase;

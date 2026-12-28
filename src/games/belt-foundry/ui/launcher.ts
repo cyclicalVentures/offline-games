@@ -5,6 +5,7 @@ import {
 import { COLONY_LESSON_SEED } from '../shared/colony-practice';
 import { allows } from '../../../lobby/role';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
+import { disclosure } from './debug';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
 import { displayTime, words } from './presentation';
@@ -240,6 +241,7 @@ export class Launcher {
       button('pair', pairing ? 'Pairing…' : label, 'link', tone, this.busy || pairing);
     this.window(
       `
+      ${l.recording ? '<small class="gold">' + disclosure + '</small>' : ''}
       ${solo ? '' : seats.map((s) => row(s.name + (s.you ? ' · You' : ''), place(s), s.ready ? 'mint' : 'sky')).join('')}
       ${host && !solo ? nearby.map((n) => row(n.name, 'In the lobby', 'sky')).join('') : ''}
       ${hint ? `<p>${esc(hint)}</p>` : ''}

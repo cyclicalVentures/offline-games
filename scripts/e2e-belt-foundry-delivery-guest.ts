@@ -43,6 +43,9 @@ try {
       await enterAmount(guest, 'qty', '60');
       await enterAmount(guest, 'price', '99');
       await tap(guest, 'sellCargo');
+      await guest.locator('.trade-result [role=status]').filter({ hasText: /Transfer #1 accepted.*Sale after delivery/ }).waitFor();
+      assert(await action(guest, 'market:book').evaluate(e => e.classList.contains('active')));
+      await shot(guest, mode + '-guest-pending-sale');
       await guest.waitForFunction(() => !!window.beltTable.view.me.transfers[1]?.carried.steel);
       const away = await real();
       assert.equal(away.accounts[1].nextOrder, 1);
@@ -101,7 +104,9 @@ try {
       for (const k of ['leaveMarket', mode === 'warp' ? 'close' : 'leaveMarket', 'resources', 'trade:sell:steel', 'submit'])
         await tap(guest, k);
       await guest.waitForFunction(() => window.beltTable.view.me.orders[2]?.filled === 1);
-      await guest.locator('.toast').filter({ hasText: 'Sold 1 Steel' }).waitFor();
+      await guest.locator('.trade-result [role=status]').filter({ hasText: 'Sell Steel · Filled 1/1' }).waitFor();
+      assert.equal(await guest.locator('.inventory:visible').count(), 1);
+      assert.doesNotMatch(await guest.locator('.toast').innerText(), /Sold 1 Steel/);
       const fills = () => guest.evaluate(() => Object.entries(window.beltTable.view.feed).filter(([, n]) => n.order));
       const rows = await fills();
       assert.equal(rows.length, 1);

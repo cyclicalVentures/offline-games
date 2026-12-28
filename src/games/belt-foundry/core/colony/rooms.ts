@@ -3,6 +3,7 @@ import { indexOf } from '../bag';
 import { defOf, planOf, working } from '../hull';
 import { ACROSS, halt, timeTo } from '../moves';
 import type { Hull, Part, State } from '../state';
+import { recordGoods } from '../throughput';
 import { pourOut } from './air';
 import { WATER, type Walker } from './folk';
 import type { Errand, Person } from './state';
@@ -20,13 +21,14 @@ export function stocked(part: Part, uses: Stock): boolean {
   });
 }
 /** Takes out what one visit uses. Half barrels come out of an opened one. */
-export function useUp(state: State, part: Part, uses: Stock) {
+export function useUp(state: State, hull: Hull, part: Part, uses: Stock) {
   for (const [good, n] of Object.entries(uses)) {
     const g = indexOf[good as keyof Stock];
     if (Number.isInteger(n) && part.input![g] >= n) {
       part.input![g] -= n;
       state.ledger.consumed[g] += n;
-    } else pourOut(state, part, n * BARREL);
+      recordGoods(state, hull, 'used', g, n);
+    } else pourOut(state, hull, part, n * BARREL);
   }
 }
 export const missing = (part: Part, uses: Stock) =>

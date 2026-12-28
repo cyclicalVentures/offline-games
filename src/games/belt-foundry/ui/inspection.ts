@@ -39,6 +39,7 @@ import { contents, displayTime, moduleText, words } from './presentation';
 import { advanced, tabs, meter, quantityField } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
+import { actual, nominal } from './throughput';
 import { recipesIn } from './goods';
 import { batchEnergy, drillPace, effect, power } from './stats';
 import { livingRoom } from './expedition/passengers';
@@ -162,14 +163,15 @@ export function recipeOption(k: FabGood, stock: Stock = {}, change = 0): Option 
   const { inputs, output, seconds } = RECIPES[k];
   const name = GOOD_INFO[k].name;
   const needs = stockKinds(inputs);
+  const max = nominal(k);
   return {
     value: k,
     label: name,
     icon: badge(k),
     note: `<small class="makes">${needs
       .map((g) => `<span class="${(stock[g] ?? 0) < inputs[g]! ? 'coral' : ''}">${badge(g)}${inputs[g]}</span>`)
-      .join('')}${icon('next')}<span>${badge(k)}${output}</span></small><small class="time">${seconds} s</small>${change ? `<small class="setup">${change} s to change</small>` : ''}`,
-    say: `${name}. ${needs.map((g) => inputs[g] + ' ' + GOOD_INFO[g].name).join(', ')} make ${output} in ${seconds} seconds${change ? `. The change takes ${change} seconds` : ''}`,
+      .join('')}${icon('next')}<span>${badge(k)}${output}</span></small><small class="time">${seconds} s</small><small class="nominal">${esc(max)}</small>${change ? `<small class="setup">${change} s to change</small>` : ''}`,
+    say: `${name}. ${needs.map((g) => inputs[g] + ' ' + GOOD_INFO[g].name).join(', ')} make ${output} in ${seconds} seconds. ${max}${change ? `. The change takes ${change} seconds` : ''}`,
   };
 }
 
@@ -182,10 +184,11 @@ function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode
   const g = f.good;
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
   return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
+    ${actual(f.flow)}
     ${
       g
         ? `<p>Per batch · ${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
-    <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>
+    <small>${f.have} in stock or committed · ${esc(nominal(g))}</small>
     <small>${longest ? `Getting ready for another recipe takes ${longest} seconds. It makes nothing meanwhile. ` : ''}Changing returns the ingredients. Time and energy spent are lost.</small>`
         : '<small>A recipe runs for as long as there are ingredients and room in storage. You can set a limit under Advanced.</small>'
     }`;
@@ -342,7 +345,8 @@ export const stuckRooms = (s: OwnShipView) =>
 /** `first` are the rooms at the top of the list. */
 export function systems(s: OwnShipView, first: string[] = []) {
   return `<div class="row"><b>${s.crew.staffed}/${s.crew.posts} posts staffed</b>${button('bots', 'Bots', 'bot')}</div>
-    <p>Power · ${fmt(s.energy.output)}/s produced · ${fmt(s.energy.used)}/s used${s.energy.kept ? ` · ${fmt(s.energy.kept.stored)}/${fmt(s.energy.kept.capacity)} in battery rooms` : ''}</p>
+    <button class="row" data-do="rates"><span>${icon('power')} Power · ${fmt(s.energy.output)}/s generated · ${fmt(s.energy.used)}/s used</span><span>Rates ${icon('next')}</span></button>
+    ${s.energy.kept ? `<small>${fmt(s.energy.kept.stored)}/${fmt(s.energy.kept.capacity)} in battery rooms</small>` : ''}
     ${Object.entries(s.modules)
       .filter(([, m]) => m.type !== 'corridor' && m.type !== 'plating' && m.type !== 'wedge')
       .sort(([a], [b]) => +first.includes(b) - +first.includes(a))

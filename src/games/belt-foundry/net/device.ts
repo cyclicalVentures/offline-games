@@ -28,6 +28,8 @@ export interface Line {
   readonly fast: boolean;
   /** Bytes still waiting to leave. */
   readonly backlog: number;
+  /** Read only the currently connected game peer when host diagnostics are on. */
+  gameStats?(): Promise<RTCStatsReport | undefined>;
   /** Arrives complete and in order, or the route changes. */
   send(message: Uint8Array): void;
   /** May be lost or overtaken. */

@@ -65,12 +65,13 @@ import { makeWorld, nextArrival } from './world';
 /** Bump when a saved match from an older build can no longer continue. */
 // Hosts without paid pickups cannot safely release their depot holds.
 // Schema 17 belongs to a separate flight build with different physics.
-export const SCHEMA = 18;
+// Older hosts cannot advance saved production windows without losing samples.
+export const SCHEMA = 19;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18];
 
 export interface Setup {
   match: string;

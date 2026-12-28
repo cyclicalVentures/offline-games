@@ -524,3 +524,27 @@
     gap: 5px;
   }
 }
+
+/* Keep the two scrollers below a stable header, including while a delayed
+   guest receipt updates the status. */
+.bf .trade-result {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 2px var(--rightPad) 2px var(--leftPad);
+  font-size: var(--size-meta);
+  background: var(--ink);
+}
+.bf .trade-result [role=status] {
+  flex: 1;
+  color: var(--mint);
+  font-weight: 600;
+}
+.bf .trade-result [role=status] + button {
+  padding-inline: 8px;
+}
+.bf .parts-result {
+  display: block;
+  padding: 4px 12px;
+}

@@ -89,6 +89,7 @@ try {
     await key('submit');
     await p.waitForFunction(([at, n]) => (window.watchBelt.view.me.depot.stations[at].stock.iron ?? 0) === n, [other, (before.depot.stations[other].stock.iron ?? 0) + 2] as const, { timeout: 90000 });
     assert.deepEqual((await me()).depot.stations[near], before.depot.stations[near], 'nothing arrives anywhere else');
+    await key('showOrders');
     assert.match(await text('.detail'), new RegExp(`Market · Depot ${other + 1}`), 'the order says where');
     if (narrow) await key('list');
     await key('portfolio');

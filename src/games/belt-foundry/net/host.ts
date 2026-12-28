@@ -28,6 +28,7 @@ import {
 import { newMatch } from '../core/match';
 import { posesFor, viewFor } from '../core/seat';
 import type { State } from '../core/state';
+import { enabled } from '../debug/store';
 import { Authority, readEnvelope } from './authority';
 import type { Device, Line, Partner } from './device';
 import { Holds } from './holds';
@@ -54,6 +55,7 @@ export const cleanName = (name: string) =>
 
 /** The place of one other phone. */
 interface Chair {
+  debugNotice?: boolean;
   /** Moves up while people come and go before the start. Fixed from then on. */
   seat: Seat;
   /** The phone's verified identity. Nobody else can take its place. */
@@ -76,6 +78,7 @@ export class HostSession implements BeltSession {
   view: View | null = null;
   pending: readonly Envelope[] = [];
   private options: MatchOptions = DEFAULT_OPTIONS;
+  private wantsRecording = enabled();
   private authority: Authority | null = null;
   private listeners = new Set<(change: SessionChange) => void>();
   private stops: (() => void)[] = [];
@@ -175,12 +178,27 @@ export class HostSession implements BeltSession {
 
   private adopt(authority: Authority) {
     this.authority = authority;
+    this.recordDebug(enabled());
     authority.committed = () => {
       if (this.phase === 'over' && !authority.state.result) this.goOn();
       this.refresh();
     };
     this.phase = authority.state.result ? 'over' : 'playing';
     this.refresh();
+  }
+
+  get debugStatus() {
+    return this.authority?.trace?.status ?? (this.authority?.traceFailure ? 'failed' : 'off');
+  }
+
+  get debugWriter() {
+    return this.authority?.trace?.writer;
+  }
+
+  recordDebug(on: boolean) {
+    this.wantsRecording = on;
+    this.authority?.record(on && !this.chairs.some(c => c.debugNotice === false));
+    this.authority?.trace?.network(this.link, this.lobby.seats, this.pause);
   }
 
   get savedTick() {
@@ -274,6 +292,7 @@ export class HostSession implements BeltSession {
         presence: 'gone',
       });
     set('lobby', {
+      ...(this.mode === 'host' && (this.phase === 'lobby' ? this.wantsRecording && !this.chairs.some(c => c.debugNotice === false) : this.debugStatus === 'recording') && { recording: true }),
       seats,
       options: this.options,
       canStart: this.phase === 'lobby' && (mode === 'solo' || seats.every((s) => s.connected && s.ready)),
@@ -288,6 +307,7 @@ export class HostSession implements BeltSession {
       void this.store(true);
       this.refresh();
     }
+    if (changed) this.authority?.trace?.network(this.link, seats, this.pause);
     if (changed) for (const { remote, seat } of this.chairs) remote?.tell(this.table(seat));
     // Someone who just arrived needs a view even while time stands still.
     if (syncing.length || this.chairs.some((c) => c.remote?.fresh)) this.refresh();
@@ -298,6 +318,7 @@ export class HostSession implements BeltSession {
     return {
       phase,
       lobby: {
+        ...(lobby.recording && { recording: true }),
         seats: lobby.seats.map((s) => ({ ...s, you: s.seat === seat })),
         // The seed tells where every rock is and when the next one comes.
         options: { ...lobby.options, seed: null },
@@ -418,9 +439,13 @@ export class HostSession implements BeltSession {
       if (!taken.includes(option)) return option;
     }
   }
-  private admit(chair: Chair, { version, name }: { version: string; name: string }) {
+  private admit(chair: Chair, { version, name, debugNotice }: { version: string; name: string; debugNotice?: true }) {
     if (version !== VERSION)
       return 'The phones have different versions of Belt Foundry. Update both to the same one, then join again.';
+    chair.debugNotice = debugNotice === true;
+    // Older guests can still play. A host cannot record a guest that lacks
+    // the participant disclosure, including on a restored connection.
+    if (!chair.debugNotice) this.authority?.record(false);
     if (!this.fixed) chair.name = this.nameFor(chair, name);
     const { seat } = chair;
     return { match: this.match, seat, next: this.authority?.next(seat) ?? 1, table: this.table(seat) };
@@ -498,7 +523,10 @@ export class HostSession implements BeltSession {
   private beat() {
     const { authority } = this;
     const now = this.device.clock.now();
-    for (const { remote } of this.chairs) remote?.beat();
+    for (const { remote, seat } of this.chairs) {
+      remote?.beat();
+      if (remote?.connected) authority?.trace?.peer(seat,remote.line,now);
+    }
     this.update();
     // More time was asked for, and this phone could not store that yet.
     if (this.phase === 'over' && authority?.unsaved && authority.failure) void this.store();
@@ -512,6 +540,7 @@ export class HostSession implements BeltSession {
     if (due <= 0) return;
     // Keep the unused fraction of a tick across normal browser timer jitter.
     if (due > STALL) {
+      authority.trace?.error('stalled');
       this.last = now;
       due = 1;
     } else this.last += due * TICK;
@@ -650,6 +679,7 @@ export class HostSession implements BeltSession {
         throw error;
       }
     }
+    this.authority?.record(false);
     this.phase = 'closed';
     for (const stop of this.stops) stop();
     this.stopMeeting();

@@ -75,6 +75,7 @@ try {
       assert.deepEqual(errors, []);
       console.log(engine.name(), mode, width, height, count, 'taps, 2 wire aboard for 200 cents');
       if (!before) {
+        await tap(p, 'showOrders');
         for (const id of [2, 3]) {
           await tap(p, 'side:buy');
           assert.equal(await action(p, 'pick:buyTo').getAttribute('data-value'), String(hull.id));

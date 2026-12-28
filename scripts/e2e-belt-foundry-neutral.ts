@@ -67,6 +67,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
     await look('ticket');
     good(`the ticket says it before: ${said}`);
     await key('submit');
+    await key('showOrders');
     await p.locator('.load').first().waitFor();
     const line = await text('.load');
     assert.match(line, new RegExp(`^2 iron ore to Depot ${to + 1} \\d:\\d\\d$`), line);

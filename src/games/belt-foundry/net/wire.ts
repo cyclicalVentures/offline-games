@@ -55,7 +55,7 @@ export interface Table {
 
 export type GuestMessage =
   /** Asks for a seat. Every new route starts with one, and `token` names it. */
-  | { t: 'hello'; token: string; version: string; name: string }
+  | { t: 'hello'; token: string; version: string; name: string; debugNotice?: true }
   | { t: 'command'; epoch: number; envelope: unknown }
   /** The newest view and position the guest holds. Also shows that it is alive. */
   | { t: 'seen'; epoch: number; rev: number; pose: Tick }
@@ -87,6 +87,7 @@ const isTable = (v: unknown) =>
   isRecord(v) &&
   text(v.phase, 16) &&
   isRecord(v.lobby) &&
+  (v.lobby.recording === undefined || typeof v.lobby.recording === 'boolean') &&
   Array.isArray(v.lobby.seats) &&
   isRecord(v.lobby.options) &&
   (v.lobby.options.difficulties === undefined ||
@@ -94,7 +95,7 @@ const isTable = (v: unknown) =>
   count(v.saved);
 
 const fromGuest: Record<GuestMessage['t'], (m: Fields) => boolean> = {
-  hello: (m) => text(m.token, 64) && text(m.version, 64) && text(m.name, 64),
+  hello: (m) => (m.debugNotice === undefined || m.debugNotice === true) && text(m.token, 64) && text(m.version, 64) && text(m.name, 64),
   // The host reads the envelope itself and answers a broken one.
   command: (m) => count(m.epoch) && isRecord(m.envelope),
   seen: (m) => count(m.epoch) && count(m.rev) && Number.isSafeInteger(m.pose),

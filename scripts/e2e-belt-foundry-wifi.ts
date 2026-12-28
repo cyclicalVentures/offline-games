@@ -361,6 +361,7 @@ async function trade() {
   assert.equal(offered(first), offered(before) - 7);
   // What lay at the other depot comes with a freighter.
   await guest.waitForFunction(() => window.bfProbe.current().depot === 7, undefined, { timeout: 90000 });
+  await tap(guest, 'showOrders');
   await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   assert(await button(guest, 'sendTransfer').isDisabled());
@@ -684,6 +685,7 @@ async function fabrication() {
   await key('close');
   await ticket(2, 'carbon');
   await key('submit');
+  await tap(guest, 'showOrders');
   await guest.locator('[data-do^="pickup:carbon:"]').first().tap();
   await key('sendTransfer');
   await key('close');
@@ -769,9 +771,10 @@ async function production() {
   await ticket(7);
   await tap(guest, 'submit');
   await guest
-    .locator('.toast')
-    .filter({ hasText: /Bought 7 / })
+    .locator('.trade-result [role=status]')
+    .filter({ hasText: /Filled 7\/7/ })
     .waitFor();
+  await tap(guest, 'showOrders');
   await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   assert(await button(guest, 'sendTransfer').isDisabled());

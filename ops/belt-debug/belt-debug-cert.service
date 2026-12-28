@@ -1,0 +1,17 @@
+[Unit]
+Description=Renew the dedicated Belt Foundry TLS credential
+After=tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/belt-debug/renew
+WorkingDirectory=/etc/belt-debug
+UMask=0077
+LimitCORE=0
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/etc/belt-debug
+StandardOutput=null
+StandardError=null

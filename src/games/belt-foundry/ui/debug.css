@@ -1,0 +1,63 @@
+.bf dialog.bf-debug {
+  color: inherit;
+  background: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  padding: 0;
+  width: min(840px, calc(100vw - var(--leftPad) - var(--rightPad) - 12px));
+  max-width: none;
+  max-height: calc(100dvh - env(safe-area-inset-top) - var(--bottomPad) - 12px);
+  box-shadow: 0 9px 25px #020817a6;
+}
+.bf .bf-debug[open] { display: flex; flex-direction: column; }
+.bf .bf-debug::backdrop { background: #030b1ddb; }
+.bf .bf-debug > header {
+  padding: 5px 12px 5px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--deep);
+  border-bottom: 1px solid var(--edge);
+}
+.bf .bf-debug > header > button { margin-left: auto; }
+.bf .menu-bg [data-do=debug][hidden] { display: none; }
+.bf .debug-body { padding: 12px 16px 16px; }
+.bf .debug-pref { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.bf .bf-debug small { display: block; font-size: var(--size-meta); color: var(--sub); line-height: 1.35; }
+.bf .bf-debug .coral { color: var(--coral); }
+.bf .bf-debug [role=switch] { flex: none; width: 82px; }
+.bf .bf-debug [role=switch]::before { content: ''; width: 10px; height: 10px; background: currentColor; border-radius: 50%; }
+.bf .bf-debug [aria-checked=true] { background: #0e483f; color: var(--mint); border-color: currentColor; }
+.bf .debug-columns { display: grid; gap: 20px; grid-template-columns: 1fr 1.15fr; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--edge); }
+.bf .debug-columns .row { justify-content: space-between; }
+.bf .debug-info, .bf .debug-list { display: grid; gap: 8px; }
+.bf .debug-list { margin-top: 10px; gap: 5px; }
+.bf .debug-list button { justify-content: space-between; text-align: left; }
+.bf .debug-list button[aria-pressed=true] { background: #123556; border-color: var(--sky); color: var(--sky); }
+.bf .debug-info input { width: 100%; margin-top: 4px; font: 16px var(--mono); }
+.bf .bf-debug :is(b, code, p, small) { overflow-wrap: anywhere; }
+.bf .debug-info code { font: 13px var(--mono); user-select: text; -webkit-user-select: text; }
+.bf .bf-debug > [role=status]:not(:empty) {
+  flex: none;
+  max-width: none;
+  border-top: 1px solid var(--edge);
+  padding: 8px 16px;
+  background: var(--deep);
+  color: var(--gold);
+}
+.bf .bf-debug :focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.bf .turn button.turn-debug { display: none; }
+.bf:has(.stage .home) .turn button.turn-debug:not([hidden]) { display: inline-flex; }
+@media (max-width: 610px) {
+  .bf .debug-columns { grid-template-columns: 1fr; gap: 14px; }
+  .bf .debug-list { max-height: 25dvh; overflow: auto; }
+  .bf .debug-pref { align-items: flex-start; }
+  .bf .debug-info .actions { flex-wrap: wrap; }
+}
+@media (max-width: 690px) {
+  .bf .menu-bg > .row:has([data-do=debug]) { gap: 4px; }
+  .bf .menu-bg > .row:has([data-do=debug]) :is(button, a) { padding-inline: 7px; }
+}
+.bf .debug-upload { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.bf .debug-upload > div { flex: 1; }
+.bf .debug-upload progress { width: 100%; height: 8px; display: block; margin-top: 5px; accent-color: var(--mint); }

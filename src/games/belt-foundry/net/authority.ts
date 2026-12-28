@@ -1,3 +1,5 @@
+import { Recorder } from '../debug/record';
+import { noteFailure } from '../debug/store';
 import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
@@ -93,10 +95,35 @@ export class Authority {
     return authority;
   }
 
+  trace?: Recorder;
+  traceFailure = false;
+  record(on: boolean) {
+    if (!on) {
+      this.trace?.stop();
+      this.trace = undefined;
+      this.traceFailure = false;
+      return;
+    }
+    if (this.trace || this.slot.mode === 'guest') return;
+    try {
+      this.trace = new Recorder(this.state, this.slot.mode, RULES, this.entry, () => this.seats.map(s => s.last));
+      if (!this.unsaved) this.trace.saved(this.savedTick, this.copied, this.entry, true);
+    } catch {
+      this.traceFailure = true;
+      noteFailure(true);
+    }
+  }
+
   /** Moves the match on by one tick. Does nothing while the phone cannot save. */
   tick() {
     if (this.failure || this.state.result) return;
-    step(this.state);
+    if (!this.trace) step(this.state);
+    else {
+      const start = performance.now();
+      try { step(this.state); }
+      catch (error) { this.trace.error('step'); throw error; }
+      this.trace.tick(performance.now() - start);
+    }
     if (this.state.tick % MARK === 0) this.log(null);
     if (this.state.tick - this.copied >= CHECKPOINT || this.state.result) this.wantCopy = true;
   }
@@ -107,9 +134,15 @@ export class Authority {
    */
   submit(seat: number, value: unknown): Promise<Receipt> {
     const envelope = readEnvelope(value);
-    if (!envelope) return Promise.resolve(refusal(value, this.state.tick, 'malformed'));
+    if (!envelope) {
+      this.trace?.error('invalid');
+      return Promise.resolve(refusal(value, this.state.tick, 'malformed'));
+    }
     const { id, seq, hash, match } = envelope;
-    const refuse = (code: RejectCode): Receipt => ({ id, seq, tick: this.state.tick, ok: false, code });
+    const refuse = (code: RejectCode): Receipt => {
+      this.trace?.refusal(seat, code);
+      return { id, seq, tick: this.state.tick, ok: false, code };
+    };
     if (match !== this.state.match) return Promise.resolve(refuse('wrongMatch'));
     if (envelope.seat !== seat) return Promise.resolve(refuse('wrongSeat'));
     const log = this.seats[seat];
@@ -121,8 +154,11 @@ export class Authority {
       return new Promise((resolve) => this.waiting.push({ resolve, receipt: known.receipt }));
     }
     if (seq <= log.last) return Promise.resolve(refuse('expired'));
-    const receipt = this.apply(envelope);
+    let receipt: Receipt;
+    try { receipt = this.apply(envelope); }
+    catch (error) { this.trace?.error('command'); throw error; }
     this.log({ envelope, receipt });
+    this.trace?.order(seat, seq, this.entry, envelope.command, receipt);
     // The list of saved matches has to say that this one is not over any more.
     if (receipt.ok && envelope.command.type === 'extend') this.wantCopy = true;
     return new Promise((resolve) => this.waiting.push({ resolve, receipt }));
@@ -203,6 +239,7 @@ export class Authority {
     try {
       await this.store.commit(this.state.match, write);
     } catch (error) {
+      this.trace?.error('save');
       this.wantCopy ||= !!write.checkpoint;
       this.changedSlot ||= !!write.slot;
       this.failure = error instanceof Error && error.message ? error.message : 'This phone could not save.';
@@ -213,6 +250,7 @@ export class Authority {
     if (write.checkpoint) this.copied = tick;
     this.savedTick = write.checkpoint ? tick : (journal.at(-1)?.tick ?? this.savedTick);
     if (this.unsaved) return;
+    this.trace?.saved(this.savedTick, this.copied, upTo, !!write.checkpoint || journal.some(e => e.action));
     // Show the result first, so an answer never arrives before what it talks about.
     this.committed();
     const answers = this.waiting;

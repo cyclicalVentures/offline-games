@@ -253,6 +253,8 @@ export interface OwnShipView extends ShipBase {
   ghosts: Record<ModuleId, GhostView>;
   cargo: CargoView;
   energy: EnergyView;
+  /** Owner-only counts for this hull. Excludes all cargo transfers. */
+  flow?: ShipFlow;
   /** Bots that live here, how many of them rest, and how many posts are staffed out of those wanted. */
   crew: { bots: number; resting: number; staffed: number; posts: number };
   /** Only on a ship with a berth. */
@@ -306,8 +308,26 @@ export interface CargoView {
   size: number;
 }
 
-/** Rates are energy per second, measured over the last ten seconds. */
+/** Whole units completed or consumed in the actual observation window. */
+export interface MaterialFlow {
+  ticks: Tick;
+  made: Stock;
+  used: Stock;
+}
+export interface ShipFlow extends MaterialFlow {
+  /** Ore freed by this ship's drills, before collection. */
+  mined: Stock;
+}
+
+/** Actual rates per simulated second, over the same window as ship flow. */
 export interface EnergyView {
+  /** Installed reactor nameplate output, even if switched off. */
+  rated?: number;
+  /** All module stores. Carried energy is separate, never an expense. */
+  buffer?: { stored: number; capacity: number; carried: number };
+  /** Only enabled rooms below minimum operating charge. Packet quantities
+   * are in energy units and include assignments awaiting pickup. */
+  delivery?: { rooms: number; needed: number; assigned: number };
   output: number;
   used: number;
   /** Waiting in reactors. */
@@ -350,7 +370,9 @@ export interface OwnModuleView {
     /** What counts towards the limit now: on board, being carried and being made. */
     have: number;
     batch: Progress | null;
-    /** Finished units per minute: over the last two minutes, and at full speed. */
+    /** Counts by good across changes of recipe. */
+    flow?: MaterialFlow;
+    /** Selected recipe's actual units per minute and nominal full speed. */
     rate: number;
     bestRate: number;
   };

@@ -10,6 +10,7 @@ import { crewOf, manned, operating, staffed } from './staff';
 import type { Fab, Hull, Part, Rock, State } from './state';
 import { accepts } from './store';
 import { countIn } from './tally';
+import { recordGoods, recordPower } from './throughput';
 
 export function runIndustry(state: State) {
   for (const hull of state.hulls) {
@@ -20,6 +21,7 @@ export function runIndustry(state: State) {
       const n = Math.min(output / TICK_RATE, store - part.energy);
       part.energy += n;
       state.ledger.energyMade += n;
+      recordPower(state, hull, 'made', n);
     }
     // What runs all the time as long as someone is there.
     for (const part of plan.powered) {
@@ -91,7 +93,11 @@ function runFab(state: State, hull: Hull, part: Part) {
   if (fab.queue && !fab.queue.waiting) fab.queue.made++;
   part.output![batch.good] += made;
   fab.recent[fab.recent.length - 1] += made;
-  pour(state.ledger.consumed, insideBatch(fab));
+  // A cancelled batch returns its inputs. Record both sides only at completion.
+  const inputs = insideBatch(fab);
+  pour(state.ledger.consumed, inputs);
+  inputs.forEach((n, g) => n && recordGoods(state, hull, 'used', g, n, part.id));
+  recordGoods(state, hull, 'made', batch.good, made, part.id);
   delete fab.inside;
   delete fab.yields;
   state.ledger.produced[batch.good] += made;
@@ -174,7 +180,9 @@ export function runDrill(state: State, hull: Hull, part: Part) {
   const over = part.dig.done - (good >= 0 ? slower : slow) * crew;
   if (over < 0) return;
   part.dig = null;
-  cut(state, rock, cell, from, (g) => !takes(hull, g));
+  // Include ore released when a small fragment crumbles. Salvage is separate.
+  cut(state, rock, cell, from, (g) => !takes(hull, g),
+    rock.ship ? undefined : (g, n) => recordGoods(state, hull, 'mined', g, n));
   part.dig = findCell(state, hull, part);
   if (part.dig) part.dig.done = over;
   if (!part.dig)

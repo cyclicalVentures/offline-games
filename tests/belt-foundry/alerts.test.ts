@@ -4,6 +4,7 @@ import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { TICK_RATE, type GameMode, type Side } from '../../src/games/belt-foundry/shared';
 import { Alerts, noticeText } from '../../src/games/belt-foundry/ui/match';
+import { tradeBanner, tradeResult } from '../../src/games/belt-foundry/ui/order-feedback';
 import { endow } from './settled';
 
 function table(mode: GameMode) {
@@ -21,6 +22,33 @@ function table(mode: GameMode) {
 }
 
 describe.each(['warp', 'colony'] as const)('%s private order alerts', (mode) => {
+  it('returns a live inline confirmation and keeps private alerts without a duplicate toast', () => {
+    const { state, view, trade } = table(mode);
+    endow(state, 1, 'steel', 5);
+    trade(1, 'sell', 1, 100);
+    const initial = view(), bell = new Alerts(initial);
+    const command = { type: 'placeOrder', kind: 'limit', side: 'buy', good: 'steel', qty: 4,
+      limit: 100, station: 0, stop: null, maxSpend: null } as const;
+    const receipt = { ...perform(state, 0, command), id: 'one', seq: 1, tick: state.tick };
+    if (!receipt.ok) throw Error(receipt.code);
+    const confirmation = { command, made: receipt.made };
+    expect(tradeResult(initial, confirmation)).toBe('Buy Steel · Partial 1/4 · 1 cr · 3 open');
+    bell.confirmed(command, receipt);
+    expect(bell.update(view())).toBeUndefined();
+    expect(bell.count(view())).toBe(1);
+    state.tick++;
+    trade(1, 'sell', 2, 100);
+    expect(bell.update(view())).toContain('Bought 3/4');
+    expect(tradeResult(view(), confirmation)).toContain('Partial 3/4 · 3 cr · 1 open');
+    trade(1, 'sell', 1, 100);
+    expect(bell.update(view())).toContain('Bought 4 Steel');
+    expect(tradeResult(view(), confirmation)).toBe('Buy Steel · Filled 4/4 · 4 cr');
+    const invalid = tradeBanner(view(), undefined, 'Check <amount>');
+    expect(invalid).toContain('role="alert"');
+    expect(invalid).toContain('&lt;amount&gt;');
+    expect(invalid).not.toContain('showOrders');
+  });
+
   it('sums tiers in cents and keeps identical trades separate for resting, incoming and uninvolved players', () => {
     const { state, trade, feed } = table(mode);
     endow(state, 1, 'steel', 3);

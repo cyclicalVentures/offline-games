@@ -4,7 +4,7 @@ import { button, tool, icon, esc } from './icons';
 import { winning } from './winning';
 export const libraryLink = `<a class="lib-back" href="./">${icon('back')} Games</a>`;
 export function home(actions: string, note = '') {
-  return `<main class="menu-bg"><div class="row">${libraryLink}${button('help', 'How to play', 'help')}</div>
+  return `<main class="menu-bg"><div class="row">${libraryLink}${button('debug', 'Debug', 'inspect')}${button('help', 'How to play', 'help')}</div>
   <div class="home stack"><h1>BELT <span>FOUNDRY</span></h1>
   ${actions}${note ? `<div class="message">${esc(note)}</div>` : ''}</div></main>`;
 }

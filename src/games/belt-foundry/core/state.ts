@@ -25,6 +25,7 @@ import type { Air, ColonyState, Rooming } from './colony/state';
 import type { Talk } from './hearsay';
 import type { Streams } from './random';
 import type { Tally } from './tally';
+import type { FlowMeter } from './throughput';
 import type { VolumeLedger } from './volume';
 
 /** Only Authority.restore can step a schema 15 state, to finish the journal
@@ -255,6 +256,8 @@ export interface Hull extends Body {
   rescue?: number;
   /** It was a wreck, and has no helm of its own yet. The tick when somebody of its company was last near it. */
   claimed?: Tick;
+  /** Private rolling operational history, independent of flight estimates. */
+  meter?: FlowMeter;
   /** Ten one-second buckets of energy used. */
   used: number[];
   /** Air for people, all in one reserve for the whole ship. Not there without a generator. */
@@ -336,6 +339,8 @@ export interface Part {
   leaving: boolean;
 }
 export interface Fab {
+  /** Rebuilding the same room starts a fresh observation window. */
+  installed?: Tick;
   /** One temporary job. The normal recipe resumes when the site is supplied. */
   queue?: {
     site: number;
