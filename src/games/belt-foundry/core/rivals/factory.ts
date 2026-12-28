@@ -158,7 +158,7 @@ export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, 
 }
 
 /** What a ship cannot do without if it is to get about. */
-const MOVES: ReadonlySet<ModuleType> = new Set<ModuleType>(['corridor', 'thruster', 'command', 'reactor', 'quarters']);
+const MOVES: ReadonlySet<ModuleType> = new Set<ModuleType>(['corridor', 'thruster', 'command', 'reactor', 'quarters', 'smallBotBay']);
 /** What it takes apart when it cannot get about, least important first. */
 const PARTS: readonly ModuleType[] = ['plating', 'wedge', 'radar', 'cannon', 'drill', 'shield'];
 /** For this long it waits for its bots to put things right. */

@@ -1,7 +1,7 @@
-import { GOODS, MODULES, PROJECT, RAW, RECIPES, addStock, bomOf, comingTo, expand, freeAt, isShut, stackSize, units, type CorpView, STACK, type Good, type ModuleDef, type OwnShipView, type Stock, type View } from '../../../shared';
+import { GOODS, MODULES, PROJECT, RAW, RECIPES, addStock, bomOf, comingTo, expand, freeAt, isShut, stackSize, units, type CorpView, STACK, type Good, type ModuleDef, type Stock, type View } from '../../../shared';
 import { designOf, fit } from '../growth';
 import { look } from '../sights';
-import type { Survey } from '../survey';
+import { fleetOf, type Survey } from '../survey';
 import { armed, inTheOpen } from '../war';
 import { FIRST, planOf, shipOf } from './design';
 import { WIND_DOWN } from './facts';
@@ -41,13 +41,9 @@ function withPirates(view: View, { sights }: ColonyMind): View {
 
 export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false, replay38 = replay35): ColonySurvey | null {
   const view = withPirates(seen, mind);
-  const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
-  const manned = mine.filter(([, ship]) => ship.crew.bots);
-  const own = manned.length ? manned : mine;
-  if (!own.length) return null;
-  const size = (ship: OwnShipView) => Object.keys(ship.modules).length;
-  const [key, ship] = own.reduce((a, b) => (Number(b[0]) === mind.ship || size(b[1]) > size(a[1]) + 6 ? b : a));
-  const id = Number(key);
+  const fleet = fleetOf(view, mind);
+  if (!fleet) return null;
+  const { id, ship, courier } = fleet;
   if (id !== mind.ship) {
     const { skip, left, feuds, hauls, sizes, met, heard, peace, sights, purse, colony } = mind;
     const fresh = newColonyMind(colony.brain);
@@ -112,6 +108,7 @@ export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false, rep
     id,
     ship,
     guard: null,
+    courier,
     site: null,
     stock,
     slots: ship.cargo.slots - ship.cargo.used,
