@@ -248,7 +248,7 @@ const catalogue = {
   reactionWheel: {
     name: 'Reaction wheel',
     about: 'Turns the ship without pushing it. Anywhere on the hull gives the same torque. A sheltered spot near the centre keeps inertia down. Leave a short path to a reactor for energy deliveries.',
-    group: 'command',
+    group: 'propulsion',
     w: 2,
     h: 2,
     bom: { steel: 10, motor: 1 },

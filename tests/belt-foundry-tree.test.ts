@@ -70,10 +70,11 @@ describe('the parts tree', () => {
     expect(tree(view, new Set(['category:Power']))).toContain('Reactor · Power core');
   });
 
-  it('lists the three sizes of thruster right under Propulsion, the smallest first, with the room each needs behind it', () => {
-    const open = tree(view, new Set(['category:Propulsion']));
-    expect(parts(open)).toEqual(['thruster', 'mediumThruster', 'largeThruster']);
-    // No folder inside a folder that would hold nothing else.
+  it.each(['warp', 'colony'] as const)('lists the wheel and all three thrusters directly under Propulsion in %s', (mode) => {
+    const open = tree({ ...view, mode }, new Set(['category:Propulsion']));
+    expect(parts(open)).toEqual(['reactionWheel', 'thruster', 'mediumThruster', 'largeThruster']);
+    expect(pathTo('reactionWheel', foldersIn(mode))).toEqual(['category:Propulsion']);
+    expect(parts(tree({ ...view, mode }, new Set(['category:Command'])))).toEqual(['command', 'radar']);
     expect(branches(open).filter((b) => b.startsWith('family:'))).toEqual([]);
     expect(['thruster', 'mediumThruster', 'largeThruster'].map((t) => span(t as ModuleType))).toEqual(['2 cells free behind', '3 cells free behind', '4 cells free behind']);
   });

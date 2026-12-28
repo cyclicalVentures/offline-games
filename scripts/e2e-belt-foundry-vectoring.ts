@@ -47,7 +47,7 @@ try {
   assert(meter.y + meter.height <= board.y + 1 && meter.x >= 0 && meter.x + meter.width <= width + 1);
   await shot(p, label + '-trip');
   assert(!draft.some(m => m.type === 'reactionWheel'));
-  await reveal(p, 'category:Command');
+  await reveal(p, 'category:Propulsion');
   await tap(p, 'partInfo:reactionWheel');
   await p.locator('[data-do="use:reactionWheel"]').waitFor();
   const sheet = await p.locator('.sheet').innerText();
@@ -55,7 +55,6 @@ try {
     assert(sheet.replaceAll(',', '').includes(detail), detail + ' in ' + sheet);
   await shot(p, label + '-wheel');
   await tap(p, 'close');
-  await reveal(p, 'category:Propulsion');
   for (const [engine, power, ramp, push] of [
     ['thruster', 20, 0.2, 130], ['mediumThruster', 85, 0.8, 600], ['largeThruster', 200, 1.6, 1560],
   ] as const) {

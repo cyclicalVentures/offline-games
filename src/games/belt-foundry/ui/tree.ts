@@ -32,8 +32,9 @@ const sort = (mode: GameMode): readonly Folder[] => GROUPS.flatMap((group) => {
   const parts = buildableIn(mode).filter((t) => MODULES[t].group === group);
   if (!parts.length) return [];
   const all = [...new Set(parts.flatMap((t) => MODULES[t].family ?? []))] as Family[];
-  // A family that fills its group on its own would only be one more tap.
-  const families = all.length === 1 && parts.every((t) => MODULES[t].family) ? [] : all;
+  // Keep the three thrusters beside the wheel, each one tap away.
+  const flat = group === 'propulsion' || (all.length === 1 && parts.every((t) => MODULES[t].family));
+  const families = flat ? [] : all;
   return {
     key: 'category:' + GROUP_NAMES[group],
     name: GROUP_NAMES[group],

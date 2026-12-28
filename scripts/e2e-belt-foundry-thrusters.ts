@@ -34,9 +34,21 @@ try {
   await solo(p, 7, 0);
   await observe(p);
   await tap(p, 'build');
+  await reveal(p, 'category:Command');
+  assert.equal(await p.locator('[data-part=reactionWheel]').count(), 0);
+  await tap(p, 'category:Command');
   await reveal(p, 'category:Propulsion');
-  assert.deepEqual(await p.locator('.tree [data-part]').evaluateAll((all) => all.map((e) => e.getAttribute('data-part'))), [...SIZES]);
+  assert.deepEqual(await p.locator('.tree [data-part]').evaluateAll((all) => all.map((e) => e.getAttribute('data-part'))), ['reactionWheel', ...SIZES]);
   await shot(p, name('list'));
+  const original = await pieces(p);
+  await tap(p, 'part:reactionWheel');
+  await p.locator('[data-part=reactionWheel].active').waitFor();
+  await shot(p, name('wheel-selected'));
+  await tap(p, 'place');
+  assert.equal((await pieces(p)).at(-1)?.type, 'reactionWheel');
+  if (await action(p, 'clearTool').count()) await tap(p, 'clearTool');
+  await tap(p, 'undo');
+  assert.deepEqual(await pieces(p), original);
   const text = () => p.locator('.drawing output').innerText();
   const press = async (x: number, y: number) => {
     const at = await grid(p, x, y);
@@ -46,11 +58,12 @@ try {
   // A hall that sticks out at the side, with room for a thruster in every direction.
   await reveal(p, 'category:Structure');
   await tap(p, 'part:corridor');
-  const top = async () => (await p.locator('.drawing .capacity').boundingBox())!;
-  for (let i = 0; i < 6 && (await grid(p, -5, -9)).y < (await top()).y + (await top()).height + 8; i++) {
+  const canvas = (await p.locator('.drawing canvas').boundingBox())!;
+  for (let i = 0; i < 8 && (await grid(p, -5, -9)).y < canvas.y + 8; i++) {
     await tap(p, 'outGrid');
     await settle();
   }
+  assert((await grid(p, -5, -8)).y >= canvas.y, 'the full corridor fits on the canvas');
   for (let y = -3; y > -9; y--) await press(-5, y);
   await tap(p, 'clearTool');
   await tap(p, 'fitGrid');
