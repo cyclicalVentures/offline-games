@@ -916,6 +916,18 @@ const catalogue = {
     floor: 'room',
     bots: 4,
   },
+  automationCore: {
+    name: 'Automation Core',
+    about: 'Runs two automation jobs while powered. Shares the ship’s bots and fabricators. Needs no operator.',
+    group: 'command',
+    w: 2,
+    h: 2,
+    bom: { steel: 8, wire: 4, wafer: 2, control: 2, niu: 1 },
+    mass: 10,
+    integrity: 180,
+    floor: 'machine',
+    energy: { store: 150, use: 4 },
+  },
 } satisfies Record<string, ModuleDef>;
 
 export type ModuleType = keyof typeof catalogue;

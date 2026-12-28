@@ -1,4 +1,5 @@
-import { FABRICATED, GOODS, isGood, type FabGood, type Good, type Stock } from './goods';
+import type { AutomationPlan } from './automation';
+import { FABRICATED, GOODS, RAW, isGood, type FabGood, type Good, type Stock } from './goods';
 import type { Blueprint, DesignPart, Placed } from './layout';
 import { isModuleType } from './modules';
 import { GRID_MAX, GRID_MIN, TURN, type ModuleId, type OrderId, type RockId, type ShipId } from './units';
@@ -50,6 +51,8 @@ export type Command =
   /** Make additional units, or keep a stock level on this ship. */
   | { type: 'produce'; ship: ShipId; good: FabGood; kind: 'make' | 'maintain'; qty: number }
   | { type: 'productionOrder'; ship: ShipId; order: number; action: 'pause' | 'resume' | 'cancel' }
+  | { type: 'automate'; ship: ShipId; plan: AutomationPlan }
+  | { type: 'automationJob'; ship: ShipId; job: number; action: 'pause' | 'resume' | 'cancel' | 'up' | 'down' }
   | { type: 'setFabAuto'; ship: ShipId; module: ModuleId; on: boolean }
   | { type: 'setSharing'; ship: ShipId; on: boolean }
   /** Goods a storage room takes. Null for everything. Bots move out what no longer belongs. */
@@ -215,6 +218,17 @@ type Checks = {
   };
 };
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
+const endpoint = (v: unknown) => record(v) && Object.keys(v).length === 1 &&
+  (Object.hasOwn(v, 'station') ? station(v.station) : Object.hasOwn(v, 'ship') && id(v.ship));
+function automationPlan(v: unknown) {
+  if (!record(v) || !Object.hasOwn(v, 'kind')) return false;
+  const fields = (...names: string[]) => Object.keys(v).length === names.length + 1 && names.every(k => Object.hasOwn(v, k));
+  if (v.kind === 'industry') return fields('good', 'target', 'qty') && oneOf(FABRICATED)(v.good) &&
+    (v.target === 'make' || v.target === 'maintain') && whole(v.qty, 1, MAX_QTY);
+  if (v.kind === 'mine') return fields('ore', 'region', 'to') && oneOf(RAW)(v.ore) && id(v.region) && endpoint(v.to);
+  return v.kind === 'freight' && fields('good', 'from', 'to', 'minStock', 'minCargo') && isGood(v.good) &&
+    endpoint(v.from) && endpoint(v.to) && whole(v.minStock, 0, MAX_QTY) && whole(v.minCargo, 1, MAX_QTY);
+}
 const checks: Checks = {
   move: { ship: id, x: place, y: place, heading: (v) => orNull(v, heading), queue: flag },
   mine: { ship: id, rock: id, queue: flag },
@@ -227,6 +241,8 @@ const checks: Checks = {
   queueParts: { ship: id, module: id, action: oneOf(['start', 'pause', 'resume', 'cancel']) },
   produce: { ship: id, good: oneOf(FABRICATED), kind: oneOf(['make', 'maintain']), qty: v => whole(v, 1, MAX_QTY) },
   productionOrder: { ship: id, order: id, action: oneOf(['pause', 'resume', 'cancel']) },
+  automate: { ship: id, plan: automationPlan },
+  automationJob: { ship: id, job: id, action: oneOf(['pause', 'resume', 'cancel', 'up', 'down']) },
   setFabAuto: { ship: id, module: id, on: flag },
   setSharing: { ship: id, on: flag },
   setRecipe: {
