@@ -64,6 +64,7 @@ with one exception: the repair of a broken airlock came from looking at seed 9. 
 | Live 0.22.4, 50 min | 7, 8 | 8, 8 | **8.0** | 3 of 8 | 23.2, 34.0 | 1,653 |
 | **New, 50 min** | 7, 8, 9 | 48, 56, 44 | **49.3** | 12 of 12 | 17.8, 17.3, 17.6 | 4,637 |
 | New, relaxed rivals, 30 min | 7 | 12 | **12.0** | 2 of 4 | 20.6 | 2,994 |
+| New, 50 min and two extensions | 8 | 56 | **56.0** | 4 of 4 | 17.3 | 7,669 |
 
 ### Every rival, 30 minutes
 
@@ -157,6 +158,14 @@ wanting three more people a minute from minute 10 on. It does not make bringing 
 - `tallyProblems` can say that a company has goods "that nobody counted" when a rival rebuilds a ship that was shot to pieces. The live game does the same. No unit and no cent is missing in `problems`, which is what the game checks.
 - The screens say "1 settlers" (`ui/expedition/offers.ts`, `ui/outcome.ts`) and "1 people live there" (`ui/bridge.ts`). That belongs to the lane for screens.
 - `RULES_VERSION` is as in 0.22.4. Whoever releases this has to raise it, because the same seed now makes another map.
+
+## What was checked
+
+- Every test file of Colony (36), the first flight and the levels of the rivals pass. Three older tests had counted on nobody living in the colony and now say so.
+- The Warp match of four rivals is the same as in 0.22.4, state for state. A Colony match that was begun before keeps its map, its distance and its people.
+- Every unit and every cent add up in all matches (`problems`).
+- `scripts/e2e-belt-foundry-colony.ts 844` starts a Colony match in Chromium with the real host. The build stops at the release lock, as it should: the files changed and the version did not.
+- Not checked: the whole test suite of the repository, other browsers, a real phone, and a match over the network.
 
 ## How to look again
 
