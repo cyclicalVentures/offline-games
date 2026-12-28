@@ -184,10 +184,10 @@ function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode
   const g = f.good;
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
   return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
+    ${actual(f.flow)}
     <button class="row" data-do="fabAuto" aria-pressed="${!!f.auto}"><span>Use for ship orders</span><b>${f.auto ? 'On' : 'Off'}</b></button>
     ${f.work ? `<small>Ship order · Afterward ${f.work.manual ? GOOD_INFO[f.work.manual].name + (f.work.limit ? ' up to ' + f.work.limit : ' without a limit') : 'no recipe'}. A manual change takes over.</small>`
       : '<small>Set orders in Resources. Construction goes first.</small>'}
-    ${actual(f.flow)}
     ${
       g
         ? `<p>Per batch · ${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>

@@ -247,7 +247,6 @@ export interface ProductionOrder {
 }
 
 export interface Hull extends Body {
-  production?: { next: number; orders: ProductionOrder[] };
   owner: number;
   name: string;
   /** The hull point at `x`, `y`. Fixed for good. */
@@ -268,6 +267,8 @@ export interface Hull extends Body {
   collect: boolean;
   /** Opt out of donating to other ships. A manual transfer is always explicit. */
   privateStock?: true;
+  /** Production belongs to the original hull when a ship breaks apart. */
+  production?: { next: number; orders: ProductionOrder[] };
   /** When it last touched something solid. */
   touched: Tick | null;
   /** True until everything it needs to work is there. */

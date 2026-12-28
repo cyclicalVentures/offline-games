@@ -230,7 +230,6 @@ export interface ProductionView {
 }
 
 export interface OwnShipView extends ShipBase {
-  production?: ProductionView[];
   own: true;
   /** Finite, in order. Empty when holding position. */
   route: WaypointView[];
@@ -246,6 +245,7 @@ export interface OwnShipView extends ShipBase {
   /** Bots bring in loose goods floating near this ship. */
   collect: boolean;
   privateStock?: true;
+  production?: ProductionView[];
   /** Host forecast for the committed plan, including intermediate ingredients. */
   materials?: {
     needed: Stock;
