@@ -74,7 +74,7 @@ const LATEST: Recipes = {
   truss: recipe('truss', 2, 4, 10, { steel: 6, polymer: 2 }),
   motor: recipe('motor', 2, 4, 12, { steel: 2, wire: 8, wafer: 2 }),
   exchanger: recipe('exchanger', 2, 4, 13, { steel: 6, coolant: 4, motor: 2 }),
-  battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
+  battery: recipe('battery', 2, 4, 14, { steel: 3, polymer: 4, coolant: 2 }),
   radar: recipe('radar', 3, 4, 16, { wire: 4, wafer: 6, control: 4, motor: 2 }),
   // Four at a time, so that the many cores of a warp drive take Stellium first of all, and not a mountain of common parts.
   core: recipe('core', 3, 4, 60, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 8 }),
@@ -82,8 +82,12 @@ const LATEST: Recipes = {
   powerAssembly: recipe('powerAssembly', 3, 4, 20, { wire: 10, truss: 4, control: 4, stellium: 2 }),
   water: recipe('water', 1, 4, 6, { ice: 1 }),
 };
-/** What matches go on with that began before a motor was made of nothing but basic goods. */
-const FORMER: Recipes = { ...LATEST, motor: recipe('motor', 2, 4, 12, { steel: 4, wire: 4, control: 2 }) };
+/** What matches go on with that began before motors and batteries were each made of three basic goods. */
+const FORMER: Recipes = {
+  ...LATEST,
+  motor: recipe('motor', 2, 4, 12, { steel: 4, wire: 4, control: 2 }),
+  battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
+};
 /** The list of recipes that a new match begins with, see `ProjectSpec.recipes`. */
 export const RECIPE_LIST = 1;
 /** The recipes in force, see `playBy`. */

@@ -49,10 +49,10 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   stellium:
     'A rare violet crystal. Only what a Fabricator III makes needs it: reactor cores, navigation arrays and power assemblies. There is none near a start, and it sits deep inside ordinary rock.',
   steel: 'Strong plate and beams. Almost every room is built from it, and cannons fire it.',
-  wire: 'Drawn copper for electronics, motors and batteries.',
+  wire: 'Drawn copper for electronics and motors.',
   coolant: 'Keeps hot machines cool. Heat exchangers, batteries and shields need it.',
   polymer: 'Tough plastic for insulation and light parts.',
-  wafer: 'Thin slices of silicon. Control assemblies, motors, batteries and radars are built on them.',
+  wafer: 'Thin slices of silicon. Control assemblies, motors and radars are built on them.',
   control: 'A small computer, ready to fit. Radars, reactor cores and most advanced rooms need one.',
   truss: 'A stiff frame for big structures. The Hyperspace Manifold takes a lot of it.',
   motor: 'Moves heavy things, such as gun mounts, pumps and radar dishes.',

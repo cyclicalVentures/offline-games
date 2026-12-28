@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GOOD_INFO, RECIPES, RECIPE_LIST, expand, playBy, units, type Good, type Stock } from '../../src/games/belt-foundry/shared';
+import { FABRICATED, GOOD_INFO, RECIPES, RECIPE_LIST, expand, playBy, units, type Good, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { goBy, indexOf } from '../../src/games/belt-foundry/core/bag';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
+import { Authority } from '../../src/games/belt-foundry/net/authority';
+import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { goodPage } from '../../src/games/belt-foundry/ui/goods';
 import { former } from './former';
 
@@ -18,23 +20,37 @@ const run = (state: State, ticks: number) => {
   return state;
 };
 
-describe('a motor', () => {
-  it('is made of steel, wire and wafers, one step after them, and takes no control assembly', () => {
-    expect(RECIPES.motor).toMatchObject({ inputs: { steel: 2, wire: 8, wafer: 2 }, output: 4, seconds: 12, tier: 2 });
-    const steps = (['motor', 'exchanger', 'radar', 'core', 'nav'] as const).map((g) => GOOD_INFO[g].step);
-    expect(steps).toEqual([2, 3, 3, 4, 4]);
-    playBy({});
-    expect(RECIPES.motor.inputs).toEqual({ steel: 4, wire: 4, control: 2 });
-    expect((['motor', 'exchanger', 'radar', 'core', 'nav'] as const).map((g) => GOOD_INFO[g].step)).toEqual([3, 4, 4, 5, 5]);
+describe('a motor and a battery', () => {
+  const steps = () => (['motor', 'battery', 'exchanger', 'radar', 'core', 'nav'] as const).map((g) => GOOD_INFO[g].step);
+  const values = () => (['motor', 'battery', 'exchanger', 'radar', 'core', 'nav'] as const).map((g) => GOOD_INFO[g].reference / 100);
+  it('are made of three basic goods each, one step after them', () => {
+    expect(RECIPES.motor).toEqual({ good: 'motor', inputs: { steel: 2, wire: 8, wafer: 2 }, output: 4, seconds: 12, tier: 2 });
+    expect(RECIPES.battery).toEqual({ good: 'battery', inputs: { steel: 3, polymer: 4, coolant: 2 }, output: 4, seconds: 14, tier: 2 });
+    expect(steps()).toEqual([2, 2, 3, 3, 4, 4]);
+    expect(values()).toEqual([29, 25, 45, 80, 207, 246]);
   });
 
-  it('comes with a battery out of whole batches in both lists', () => {
+  it('are what they were in a match from before, with the same values', () => {
+    playBy({});
+    expect(RECIPES.motor).toEqual({ good: 'motor', inputs: { steel: 4, wire: 4, control: 2 }, output: 4, seconds: 12, tier: 2 });
+    expect(RECIPES.battery).toEqual({ good: 'battery', inputs: { wire: 4, polymer: 4, wafer: 2, coolant: 2 }, output: 4, seconds: 14, tier: 2 });
+    expect(steps()).toEqual([3, 2, 4, 4, 5, 5]);
+    expect(values()).toEqual([40, 29, 52, 88, 218, 262]);
+  });
+
+  it('are the only two that changed', () => {
+    const now = { ...RECIPES };
+    playBy({});
+    expect(FABRICATED.filter((g) => now[g] !== RECIPES[g])).toEqual(['motor', 'battery']);
+  });
+
+  it('come out of whole batches together', () => {
     const both: Stock = { motor: 4, battery: 4 };
     const said = () => {
       const { raw, batches } = expand(both);
       return { raw, ore: units(raw), batches: Object.values(batches).reduce((a, b) => a + b, 0) };
     };
-    expect(said()).toEqual({ raw: { iron: 6, copper: 8, silica: 6, ice: 4, carbon: 8 }, ore: 32, batches: 8 });
+    expect(said()).toEqual({ raw: { iron: 6, copper: 4, silica: 6, ice: 4, carbon: 8 }, ore: 28, batches: 7 });
     playBy({});
     expect(said()).toEqual({ raw: { iron: 6, copper: 8, silica: 6, ice: 4, carbon: 8 }, ore: 32, batches: 9 });
   });
@@ -70,6 +86,25 @@ describe('a match', () => {
       expect(pair.map(hashOf)).toEqual(alone);
       expect(alone[0]).not.toBe(alone[1]);
     }
+  });
+
+  it('goes on the same after the app was ended in the middle of play', async () => {
+    for (const mode of ['warp', 'colony'] as const)
+      for (const state of [match(mode, 3), former(match(mode, 3))]) {
+        const store = new MemoryStore();
+        const slot = { match: state.match, title: '', names: ['A', 'B'], mode: 'solo' as const, updated: 0, tick: 0, phase: 'playing' as const, devices: [null, null] };
+        const game = new Authority(state, slot.names.map(() => ({ last: 0, receipts: [] })), slot, store);
+        while (state.tick < 440) {
+          game.tick();
+          if (state.tick % 10 === 0) await game.flush();
+        }
+        // Some of it is only in the list of what came after the last full copy, and is played once more.
+        expect((await store.load(state.match))!.journal.length).toBeGreaterThan(5);
+        const { state: again } = await Authority.restore(store, state.match);
+        expect(hashOf(again)).toBe(hashOf(state));
+        expect(again.project.recipes).toBe(state.project.recipes);
+        expect(hashOf(run(again, 200))).toBe(hashOf(run(state, 200)));
+      }
   });
 
   it('is looked at with its own recipes, whatever was played last', () => {

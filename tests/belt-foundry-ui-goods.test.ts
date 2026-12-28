@@ -35,6 +35,8 @@ describe('ore in a made good', () => {
     expect(rawIn('control')).toEqual({ copper: [1, 2], silica: [5, 6], carbon: [2, 3] });
     // 2 steel, 8 wire and 2 wafer make 4.
     expect(rawIn('motor')).toEqual({ iron: [1, 2], copper: [1, 1], silica: [1, 3], carbon: [1, 3] });
+    // 3 steel, 4 polymer and 2 coolant make 4.
+    expect(rawIn('battery')).toEqual({ iron: [3, 4], silica: [1, 3], ice: [1, 3], carbon: [11, 12] });
     // 4 wire, 6 wafer, 4 control and 2 motor make 4.
     const radar = rawIn('radar')!;
     expect(times(radar.copper!, 4)).toBe(6);
@@ -189,7 +191,8 @@ describe('the pages about resources', () => {
       ['motor', ['exchanger', 'radar']],
       ['coolant', ['exchanger', 'battery']],
       ['control', ['radar', 'core', 'nav', 'powerAssembly']],
-      ['wafer', ['control', 'motor', 'battery', 'radar']],
+      ['wire', ['control', 'motor', 'radar', 'powerAssembly']],
+      ['wafer', ['control', 'motor', 'radar']],
       ['radar', ['nav']],
     ] as const)
       expect(recipesWith(g).map((r) => r.good)).toEqual(by);
