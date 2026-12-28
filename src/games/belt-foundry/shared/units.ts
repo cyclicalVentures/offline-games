@@ -10,9 +10,10 @@
 // Each nozzle carries its paid fraction of full thrust and its individual angle. Views can contain a reaction wheel.
 // Views also select the recipes and room prices the match began with.
 // The end report can show materials stowed again after editing a ship.
-export const CONTRACT = 26;
+// Ship production orders and owner-only machine assignments.
+export const CONTRACT = 29;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 44;
+export const RULES_VERSION = 47;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

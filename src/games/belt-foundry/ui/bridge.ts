@@ -147,7 +147,7 @@ export class Bridge {
   private resource: Good = 'steel';
   private resourceFilter: ResourceFilter = 'all';
   private replacing?: number;
-  private craft = 1;
+  private craft = recipeOf(this.resource)?.output ?? 1;
   /** On a narrow phone: one resource instead of the list. */
   private opened = false;
   private info?: ModuleType;
@@ -329,7 +329,7 @@ export class Bridge {
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
         this.shelf.input(t.name, t.value);
-        if (t.name === 'craft') this.craft = Math.min(999, Math.max(1, Math.floor(t.valueAsNumber) || 1));
+        if (t.name === 'craft') this.craft = Math.min(100000, Math.max(1, Math.floor(t.valueAsNumber) || 1));
         if (t.name === 'limit') this.limit = t.valueAsNumber;
         if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
         if ((t.name === 'amount' || t.name === 'transferQty' || t.name.startsWith('load-') || t.name.startsWith('parcel-')) && t.valueAsNumber > Number(t.max))
@@ -613,7 +613,7 @@ export class Bridge {
       this.market.destination = value === 'depot' ? null : +value;
     }
     if (name.startsWith('routePurchase-')) void this.send({ type: 'routePurchase', order: +name.slice(14), ship: +value });
-    if (name === 'rateShip' && this.floor === 'rates' && this.view.ships[+value]?.own) {
+    if (name === 'rateShip' && (this.floor === 'rates' || this.floor === 'inventory') && this.view.ships[+value]?.own) {
       this.choose(+value);
       this.under = '';
     }
@@ -1174,8 +1174,20 @@ export class Bridge {
       { stops } = this,
       item = m.item(instruments(this.view));
     switch (key) {
+      case 'produce': {
+        const recipe = recipeOf(this.resource);
+        if (this.floor === 'inventory' && this.ship && !this.editor && recipe && (arg === 'make' || arg === 'maintain'))
+          void this.send({ type: 'produce', ship: this.id, good: recipe.good, qty: this.craft, kind: arg });
+        break;
+      }
+      case 'work': {
+        const order = this.ship?.production?.find(o => o.id === Number(at) && o.good === this.resource);
+        if (this.floor === 'inventory' && !this.editor && order && (arg === 'pause' || arg === 'resume' || arg === 'cancel'))
+          void this.send({ type: 'productionOrder', ship: this.id, order: order.id, action: arg });
+        break;
+      }
       case 'rateRoom':
-        if (this.floor === 'rates' && this.ship?.modules[+arg]?.fab) {
+        if ((this.floor === 'rates' || this.floor === 'inventory') && !this.editor && this.ship?.modules[+arg]?.fab) {
           this.leaveFloor(false);
           this.pick({ kind: 'ship', id: this.id, module: +arg });
         }
@@ -1796,6 +1808,9 @@ export class Bridge {
             case 'power':
               send({ type: 'setActive', ship, module, on: !room.on });
               break;
+            case 'fabAuto':
+              if (room.fab) send({ type: 'setFabAuto', ship, module, on: !room.fab.auto });
+              break;
             case 'setRecipe':
               this.limit = undefined;
               send({
@@ -2250,7 +2265,10 @@ export class Bridge {
             ? this.transfer.html(v, s, this.busy)
             : open === 'market'
             ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? onTheWay(v) + orders(v, !e && !!s, this.pickups.forShip(this.id), this.busy) : '', this.busy, this.stops)
-            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation }, this.valuation, this.resourceFilter)),
+            : inventory(v, this.resource, {
+                craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation,
+                shipId: !e && s ? this.id : undefined, busy: this.busy,
+              }, this.valuation, this.resourceFilter)),
       );
     else {
       paint(this.query('.hud'), this.hud(s));

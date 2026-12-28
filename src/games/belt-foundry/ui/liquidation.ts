@@ -1,7 +1,8 @@
-import { CREDIT, GOOD_INFO, addStock, exchanges, goodsIn, quote, sellBook, usedDepot, type Good, type Quote, type Stock, type View } from '../shared';
+import { CREDIT, GOOD_INFO, addStock, exchanges, goodsIn, quote, sellBook, usedDepot, type Good, type ProductionView, type Quote, type Stock, type View } from '../shared';
 import { badge } from './atlas';
 import { esc, fmt } from './icons';
 import { planned } from './parts';
+import { orderLabel } from './ship-production';
 import { tabs } from './widgets';
 
 interface Value {
@@ -84,13 +85,14 @@ export function neededForConstruction(v: View) {
   return missing;
 }
 
-export function valueList(v: View, estimate: Estimate, selected: Good, filter: ResourceFilter, station: number) {
+export function valueList(v: View, estimate: Estimate, selected: Good, filter: ResourceFilter, station: number, orders?: ProductionView[]) {
   const { rows, proceeds, immediate, cash, cashHeld, orderLimit } = estimate;
   const needed = neededForConstruction(v);
   const goods = [...rows.keys(), ...goodsIn(v.mode).filter((g) => !rows.has(g))]
     .filter((g) => filter === 'all' || (filter === 'owned' ? rows.has(g) : needed[g]));
   const row = (good: Good) => {
     const value = rows.get(good);
+    const order = orders?.find(o => o.good === good);
     const name = GOOD_INFO[good].name;
     const eligible = v.me.liquidation?.asks[good];
     const asks = eligible ? (eligible[station] ?? eligible[0]).levels : v.market[good].asks;
@@ -108,6 +110,7 @@ export function valueList(v: View, estimate: Estimate, selected: Good, filter: R
       <button class="value-row ${good === selected ? 'active' : ''} ${owned ? '' : 'none'}" data-do="resource:${good}" aria-label="${esc(name)}, ${info}">
         <span class="line">${badge(good)}<b class="cut">${esc(name)}</b>${owned ? '<span>' + owned + ' owned · ' + free + ' free</span>' : ''}</span>
         ${all ? `<small>Bids ${all.filled} · ${all.left} left · <b class="mint">≈ ${cr(all.cash)}</b></small>` : ''}
+        ${order ? `<small class="mint">${orderLabel(order)}</small>` : ''}
         ${need ? `<small class="gold">Need ${need}${pending ? ' · ' + pending + ' on order' : ''}</small>` : ''}
       </button>
       ${action('buy', asks[0]?.[0])}${owned ? action('sell', sellBook(v, good).bids[0]?.[0]) : ''}

@@ -214,7 +214,23 @@ export interface RivalModuleView {
   aim?: number;
 }
 
+export interface ProductionView {
+  id: number;
+  good: FabGood;
+  kind: 'make' | 'maintain';
+  qty: number;
+  made: number;
+  aboard: number;
+  paused: boolean;
+  batches: Stock;
+  missing: Stock;
+  machines: ModuleId[];
+  status: 'done' | 'paused' | 'stocked' | 'building' | 'setup' | 'working' | 'hauling' | 'waiting' |
+    'tier' | 'manual' | 'off' | 'route' | 'power' | 'crew' | 'storage' | 'inputs';
+}
+
 export interface OwnShipView extends ShipBase {
+  production?: ProductionView[];
   own: true;
   /** Finite, in order. Empty when holding position. */
   route: WaypointView[];
@@ -359,6 +375,8 @@ export interface OwnModuleView {
   /** Finished goods waiting for a bot. */
   output?: Stock;
   fab?: {
+    auto?: boolean;
+    work?: { order: number; manual: FabGood | null; limit: number | null };
     queue?: { site: ShipId; manual: FabGood | null; limit: number | null; paused: boolean };
     good: FabGood | null;
     /** What it is set up for, or is being set up for. It keeps that without a recipe too. See `changeTime`. */

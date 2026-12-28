@@ -37,6 +37,7 @@ import { Liquidation, valueDetail, valueList, type ResourceFilter } from './liqu
 import { cells } from './inspection';
 import { contents, oneBook } from './presentation';
 import { exchangesOf, stationName, stationNear } from './station';
+import { productionControls } from './ship-production';
 import { stepper } from './widgets';
 
 /** What a good is and where it matters. The tests hold these lines against the catalogue. */
@@ -164,7 +165,7 @@ export function goodsList(v: View, open?: Good) {
 }
 
 /** Ore for a made good: on average, and what it really takes when nothing is there yet. */
-function oreTable(g: FabGood, craft: number) {
+function oreTable(g: FabGood, craft: number, showQuantity: boolean) {
   const { output } = RECIPES[g];
   const each = rawIn(g);
   const plan = expand({ [g]: craft });
@@ -181,7 +182,7 @@ function oreTable(g: FabGood, craft: number) {
         : ''
     }
     ${line(craft + ' from scratch', (r) => String(plan.raw[r] ?? '–'))}</tbody></table>
-    <div class="row craft"><span>From scratch, make</span>${stepper('craft', 'units to make', craft, 1, 999)}</div>
+    ${showQuantity ? `<div class="row craft"><span>From scratch, make</span>${stepper('craft', 'units to make', craft, 1, 100000)}</div>` : ''}
     <small>${
       units(left)
         ? `Every batch runs whole, so ${craft} from scratch also leaves ${contents(left)}.`
@@ -252,22 +253,31 @@ function sourceRows(v: View, g: Good, from: { x: number; y: number } | undefined
 export function inventory(
   v: View,
   g: Good,
-  { craft, opened, from, map, station = stationNear(v) }: { craft: number; opened: boolean; from?: { x: number; y: number }; map: boolean; station?: number },
+  { craft, opened, from, map, station = stationNear(v), shipId, busy = false }: {
+    craft: number; opened: boolean; from?: { x: number; y: number }; map: boolean; station?: number;
+    shipId?: number; busy?: boolean;
+  },
   valuation = new Liquidation(),
   filter: ResourceFilter = 'all',
 ) {
   const estimate = valuation.estimate(v);
+  const recipe = recipeOf(g);
+  const ship = shipId !== undefined ? v.ships[shipId] : undefined;
+  const orders = ship?.own ? ship.production : undefined;
+  const work = shipId !== undefined && recipe ? productionControls(v, shipId, recipe, craft, busy) : '';
+  const active = orders?.some(o => o.good === g && o.status !== 'done');
+  const canMake = ship?.own && recipe && Object.values(ship.modules).some(m => !m.leaving && m.fab && m.fab.tier >= recipe.tier);
   const n = estimate?.rows.get(g)?.owned ?? v.me.owned[g] ?? 0;
   const { depot } = v.me,
     book = oneBook(v.market[g]);
   const ask = book.asks[0]?.[0], bid = book.bids[0]?.[0];
   const spread = ask && bid ? ' · Spread ' + fmt((ask - bid) / CREDIT) + ' cr' : '';
   return `<section class="exchange inventory ${opened ? 'focused' : ''}" data-key="inventory">
-    <section class="listing"><div class="scroll stack">${estimate ? valueList(v, estimate, g, filter, station) : goodsList(v, g)}
+    <section class="listing"><div class="scroll stack">${estimate ? valueList(v, estimate, g, filter, station, orders) : goodsList(v, g)}
       ${estimate ? '' : `<small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small>`}</div>
       ${v.practice || !map ? '' : `<div class="actions">${button('depot', `${stationName(v, station)} · ${fmt(usedDepot(depot) - depot.incoming)}/${fmt(depot.capacity)} stored${from ? ' · ' + cells(distance(from, v.map.stations[station])) + ' away' : ''}`, 'depot')}</div>`}</section>
     <section class="detail" data-key="${g}"><div class="row trade-head"><div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${badge(g)}<h3>${esc(GOOD_INFO[g].name)}</h3></div><b class="${n ? '' : 'sub'}">${n ? 'You have ' + n : 'You have none'}</b></div>
-      <div class="scroll stack">${estimate ? valueDetail(estimate, g) : ''}${goodPage(v, g, craft, from, map)}</div>
+      <div class="scroll stack">${work}${estimate ? valueDetail(estimate, g) : ''}${goodPage(v, g, craft, from, map, !canMake || !!active)}</div>
       ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + spread, 'trade', 'go')}</div>`}</section></section>`;
 }
 
@@ -281,7 +291,7 @@ function origin(g: Good) {
   return inputs ? `<h3>Made by the colony</h3><div class="formula made">${stockKinds(inputs).map((i) => amount(i, inputs[i]!)).join('<i>+</i>')}${icon('next')}${amount(g, 1)}</div><small>Bring what goes in to the colony, and buy it there. More healthy settlers make more of it.</small>` : '';
 }
 /** Everything about one good: where it is, what it is, how to get it, what it is for. */
-export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true) {
+export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true, showQuantity = true) {
   const where = [...whereabouts(v, g), ...onTheWay(v, g)];
   const recipe = recipeOf(g);
   const makes = recipesWith(g, v.mode);
@@ -321,5 +331,5 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
             .join('')}</div>`
         : ''
     }
-    ${recipe ? near + oreTable(recipe.good, craft) : ''}`;
+    ${recipe ? near + oreTable(recipe.good, craft, showQuantity) : ''}`;
 }

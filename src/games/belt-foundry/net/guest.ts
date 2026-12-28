@@ -173,7 +173,7 @@ export class GuestSession implements BeltSession {
     // A completed live match has no pending automatic pickups. Preserve
     // optional map and volume data on the cached result without rewriting it.
     // Contract 26 adds optional returned materials to the final tally.
-    if ((ended?.contract === 20 || ended?.contract === 25) && ended.result)
+    if ((ended?.contract === 20 || ended?.contract === 25 || ended?.contract === 26) && ended.result)
       ended = { ...ended, contract: CONTRACT };
     if (ended?.contract === CONTRACT) {
       this.view = ended;

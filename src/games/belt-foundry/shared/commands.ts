@@ -47,6 +47,10 @@ export type Command =
   | { type: 'setRecipe'; ship: ShipId; module: ModuleId; good: FabGood | null; limit: number | null }
   /** Only the host computes the bill, from committed construction on ship. */
   | { type: 'queueParts'; ship: ShipId; module: ModuleId; action: 'start' | 'pause' | 'resume' | 'cancel' }
+  /** Make additional units, or keep a stock level on this ship. */
+  | { type: 'produce'; ship: ShipId; good: FabGood; kind: 'make' | 'maintain'; qty: number }
+  | { type: 'productionOrder'; ship: ShipId; order: number; action: 'pause' | 'resume' | 'cancel' }
+  | { type: 'setFabAuto'; ship: ShipId; module: ModuleId; on: boolean }
   | { type: 'setSharing'; ship: ShipId; on: boolean }
   /** Goods a storage room takes. Null for everything. Bots move out what no longer belongs. */
   | { type: 'setStorage'; ship: ShipId; module: ModuleId; allow: Good[] | null }
@@ -221,6 +225,9 @@ const checks: Checks = {
   setPriority: { ship: id, module: id, priority: oneOf(PRIORITIES) },
   setActive: { ship: id, module: id, on: flag },
   queueParts: { ship: id, module: id, action: oneOf(['start', 'pause', 'resume', 'cancel']) },
+  produce: { ship: id, good: oneOf(FABRICATED), kind: oneOf(['make', 'maintain']), qty: v => whole(v, 1, MAX_QTY) },
+  productionOrder: { ship: id, order: id, action: oneOf(['pause', 'resume', 'cancel']) },
+  setFabAuto: { ship: id, module: id, on: flag },
   setSharing: { ship: id, on: flag },
   setRecipe: {
     ship: id,

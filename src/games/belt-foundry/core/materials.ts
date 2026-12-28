@@ -11,7 +11,7 @@ import type { Corp, Hull, Job, Part, Spot, State } from './state';
 /** What the next batch actually needs, after the bin and every assigned carrier. */
 export function batchShort(part: Part, claims: Claims, g: number) {
   const fab = part.fab!;
-  if (fab.good === null || fab.gives || fab.queue?.paused || (fab.queue && fab.left)) return 0;
+  if (fab.good === null || fab.gives || fab.queue?.paused || fab.work?.paused || ((fab.queue || fab.work) && fab.left)) return 0;
   const n = BATCHES[fab.good]!.inputs[g];
   return Math.max(0, n - part.input![g] - (claims.into.get(part.id)?.[g] ?? 0));
 }

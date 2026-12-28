@@ -76,6 +76,7 @@ import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { Materials } from './materials';
 import { productionView } from './production';
+import { opted, orderViews } from './ship-production';
 import { purchasesView } from './purchases';
 import { inReach } from './claiming';
 import { constructionView, waitsFor } from './construction';
@@ -110,8 +111,11 @@ export function viewFor(state: State, seat: number): View {
   const materials = new Materials(state, corp, claims, saved);
   const eyes = eyesOf(state, corp);
   const ships: Record<number, ShipView> = {};
+  const orders = orderViews(materials);
   for (const hull of hullsOf(state, seat)) {
     const ship = ownShip(state, hull, claims, saved);
+    const work = orders?.get(hull);
+    if (work) ship.production = work;
     const plan = productionView(state, hull, materials);
     if (plan) ship.materials = plan;
     ships[hull.id] = ship;
@@ -737,6 +741,11 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
     const { good, limit, left, set, until } = part.fab;
     const batch = BATCHES[good ?? -1] ?? null;
     view.fab = {
+      auto: opted(part),
+      ...(part.fab.work && { work: {
+        order: part.fab.work.order, limit: part.fab.work.limit,
+        manual: part.fab.work.manual === null ? null : GOODS[part.fab.work.manual] as FabGood,
+      } }),
       ...(part.fab.queue && { queue: {
         site: part.fab.queue.site, paused: !!part.fab.queue.paused,
         manual: part.fab.queue.manual === null ? null : GOODS[part.fab.queue.manual] as FabGood,

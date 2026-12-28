@@ -50,12 +50,27 @@ function releaseInputs(state: State, corp: Corp, part: Part) {
 function restore(state: State, corp: Corp, part: Part) {
   const fab = part.fab!;
   const q = fab.queue!;
+  if (fab.work && q.waiting) {
+    delete fab.queue;
+    return;
+  }
   if (!q.waiting && fab.good === q.manual) {
     cancelBatch(part);
     releaseInputs(state, corp, part);
   }
   delete fab.queue;
   setProduct(state, corp, part, q.manual, q.limit);
+}
+
+/** Return the actual contents of a cancelled batch to its machine, even if
+ * the original manual recipe was the same. Never grant cargo or production. */
+export function releaseWork(state: State, corp: Corp, part: Part) {
+  const fab = part.fab!, job = fab.work;
+  if (!job) return;
+  delete fab.work;
+  cancelBatch(part);
+  if (fab.good === job.manual) releaseInputs(state, corp, part);
+  setProduct(state, corp, part, job.manual, job.limit);
 }
 
 function machines(state: State, site: Hull) {
@@ -225,7 +240,9 @@ export function queueParts(state: State, site: Hull, command: Extract<Command, {
   const fab = part.fab!;
   if (action === 'start') {
     if (fab.queue || !recipes(plan, part).length) return 'nothingToDo';
-    fab.queue = { site: site.id, manual: fab.good, limit: fab.limit, made: 0 };
+    if (fab.work && (!fab.left || fab.work.paused)) releaseWork(state, corp, part);
+    fab.queue = { site: site.id, manual: fab.work ? fab.work.manual : fab.good,
+      limit: fab.work ? fab.work.limit : fab.limit, made: 0 };
     if (fab.left) fab.queue.waiting = true;
     else advance(state, machine, site, plan);
     return null;
@@ -245,6 +262,7 @@ export function runProduction(state: State) {
   for (const hull of state.hulls) for (const part of planOf(hull).fabs) {
     const fab = part.fab!, q = fab.queue;
     if (!q) continue;
+    if (fab.work && !fab.left) delete fab.work;
     const site = hullOf(state, q.site);
     const corp = state.corps[hull.owner];
     if (!site || site.owner !== hull.owner || !committed(site) || part.leaving || !canHelp({ hull, part }, site)) {

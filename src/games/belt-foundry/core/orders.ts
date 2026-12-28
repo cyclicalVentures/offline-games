@@ -25,6 +25,7 @@ import { pickup, releaseSale, unload } from './delivery';
 import { collectPurchases, routePurchase, stopTransfer } from './purchases';
 import { takeFrom } from './crew';
 import { cancelProduction, queueParts, setProduct } from './production';
+import { productionCommand } from './ship-production';
 import { digging } from './industry';
 import { depotSpot, mineSpot } from './flight';
 import { defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
@@ -167,19 +168,33 @@ function apply(state: State, seat: number, command: Command): Answer {
       if (good !== null && good >= kindsIn(state)) return no('notInMode');
       if (good !== null && BATCHES[good]!.tier > fab.tier) return no('wrongFab');
       if (ghost) {
+        const locked = ghost.fab?.auto === false;
         // Nothing is set up before it is built, but one that was shot away stays as it was.
         if ((ghost.fab?.set ?? null) === null) ghost.fab = { good, limit: command.limit };
         else {
           choose(state, fab.tier, ghost.fab!, good);
           ghost.fab!.limit = command.limit;
         }
+        if (locked) ghost.fab!.auto = false;
+        else delete ghost.fab!.auto;
       }
       if (part?.fab) {
         // A manual change always wins, including a limit on the active recipe.
         delete part.fab.queue;
+        if (part.fab.work && good === null) part.fab.auto = false;
+        else if (part.fab.auto) delete part.fab.auto;
+        delete part.fab.work;
         setProduct(state, corp, part, good, command.limit);
       }
       return done;
+    }
+    case 'produce':
+    case 'productionOrder':
+    case 'setFabAuto': {
+      const ship = own(command.ship);
+      if (!ship) return no('noShip');
+      const problem = productionCommand(state, corp, ship, command);
+      return problem ? no(problem) : done;
     }
     case 'queueParts': {
       const site = own(command.ship);

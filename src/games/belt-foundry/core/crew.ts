@@ -221,7 +221,7 @@ function requested(state: State, job: Job) {
   const { part, hull } = target;
   if (job.task === 'repair') return lacks(state, part)[g] > 0;
   if (!wantsInput(part, g)) return false;
-  if (part.fab) return !part.fab.queue?.paused && underLimit(state, hull, part) &&
+  if (part.fab) return !part.fab.queue?.paused && !part.fab.work?.paused && underLimit(state, hull, part) &&
     part.input![g] < BATCHES[part.fab.good!]!.inputs[g];
   return inFight(state, hull) && inputRoom(part, g) > 0;
 }
