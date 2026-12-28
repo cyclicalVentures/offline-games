@@ -25,8 +25,8 @@ export function runIndustry(state: State) {
     }
     // What runs all the time as long as someone is there.
     for (const part of plan.powered) {
-      const { energy, sight } = defOf(part);
-      if ((sight || isProject(part.type)) && operating(state, part)) sip(state, hull, part, energy!.use);
+      const { energy, sight, gyro } = defOf(part);
+      if ((sight || gyro || isProject(part.type)) && operating(state, part)) sip(state, hull, part, energy!.use);
     }
     for (const part of plan.fabs) runFab(state, hull, part);
     for (const part of plan.drills) runDrill(state, hull, part);

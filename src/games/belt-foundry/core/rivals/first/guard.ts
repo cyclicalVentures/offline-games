@@ -2,6 +2,7 @@ import {
   CELL,
   GOODS,
   MODULES,
+  replayingFlight39,
   TURN,
   cosine,
   distance,
@@ -26,7 +27,7 @@ import { AMMO, FEUD, healthOf, progress } from './war';
  * It keeps the drill, so that it can go on as the main ship if that is lost. Nothing is in the
  * way of what the main ship builds later.
  */
-export const GUARD: Blueprint = {
+const formerGuard: Blueprint = {
   name: 'Warden',
   modules: [
     ...across(0, -5, 1), ...down(-5, -2, -1), ...down(-5, 1, 4), put('corridor', 1, -1),
@@ -36,8 +37,23 @@ export const GUARD: Blueprint = {
     put('wedge', 2, 1), put('wedge', -6, -1, 2), put('wedge', -6, 1, 2),
   ],
 };
+const newGuard: Blueprint = {
+  name: 'Warden',
+  modules: [
+    ...across(0, -5, 1), ...down(-5, -2, -1), ...down(-5, 1, 4), put('corridor', 1, -1),
+    put('thruster', -7, -2, 2), put('thruster', -7, 2, 2),
+    put('quarters', -4, -2), put('command', -1, -2), put('reactor', -4, 1), put('smallStorage', -2, 1),
+    put('corridor', 1, 1), put('airlock', 1, 2, 1), put('reactionWheel', 2, 1),
+    put('drill', 2, -1), put('beam', 1, -2), put('cannon', -7, 4, 2), put('shield', -6, 0),
+    put('wedge', -6, -1, 2), put('wedge', -6, 1, 2),
+  ],
+};
+export const GUARD: Blueprint = {
+  name: newGuard.name,
+  get modules() { return replayingFlight39() ? formerGuard.modules : newGuard.modules; },
+};
 /** Strength of all its modules together when it is new. */
-const WHOLE = GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);
+const strength = () => GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);
 /** It builds no more than this many in a match, and waits this long after the last one. */
 const MOST = 2;
 const AGAIN = 6000;
@@ -134,7 +150,7 @@ export function escort(s: Survey): Command[] {
 
   const hurt = Object.keys(own.modules).length < GUARD.modules.length || Object.values(own.modules).some((m) => m.health < 80);
   // Badly hurt and hunted it goes where nobody can shoot.
-  const weak = healthOf(own) < WHOLE * 0.6;
+  const weak = healthOf(own) < strength() * 0.6;
   if (weak && !isSafe(s, own) && Object.values(mind.feuds).some((t) => view.tick - t < 600))
     return own.route.length ? list : [...list, homeward(s, me)];
   // Ore that nobody knows a place for: it looks for some, as long as nobody is after them.

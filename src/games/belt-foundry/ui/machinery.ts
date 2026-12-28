@@ -46,7 +46,21 @@ function bridge(p: Shop) {
   p.rect(111, 85, 10, 29, gold, 3, 2);
   for (const y of [17, 175]) p.stud(54, y);
 }
-function engine(p: Shop) {
+function reactionWheel(p: Shop) {
+  p.plate(8, 8, 184, 184, p.ramp(8, 184, pale, slate, shadow), 24, 4);
+  for (const x of [23, 177]) for (const y of [23, 177]) p.stud(x, y, 7);
+  p.dot(100, 100, 86, navy, 4);
+  p.dot(100, 100, 77, p.ramp(25, 150, orange, gold, orange), 4);
+  p.dot(100, 100, 59, shadow, 5);
+  for (let i = 0; i < 6; i++) p.at(100, 100, i * Math.PI / 3, () => {
+    p.plate(26, -7, 34, 14, steel, 3, 2);
+    p.rect(62, -5, 12, 10, navy, 2);
+  });
+  p.dot(100, 100, 31, cobalt, 5);
+  p.gear(100, 100, 21, ice, 8);
+  p.dot(100, 100, 8, navy);
+}
+function engineBell(p: Shop) {
   // Bell opens along local +X. The far end is the exhaust port.
   p.path('M113 27L181 9L194 15V85L181 91L113 73Z', p.ramp(10, 80, slate, '#a6c6d0', slate, '#213854'), 5);
   p.stroke('M126 36L184 25 M126 64L184 75', shadow, 7);
@@ -56,6 +70,8 @@ function engine(p: Shop) {
   }
   p.rect(185, 17, 10, 66, navy, 3, 2);
   p.rect(188, 23, 5, 54, '#4e9fac', 2);
+}
+function engine(p: Shop) {
   p.conduit('M27 35V16H114Q132 16 132 33 M27 66V84H114Q132 84 132 67', orange, 11);
   for (const y of [7, 72]) {
     p.plate(14, y, 70, 19, orange, 6, 2);
@@ -70,7 +86,7 @@ function engine(p: Shop) {
   p.rect(22, 40, 6, 20, '#3e9bb5', 2);
 }
 /** Twin tanks and a turbine feed one bell that is two cells wide. */
-function mediumEngine(p: Shop) {
+function mediumEngineBell(p: Shop) {
   const lip = 294;
   p.path(`M176 66L268 17L${lip} 13V187L268 183L176 134Z`, p.ramp(13, 174, slate, '#a6c6d0', '#6d8c9c', slate, '#213854'), 5);
   p.stroke('M190 72L272 30 M190 128L272 170', shadow, 8);
@@ -80,6 +96,8 @@ function mediumEngine(p: Shop) {
   }
   p.rect(281, 25, 13, 150, navy, 4, 2);
   p.rect(285, 33, 6, 134, '#4e9fac', 2);
+}
+function mediumEngine(p: Shop) {
   for (const y of [8, 154]) {
     p.cylinder(16, y, 142, 38, cobalt);
     for (const x of [54, 88, 122]) p.rect(x, y - 1, 9, 40, steel, 2, 2);
@@ -95,7 +113,7 @@ function mediumEngine(p: Shop) {
   p.gear(46, 99, 26, gold, 12);
 }
 /** A burning ring behind armor, four tanks, and a bell as wide as the whole module. */
-function largeEngine(p: Shop) {
+function largeEngineBell(p: Shop) {
   const lip = 394;
   p.path(`M220 94L352 20L${lip} 13V287L352 280L220 206Z`, p.ramp(13, 274, slate, '#a6c6d0', '#6d8c9c', '#8fb0bd', slate, '#213854'), 6);
   p.stroke('M238 98L356 34 M238 202L356 266', shadow, 10);
@@ -107,6 +125,8 @@ function largeEngine(p: Shop) {
   }
   p.rect(379, 27, 15, 246, navy, 4, 2);
   p.rect(384, 37, 6, 226, '#fa9a5b', 2);
+}
+function largeEngine(p: Shop) {
   for (const y of [10, 52, 208, 250]) {
     p.cylinder(20, y, 164, 38, y === 10 || y === 250 ? '#d75f39' : cobalt);
     for (const x of [62, 104, 146]) p.rect(x, y - 1, 9, 40, steel, 2, 2);
@@ -245,7 +265,7 @@ function plating(p: Shop, angled: boolean) {
 // Fabrication tiers have different production lines: furnace, assembly belts,
 // and a precision cell with paired articulated heads.
 /** `sealed`: a room of somebody else, where nobody can see what is inside. */
-type Layer = 'complete' | 'mount' | 'turret' | 'sealed' | 'still';
+type Layer = 'complete' | 'mount' | 'turret' | 'sealed' | 'still' | 'bell';
 function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
   if (layer !== 'turret') {
     p.plate(9, 11, 114, 76, '#7b8c99', 14);
@@ -390,8 +410,16 @@ function project(p: Shop, type: 'warpCore' | 'manifold' | 'warpGnc') {
   }
 }
 
+// The deck cache holds the engine body. A live nozzle pivots independently.
+const bells: Partial<Record<ModuleType, (p: Shop) => void>> = {
+  thruster: engineBell,
+  mediumThruster: mediumEngineBell,
+  largeThruster: largeEngineBell,
+};
+
 const drawings: Record<Exclude<ModuleType, Drawn>, (p: Shop) => void> = {
   command: bridge,
+  reactionWheel,
   reactor,
   thruster: engine,
   mediumThruster: mediumEngine,
@@ -442,13 +470,14 @@ export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLC
   } else {
     c.scale(size / 100, size / 100);
     const p = new Shop(c);
+    if (layer === 'bell' || layer === 'complete') bells[t]?.(p);
     if (layer === 'sealed') covered(p, w * 100);
     else if (look) {
       look.still(p);
       // Without what turns, where that is drawn on its own.
       if (layer !== 'still') look.parts?.(p, 0, false);
-    } else if (layer === 'complete') drawings[t as Exclude<ModuleType, Drawn>](p);
-    else (MODULES[t].size === 'Heavy' ? heavyWeapon : weapon)(p, MODULES[t].weapon!.kind === 'beam', layer);
+    } else if (layer === 'complete' || layer === 'still') drawings[t as Exclude<ModuleType, Drawn>](p);
+    else if (layer !== 'bell') (MODULES[t].size === 'Heavy' ? heavyWeapon : weapon)(p, MODULES[t].weapon!.kind === 'beam', layer);
   }
   stamps.set(key, img);
   return img;

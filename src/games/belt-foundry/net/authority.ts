@@ -5,7 +5,8 @@ import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
-import { replayStep35, replayStep38, step } from '../core/step';
+import { withFlight39 } from '../shared';
+import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
 import type { State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
 
@@ -73,7 +74,7 @@ export class Authority {
     // Leave schema 15 in place only for this synchronous replay. The first
     // flush writes a full copy under the new rules before any new journal.
     const replay = savedRules === PRE_LOGISTICS;
-    const advance = previousPlanner(savedRules) ? replayStep35 : previousRivals(savedRules) ? replayStep38 : step;
+    const advance = previousPlanner(savedRules) ? replayStep35 : previousRivals(savedRules) ? replayStep38 : savedRules === '19.39' ? replayStep39 : step;
     if (!replay) upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
@@ -86,7 +87,7 @@ export class Authority {
       while (state.tick < tick) advance(state);
       if (action) {
         const { envelope, receipt } = action;
-        const again = authority.apply(envelope);
+        const again = advance === step ? authority.apply(envelope) : withFlight39(() => authority.apply(envelope));
         if (JSON.stringify(again) !== JSON.stringify(receipt))
           throw Error('The saved match does not add up.');
       }
@@ -282,7 +283,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

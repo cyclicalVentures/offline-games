@@ -165,6 +165,7 @@ export function looksBusy(state: State, hull: Hull, part: Part): boolean {
   if (def.reactor) return staffed(state, part) > 0;
   if (def.thrust) return part.push > 0 || part.swing !== 0;
   if (def.farm) return grows(part);
+  if (def.gyro) return operating(state, part);
   if (!def.posts) return true;
   if (!operating(state, part)) return false;
   if (part.fab) return part.fab.left > 0;

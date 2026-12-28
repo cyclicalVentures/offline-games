@@ -14,7 +14,7 @@ function hull(top: ModuleType[], bottom: ModuleType[]): Placed[] {
     }
     return x;
   }
-  const length = Math.max(row(top, true), row(bottom, false));
+  const length = Math.max(row(top, true), row([bottom[0], 'reactionWheel', ...bottom.slice(1)], false));
   for (let x = -1; x < length; ++x) rooms.push({ type: 'corridor', x, y: 0, rot: 0 });
   for (const y of [-1, 1]) {
     rooms.push({ type: 'corridor', x: -1, y, rot: 0 });

@@ -162,7 +162,7 @@ export function room(
   const width = d.w * s,
     height = d.h * s;
   const turn = live?.aim;
-  const split = moving && !!lookOf(m.type);
+  const split = moving && (!!d.thrust || !!lookOf(m.type));
   const resolution = s * Math.min(2, devicePixelRatio || 1);
   if (turn !== undefined && d.weapon) {
     // Aim is hull-relative. Keep the mount, operator and feed in place.
@@ -188,7 +188,7 @@ export function room(
     if (s >= 23) {
       for (const y of [-0.07, 0.07]) box(c, -s * 0.11, y * s, 0.22 * s, 0.035 * s, '#607e90');
     }
-  } else c.drawImage(stamp(m.type, resolution, hidden(m.type, live) ? 'sealed' : split && s >= NEAR ? 'still' : 'complete'), -width / 2, -height / 2, width, height);
+  } else c.drawImage(stamp(m.type, resolution, hidden(m.type, live) ? 'sealed' : split && (d.thrust || s >= NEAR) ? 'still' : 'complete'), -width / 2, -height / 2, width, height);
   c.restore();
   // Goods lie on top of the floor of a storage room, and the damage on top of the goods.
   if (live && live.health < 100 && !split && !('storage' in live && live.storage)) damage(c, live.health, w, h);

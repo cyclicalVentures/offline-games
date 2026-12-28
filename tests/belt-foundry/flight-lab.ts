@@ -11,25 +11,35 @@ import { handlingNow } from '../../src/games/belt-foundry/core/flight';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 
-const without = (x: number, y: number) => FIRST_UNARMED.modules.filter((m) => !(m.x === x && m.y === y));
+// Historical one-way test hulls have no braking pair. Refit their bow
+// physically for the current pilot, retaining the real airlock. The old
+// save fixtures are loaded separately, without these additions.
+export const wheelRefit = (modules: readonly Placed[]): Placed[] => [
+  ...modules.filter(m => m.type !== 'airlock' && !(m.x === 2 && m.y === 1 && m.type === 'wedge')),
+  { type: 'corridor', x: 1, y: 1, rot: 0 },
+  { type: 'airlock', x: 1, y: 2, rot: 1 },
+  { type: 'reactionWheel', x: 2, y: 1, rot: 0 },
+];
+export const earlier = wheelRefit(FIRST_UNARMED.modules);
+const without = (x: number, y: number) => earlier.filter((m) => !(m.x === x && m.y === y));
 
 /** Ships that fly differently: as built, lopsided, weak, loaded, and with a thruster that runs dry. Only the ones built on the starter of today have a thruster that brakes. */
-const grown = [...FIRST_UNARMED.modules, ...GROWTH.filter((s) => !/^(warp|manifold)/.test(s.name)).flatMap((s) => s.modules)];
+const grown = [...earlier, ...GROWTH.filter((s) => !/^(warp|manifold)/.test(s.name)).flatMap((s) => s.modules)];
 const bare = (modules: readonly Placed[]) => modules.filter((m) => m.type !== 'thruster' && (m.type !== 'wedge' || m.x !== -6));
-const medium: Placed[] = [...bare(FIRST_UNARMED.modules), { type: 'mediumThruster', x: -8, y: -1, rot: 2 }];
+const medium: Placed[] = [...bare(earlier), { type: 'mediumThruster', x: -8, y: -1, rot: 2 }];
 /** Its shield stands where the big one goes. */
 const open = grown.filter((m) => m.type !== 'shield' && (m.type !== 'wedge' || m.x !== -6));
 const large: Placed[] = [...bare(open), { type: 'largeThruster', x: -9, y: -1, rot: 2 }];
 export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; poor?: boolean }> = {
   starter: { modules: STARTER.modules },
   loaded: { modules: STARTER.modules, load: 1 },
-  'starter without its brake': { modules: STARTER.modules.filter((m) => m.type !== 'thruster' || m.rot === 2) },
-  first: { modules: FIRST_SHIP.modules },
-  'first loaded': { modules: FIRST_UNARMED.modules, load: 1 },
+  'starter without its brake': { modules: [...STARTER.modules.filter((m) => m.type !== 'thruster' || m.rot === 2), { type: 'reactionWheel', x: -5, y: -4, rot: 0 }] },
+  first: { modules: wheelRefit(FIRST_SHIP.modules) },
+  'first loaded': { modules: earlier, load: 1 },
   left: { modules: without(-7, 2) },
   right: { modules: without(-7, -2) },
   'left loaded': { modules: without(-7, 2), load: 1 },
-  poor: { modules: FIRST_UNARMED.modules, poor: true },
+  poor: { modules: earlier, poor: true },
   grown: { modules: grown },
   'grown weak': { modules: grown.filter((m) => m.type !== 'thruster' || m.y === 3), load: 1 },
   'poor left': { modules: without(-7, 2), poor: true },
@@ -37,12 +47,12 @@ export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; 
   medium: { modules: medium },
   'medium loaded': { modules: medium, load: 1 },
   'medium poor': { modules: medium, poor: true },
-  'medium off center': { modules: [...bare(FIRST_UNARMED.modules), { type: 'mediumThruster', x: -8, y: 1, rot: 2 }] },
+  'medium off center': { modules: [...bare(earlier), { type: 'mediumThruster', x: -8, y: -3, rot: 2 }] },
   'two medium': { modules: [...bare(grown), { type: 'mediumThruster', x: -8, y: -3, rot: 2 }, { type: 'mediumThruster', x: -8, y: 2, rot: 2 }] },
   large: { modules: large },
   'large loaded': { modules: large, load: 1 },
   'large and small': { modules: [...open, { type: 'largeThruster', x: -9, y: -1, rot: 2 }] },
-  'large sideways': { modules: [...grown, { type: 'largeThruster', x: 2, y: 2, rot: 1 }] },
+  'large sideways': { modules: [...grown, { type: 'largeThruster', x: 4, y: 2, rot: 1 }] },
 };
 /**
  * Ships that flew round a point for ever up to 0.15.2. Most have a heavy room far to one side of a big thruster:

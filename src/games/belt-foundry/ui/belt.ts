@@ -751,6 +751,9 @@ export class Belt {
               if (scorch.shield) hitMetal(c, m, px, scorch.shield, true);
             }
           }
+        else if (px >= 2) {
+          for (const m of pieces) if (m.burn?.[0]) actuate(c, m, px, tick, aboard);
+        }
         // Under goods, bots and signs, which stay as clear as before.
         if (active && ship.own && px >= 3 && pathsOn()) drawPaths(c, skin, px);
         if (ship.own) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, TURN, distance, dragAt, toHull, toWorld } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, distance, dragAt, glide, toHull, toWorld } from '../../src/games/belt-foundry/shared';
 import { below, streamSeed } from '../../src/games/belt-foundry/core/random';
 import { isRock, shapeOf } from '../../src/games/belt-foundry/core/physics';
 import { makeAsteroid } from '../../src/games/belt-foundry/core/rocks';
@@ -153,7 +153,16 @@ describe('a ship as fast as its engines make it', () => {
     for (let i = 0; i < 60; i++) {
       scene.run(1);
       const other = into === 'ship' ? b : into === 'rock' ? state.rocks.at(-1)! : { x, y };
-      past = Math.max(past, a.x - other.x);
+      // A glancing impact can deflect the hull at high speed. It can pass in
+      // x once it is several ship lengths away in y. A crossing before the
+      // first impact, or while their bounding circles can meet, is a failure.
+      const separate = into === 'ship' && a.touched !== null && b.touched !== null &&
+        Math.abs(a.y - b.y) > shapeOf(a).radius + shapeOf(b).radius;
+      if (!separate) past = Math.max(past, a.x - other.x);
+    }
+    if (into === 'ship') {
+      expect(a.touched).not.toBeNull();
+      expect(b.touched).not.toBeNull();
     }
     return { past, a, b };
   };
@@ -170,15 +179,19 @@ describe('a ship as fast as its engines make it', () => {
     const hull = scene.hull(0);
     for (const p of hull.parts) if (p.type === 'thruster') p.on = false;
     scene.state.rocks = [];
-    const glide = (speed: number, ticks: number) => {
+    const retained = (speed: number) => {
       Object.assign(hull, { x: -600 * CELL, y: 300 * CELL, heading: 0, vx: speed * CELL, vy: 0 });
-      scene.run(ticks);
+      scene.run(100);
       return hull.vx / (speed * CELL);
     };
-    // Half of a usual speed is still there after ten seconds, and a slow ship keeps more of it.
-    expect(glide(26, 100)).toBeGreaterThan(0.45);
-    expect(glide(5, 100)).toBeGreaterThan(0.55);
-    expect(glide(80, 100)).toBeLessThan(0.45);
-    expect(glide(80, 100)).toBeGreaterThan(0.25);
+    // The planner integrates continuous drag. Ten seconds of discrete ticks
+    // should retain the same fraction to within a tenth of a percentage point.
+    for (const speed of [5, 26, 80]) {
+      const kept = retained(speed);
+      expect(Math.abs(kept - glide(speed * CELL, 10).kept / (speed * CELL))).toBeLessThan(0.001);
+      const decay = Math.exp(-10 / 80);
+      const expected = decay / (1 + (80 * speed / 2200) * (1 - decay));
+      expect(Math.abs(kept - expected)).toBeLessThan(0.001);
+    }
   });
 });

@@ -71,13 +71,18 @@ describe('pirates', () => {
       }
     }
     expect(seen).toContain('attack');
-    // The crew finishes repairing this ship just before the pirate leaves.
     expect(lowest).toBeLessThan(before);
     expect(state.corps[0].tally?.taken).toBeGreaterThanOrEqual(before - lowest);
     expect(state.corps[1].tally?.dealt).toBe(state.corps[0].tally?.taken);
-    expect(health()).toBe(before);
     expect(mind.raids[pirate.id].leaves).toBe(true);
     expect(gone).toContain(pirate.id);
+    // Check departure and repair against the same tick 1080 deadline as
+    // signed 0.22.3. The attacker can now leave well before repairs finish.
+    expect(state.tick).toBeLessThanOrEqual(1080);
+    const taken = state.corps[0].tally!.taken;
+    while (state.tick < 1080) step(state);
+    expect(state.corps[0].tally!.taken).toBe(taken);
+    expect(health()).toBe(before);
     expect(problems(state)).toEqual([]);
     expect(tallyProblems(state)).toEqual([]);
     // Giving orders all the time would be more than anybody could do.

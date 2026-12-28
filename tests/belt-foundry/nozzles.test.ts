@@ -5,6 +5,7 @@ import {
   CELL,
   COLONY_STARTER,
   MODULES,
+  NOZZLE_LIMIT,
   SPIN_DRAG,
   STARTER,
   STEPS,
@@ -18,7 +19,7 @@ import {
   inspect,
   sine,
   spotIn,
-  turnTime,
+  turnPairs,
   type ModuleDef,
   type ModuleType,
   type Placed,
@@ -46,13 +47,13 @@ const go = (state: State, hull: Hull, x: number, y: number, heading: number | nu
   expect(perform(state, 0, { type: 'move', ship: hull.id, x: Math.round(x), y: Math.round(y), heading, queue: false })).toMatchObject({ ok: true });
 
 describe('a thruster', () => {
-  it.each(SIZES.flatMap((type) => ([0, 1, 2, 3] as Rot[]).map((rot) => ({ type, rot }))))('pushes away from its nozzle and no other way: $type turned $rot', ({ type, rot }) => {
+  it.each(SIZES.flatMap((type) => ([0, 1, 2, 3] as Rot[]).map((rot) => ({ type, rot }))))('only supplies rated thrust on its installed axis: $type turned $rot', ({ type, rot }) => {
     const h = handlingOf([at('command', 0, 10), at(type, 0, 0, rot)], 0);
     const pushed = WAYS.filter((way) => h[way] > 0);
     expect(pushed).toEqual([WAYS[(rot + 2) % 4]]);
     expect(h[pushed[0]]).toBeCloseTo((def(type).thrust!.main / h.mass) * CELL, -1);
   });
-  /** Everything that moves a ship in a tick has to come from its thrusters, each of them straight away from its nozzle. */
+  /** Everything that moves a ship in a tick has to come from its thrusters, each with its own paid power and angle. */
   it.each(['starter', 'first', 'left', 'grown', 'medium', 'large and small', 'large sideways', 'warp core below'])('is all that moves a ship in flight, apart from drag: %s', (kind) => {
     const { state, hull } = still(kind);
     expect(SHIPS[kind] ?? LOPSIDED[kind]).toBeDefined();
@@ -68,11 +69,13 @@ describe('a thruster', () => {
         for (const p of planOf(hull).thrusters) {
           expect(p.push).toBeGreaterThanOrEqual(0);
           expect(p.push).toBeLessThanOrEqual(1);
-          expect(p.swing).toBe(0);
+          expect(Math.abs(p.swing)).toBeLessThanOrEqual(1);
+          if (!p.push) expect(p.swing).toBe(0);
           const { x: sx, y: sy } = STEPS[(p.rot + 2) % 4];
           const push = (def(p.type).thrust!.main * p.push * CELL) / mass;
-          ax += (sx * cosine(nose) - sy * sine(nose)) * push;
-          ay += (sx * sine(nose) + sy * cosine(nose)) * push;
+          const angle = nose + p.swing * NOZZLE_LIMIT;
+          ax += (sx * cosine(angle) - sy * sine(angle)) * push;
+          ay += (sx * sine(angle) + sy * cosine(angle)) * push;
         }
         const kept = 1 - dragAt(distance(0, 0, vx, vy)) / 10;
         // Whole numbers for places and a heading that changes within the tick leave a little.
@@ -82,9 +85,9 @@ describe('a thruster', () => {
     expect(most).toBeLessThan(CELL * 0.05);
   });
   /**
-   * A ship is turned by two things: the flywheels of its command modules, and thrusters that do not push through its middle. The
+   * A ship is turned by two things: its powered wheels, and thrusters that do not push through its middle. The
    * second is there whenever they push, wanted or not. Whatever they do not account for has to come from the flywheels, and no
-   * command module gives more than its own.
+   * wheel gives more than its own.
    */
   it.each(['starter', 'loaded', 'left', 'medium off center', 'grown', 'large sideways', 'warp core below'])('turns a ship as far as it lies beside the middle, and flywheels give no more than they have: %s', (kind) => {
     const { state, hull } = still(kind);
@@ -95,7 +98,7 @@ describe('a thruster', () => {
       for (let i = 0; i < 300; i++) {
         const { spin } = hull;
         const { inertia, centre } = handlingNow(hull);
-        const wheels = planOf(hull).commands.reduce((n, c) => n + def(c.type).gyro!, 0);
+        const wheels = planOf(hull).wheels.reduce((n, c) => n + def(c.type).gyro!, 0);
         step(state);
         // Next to nothing counts as nothing.
         if (!hull.spin) continue;
@@ -104,26 +107,35 @@ describe('a thruster', () => {
         for (const p of planOf(hull).thrusters) {
           const { w, h, thrust } = def(p.type);
           const at = spotIn(p, { x: w / 2, y: h / 2 }),
-            way = STEPS[(p.rot + 2) % 4];
-          torque += ((at.x - centre.x) * way.y - (at.y - centre.y) * way.x) * thrust!.main * p.push;
+            angle = ((p.rot + 2) * TURN) / 4 + p.swing * NOZZLE_LIMIT;
+          torque += ((at.x - centre.x) * sine(angle) - (at.y - centre.y) * cosine(angle)) * thrust!.main * p.push;
         }
         beside = Math.max(beside, Math.abs(torque));
-        most = Math.max(most, Math.abs(turned - torque) / wheels);
+        // Spin is rounded to the nearest turn unit every tick.
+        const tolerance = Math.PI * inertia * TICK_RATE / TURN / (1 - 0.1 / SPIN_DRAG);
+        most = Math.max(most, Math.abs(turned - torque) / (wheels + tolerance));
       }
     }
     expect(beside).toBeGreaterThan(1);
     expect(most).toBeLessThan(1.01);
-    // With its flywheels at work already it could not push as hard as this without turning.
-    if (kind === 'medium off center') expect(cleanOf(hull, handlingNow(hull)).push[0]).toBeLessThan(handlingNow(hull).ahead * 0.8);
+    if (kind === 'medium off center') {
+      // The wheel can counter exactly its own torque on the offset main engine.
+      const handling = handlingNow(hull);
+      const engine = planOf(hull).thrusters[0];
+      const arm = Math.abs(handling.centre.y - (engine.y + def(engine.type).h / 2));
+      const expected = def('reactionWheel').gyro! / arm / handling.mass * CELL;
+      expect(expected).toBeLessThan(handling.ahead);
+      expect(cleanOf(hull, handling).push[0]).toBeCloseTo(expected, -1);
+    }
   });
-  it('weighs more on the flywheels the heavier and longer a ship is, and none turn it without a command module', () => {
-    const row = (n: number): Placed[] => [at('command', 0, 0), ...Array.from({ length: n }, (_, i) => at('corridor', 2 + i, 0))];
+  it('weighs more on the flywheels the heavier and longer a ship is, and no command module supplies torque', () => {
+    const row = (n: number): Placed[] => [at('reactionWheel', 0, 0), ...Array.from({ length: n }, (_, i) => at('corridor', 2 + i, 0))];
     expect(handlingOf(row(4), 0).turn).toBeGreaterThan(handlingOf(row(20), 0).turn * 5);
     expect(handlingOf(row(4), 200).turn).toBeLessThan(handlingOf(row(4), 0).turn);
     // Compare the same mass distribution with one wheel switched off.
-    const two = [...row(4), at('command', 6, 0)];
+    const two = [...row(4), at('reactionWheel', 6, 0)];
     expect(handlingOf(two, 0).turn).toBeCloseTo(2 * handlingOf(two, 0, (i) => i !== two.length - 1).turn, -1);
-    expect(handlingOf(row(4).slice(1), 0).turn).toBe(0);
+    expect(handlingOf([at('command', 0, 0), ...row(4).slice(1)], 0).turn).toBe(0);
   });
   it('that points back never brakes a ship: it only slows down once it has turned round', () => {
     const { state, hull } = still('first');
@@ -166,14 +178,14 @@ describe('a thruster', () => {
     expect([engine.push, engine.swing]).toEqual([0, 0]);
     expect([hull.vx, hull.vy, hull.spin]).toEqual([vx, vy, spin]);
   });
-  it('uses only the paid fraction of a staffed wheel, with no jets for a turn on the spot', () => {
-    const { state, hull } = still('starter');
+  it('uses only the paid fraction of a separate powered wheel, with no jets for a turn on the spot', () => {
+    const { state, hull } = still('starter without its brake');
     for (let i = 0; i < 100; i++) step(state);
-    const { commands: [command], thrusters } = planOf(hull);
+    const { wheels: [rotor], thrusters } = planOf(hull);
     const { inertia } = handlingNow(hull);
-    const wheel = def(command.type);
-    command.energy = 1;
-    command.drain = 1 - wheel.energy!.use / (2 * TICK_RATE);
+    const wheel = def(rotor.type);
+    rotor.energy = 1;
+    rotor.drain = 1 - wheel.energy!.use / (2 * TICK_RATE);
     hull.spin = TURN / 12;
     const before = hull.spin;
     runFlight(state);
@@ -215,13 +227,12 @@ describe('the ship that everybody starts with', () => {
     const h = handlingOf(STARTER.modules, 0);
     expect(h.astern).toBeCloseTo(h.ahead / 2, -1);
     expect([h.left, h.right]).toEqual([0, 0]);
-    // The one in front lies near the middle, so that most of its push is left without turning the ship.
+    // Only a powered pair can give this ship a pure turn.
     const { hull } = still('starter');
-    const { push } = cleanOf(hull, handlingNow(hull));
-    expect(push[2]).toBeGreaterThan(h.astern * 0.95);
-    // A turn on the spot uses only the powered command module, without opposing jets.
-    expect(h.turn).toBe(Math.round((def('command').gyro! * TURN) / (2 * Math.PI * h.inertia)));
-    expect(turnTime(TURN / 2, h.turn)).toBeLessThan(6);
+    const pairs = turnPairs(planOf(hull).thrusters);
+    const torque = Math.min(pairs.left!.torque, pairs.right!.torque);
+    expect(torque).toBeGreaterThan(0);
+    expect(h.turn).toBe(Math.round((torque * TURN) / (2 * Math.PI * h.inertia)));
   });
 });
 
@@ -243,16 +254,30 @@ describe('a ship from an old match', () => {
     const before = placed(hull);
     const back = planOf(hull).thrusters.some((t) => t.rot === 0);
     if (!back) expect(h.astern).toBe(0);
-    // It gets to a place beside it and lies there as it was told to.
+    // Upgrade changes no room, heading authority or supplies for free.
     Object.assign(hull, { x: 0, y: 330 * CELL, vx: 0, vy: 0, spin: 0, collect: false });
     state.rocks = [];
+    expect(h.turn).toBe(0);
+    expect(planOf(hull).wheels).toHaveLength(0);
+    hull.route = [];
+    // Restore steering using the real bots and stock already on this ship.
+    const modules = [
+      ...hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot })),
+      // There are no motors in these historical holds. A real basic
+      // thruster can reach a clear position over the command room.
+      ...Array.from({ length: 7 }, (_, i) => ({ ...at('corridor', -5 + i, -3), id: null })),
+      { ...at('thruster', 2, -3, 0), id: null },
+    ];
+    expect(perform(state, 0, { type: 'refit', ship: hull.id, modules })).toMatchObject({ ok: true });
+    for (let i = 0; i < 2000 && hull.ghosts.length; i++) step(state);
+    expect(hull.ghosts).toHaveLength(0);
+    expect(planOf(hull).wheels).toHaveLength(0);
+    for (let i = 0; i < 500 && !handlingNow(hull).turn; i++) step(state);
+    expect(handlingNow(hull).turn).toBeGreaterThan(0);
     go(state, hull, 40 * CELL, 350 * CELL, TURN / 4);
-    for (let i = 0; i < 1500 && hull.route.length; i++) {
-      for (const p of hull.parts) if (def(p.type).thrust || p.type === 'command') p.energy = def(p.type).energy!.store;
-      step(state);
-    }
+    for (let i = 0; i < 1500 && hull.route.length; i++) step(state);
     expect(hull.route).toEqual([]);
     expect(distance(hull.x, hull.y, 40 * CELL, 350 * CELL)).toBeLessThan(CELL);
-    expect(placed(hull)).toEqual(before);
+    expect(placed(hull).slice(0, before.length)).toEqual(before);
   });
 });

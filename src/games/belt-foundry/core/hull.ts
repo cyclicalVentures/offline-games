@@ -76,6 +76,7 @@ export interface Plan {
   farms: Part[];
   airlocks: Part[];
   commands: Part[];
+  wheels: Part[];
   /** Cannons and beams, light and heavy. */
   guns: Part[];
   interceptors: Part[];
@@ -128,6 +129,7 @@ export function planOf(hull: Hull): Plan {
     farms: having((d) => d.farm),
     airlocks: parts.filter((p) => p.type === 'airlock'),
     commands: parts.filter(isCommand),
+    wheels: having(d => d.gyro),
     guns: having((d) => d.weapon && d.weapon.kind !== 'interceptor'),
     interceptors: having((d) => d.weapon?.kind === 'interceptor'),
     shields: having((d) => d.shield),

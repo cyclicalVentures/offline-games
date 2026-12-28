@@ -4,7 +4,7 @@
  * energy or provisions are added after that. For market purchases use economy-trip.ts cash=0.
  */
 import assert from 'node:assert/strict';
-import { CELL, MODULES, TICK_RATE, TURN, distance, inspect, turnBetween, type ModuleType, type Placed, type Stock } from '../../../src/games/belt-foundry/shared';
+import { CELL, MODULES, NOZZLE_LIMIT, TICK_RATE, TURN, boxOf, cosine, sine, distance, inspect, turnBetween, type Stock } from '../../../src/games/belt-foundry/shared';
 import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { bag } from '../../../src/games/belt-foundry/core/bag';
 import { peopleOn } from '../../../src/games/belt-foundry/core/colony/folk';
@@ -14,43 +14,13 @@ import { REST } from '../../../src/games/belt-foundry/core/rules';
 import { step } from '../../../src/games/belt-foundry/core/step';
 import { colonyMatch } from './fixture';
 import { shipAt } from './people-ships';
+import { tripShip } from './trip-ships';
 
-// The economy study's liner and the same Express parts, with one power
-// core next to each engine so bots have shorter trips with the packets.
-const put = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
-const hall = (from: number, to: number, y = 0) => Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
-/** Rooms side by side along the corridor, above it or below. */
-const row = (types: readonly ModuleType[], below: boolean) => {
-  let x = 0;
-  return types.map((type) => {
-    const { w, h } = MODULES[type];
-    const at = put(type, x, below ? 1 : -h);
-    x += w;
-    return at;
-  });
-};
-/** One corridor with rooms along it, engines behind, and an airlock and a small thruster to brake with in front. */
-const ship = (up: readonly ModuleType[], down: readonly ModuleType[], engines: readonly Placed[]) => {
-  const long = (types: readonly ModuleType[]) => types.reduce((n, t) => n + MODULES[t].w, 0);
-  const to = Math.max(long(up), long(down));
-  return [...hall(-1, to), ...[-3, -2, -1, 1, 2, 3].map((y) => put('corridor', -1, y)), put('airlock', to + 1, 0), put('corridor', to, 1), put('thruster', to + 1, 1), ...row(up, false), ...row(down, true), ...engines];
-};
-const times = (n: number, type: ModuleType) => Array.from({ length: n }, () => type);
 const kind = process.argv[2] ?? 'express';
 assert(kind === 'express' || kind === 'liner');
 const fast = kind === 'express';
 const count = fast ? 4 : 20;
-const modules = fast
-  ? ship(['bigReactor', 'quarters', 'cabin', 'oxygen', 'command'], ['bigReactor', 'quarters', 'cabin', 'oxygen', 'smallStorage'], [put('largeThruster', -5, -3, 2), put('largeThruster', -5, 1, 2)])
-  : [
-      ...ship(
-        ['quarters', 'quarters', ...times(8, 'cabin'), 'largeStorage'],
-        ['reactor', 'reactor', 'reactor', 'bigOxygen', 'bigOxygen', 'cafeteria', 'bathroom', 'bathroom', 'command', 'recHall'],
-        [-3, -2, 2, 3].map((y) => put('thruster', -3, y, 2)),
-      ),
-      ...hall(0, 21, -3),
-      ...row(['cabin', 'cabin', 'smallStorage', ...times(4, 'largeStorage')], false).map((room) => ({ ...room, y: room.y - 3 })),
-    ];
+const modules = tripShip(kind);
 assert.deepEqual(inspect(modules).issues, []);
 const state = colonyMatch({ seed: 11, seats: 1, minutes: 50 });
 const { people, station } = state.colony!;
@@ -83,11 +53,25 @@ function leg(destination: number) {
   order({ type: 'visitDepot', ship: hull.id, station: destination, queue: false });
   const [goal] = hull.route;
   assert(goal && goal.heading !== null);
+  let pairs = 0;
   const elapsed = until(() => {
     const firing = thrusters.filter((p) => p.push);
     for (const p of firing) {
-      assert(p.push > 0 && p.push <= 1 && !p.swing);
-      assert(!firing.some((q) => Math.abs(q.rot - p.rot) === 2), 'opposed jets');
+      assert(p.push > 0 && p.push <= 1 && Math.abs(p.swing) <= 1);
+    }
+    // Opposite jets are legal only as a balanced, torque-producing pair.
+    // Never allow a third jet, unequal forces, or a cancelled burn.
+    if (firing.some(p => firing.some(q => Math.abs(q.rot - p.rot) === 2))) {
+      assert.equal(firing.length, 2);
+      const [a, b] = firing;
+      assert.equal(a.swing, b.swing);
+      const force = a.push * MODULES[a.type].thrust!.main;
+      assert(Math.abs(force - b.push * MODULES[b.type].thrust!.main) < 1e-7);
+      const A = boxOf(a), B = boxOf(b);
+      const angle = (a.rot + 2) * TURN / 4 + a.swing * NOZZLE_LIMIT;
+      const arm = (A.x + A.w / 2 - B.x - B.w / 2) * sine(angle) - (A.y + A.h / 2 - B.y - B.h / 2) * cosine(angle);
+      assert(Math.abs(arm * force) > 1e-7, 'opposed jets with no useful torque');
+      pairs++;
     }
     assert.equal(tally.dead, 0);
     return !hull.route.length;
@@ -98,7 +82,7 @@ function leg(destination: number) {
   until(() => !hull.vx && !hull.vy && !hull.spin, 15);
   const off = distance(goal.x, goal.y, hull.x, hull.y);
   const angle = Math.abs(turnBetween(goal.heading, hull.heading));
-  console.log({ kind, destination, elapsed, off: off / CELL, degrees: angle * 360 / TURN, aboard: peopleOn(state, hull).length });
+  console.log({ kind, destination, elapsed, pairs, off: off / CELL, degrees: angle * 360 / TURN, aboard: peopleOn(state, hull).length });
   assert(off < REST.near * 2 && angle < REST.turned);
   const pose = [hull.x, hull.y, hull.heading];
   const debt = thrusters.map((p) => p.drain);

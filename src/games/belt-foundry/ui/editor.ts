@@ -60,7 +60,8 @@ import { bill, budget, deliveries, planBill, lacking, launchBill, launchNeeds, l
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsKey, pathsOn } from './paths';
-import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
+import { TripMeter } from './trip-meter';
+import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, turnAdvice, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
 import { drawClearance, drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
 import { foldersIn, pathTo, thumbnail, tree } from './tree';
@@ -126,6 +127,7 @@ export class Editor {
   private choice?: Piece;
   private treeKey = '';
   private metersKey = '';
+  private trip?: TripMeter;
   private observer: ResizeObserver;
   private controller = new AbortController();
   private folded = false;
@@ -183,6 +185,14 @@ export class Editor {
     if (design) this.plan.design = design.id;
     this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
     el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div><i class="brush-ring" hidden></i></div>`;
+    if (kind !== 'station') {
+      const trip = document.createElement('div');
+      trip.className = 'trip-time';
+      trip.title = 'Placed modules and bots, no cargo. From rest to a full stop with the same heading in open space.';
+      trip.innerHTML = '<span>1,000-cell trip (empty)</span> <b aria-live="polite"></b>';
+      el.querySelector('.capacity')!.after(trip);
+      this.trip = new TripMeter(trip.querySelector('b')!);
+    }
     this.hand = el.querySelector('.in-hand')!;
     this.ring = el.querySelector('.brush-ring')!;
     this.canvas = el.querySelector('canvas')!;
@@ -196,6 +206,7 @@ export class Editor {
     if (preferred) this.pickPart(preferred.type, false);
   }
   close() {
+    this.trip?.close();
     this.observer.disconnect();
     this.controller.abort();
     this.el.replaceChildren();
@@ -699,6 +710,7 @@ export class Editor {
     this.follow();
     if (!this.connecting) this.corridors = undefined;
     const pending = this.corridors;
+    this.trip?.update(this.pieces);
     const { plan, ghost, current: m } = this,
       delta = plan.change;
     const changed = !!(delta.move.length || delta.add.length || delta.remove.length);
@@ -873,7 +885,7 @@ export class Editor {
     c.restore();
     this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
-    const warning = this.tip || (this.suppressWarnings || pending ? '' : problem || (this.hint ? warn : this.issue || warn));
+    const warning = this.tip || (this.suppressWarnings || pending ? '' : problem || (this.hint ? warn : this.issue || warn) || turnAdvice(report));
     const short = pending || warning || this.hint || this.current || this.select ? '' : this.short;
     output.classList.toggle('error', !!warning);
     // The text gives way to a part that is dragged to where it is.

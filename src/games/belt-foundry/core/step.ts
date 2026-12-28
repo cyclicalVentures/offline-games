@@ -1,4 +1,4 @@
-import { PROJECT } from '../shared';
+import { PROJECT, withFlight39 } from '../shared';
 import { runClaims } from './claiming';
 import { runColony, runClock } from './colony';
 import { runCombat } from './combat';
@@ -32,11 +32,15 @@ export function step(state: State) {
 
 /** Only for finishing a saved journal under the previous Colony planner. */
 export function replayStep35(state: State) {
-  advance(state, true, true);
+  withFlight39(() => advance(state, true, true));
 }
 /** Replay saved orders with the original mining and airlock decisions. */
 export function replayStep38(state: State) {
-  advance(state, false, true);
+  withFlight39(() => advance(state, false, true));
+}
+/** The last signed pilot used the original drag, fixed nozzles and command torque. */
+export function replayStep39(state: State) {
+  withFlight39(() => advance(state, false, false));
 }
 
 function advance(state: State, replay35: boolean, replay38: boolean) {

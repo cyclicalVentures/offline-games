@@ -10,7 +10,7 @@ import { oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { FIRST_MAP, PASS, REST } from '../../src/games/belt-foundry/core/rules';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { LOPSIDED, SHIPS, WAYS, middle, settle, still, type Leg } from './flight-lab';
+import { wheelRefit, LOPSIDED, SHIPS, WAYS, middle, settle, still, type Leg } from './flight-lab';
 import { Scene } from './scene';
 
 /** Short hops, slides, a turn on the spot, half turns and long flights. */
@@ -95,7 +95,7 @@ describe('a ship between rocks', () => {
     // The match it is from had the larger belt.
     const scene = new Scene({ plan: FIRST_MAP });
     const { state } = scene;
-    const hull = scene.ship(ship.modules);
+    const hull = scene.ship(wheelRefit(ship.modules));
     Object.assign(hull, { x: ship.x, y: ship.y, heading: ship.heading, stance: 'hold' });
     for (const rock of rocks) {
       state.rocks.push({ ...rock, id: state.nextBody++ });

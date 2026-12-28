@@ -16,9 +16,11 @@ export const SHUTTLE: Blueprint = {
     { type: 'cabin', x: 6, y: -2, rot: 0 },
     { type: 'cafeteria', x: 8, y: -2, rot: 0 },
     { type: 'bigReactor', x: 0, y: 1, rot: 0 },
-    { type: 'smallStorage', x: 3, y: 1, rot: 0 },
+    { type: 'reactionWheel', x: 3, y: 1, rot: 0 },
     { type: 'bathroom', x: 5, y: 1, rot: 0 },
     { type: 'command', x: 9, y: 1, rot: 0 },
-    { type: 'airlock', x: 11, y: 0, rot: 0 },
+    { type: 'corridor', x: 11, y: 0, rot: 0 },
+    { type: 'smallStorage', x: 11, y: -2, rot: 0 },
+    { type: 'airlock', x: 12, y: 0, rot: 0 },
   ],
 };

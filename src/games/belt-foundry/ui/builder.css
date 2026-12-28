@@ -211,8 +211,36 @@
 }
 .bf .drawing canvas {
   position: absolute;
-  inset: 24px 0 0;
-  height: calc(100% - 24px);
+  inset: calc(24px + var(--trip-height, 0px)) 0 0;
+  height: calc(100% - 24px - var(--trip-height, 0px));
+}
+.bf .drawing:has(.trip-time) {
+  --trip-height: 22px;
+}
+.bf .drawing .trip-time {
+  position: absolute;
+  inset: 24px 0 auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  height: var(--trip-height);
+  background: #0c2033;
+  color: #cce6ef;
+  font-size: var(--size-meta);
+}
+.bf .trip-time b {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+@container dock (max-width: 458px) {
+  .bf .drydock:not(.folded) .drawing:has(.trip-time) {
+    --trip-height: 36px;
+  }
+  .bf .drydock:not(.folded) .trip-time {
+    flex-direction: column;
+    gap: 0;
+  }
 }
 .bf .drawing output {
   pointer-events: none;

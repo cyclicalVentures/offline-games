@@ -66,12 +66,12 @@ import { makeWorld, nextArrival } from './world';
 // Hosts without paid pickups cannot safely release their depot holds.
 // Schema 17 belongs to a separate flight build with different physics.
 // Older hosts cannot advance saved production windows without losing samples.
-export const SCHEMA = 19;
+export const SCHEMA = 20;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19];
 
 export interface Setup {
   match: string;

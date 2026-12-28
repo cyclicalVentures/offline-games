@@ -10,6 +10,8 @@ import {
   PACKET,
   RECIPES,
   TICK_RATE,
+  TURN,
+  turnTime,
   boxOf,
   handlingOf,
   inspect,
@@ -181,6 +183,14 @@ export function meters(c: Capacity, thrust: Thrust, held?: ModuleType) {
 }
 
 const titles: Record<Doing, string> = { work: 'At work', mining: 'Mining', flying: 'Flying', fight: 'In a fight' };
+// Advice only. Slow freighters and stationary factories remain legal designs.
+export function turnAdvice(report: ReturnType<typeof inspect>) {
+  if (!report.buildable || !report.mobile) return '';
+  if (!report.handling.turn) return 'Cannot turn both ways. Fit a reaction wheel or opposed thrusters.';
+  if (turnTime(TURN / 2, report.handling.turn) > 30) return 'Slow turns. Add a wheel or move heavy rooms inward.';
+  return '';
+}
+
 /** The same three and where the numbers come from. `cargo` is what the ship has aboard now, if there is one. */
 export function capacityPanel(modules: readonly Placed[], making?: Making, cargo?: number) {
   const c = capacityOf(modules, making);
@@ -192,9 +202,12 @@ export function capacityPanel(modules: readonly Placed[], making?: Making, cargo
     `<dl class="stats">${all.flatMap(([k, v]) => (v ? [`<dt>${k}</dt><dd>${v}</dd>`] : [])).join('')}</dl>`;
   const each = (say: (n: { posts: number; carrying: number; power: number }) => string) =>
     DOING.flatMap((k): [string, string][] => (c.each[k] ? [[titles[k], say(c.each[k])]] : []));
-  const apart = new Set(inspect(modules).issues.flatMap(({ code, at }) => (at !== undefined && (code === 'cutOff' || code === 'noAccess') ? [MODULES[modules[at].type].name] : [])));
+  const report = inspect(modules);
+  const warning = turnAdvice(report);
+  const apart = new Set(report.issues.flatMap(({ code, at }) => (at !== undefined && (code === 'cutOff' || code === 'noAccess') ? [MODULES[modules[at].type].name] : [])));
   const batches = new Set([...(making ?? [])].map(([i, good]) => `${GOOD_INFO[good].name} in ${MODULES[modules[i].type].name}: ${batchEnergy(modules[i].type, good)} energy over ${RECIPES[good].seconds} s`));
   return `<div class="capacity-panel stack">
+    ${warning ? `<p class="gold">${esc(warning)}</p>` : ''}
     ${apart.size ? `<p class="coral">Bots cannot get to: ${esc([...apart].join(', '))}. This is counted here as if they could.</p>` : ''}
     <h3>${icon('bot')} Bots</h3>${bar(c.bots, c.advised.bots)}
     <p><b>${c.bots} live here, about ${c.advised.bots} advised.</b> ${
@@ -214,6 +227,6 @@ export function capacityPanel(modules: readonly Placed[], making?: Making, cargo
     <h3>${icon('move')} Thrust to weight</h3>
     <p><b>${one((now ?? empty).ahead)} ahead${now ? ' with what is aboard now' : ' without cargo'}.</b> Each value is the total push in that direction divided by the mass of the ship.</p>
     ${rows([['Empty', ways(empty)], ['Now', !!now && ways(now) + ` with ${fmt(cargo!)} units aboard`]])}
-    <small>In cells a second gained every second at full power. Each nozzle pushes the ship the opposite way. There is no number it has to reach.</small>
+    <small>In cells a second gained every second at full power. These ratings use centred nozzles. Each nozzle can tilt up to 10° while firing.</small>
     <small>Only advice, worked out from the rooms, the ways between them, average recipes and an average rock. You can build with less.</small></div>`;
 }

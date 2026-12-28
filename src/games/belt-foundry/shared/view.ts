@@ -209,7 +209,7 @@ export interface RivalModuleView {
   /** Running right now, as anyone can tell by looking at it. */
   running: boolean;
   /** Only on thrusters, see `OwnModuleView.burn`. */
-  burn?: [push: number, side: number];
+  burn?: [push: number, swing: number];
   /** Only on guns, see `OwnModuleView.aim`. */
   aim?: number;
 }
@@ -279,6 +279,7 @@ export type ShipActivity =
   /** Nobody at the controls yet. */
   | 'noPilot'
   | 'noThrust'
+  | 'noSteering'
   /** Command or every thruster is out of energy. Bots are bringing more, if there is any. */
   | 'noEnergy';
 
@@ -397,11 +398,10 @@ export interface OwnModuleView {
   /** The cell of a rock it is cutting. */
   drill?: { rock: RockId; x: number; y: number; cut: Progress } | null;
   /**
-   * On thrusters: how hard it pushes, 0 to 3, and whether it angles that push.
-   * -1 pushes the ship to the left of the way the thruster faces, 1 to the right,
-   * seen by someone who looks away from the nozzle.
+   * Thruster power level (0 to 3) and the actual signed fraction of
+   * NOZZLE_LIMIT, clockwise positive in the module's local frame.
    */
-  burn?: [push: number, side: number];
+  burn?: [push: number, swing: number];
   /** On guns: the heading it points at, on the hull (0 is where the hull faces), or absent. */
   aim?: number;
   /** On guns and interceptors after a shot: the tick they can fire again. */

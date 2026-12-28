@@ -9,6 +9,7 @@ import {
   distance,
   exchanges,
   flightTime,
+  handlingOf,
   isBeam,
   headingTo,
   ghostBill,
@@ -508,7 +509,7 @@ function rivalShip(state: State, hull: Hull, sighting: number): RivalShipView {
 }
 const burn = ({ push, swing }: Part): [number, number] => [
   push > 0 ? Math.max(1, Math.round(push * 3)) : 0,
-  Math.abs(swing) < 0.2 ? 0 : swing > 0 ? 1 : -1,
+  push > 0 ? swing : 0,
 ];
 /** The heading a gun points at, on the hull. */
 function aimOf(state: State, hull: Hull, gun: Part): number | undefined {
@@ -653,6 +654,10 @@ function activity(state: State, hull: Hull): ShipActivity {
     if (next && !thrusters.some((t) => sound(t) && t.on)) return 'noThrust';
     if (!piloted(state, hull)) return commands.some((c) => sound(c) && c.energy > 0) ? 'noPilot' : 'noEnergy';
     if (next && !thrusters.some(running)) return 'noEnergy';
+    if (next && !handlingNow(hull).turn) {
+      const possible = handlingOf(hull.parts, 0, i => sound(hull.parts[i]) && hull.parts[i].on);
+      return possible.turn ? 'noEnergy' : 'noSteering';
+    }
     if (next?.kind === 'mine' && digging(hull)) return 'mining';
     if (next || !isStill(hull)) return 'moving';
   }

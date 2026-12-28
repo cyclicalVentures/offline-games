@@ -1,5 +1,6 @@
 import {
   MODULES,
+  NOZZLE_LIMIT,
   boxOf,
   progressAt,
   quiet,
@@ -10,7 +11,7 @@ import {
   type RivalModuleView,
   type GhostView,
 } from '../shared';
-import { ink, mint, frost, brass, coral, line, box, poly, disc, packet, stockKinds, type Pen } from './atlas';
+import { stamp, ink, mint, frost, brass, coral, line, box, poly, disc, packet, stockKinds, type Pen } from './atlas';
 import { Shop, pale, gold, orange, navy } from './metal';
 import type { CrewPose } from './crew-art';
 import { lookOf, type Drawn } from './workshops';
@@ -192,6 +193,10 @@ const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
     for (let j = 0; j < 3; j++) arc(c, 117, 100, 37, t * 0.135 + (j * tau) / 3, 0.9, white, 6);
     for (const y of [25, 167]) box(c, 51 + ((t * 3) % 58), y, 12, 8, white, 2);
   },
+  reactionWheel({ p, c, t }) {
+    wheel(p, 100, 100, 22, t * 0.17, frost, 8);
+    for (let i = 0; i < 3; i++) arc(c, 100, 100, 68, t * 0.17 + i * tau / 3, 0.78, white, 6);
+  },
   thruster({ c, t, m }) {
     const push = m.burn?.[0];
     if (push) for (let i = 0; i < 2; i++) box(c, 46 + ((t * 6 + i * 35) % 66), 39, 5, 22, white);
@@ -301,9 +306,9 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
 }
 
 export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly CrewPose[], flash = 0) {
-  const [push, side] = m.burn ?? [0, 0];
+  const [push, swing] = m.burn ?? [0, 0];
   const look = lookOf(m.type);
-  if (s < NEAR && !push && !side && !look) return;
+  if (s < NEAR && !m.burn && !look) return;
   if (m.type === 'wedge' || m.type === 'plating') return;
   const d = MODULES[m.type],
     b = boxOf(m);
@@ -332,26 +337,40 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
   c.rotate((m.rot * Math.PI) / 2);
   c.scale(s / 100, s / 100);
   const state = drive(m, tick);
-  if (state.active && (push || side)) {
-    c.save();
-    c.translate(d.w * 50 - 7, 0);
-    c.rotate(side * 0.28);
-    // As wide as its nozzle, and longer with it.
-    c.scale(d.h, d.h);
-    const r = (push || 0.62) * (51 + (s >= NEAR ? 4.5 * Math.sin(tick * 1.67) : 0));
-    poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10, 0, r * 0.48, 21, 0, 32);
-    poly(c, '#45deff', 0, -25, r * 0.74, 0, 0, 25);
-    poly(c, '#e1ffff', 0, -16, r * 0.51, 0, 0, 16);
-    c.restore();
-  }
   const w = d.w * 100,
     h = d.h * 100;
+  if (d.thrust) {
+    // The host sent the actual burn, including a last tick which spent the
+    // remaining energy. Pivot the bell and the plume in the same local frame.
+    c.save();
+    c.beginPath();
+    c.rect(-w / 2, -h / 2, w + (d.clear ?? 0) * 100, h);
+    c.clip();
+    const pivot = w * 0.1;
+    c.translate(pivot, 0);
+    c.rotate(toRadians(NOZZLE_LIMIT * swing));
+    if (s >= 6) c.drawImage(stamp(m.type, s * Math.min(2, devicePixelRatio || 1), 'bell'), -w / 2 - pivot, -h / 2, w, h);
+    else poly(c, '#234963', 0, -h * 0.18, w * 0.4, -h * 0.45, w * 0.4, h * 0.45, 0, h * 0.18);
+    if (push) {
+      c.translate(w / 2 - 7 - pivot, 0);
+      c.scale(d.h, d.h);
+      // Leave room for the flickering tip inside the existing nozzle clearance.
+      const length = Math.min(55.5, ((d.clear ?? 0) * 100 / d.h - 10) / 3);
+      const r = push * length * (0.92 + (s >= NEAR ? 0.08 * Math.sin(tick * 1.67) : 0));
+      poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10, 0, r * 0.48, 21, 0, 32);
+      poly(c, '#45deff', 0, -25, r * 0.74, 0, 0, 25);
+      poly(c, '#e1ffff', 0, -16, r * 0.51, 0, 0, 16);
+    }
+    c.restore();
+  }
   c.translate(-w / 2, -h / 2);
   if (look) {
     const p = new Shop(c);
     // The fire is out in a room that does not work, and is seen from far away in one that does.
     if (state.active) look.glow?.(p, state.phase, tick);
     if (s >= NEAR) look.parts?.(p, state.phase, state.active, tick);
+  }
+  if (look || (d.thrust && s >= 6)) {
     // Cracks lie the same way whichever way the room is turned.
     c.save();
     c.translate(w / 2, h / 2);

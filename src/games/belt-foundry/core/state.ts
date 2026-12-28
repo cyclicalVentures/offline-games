@@ -279,9 +279,17 @@ export interface Waypoint {
    * What it has made up its mind to do on the way to a place: the speed that it wants, and which way it pushes for that. After that
    * it drifts until it brakes. `go` and `end` are how far beside its nose it pushes for the one and for the other, in heading units.
    */
-  course?: { x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean };
+  course?: {
+    x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean;
+    /** First tick spent holding the brake heading for a known incoming packet. */
+    waiting?: Tick;
+  };
   /** Nobody said how it should lie there. The autopilot settles that once nothing lies in between any more. */
   free?: true;
+  /** The pilot chose the heading before another point was queued. */
+  autoHeading?: true;
+  /** Last tick a powered manoeuvre had to wait for a thruster delivery. */
+  dry?: Tick;
   /** It is on the last stretch, sliding into place. */
   slide?: boolean;
   /** Where the way bends around solid things, the goal last. */
@@ -328,8 +336,9 @@ export interface Part {
   timer: number;
   /** The cell a drill cuts, and the work done on it: one for each bot and tick. */
   dig: { rock: number; cell: number; done: number } | null;
-  /** How hard a thruster works, from 0 to 1, and from -1 to 1 sideways. */
+  /** Fraction of rated thrust paid for on this tick. */
   push: number;
+  /** Signed fraction of NOZZLE_LIMIT. A cold nozzle is centred. */
   swing: number;
   /** Until when it is worth keeping operators at its posts. */
   busy: Tick;

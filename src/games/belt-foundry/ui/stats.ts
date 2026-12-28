@@ -38,6 +38,7 @@ export function effect(t: ModuleType): string {
   if (service) return `${service.places.length} people play at once`;
   if (air) return `Air for ${air.people} people`;
   if (farm) return `Grows ${farm.food} food a minute`;
+  if (def(t).gyro) return `${fmt(def(t).gyro!)} turning torque`;
   if (thrust) return `${fmt(thrust.main)} push`;
   if (drill) return `Reaches ${drill.range / CELL} cells`;
   if (fab) return `Makes ${MADE.filter((g) => RECIPES[g].tier <= fab.tier).length} kinds of parts`;
@@ -58,7 +59,7 @@ export function power(t: ModuleType, short = false): string {
   if (weapon) return short ? weapon.energy + '/shot' : `${weapon.energy} energy a shot`;
   if (shield) return short ? shield.energyPerDamage + '/damage' : `${shield.energyPerDamage} energy for each damage it takes`;
   if (short) return energy.use + '/s';
-  const when = thrust ? ' at full push' : sight || isProject(t) ? ' all the time' : ' while it works';
+  const when = thrust ? ' at full push' : def(t).gyro ? ' while switched on' : sight || isProject(t) ? ' all the time' : ' while it works';
   return `${drill ? 'Up to ' : ''}${energy.use} energy/s${when}`;
 }
 /** What one batch draws from start to end. A bigger fabricator draws more for the same part. */
@@ -97,6 +98,8 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['Front edge', d.shield && `${wide(d.shield.arc)}, ${d.shield.radius / CELL} cells out. Open at the sides and behind`],
     ['Reload', d.weapon && !isBeam(t) && `${one(d.weapon.reload)} s`],
     ['Ammunition', d.weapon && (d.weapon.steel ? `${d.weapon.steel} steel a shot · holds ${d.weapon.bin}` : 'None, only energy')],
+    ['Torque', !!d.gyro && fmt(d.gyro)],
+    ['Nozzle travel', d.thrust && '±10°'],
     ['For its size', d.thrust && `${Math.round(d.thrust.main / (d.w * d.h))} push for each cell it takes`],
     ['Keep free', !!d.clear && `${plural(d.clear, 'cell')} ${d.thrust ? 'behind its nozzle' : 'in front of it'}, as wide as it is`],
     ['Stacks', d.storage && `${d.storage.slots} of up to ${d.storage.size}`],

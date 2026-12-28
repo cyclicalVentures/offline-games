@@ -100,8 +100,8 @@ export interface ModuleDef {
     ore: number;
   };
   /**
-   * Push straight away from the nozzle, in mass units times cells a second squared. No thruster pushes any other way, so
-   * `side` is 0 for all of them. It is only here until the screens no longer ask for it.
+   * Rated thrust in mass units times cells a second squared. The pilot
+   * can tilt that push. There is no separate sideways motor.
    */
   thrust?: { main: number; side: 0 };
   /** Flywheels that turn the ship without pushing it anywhere. In mass units times cells squared a second squared. */
@@ -218,7 +218,7 @@ const catalogue = {
   },
   command: {
     name: 'Command module',
-    about: 'A bot flies the ship from here. Its flywheels turn the ship on the spot. Every ship needs one.',
+    about: 'A bot flies the ship from here. For precise turns fit a powered reaction wheel or a pair of thrusters that can turn the ship both ways.',
     group: 'command',
     w: 2,
     h: 2,
@@ -228,9 +228,21 @@ const catalogue = {
     floor: 'room',
     posts: [{ x: 1.4, y: 1 }],
     energy: { store: 225, use: 3 },
-    gyro: 600,
     sight: cells(150),
     idleSight: cells(80),
+  },
+  reactionWheel: {
+    name: 'Reaction wheel',
+    about: 'Turns the ship without pushing it. Anywhere on the hull gives the same torque. A sheltered spot near the centre keeps inertia down. Leave a short path to a reactor for energy deliveries.',
+    group: 'command',
+    w: 2,
+    h: 2,
+    bom: { steel: 10, motor: 1 },
+    mass: 10,
+    integrity: 180,
+    floor: 'machine',
+    energy: { store: 225, use: 8 },
+    gyro: 1200,
   },
   radar: {
     name: 'Radar',
@@ -304,7 +316,7 @@ const catalogue = {
    */
   thruster: {
     name: 'Small thruster',
-    about: 'Pushes the ship away from its nozzle and no other way. The cheapest push. One with its nozzle to the front brakes the ship. Without one, it turns round to brake. Far from the middle they also help it turn. Nothing of the ship may be right behind the nozzle.',
+    about: 'The cheapest thruster. Its nozzle pivots up to 10° each way. One with its nozzle to the front brakes the ship. Without one, it turns round to brake. Far from the middle they also help it turn. Nothing of the ship may be right behind the nozzle.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Small',

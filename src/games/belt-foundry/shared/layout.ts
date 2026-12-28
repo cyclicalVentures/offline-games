@@ -2,7 +2,7 @@ import { addStock, type Stock } from './goods';
 import { ALL_ROUND, CARGO_MASS, MODULES, isOld, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
 import { cosine, distance, sine } from './math';
 import { bomOf, type ProjectSpec } from './project';
-import { BOT_RANGE, CELL, GRID_MAX, GRID_MIN, TURN, cellNumber, type ModuleId, type Rot } from './units';
+import { BOT_RANGE, CELL, GRID_MAX, GRID_MIN, NOZZLE_LIMIT, TURN, cellNumber, type ModuleId, type Rot } from './units';
 
 /** `x` and `y` name the top-left cell after rotation. */
 export interface Placed {
@@ -421,17 +421,65 @@ export function objection(
  * comes from its push, its weight and the energy that its bots bring. There is no other limit.
  * The share of its speed that it loses in a second: a little always, and more for each world unit a second.
  */
-export const DRAG = { still: 1 / 20, each: 1 / (1100 * CELL) };
+const flight39 = { still: 1 / 20, each: 1 / (1100 * CELL) };
+export let DRAG = { still: 1 / 80, each: 1 / (2200 * CELL) };
+export const replayingFlight39 = () => DRAG === flight39;
+
+/** Old orders, rivals and physics all need the same handling model.
+ * Only synchronous journal steps and commands run in this scope. */
+export function withFlight39<T>(run: () => T): T {
+  const current = DRAG;
+  DRAG = flight39;
+  try {
+    return run();
+  } finally {
+    DRAG = current;
+  }
+}
+
 /** The share of its speed that a ship loses in a second at a speed. */
 export const dragAt = (speed: number) => DRAG.still + DRAG.each * speed;
 /** The speed at which drag takes all of a push. */
 export const topSpeed = (push: number) =>
   push > 0 ? Math.round((Math.sqrt(DRAG.still * DRAG.still + 4 * DRAG.each * push) - DRAG.still) / (2 * DRAG.each)) : 0;
-// Use the low-speed damping time for rotation too. The old 1.6 s decay bled off
-// the momentum of heavy hulls before a command wheel could build up a turn.
-export const SPIN_DRAG = 1 / DRAG.still;
+/** Rotational damping time in seconds, independent of straight-line drag. */
+export const SPIN_DRAG = 20;
 /** No ship turns faster than this, in heading units a second. */
 export const TOP_SPIN = TURN / 5;
+
+interface Couple<P> {
+  a: P;
+  b: P;
+  swing: number;
+  force: number;
+  torque: number;
+}
+
+/**
+ * A hull without a working wheel can still turn in place with two actual
+ * opposing nozzles. They deliver equal force at the same local angle. Only
+ * the separation of their lines of action contributes to that turn.
+ * Callers supply usable, clear thrusters only.
+ */
+export function turnPairs<P extends Placed>(engines: readonly P[], power: (m: P) => number = () => 1) {
+  let left: Couple<P> | undefined, right: Couple<P> | undefined;
+  for (let i = 0; i < engines.length; i++) for (let j = i + 1; j < engines.length; j++) {
+    const a = engines[i], b = engines[j];
+    if (Math.abs(a.rot - b.rot) !== 2) continue;
+    const first = MODULES[a.type], second = MODULES[b.type];
+    const force = Math.min(first.thrust!.main * power(a), second.thrust!.main * power(b));
+    if (!force) continue;
+    const A = boxOf(a), B = boxOf(b);
+    const x = A.x + A.w / 2 - B.x - B.w / 2, y = A.y + A.h / 2 - B.y - B.h / 2;
+    for (const swing of [0, -1, 1]) {
+      const angle = ((a.rot + 2) * TURN) / 4 + swing * NOZZLE_LIMIT;
+      const torque = force * (x * sine(angle) - y * cosine(angle));
+      if (torque > (right?.torque ?? 0)) right = { a, b, force, swing, torque };
+      if (-torque > (left?.torque ?? 0)) left = { a, b, force, swing, torque: -torque };
+    }
+  }
+  return { left, right };
+}
 
 export interface Handling {
   /** Everything it weighs, cargo included. */
@@ -445,16 +493,16 @@ export interface Handling {
   astern: number;
   left: number;
   right: number;
-  /** Heading units a second squared, with its flywheels. A thruster beside the middle turns a ship as well, but it always pushes it along, so nobody steers by that. */
+  /** Heading units a second squared available both ways with no net translation. */
   turn: number;
   /** Speed straight ahead at which drag takes all of its push, in world units a second. */
   speed: number;
 }
 
 /**
- * How a hull flies with the modules that run. A thruster pushes straight away from its nozzle and no other way, so where
- * they point and where they sit both matter. A ship without one that points ahead has nothing to brake with but turning
- * round. The flywheels in a command module only turn it. A thruster with something right behind its nozzle never pushes.
+ * Rated push with each bell centred. Steering a burn by up to ten degrees
+ * gives no independent sideways or reverse rating. An obstructed nozzle
+ * cannot fire. Reaction wheels contribute only to turning.
  */
 export function handlingOf(
   modules: readonly Placed[],
@@ -486,11 +534,18 @@ export function handlingOf(
   const shut = choked(modules);
   modules.forEach((m, i) => {
     const { thrust, gyro } = MODULES[m.type] as ModuleDef;
+    if (replayingFlight39() && m.type === 'command' && runs(i)) gyros += 600;
     if (gyro && runs(i)) gyros += gyro;
     if (!thrust || shut.has(i) || !runs(i)) return;
     // It pushes the ship the way opposite to its nozzle.
     push[(m.rot + 2) % 4] += thrust.main;
   });
+  // Use the better sustained rating. The pilot spends wheel authority
+  // first and asks the pair for only the difference on a pure turn.
+  if (!replayingFlight39()) {
+    const pairs = turnPairs(modules.filter((m, i) => MODULES[m.type].thrust && !shut.has(i) && runs(i)));
+    gyros = Math.max(gyros, Math.min(pairs.left?.torque ?? 0, pairs.right?.torque ?? 0));
+  }
   const each = (n: number) => Math.round((n / all) * CELL);
   return {
     mass: all,

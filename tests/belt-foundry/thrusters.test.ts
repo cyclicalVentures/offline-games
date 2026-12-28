@@ -24,8 +24,7 @@ import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { renew } from '../../src/games/belt-foundry/ui/plan';
-import { SHIPS } from './flight-lab';
-import { FIRST_UNARMED } from './unarmed';
+import { earlier, SHIPS } from './flight-lab';
 import { Scene, UNARMED, at } from './scene';
 
 const SIZES = ['thruster', 'mediumThruster', 'largeThruster'] as const;
@@ -208,7 +207,7 @@ describe('building with bigger thrusters', () => {
   });
   it('bots put a medium one where small ones stood', () => {
     const scene = new Scene();
-    const hull = scene.ship(FIRST_UNARMED.modules, { dy: 60 });
+    const hull = scene.ship(earlier, { dy: 60 });
     scene.give(hull, def('mediumThruster').bom);
     const keep = SHIPS.medium.modules;
     const same = (a: Placed, b: Placed) => a.type === b.type && a.x === b.x && a.y === b.y && a.rot === b.rot;

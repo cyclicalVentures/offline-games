@@ -194,6 +194,10 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       // Without power there is no air for those aboard.
       if (breathing && defOf(part).air) score += 1200;
       if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
+      // A single unopposed engine cannot turn the ship without its wheel.
+      // Prioritise one packet before the flight controls go dark. Air and
+      // command still have first call on the bots.
+      if (defOf(part).gyro && hull.route.length && share < 0.5) score += 900;
       if (defOf(part).shield ? shields : fight && defOf(part).weapon) score += 700;
       list.push({
         key: `e${part.id}.${i}`,
