@@ -60,6 +60,7 @@ export interface Recipe {
   inputs: Stock;
   /** Units finished by one batch. */
   output: number;
+  /** Seconds at the first tier that can make it. See baseSeconds for batch work. */
   seconds: number;
   tier: Tier;
 }
@@ -97,10 +98,18 @@ const FORMER: Recipes = {
   motor: recipe('motor', 2, 4, 12, { steel: 4, wire: 4, control: 2 }),
   battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
 };
-/** The list of recipes that a new match begins with, see `ProjectSpec.recipes`. */
-export const RECIPE_LIST = 1;
+/** List 1 used the same ingredients and nominal durations but all rooms worked at one speed. */
+const UNIFORM: Recipes = { ...LATEST };
+/** List 2 scales work and machine speed together at the first eligible tier. */
+export const RECIPE_LIST = 2;
 /** The recipes in force, see `playBy`. */
 export let RECIPES = LATEST;
+export const tieredFabs = () => RECIPES === LATEST;
+const SPEED: Readonly<Record<Tier, number>> = { 1: 1, 2: 2, 3: 4 };
+export const fabSpeed = (tier: Tier) => tieredFabs() ? SPEED[tier] : 1;
+/** Standard machine seconds. For example a motor needs 24, so II takes 12 s and III takes 6 s. */
+export const baseSeconds = (r: Recipe) => r.seconds * fabSpeed(r.tier);
+export const batchSeconds = (r: Recipe, tier: Tier) => baseSeconds(r) / fabSpeed(tier);
 /**
  * What only the colony makes, out of goods that it has. No fabricator can. `inputs` go into one unit.
  * Both are built into rooms for good, and nothing ever uses them up.
@@ -188,7 +197,7 @@ const infoWith = (recipes: Recipes): Readonly<Record<Good, GoodInfo>> => {
     }),
   ) as Record<Good, GoodInfo>;
 };
-const INFO = new Map([LATEST, FORMER].map((recipes) => [recipes, infoWith(recipes)]));
+const INFO = new Map([LATEST, UNIFORM, FORMER].map((recipes) => [recipes, infoWith(recipes)]));
 export let GOOD_INFO = INFO.get(RECIPES)!;
 /** Like RECIPES, selected before simulation or display. Zero denotes an unnumbered old match. */
 export let ROOM_PRICES: number | undefined;
@@ -200,7 +209,7 @@ export let ROOM_PRICES: number | undefined;
  */
 export function playBy(project?: { recipes?: number; prices?: number }) {
   ROOM_PRICES = project ? project.prices ?? 0 : undefined;
-  RECIPES = !project || project.recipes ? LATEST : FORMER;
+  RECIPES = !project || project.recipes === RECIPE_LIST ? LATEST : project.recipes ? UNIFORM : FORMER;
   GOOD_INFO = INFO.get(RECIPES)!;
 }
 /** Something that follows from the recipes in force. It is worked out once for each list. */
@@ -227,7 +236,7 @@ export interface Expansion {
   raw: Stock;
   /** Whole batches of each recipe. Surplus from rounding up stays as real stock. */
   batches: Partial<Record<MadeGood, number>>;
-  /** Batch time added up over every machine, in seconds. */
+  /** Batch times summed at the first eligible tier for each recipe, in seconds. */
   machineSeconds: number;
 }
 

@@ -4,7 +4,7 @@ import { replaying34 } from './state';
 import type { Corp, Fab, Ghost, Part, State } from './state';
 
 /** What a player chose for a fabricator, and how far it is with that. A planned one has the same. */
-type Setting = Pick<Fab, 'good' | 'limit' | 'until'> & { set?: number | null };
+type Setting = Pick<Fab, 'good' | 'limit' | 'until' | 'half'> & { set?: number | null };
 
 /**
  * Chooses what a fabricator makes. For another recipe than the one it is set up for, setting it up begins anew, even when
@@ -14,6 +14,7 @@ export function choose(state: State, tier: Tier, fab: Setting, good: number | nu
   const wait = changeTime({ tier, set: fab.set ?? null }, good);
   fab.good = good;
   if (good === null || good === fab.set) return;
+  delete fab.half;
   fab.set = good;
   if (wait) fab.until = state.tick + wait;
   else delete fab.until;

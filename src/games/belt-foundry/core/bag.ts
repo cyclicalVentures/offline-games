@@ -1,4 +1,4 @@
-import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, goodsIn, perRecipes, playBy, type FabGood, type GameMode, type Good, type ModuleDef, type ModuleType, type ProjectSpec, type Stock } from '../shared';
+import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, TICK_RATE, baseSeconds, fabSpeed, goodsIn, perRecipes, playBy, type FabGood, type GameMode, type Good, type ModuleDef, type ModuleType, type ProjectSpec, type Stock, type Tier } from '../shared';
 
 /** Whole units by position in `GOODS`. The simulation's own form of a `Stock`. */
 export type Bag = number[];
@@ -34,8 +34,9 @@ export interface Batch {
   good: number;
   inputs: Bag;
   output: number;
+  /** Standard units of work in tenths of a second. */
   ticks: number;
-  tier: number;
+  tier: Tier;
 }
 const batches = perRecipes((): readonly (Batch | null)[] => GOODS.map((good, i) => {
   const recipe = (FABRICATED as readonly Good[]).includes(good) ? RECIPES[good as FabGood] : null;
@@ -44,13 +45,16 @@ const batches = perRecipes((): readonly (Batch | null)[] => GOODS.map((good, i) 
       good: i,
       inputs: bag(recipe.inputs),
       output: recipe.output,
-      ticks: recipe.seconds * 10,
+      ticks: baseSeconds(recipe) * TICK_RATE,
       tier: recipe.tier,
     }
   );
 }));
 const references = perRecipes(() => GOODS.map((good) => GOOD_INFO[good].reference));
 export let BATCHES = batches();
+/** Length at full power and crew. A half tick is carried across identical batches. */
+export const batchTicks = (batch: Batch, tier: Tier) => batch.ticks / fabSpeed(tier);
+export const cycleTicks = (duration: number, half?: true) => half ? Math.floor(duration) : Math.ceil(duration);
 /** What each good is worth, in cents, before anyone has traded it. */
 export let REFERENCE = references();
 /** From here on everything goes by the recipes of this match, see `playBy`. Whatever moves one on or looks at one begins with it. */

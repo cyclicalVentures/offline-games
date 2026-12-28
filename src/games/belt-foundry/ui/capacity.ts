@@ -12,6 +12,7 @@ import {
   TICK_RATE,
   TURN,
   turnTime,
+  batchSeconds,
   boxOf,
   handlingOf,
   massOf,
@@ -108,7 +109,7 @@ export function capacityOf(modules: readonly Placed[], making: Making = new Map(
       const now = making.get(i);
       // Water is only made in a colony match and is no part, so it does not count for what a fabricator does on average.
       const kinds = now ? [RECIPES[now]] : MADE.map((g) => RECIPES[g]).filter((r) => r.tier === fab.tier);
-      sum.carrying += busy(kinds.reduce((n, r) => n + loads(r) / r.seconds, 0) / kinds.length, middles[i], stores);
+      sum.carrying += busy(kinds.reduce((n, r) => n + loads(r) / batchSeconds(r, fab.tier), 0) / kinds.length, middles[i], stores);
     }
     // Ore comes loose one load at a time and floats about as far away as the drill reaches.
     if (drill && airlocks.length)
@@ -206,7 +207,12 @@ export function capacityPanel(modules: readonly Placed[], making?: Making, cargo
   const report = inspect(modules);
   const warning = turnAdvice(report);
   const apart = new Set(report.issues.flatMap(({ code, at }) => (at !== undefined && (code === 'cutOff' || code === 'noAccess') ? [MODULES[modules[at].type].name] : [])));
-  const batches = new Set([...(making ?? [])].map(([i, good]) => `${GOOD_INFO[good].name} in ${MODULES[modules[i].type].name}: ${batchEnergy(modules[i].type, good)} energy over ${RECIPES[good].seconds} s`));
+  const batches = new Set([...(making ?? [])].map(([i, good]) => {
+    const { type } = modules[i];
+    const seconds = batchSeconds(RECIPES[good], MODULES[type].fab!.tier);
+    const average = !Number.isInteger(seconds * TICK_RATE);
+    return `${GOOD_INFO[good].name} in ${MODULES[type].name}: ${batchEnergy(type, good)} energy over ${seconds} s${average ? ' on average' : ''}`;
+  }));
   return `<div class="capacity-panel stack">
     ${warning ? `<p class="gold">${esc(warning)}</p>` : ''}
     ${apart.size ? `<p class="coral">Bots cannot get to: ${esc([...apart].join(', '))}. This is counted here as if they could.</p>` : ''}
