@@ -1,4 +1,5 @@
 import { GOOD_INFO, RECIPES, isShut, type Command, type RivalDifficulty, type View } from '../../../shared';
+import { ferry } from '../courier';
 import { perform } from '../../orders';
 import { viewFor } from '../../seat';
 import type { State } from '../../state';
@@ -80,5 +81,6 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
   const rest = early ?? give(mind, () => late, 2);
   mind.purse.late = rest.length < late.length ? mind.purse.late || view.tick : 0;
-  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way];
+  const haul = s.courier && !busy && !off && !way.length ? give(mind, () => ferry(s, s.keeps), 1) : [];
+  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way, ...haul];
 }

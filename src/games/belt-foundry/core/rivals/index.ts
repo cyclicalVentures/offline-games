@@ -1,4 +1,5 @@
 import { isShut, type Command, type RivalDifficulty, type View } from '../../shared';
+import { ferry } from './courier';
 import { perform } from '../orders';
 import { viewFor } from '../seat';
 import type { State } from '../state';
@@ -67,5 +68,6 @@ export function decide(view: View, mind: Mind, difficulty: RivalDifficulty = 'st
   const making = give(mind, () => recipes(s), 1);
   const rest = early ?? give(mind, () => last, 2);
   mind.purse.late = rest.length < last.length ? mind.purse.late || view.tick : 0;
-  return [...rest, ...ready, ...making, ...rooms, ...ship, ...fight, ...way, ...second];
+  const haul = s.courier && !busy && !off && !way.length ? give(mind, () => ferry(s), 1) : [];
+  return [...rest, ...ready, ...making, ...rooms, ...ship, ...fight, ...way, ...second, ...haul];
 }

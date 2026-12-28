@@ -33,6 +33,8 @@ const WARY = 6000;
 export interface Mind {
   /** Which kind of rival this is. The first kind, in `first`, has no mark. */
   brain: 2;
+  /** Earliest retry for a Courier trip, absent on single-ship starts. */
+  courierNext?: number;
   /** Its main ship. */
   ship: number;
   /** What it is after, and the armed ships of others it saw. */

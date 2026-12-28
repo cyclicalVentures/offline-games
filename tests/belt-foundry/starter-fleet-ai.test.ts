@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
+import { indexOf, total } from '../../src/games/belt-foundry/core/bag';
+import { put } from '../../src/games/belt-foundry/core/store';
+import { startTallies } from '../../src/games/belt-foundry/core/tally';
+import { ferry } from '../../src/games/belt-foundry/core/rivals/courier';
+import { give, PACE } from '../../src/games/belt-foundry/core/rivals/purse';
+import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -60,6 +65,104 @@ describe('issued fleet assignments', () => {
     }
     expect(peak).toBeLessThanOrEqual(12);
     expect((state.corps[0].mind as Mind).ship).toBe(miner);
+    expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
+  });
+});
+
+describe('one rival budget, two hulls', () => {
+  it('counts the Courier as an ordinary command and respects held goods, bids, supplies and space', () => {
+    const { state, boat, miner } = start('colony');
+    for (let i = 0; i < 120; i++) step(state);
+    const mind = newColonyMind();
+    const s = colonySurvey(viewFor(state, 0), mind)!;
+    const ship = s.courier!.ship;
+    // Exercise the dispatch boundary independent of the distance to this seed's first mine.
+    Object.assign(ship, { route: [], still: true });
+    Object.assign(s.ship, { activity: 'mining' });
+    ship.near.ships = [miner];
+    s.ship.near.station = null;
+    s.view.me.transfers = {};
+    s.steps = [];
+    s.ship.cargo.stock = { ice: 100, silica: 80 };
+    s.ship.cargo.held = { silica: 20 };
+    s.view.market.silica.bids = [[800, 9]];
+    const order = () => give(mind, () => ferry(s, { silica: 45 }), 1);
+    expect(order()).toEqual([]);
+    s.view.market.silica.bids = [[800, 14], [100, 100]];
+    const used = ship.cargo.used;
+    ship.cargo.used = ship.cargo.slots;
+    expect(order()).toEqual([]);
+    ship.cargo.used = used;
+    const cap = s.view.me.depot.capacity;
+    s.view.me.depot.capacity = 0;
+    expect(order()).toEqual([]);
+    s.view.me.depot.capacity = cap;
+    mind.purse.have = PACE.each;
+    expect(order()).toEqual([]);
+    mind.purse.have = 2 * PACE.each;
+    expect(order()).toEqual([{ type: 'transfer', from: miner, to: boat, goods: { silica: 14 } }]);
+    expect(mind.purse.have).toBe(PACE.each);
+    mind.purse.have = 2 * PACE.each;
+    expect(order()).toEqual([]);
+  });
+
+  it('moves the current build shortage to the mining ship with the normal Warp start', () => {
+    const { state, boat, miner } = start('warp');
+    let supplied = false;
+    for (let i = 0; i < 500; i++) {
+      step(state);
+      if (state.tick % 20) continue;
+      const v = viewFor(state, 0);
+      const main = v.ships[miner];
+      if (main.own && main.activity === 'mining' && Object.values(v.me.transfers).some(t => t.from === boat && t.to === miner)) supplied = true;
+    }
+    const ship = viewFor(state, 0).ships[boat];
+    if (!ship.own) throw Error('lost Courier');
+    expect(supplied).toBe(true);
+    expect(ship.cargo.stock.wire ?? 0).toBeLessThan(6);
+    expect(total(state.corps[0].tally!.gathered)).toBeGreaterThan(0);
+    expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
+  });
+
+  it.each(['warp', 'colony'] as const)('stages and sells actual cargo in %s while the Prospector keeps working', mode => {
+    const { state, miner, boat } = start(mode);
+    // Warp normally reserves its ore for the project. This fixture starts with one additional accounted stack.
+    // The Colony uses unmodified opening inventory and has to mine, collect and transfer its own load.
+    if (mode === 'warp') {
+      const store = state.hulls.find(h => h.id === boat)!.parts.find(p => p.store)!;
+      expect(put(store, indexOf.silica, 20)).toBe(20);
+      state.ledger.start[indexOf.silica] += 20;
+      startTallies(state);
+    }
+    const corp = state.corps[0];
+    let parallel = false;
+    let staged = 0;
+    let resumed: typeof state | undefined;
+    for (let i = 0; i < (mode === 'warp' ? 800 : 1600); i++) {
+      step(state);
+      if (resumed) step(resumed);
+      if (state.tick % 20) continue;
+      const v = viewFor(state, 0);
+      const main = v.ships[miner];
+      if (!main.own) throw Error('lost Prospector');
+      for (const t of Object.values(v.me.transfers)) {
+        if (t.from === boat && t.to === 'depot' && t.sale?.good === 'silica') {
+          staged = t.sale.qty;
+          if (!resumed) resumed = JSON.parse(JSON.stringify(state));
+          if (mode === 'warp' && main.activity === 'mining') parallel = true;
+        }
+        if (mode === 'colony' && t.from === miner && t.to === boat && main.activity === 'mining') parallel = true;
+      }
+    }
+    expect(parallel).toBe(true);
+    expect(staged).toBeGreaterThan(0);
+    expect(total(corp.tally!.gathered)).toBeGreaterThan(0);
+    if (mode === 'colony') expect(corp.tally!.gathered[indexOf.silica]).toBeGreaterThanOrEqual(staged);
+    const fills = Object.values(viewFor(state, 0).me.fills).filter(f => f.side === 'sell' && f.good === 'silica');
+    const first = fills.filter(f => f.order === fills[0].order);
+    expect(first.reduce((n, f) => n + f.qty, 0)).toBe(staged);
+    expect(first.reduce((n, f) => n + f.qty * f.price, 0)).toBeGreaterThan(0);
+    expect(hashOf(resumed!)).toBe(hashOf(state));
     expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
   });
 });
