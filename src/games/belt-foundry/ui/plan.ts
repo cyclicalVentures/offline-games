@@ -21,6 +21,7 @@ import {
   isOld,
   nowadays,
   MAX_BLUEPRINT,
+  LAYOUT_WORDS,
   cellNumber,
   type Cell,
   ghostBill,
@@ -248,7 +249,7 @@ export const issues: Record<LayoutCode, string> = {
   cutOff: 'Join this corridor to the rest of the ship.',
   byAirlock: 'No corridor joins this part. Bots fly from airlock to airlock, and only while the ship is slow.',
   noCommand: 'Add a command room.',
-  noQuarters: 'Add bot quarters.',
+  noQuarters: LAYOUT_WORDS.noQuarters,
   noReactor: 'Add a reactor.',
   noAirlock: 'Fit an airlock on the hull edge.',
 };

@@ -1,4 +1,4 @@
-import { MAX_NAME, type Placed } from '../shared';
+import { LAYOUT_WORDS, MAX_NAME, hasBotBay, type Placed } from '../shared';
 import { decode, renew, type Piece } from './plan';
 
 /**
@@ -69,6 +69,7 @@ export function readDraft(id: string) {
 /** Throws when the phone does not take it. What was saved before then still stands. */
 export function writeDesign({ id, name, pieces }: Pick<Design, 'id' | 'name' | 'pieces'>, now = Date.now()) {
   const design: Design = { id, name: cleanName(name) || 'Blueprint', pieces: renew(pieces), updated: now };
+  if (!hasBotBay(design.pieces)) throw Error(LAYOUT_WORDS.noQuarters);
   const text = JSON.stringify({ name: design.name, pieces: design.pieces, updated: now });
   try {
     localStorage.setItem(KEY + id, text);

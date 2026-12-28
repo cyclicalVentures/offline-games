@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOOD_INFO, MODULES, bomOf, inspect, type Good, type Stock } from '../../src/games/belt-foundry/shared';
+import { GOOD_INFO, MODULES, bomOf, inspect, reasonFor, type Command, type Good, type Stock } from '../../src/games/belt-foundry/shared';
 import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { bag, toStock } from '../../src/games/belt-foundry/core/bag';
 import { lacks, strengthOf } from '../../src/games/belt-foundry/core/claims';
@@ -10,6 +10,9 @@ import { perform } from '../../src/games/belt-foundry/core/orders';
 import { OPTIONS, billOf } from '../../src/games/belt-foundry/core/rivals/colony/design';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
+import { openTable } from '../../src/games/belt-foundry/net/fixture';
+import { initial } from '../../src/games/belt-foundry/ui/editor';
+import { intended, validate } from '../../src/games/belt-foundry/ui/plan';
 import { examplesFor } from '../../src/games/belt-foundry/ui/examples';
 import { review, purchase, type Checkout } from '../../src/games/belt-foundry/ui/procurement';
 import { park } from './colony/people-ships';
@@ -78,6 +81,53 @@ describe.each(['warp', 'colony'] as const)('%s Quarters', (mode) => {
     expect(s.hulls[0].parts.filter(p => p.type === 'quarters').map(p => toStock(p.made))).toEqual([current, current]);
     expect([...problems(s), ...tallyProblems(s)]).toEqual([]);
   }, 90000);
+
+  it('blocks bot-free layouts sent directly by either peer, leaving the actual ship intact', async () => {
+    const table = openTable();
+    await table.start({ mode, rivals: 0 });
+    await table.advance(10);
+    for (const client of [table.host, table.guest]) {
+      const [id, live] = Object.entries(client.view!.ships).find(([, ship]) => ship.own)!;
+      if (!live.own) throw Error('Expected the player’s starter');
+      const existing = intended(live);
+      const modules = existing.filter(p => p.type !== 'quarters').map(p => ({ ...p, id: p.id! }));
+      const orders: Command[] = [{ type: 'refit', ship: +id, modules }];
+      for (const kind of ['ship', 'station'] as const) {
+        const parts = initial(kind, undefined, mode).filter(p => p.type !== 'quarters');
+        expect(inspect(parts).issues).toContainEqual({ code: 'noQuarters', fatal: true });
+        expect(validate(parts, kind).problem).toMatch(/bot bay/);
+        orders.push({ type: 'buildShip', near: +id, x: live.x, y: live.y, heading: 0, blueprint: { name: 'Missing', modules: parts } });
+      }
+      for (const command of orders) {
+        const sending = client.send(command);
+        await table.advance(5);
+        const receipt = await sending;
+        expect(receipt).toMatchObject({ ok: false, code: 'badLayout', layout: 'noQuarters' });
+        expect(reasonFor(receipt)).toMatch(/bot bay.*Quarters/);
+      }
+      const own = Object.values(client.view!.ships).filter(ship => ship.own);
+      expect(own).toHaveLength(1);
+      expect(intended(own[0])).toEqual(existing);
+      expect(client.view!.me.cash).toBe(60000);
+    }
+  });
+
+  it('accepts a replacement bay plan after combat has left the ship without live bots', () => {
+    const state = begin();
+    const hull = state.hulls[0];
+    const bay = hull.parts.find(p => p.type === 'quarters')!;
+    hurt(state, hull, bay, 999, partCentre(hull, bay));
+    expect(state.corps[0].bots).toHaveLength(0);
+    expect(hull.ghosts).toContainEqual(expect.objectContaining({ id: bay.id, lost: true }));
+    const live = viewFor(state, 0).ships[hull.id];
+    if (!live.own) throw Error('Ship lost');
+    const plan = intended(live);
+    expect(validate(plan, 'refit', plan).problem).toBe('');
+    const modules = plan.map(p => ({ ...p, id: p.id! }));
+    expect(perform(state, 0, { type: 'refit', ship: hull.id, modules: [...modules, { type: 'corridor', id: null, x: -5, y: 3, rot: 0 }] }).ok).toBe(true);
+    expect(hull.ghosts.some(p => p.id === bay.id)).toBe(true);
+    expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
+  });
 
   it('restores ten working bots on relief after the last bay is destroyed', () => {
     const s = begin();

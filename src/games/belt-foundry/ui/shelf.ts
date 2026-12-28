@@ -1,4 +1,4 @@
-import { CELL, MAX_NAME, boundsOf, inspect, type GameMode, type Placed } from '../shared';
+import { CELL, LAYOUT_WORDS, MAX_NAME, boundsOf, hasBotBay, inspect, type GameMode, type Placed } from '../shared';
 import { exampleDraft, examplesFor } from './examples';
 import { contents } from './presentation';
 import { incompatible } from './expedition/planning';
@@ -37,8 +37,9 @@ export function picture(key: string, pieces: Placed[], fine = 1) {
 /** What it is, and what is left to do before it can be built. */
 export function summary(pieces: Placed[]) {
   const { report, problem } = validate(pieces, 'design');
+  const reason = report.bots ? problem : LAYOUT_WORDS.noQuarters;
   const size = pieces.length + (pieces.length === 1 ? ' room' : ' rooms');
-  return `<small>${report.mobile ? 'Ship' : 'Station'} · ${size}</small>${problem ? `<small class="coral">Not finished. ${esc(problem)}</small>` : ''}`;
+  return `<small>${report.mobile ? 'Ship' : 'Station'} · ${size}</small>${reason ? `<small class="coral">Not finished. ${esc(reason)}</small>` : ''}`;
 }
 /** Only copies enter the editor. No save, delete or build actions on an original. */
 export function exampleCards(mode?: GameMode) {
@@ -64,7 +65,7 @@ export function card(d: Omit<Design, 'updated'> & { updated?: number }, asking: 
       ${button('keepDesign', 'Keep')}${button('eraseDesign:' + d.id, 'Delete', 'clear', 'danger')}</div>`
     : `<div class="design" data-key="${d.id}"><button type="button" class="plain" data-do="openDesign:${d.id}" aria-label="Open ${esc(d.name)}">
       ${picture(d.id + '/' + (d.updated ?? JSON.stringify(d.pieces)), d.pieces)}<span><b class="cut">${esc(d.name)}</b>${summary(d.pieces)}${note ? `<small class="gold">${esc(note)}</small>` : ''}</span></button>
-      ${d.updated ? tool('copyDesign:' + d.id, 'Copy ' + d.name, 'copy', 'plain') : ''}${tool('dropDesign:' + d.id, 'Delete ' + d.name, 'clear', 'plain')}</div>`;
+      ${d.updated ? tool('copyDesign:' + d.id, 'Copy ' + d.name, 'copy', 'plain', !hasBotBay(d.pieces)) : ''}${tool('dropDesign:' + d.id, 'Delete ' + d.name, 'clear', 'plain')}</div>`;
 }
 /** Runs what a design card offers. Says what happened, or nothing if the key belongs to somebody else. */
 export function cardAction(key: string, id: string, ask: (id: string) => void) {
@@ -104,7 +105,8 @@ export class Shelf {
   html(e: Editor, home: boolean) {
     const all = designs();
     const mine = all.find((d) => d.id === e.plan.design);
-    const { problem } = validate(renew(e.pieces), 'design');
+    const { report, problem } = validate(renew(e.pieces), 'design');
+    const missingBay = !report.bots;
     const saved = all
       .filter((d) => !home || d !== mine)
       .map((d) => card(d, this.asking === d.id, incompatible(home ? undefined : e.mode, d.pieces)))
@@ -113,12 +115,12 @@ export class Shelf {
     return `<label class="design-name">Name<input name="designName" maxlength="${MAX_NAME}" autocomplete="off" value="${esc(this.name)}"></label>
       <div class="actions">${
         home
-          ? button('saveDesign', 'Save blueprint', 'save', 'go') + (mine ? button('saveNew', 'Save a copy', 'copy') : '')
-          : button('saveNew', 'Save blueprint', 'save', 'go') +
-            (mine ? button('saveDesign', 'Replace “' + mine.name + '”', 'copy') : '')
+          ? button('saveDesign', 'Save blueprint', 'save', 'go', missingBay) + (mine ? button('saveNew', 'Save a copy', 'copy', '', missingBay) : '')
+          : button('saveNew', 'Save blueprint', 'save', 'go', missingBay) +
+            (mine ? button('saveDesign', 'Replace “' + mine.name + '”', 'copy', '', missingBay) : '')
       }</div>
-      <div role="alert">${esc(this.problem)}</div>
-      ${problem ? `<small>Not finished. ${esc(problem)} You can still save it.</small>` : ''}
+      <div role="alert">${esc(this.problem || (missingBay ? LAYOUT_WORDS.noQuarters : ''))}</div>
+      ${!missingBay && problem ? `<small>Not finished. ${esc(problem)} You can still save it.</small>` : ''}
       ${saved ? `<h3>Saved on this phone</h3>${saved}` : examples ? '' : '<p>No other blueprint saved yet.</p>'}
       ${examples}
       <small>Blueprints stay on this phone. Each match has its own set of rooms.</small>`;
