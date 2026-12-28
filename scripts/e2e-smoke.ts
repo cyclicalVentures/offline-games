@@ -24,7 +24,7 @@ async function cacheAndReopen(page: Page, url: string, carrier: string) {
   await page.getByLabel('Carrier', { exact: true }).selectOption(carrier);
   await page.context().setOffline(true);
   await page.reload();
-  await page.getByRole('button', { name: 'Host a table' }).waitFor();
+  await page.getByRole('button', { name: 'Host sound test' }).waitFor();
   await page.waitForFunction(() => Array.from(document.images).every(image => image.complete && image.naturalWidth > 0));
   assert.equal(await page.getByLabel('Carrier', { exact: true }).inputValue(), carrier);
   await page.getByRole('button', { name: 'Field guide' }).click();
@@ -54,10 +54,10 @@ try {
   assert.notEqual(await plot.evaluate((c: HTMLCanvasElement) => c.toDataURL()), emptyPlot);
   assert.equal(await host.locator('[data-ui="roster-count"]').textContent(), '0 confirmed');
   await host.getByLabel('Name').fill('Bridge');
-  await host.getByRole('button', { name: 'Host a table' }).click();
+  await host.getByRole('button', { name: 'Host sound test' }).click();
   await host.getByText('Hosting as Bridge', { exact: true }).waitFor();
   await crew.getByLabel('Name').fill('Wren');
-  await crew.getByRole('button', { name: 'Join a table' }).click();
+  await crew.getByRole('button', { name: 'Join sound test' }).click();
   await Promise.all([
     host.locator('[data-ui="roster"]').getByText('Wren', { exact: true }).waitFor({ timeout: 90000 }),
     crew.locator('[data-ui="roster"]').getByText('Bridge', { exact: true }).waitFor({ timeout: 90000 }),
@@ -129,7 +129,7 @@ try {
   await crew.locator('[data-ui="frame-report"][data-source=""]').waitFor();
   assert.equal(await crew.locator('[data-ui="tx-timing"]').isVisible(), false);
   await host.getByRole('button', { name: 'Stop microphone' }).click();
-  await host.getByRole('button', { name: 'Host a table' }).waitFor();
+  await host.getByRole('button', { name: 'Host sound test' }).waitFor();
   assert.deepEqual(errors, []);
   console.log('Chromium ↔ WebKit: offline reopen, loopback and microphone constellations, two-way text with send timing, failed CRC diagnostics and retune.');
 } catch (error) {

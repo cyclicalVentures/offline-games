@@ -129,14 +129,14 @@ try {
     await click(rx, '[data-receive]');
     await rx.waitForFunction(
       () => {
-        const bar = document.querySelector<HTMLProgressElement>('[data-peer-update] progress');
+        const bar = document.querySelector<HTMLProgressElement>('[data-peer-update] [data-transfer]');
         return bar && bar.value > 0 && bar.value < bar.max;
       },
       {},
       { timeout: 120000 },
     );
     resumeOffset = await rx
-      .locator('[data-peer-update] progress')
+      .locator('[data-peer-update] [data-transfer]')
       .evaluate((el) => (el as HTMLProgressElement).value);
   } else {
     // Pause mid-file after the final asset's first durable Wi-Fi chunk.
@@ -166,7 +166,7 @@ try {
     await exchangeCodes(tx, rx);
     await rx.waitForFunction(() => document.documentElement.dataset.paused === '1');
     resumeOffset = await rx
-      .locator('[data-peer-update] progress')
+      .locator('[data-peer-update] [data-transfer]')
       .evaluate((el) => (el as HTMLProgressElement).value);
   }
   if (finishOverSound) await click(rx, '[data-peer-update] [data-close]');
@@ -201,7 +201,7 @@ try {
         if (!label.startsWith('Receiving the updater')) document.documentElement.dataset.repeatedFile = label;
         else
           document.documentElement.dataset.soundOffset ??= String(
-            document.querySelector<HTMLProgressElement>('[data-peer-update] progress')!.value,
+            document.querySelector<HTMLProgressElement>('[data-peer-update] [data-transfer]')!.value,
           );
       });
       observer.observe(status, { subtree: true, childList: true, characterData: true });

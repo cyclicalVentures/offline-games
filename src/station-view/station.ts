@@ -49,7 +49,7 @@ function peerName(s: StationState, id: number | null | undefined): string {
 }
 
 function linkReport(s: StationState): string {
-  if (s.phase === 'off') return 'Host or join a table to start checking nearby phones.'
+  if (s.phase === 'off') return 'Host or join a sound test to start checking nearby phones.'
   if (s.phase === 'starting') return 'Allow microphone access on this phone.'
   if (s.phase === 'paused') return 'Resume sound on this phone, then check the link again.'
   if (s.check === 'waiting') {
@@ -113,8 +113,8 @@ export function mountStation(root: HTMLElement): () => void {
               <p id="station-name-error" data-ui="name-error" class="radio-form-error" hidden></p>
               <p class="radio-instruction">One person hosts. Everyone else joins. Allow microphone access when prompted. This only checks sound: phones pair for a game in the Wi-Fi lobby on the <a href="./">Games page</a>.</p>
               <div class="radio-actions">
-                <button data-ui="host" type="button" class="key key-amber">${icon('flag')}<span>Host a table</span></button>
-                <button data-ui="join" type="button" class="key key-paper">${icon('join')}<span>Join a table</span></button>
+                <button data-ui="host" type="button" class="key key-amber">${icon('flag')}<span>Host sound test</span></button>
+                <button data-ui="join" type="button" class="key key-paper">${icon('join')}<span>Join sound test</span></button>
               </div>
             </div>
             <div data-ui="active" hidden>
@@ -249,7 +249,7 @@ export function mountStation(root: HTMLElement): () => void {
         <h3>Get a table talking</h3>
         <ol>
           <li>Place the phones near each other with their speakers and microphones uncovered. Disconnect headphones and Bluetooth speakers.</li>
-          <li>Set each phone to the same carrier. Choose <strong>Host a table</strong> on one phone and <strong>Join a table</strong> on the others. Allow microphone access and keep Sonar Link open.</li>
+          <li>Set each phone to the same carrier. Choose <strong>Host sound test</strong> on one phone and <strong>Join sound test</strong> on the others. Allow microphone access and keep Sonar Link open.</li>
           <li>Watch the roster for a two-way check. The host lists confirmed crew, and each crew phone lists its host. Take turns sending short test messages.</li>
         </ol>
         <h3>If a phone gets no reply</h3>
@@ -558,7 +558,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('volume-value'), `${volume.value}%`)
     ui('muted').hidden = s.volume !== 0
     setText(ui('volume-hint'), s.volume === 0 ? 'Transmitter muted. Raise the volume to send sound.' : 'Adjust gradually with the phones on the table.')
-    const messageHint = !active ? 'Host or join a table to send.' : s.peers.length === 0 ? 'Confirm a phone before sending.' : 'The delivery receipt identifies the phone that heard your message.'
+    const messageHint = !active ? 'Host or join a sound test to send.' : s.peers.length === 0 ? 'Confirm a phone before sending.' : 'The delivery receipt identifies the phone that heard your message.'
     setText(ui('message-hint'), messageHint)
     setText(ui('sample-rate'), s.sampleRate ? `${s.sampleRate / 1000} kHz` : 'Mic off')
     const unknown = s.sampleRate ? 'Unreported' : 'Mic off'

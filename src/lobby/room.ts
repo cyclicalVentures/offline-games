@@ -6,16 +6,54 @@ import { recoverBySound, soundRecovery } from '../transport/wifi/recover';
 import { Mender, type Known, type Mending } from './mend';
 import { gameFrame, MatchPort, unpack, type GamePeer } from './session';
 import { Updates } from './updates';
+import { LobbyRestart, resumeLobby, type Member } from './restart';
+import { allows, setLobby, titleOf, type Title } from './role';
 
 const tag = 'lobby:1:';
 const phones = new Map<string, Connection>();
 const changes = new EventTarget();
+const returning = new Map<string, Member>();
+let restoring = false;
+let selected: Title | undefined;
+
+function members() {
+  const list = new Map(returning);
+  for (const c of phones.values()) {
+    const { id, name } = c.identity;
+    if (!farewell.has(id)) list.set(id, { id, name, host: c.peer.role === 'host' });
+  }
+  return [...list.values()];
+}
 function changed() {
   mender.look();
-  document.documentElement.toggleAttribute('data-wifi-lobby', !!(phones.size || pairing));
+  const [member] = members();
+  if (member) setLobby(member.host ? 'host' : 'guest', member.name, phones.get(member.id)?.game);
+  else setLobby(restoring ? 'restoring' : undefined);
+  document.documentElement.toggleAttribute('data-wifi-lobby', !!(member || pairing || restoring));
+  restart.look();
   changes.dispatchEvent(new Event('change'));
 }
 export const updates = new Updates(changed);
+const restart = new LobbyRestart(
+  updates,
+  members,
+  () => pairing || restoring || [...phones.values()].some((c) => c.port.busy),
+  (list) => {
+    for (const member of list) {
+      note(member.id, { ...member, at: Date.now() });
+      phones.get(member.id)?.send({ type: 'restarting' });
+    }
+  },
+  changed,
+);
+export const updateStatus = () => restart.status || updates.status;
+export function selectGame(game: string | null) {
+  selected = titleOf(game);
+  for (const c of phones.values()) if (c.peer.role === 'host') c.send({ type: 'selected', game: selected });
+}
+export function requestRestart() {
+  return restart.request();
+}
 let pairing = false,
   problem = '';
 let lifetime: AbortController | undefined;
@@ -34,7 +72,9 @@ interface Memo extends Known {
 function memos(): Memo[] {
   try {
     const list: unknown = JSON.parse(localStorage.getItem(MEMORY) ?? '[]');
-    return Array.isArray(list) ? list.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string') : [];
+    return Array.isArray(list)
+      ? list.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string')
+      : [];
   } catch {
     return [];
   }
@@ -61,8 +101,8 @@ const mender = new Mender(
       })),
     welcome: (id) => trusted(id) && !farewell.has(id),
     away: (id) => asleep.has(id),
-    role: (id) => memos().find((m) => m.id === id)?.host,
-    idle: () => document.hidden || pairing,
+    role: (id) => returning.get(id)?.host ?? memos().find((m) => m.id === id)?.host,
+    idle: () => document.hidden || pairing || updates.manualTransfer,
     sound: () => soundRecovery.state,
     find: (request) => recoverBySound(request),
     options: () => introduction(ownName()),
@@ -73,9 +113,11 @@ const mender = new Mender(
 const ownName = () => loadPlayerName().trim() || 'Player';
 
 class Connection {
+  game?: Title;
   readonly port: MatchPort;
   readonly identity;
   private channel?: RTCDataChannel;
+  private restarting = false;
   private online = false;
   constructor(readonly peer: PeerSession) {
     this.identity = peer.identity!;
@@ -147,10 +189,20 @@ class Connection {
       if (!m || typeof m.type !== 'string') return;
       if (m.type === 'hello' || m.type === 'present') {
         this.port.reconcile(m.route);
+        if (this.peer.role === 'join') {
+          this.game = titleOf(m.game);
+          changed();
+        }
         if (m.type === 'hello') {
-          this.send({ type: 'present', route: this.port.route });
+          this.send({ type: 'present', route: this.port.route, game: selected });
           updates.advertise(this);
         }
+      } else if (m.type === 'selected' && this.peer.role === 'join') {
+        this.game = titleOf(m.game);
+        changed();
+      } else if (m.type === 'restarting') {
+        this.restarting = true;
+        asleep.delete(this.identity.id);
       } else if (m.type === 'leaving') farewell.add(this.identity.id);
       else if (m.type.startsWith('update-')) updates.control(this, m);
       else this.port.control(m);
@@ -167,7 +219,7 @@ class Connection {
       });
     }
     const { id, name } = this.identity;
-    if (peer.remoteAway) asleep.add(id);
+    if (peer.remoteAway && !this.restarting) asleep.add(id);
     this.port.refresh(replaced);
     if (peer.stopped) {
       updates.remove(this);
@@ -175,14 +227,19 @@ class Connection {
       if (phones.get(id) !== this) return;
       phones.delete(id);
       problem = (peer.problem || 'Phone disconnected.') + ' Rejoin here with fresh codes or sound.';
-      if (farewell.has(id) || !trusted(id)) note(id);
-      else if (!this.left) mender.broke({ id, name });
+      if (farewell.has(id) || !trusted(id)) {
+        returning.delete(id);
+        note(id);
+      } else if (!this.left) {
+        returning.set(id, { id, name, host: peer.role === 'host' });
+        mender.broke({ id, name });
+      }
     } else if (this.online !== this.ready || replaced) {
       this.online = this.ready;
       if (this.online) {
         asleep.delete(id);
         note(id, { id, name, host: peer.role === 'host', at: Date.now() });
-        this.send({ type: 'hello', route: this.port.route });
+        this.send({ type: 'hello', route: this.port.route, game: selected });
         updates.connect(this);
       } else updates.remove(this);
     }
@@ -222,6 +279,7 @@ function settle(peer: PeerSession) {
   start();
   const id = peer.identity!.id;
   farewell.delete(id);
+  returning.delete(id);
   asleep.delete(id);
   const before = phones.get(id);
   if (!before && phones.size >= 3) return peer.close(true);
@@ -239,8 +297,10 @@ function start() {
   lifetime = new AbortController();
   const { signal } = lifetime;
   onRevocation(signal, (id) => {
+    returning.delete(id);
     note(id);
     phones.get(id)?.leave(true);
+    changed();
   });
   const visibility = (hidden: boolean) => {
     for (const c of phones.values()) {
@@ -267,15 +327,26 @@ export async function pairLobby(host: boolean, name: string, signal: AbortSignal
   await addPhone(host, name, signal).catch(() => {});
 }
 /** Shows the pairing screen for one more phone. It then stays in the lobby, whatever game is open. */
-export async function addPhone(host: boolean, name: string, signal: AbortSignal) {
+export async function addPhone(host: boolean, name: string, signal: AbortSignal, expected?: string[]) {
   if (pairing) throw Error('Pairing is already open.');
-  if ([...phones.values()].filter((c) => c.ready).length >= 3) throw Error('Three phones are connected already.');
+  if (!allows(host) || (!host && [...phones.values()].some((c) => c.ready)))
+    throw Error('Leave the Wi-Fi lobby in Games before switching roles.');
+  if ([...phones.values()].filter((c) => c.ready).length >= 3)
+    throw Error('Three phones are connected already.');
   start();
   pairing = true;
   problem = '';
   changed();
   try {
-    const peer = await pairWifi(host, signal, introduction(name));
+    const options = introduction(name);
+    const check = options.check;
+    options.check = (phone) => {
+      if (expected && !expected.includes(phone.id))
+        throw Error('Use a code from the same phone to reconnect.');
+      return check?.(phone);
+    };
+    if (expected) options.sound = undefined;
+    const peer = await pairWifi(host, signal, options, !!expected);
     if (signal.aborted || peer.stopped) {
       peer.close(true);
       throw Error('Pairing was interrupted. Try again.');
@@ -292,7 +363,13 @@ export async function addPhone(host: boolean, name: string, signal: AbortSignal)
 
 export function disconnect(id: string) {
   phones.get(id)?.leave(true);
+  returning.delete(id);
+  mender.forget(id);
+  farewell.add(id);
+  note(id);
+  changed();
 }
+export const waiting = () => [...returning.values()];
 /**
  * A match that needs these phones. Whenever one of them is not connected, this
  * phone looks for it by sound and shows both players what to do.
@@ -302,24 +379,51 @@ export function keepTogether(host: boolean, who: () => readonly Known[], signal:
   mender.want({ host, phones: who }, signal);
 }
 /** Phones of the last lobby that are not connected now, if that was not long ago. */
-export const lately = (): readonly Known[] =>
-  memos().filter((m) => Date.now() - m.at < 12 * 3600e3 && !phones.has(m.id) && trusted(m.id) && !farewell.has(m.id));
+export const lately = (): readonly Memo[] =>
+  memos().filter(
+    (m) => Date.now() - m.at < 12 * 3600e3 && !phones.has(m.id) && trusted(m.id) && !farewell.has(m.id),
+  );
 /** After a restart of this page the others are still looking for it. Joins in if the player ever allowed sound. */
-export function rejoin() {
-  if (soundRecovery.state !== 'off' && memos().some((m) => Date.now() - m.at < 5 * 60e3)) reunite();
+let resumed = false;
+export async function rejoin() {
+  if (resumed) return;
+  resumed = true;
+  restoring = true;
+  changed();
+  const list = await resumeLobby(updates.scope, memos);
+  restoring = false;
+  if (list?.length) {
+    start();
+    for (const member of list) {
+      if (phones.has(member.id) || farewell.has(member.id)) continue;
+      returning.set(member.id, member);
+      mender.broke(member);
+    }
+    mender.retry();
+  } else if (soundRecovery.state !== 'off' && memos().some((m) => Date.now() - m.at < 5 * 60e3)) reunite();
+  changed();
 }
 /** The player wants the last lobby back. */
 export function reunite() {
   start();
-  for (const phone of lately()) mender.broke(phone);
+  for (const phone of lately()) {
+    if (!allows(phone.host)) continue;
+    returning.set(phone.id, phone);
+    mender.broke(phone);
+  }
   mender.retry();
+  changed();
 }
 export const mending = {
   get status(): Mending | null {
     return mender.status;
   },
   retry: () => mender.retry(),
-  skip: () => mender.skip(),
+  skip: () => {
+    mender.skip();
+    returning.clear();
+    changed();
+  },
   /** Call inside a tap, so that the browser may ask for the microphone. */
   allow: () => soundRecovery.allow().finally(() => mender.retry()),
 };
@@ -388,6 +492,7 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
     if (signal.aborted) return;
     for (const c of phones.values()) {
       if (c.port.busy || asking.has(c) || c.peer.stopped) continue;
+      if (host !== (c.peer.role === 'host')) continue;
       const wait = (rests.get(c)?.until ?? 0) - Date.now();
       if (wait > 0) setTimeout(look, wait + 10);
       else void ask(c);
@@ -406,11 +511,23 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
 // Preserve the direct QR/sound workflow, including the independent manual updater.
 // When several phones are present, never broadcast a match invitation or claim.
 export async function pairGame(host: boolean, signal: AbortSignal, options?: PairOptions): Promise<GamePeer> {
+  if (pairing) throw Error('Pairing is already open.');
+  pairing = true;
+  changed();
+  try {
+    return await choosePhone(host, signal, options);
+  } finally {
+    pairing = false;
+    changed();
+  }
+}
+async function choosePhone(host: boolean, signal: AbortSignal, options?: PairOptions): Promise<GamePeer> {
   signal.throwIfAborted();
   const peers = [...phones.values()].filter((c) => !c.port.busy);
   if (!options || !peers.length) return pairWifi(host, signal, options);
   const d = document.createElement('dialog');
   d.className = 'll-pair';
+  d.dataset.choosePeer = '';
   d.innerHTML =
     '<h2>Wi-Fi lobby</h2><p role="status">Choose a phone for this game.</p><div></div><button data-direct>Use QR instead</button><button data-cancel>Cancel</button>';
   document.body.append(d);

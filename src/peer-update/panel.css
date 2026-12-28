@@ -1,75 +1,43 @@
-body.has-library .ll-pair h2 {
-  font-family: Deck, system-ui, sans-serif;
-}
-body.has-library .ll-pair button,
-body.has-library .ll-pair .file-button {
-  font-family: Tail, system-ui, sans-serif;
-}
 .ll-pair[data-peer-update] {
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
-  padding: 18px;
-  font:
-    15px/1.38 system-ui,
-    sans-serif;
+  padding: 14px 18px;
+  width: min(94vw, 430px);
 }
-.ll-pair[data-peer-update] h2 {
-  font-size: 22px;
-  text-wrap: balance;
-}
-.ll-pair .peer-version {
-  font-size: 14px;
+.ll-pair[data-peer-update] .peer-version {
+  margin: 6px 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #365476;
   overflow-wrap: anywhere;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #ab986b;
+  font-size: 14px;
 }
-.ll-pair [data-controls],
-.ll-pair[data-peer-update] fieldset {
+.ll-pair[data-peer-update] .update-options {
+  display: grid;
+  gap: 12px;
+}
+.ll-pair[data-peer-update] app-update { display: grid; }
+.ll-pair[data-peer-update] app-update [role=status] { font-size: 15px; }
+.ll-pair[data-peer-update] :is([data-controls], fieldset) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 16px 0 8px;
+  gap: 6px;
+  margin: 8px 0;
 }
-.ll-pair[data-peer-update] button {
-  width: 100%;
-  margin: 0;
-  padding-inline: 6px;
-  border-radius: 8px;
-}
-.ll-pair[data-peer-update] button:is(:active, :hover):enabled {
-  background-color: #143c38;
-  color: #fff0cf;
-}
-.ll-pair[data-peer-update] [aria-pressed='false'],
-.ll-pair[data-peer-update] [data-close] {
-  color: #183b3d;
-  background: transparent;
-}
-.ll-pair[data-peer-update] [data-medium] {
+.ll-pair[data-peer-update] button { margin: 0; padding-inline: 6px; }
+.ll-pair[data-peer-update] :is([aria-pressed=true], app-update button, [data-restart]) {
+  color: #08241c;
+  background: #66f4c0;
   outline: 0;
 }
-.ll-pair[data-peer-update] button:focus-visible {
-  outline: 3px solid #915326;
-  outline-offset: 1px;
-}
-.ll-pair[data-peer-update] [data-status] {
-  font-weight: 600;
-}
-.ll-pair[data-peer-update] [data-status]:empty {
-  display: none;
-}
-.ll-pair[data-peer-update] .peer-scope {
-  margin: 14px 0;
-  font-size: 14px;
-}
-.ll-pair[data-peer-update] progress {
-  margin-top: 12px;
-}
-@media (max-height: 620px) {
+.ll-pair[data-peer-update] button:focus-visible { outline: 3px solid #71e3ff; }
+.ll-pair[data-peer-update] [data-status] { font-weight: 600; }
+.ll-pair[data-peer-update] [data-status]:empty { display: none; }
+.ll-pair[data-peer-update] :is(.peer-scope, [data-help]) { font-size: 14px; color: #c2d5e9; }
+@media (orientation: landscape) and (max-height: 500px) {
   .ll-pair[data-peer-update] {
-    padding: 12px 15px;
-    line-height: 1.3;
+    width: min(96vw, 700px);
+    max-height: calc(100dvh - 2 * max(6px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
+    padding: 8px 12px;
+    line-height: 1.2;
   }
-  .ll-pair[data-peer-update] :is(p, [data-controls], fieldset) {
-    margin-block: 8px;
-  }
+  .ll-pair[data-peer-update] .update-options { grid-template-columns: 4fr 5fr; }
+  .ll-pair[data-peer-update] .peer-version { margin-block: 4px 8px; padding-bottom: 6px; }
 }

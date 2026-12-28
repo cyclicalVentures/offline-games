@@ -1,3 +1,4 @@
+import { connectionCard, micNotice } from './connection-card';
 import { DEFAULT_AUDIO } from '../../audio/audio-io';
 import { loadRadioSettings, saveRadioSettings } from '../../settings';
 import { Turns, answerBySound, callBySound, faintVolume, openMicrophone, sleep, type Ear, type Talk } from './acoustic';
@@ -30,6 +31,7 @@ export async function pairWifi(
   host: boolean,
   signal: AbortSignal,
   options?: PairOptions,
+  reconnect = false,
 ): Promise<PeerSession> {
   signal.throwIfAborted();
   if (!window.RTCPeerConnection) throw new Error('Local Wi-Fi pairing is unavailable in this browser.');
@@ -38,15 +40,18 @@ export async function pairWifi(
   const d = document.createElement('dialog');
   d.className = 'll-pair ll-pairing';
   d.setAttribute('aria-labelledby', 'll-pair-title');
-  d.innerHTML = `<div class="dialog-heading"><h2 id="ll-pair-title">${host ? 'Pair a phone' : 'Join over Wi-Fi'}</h2><button data-cancel>Cancel</button></div>
-    <div class="ll-pair-ways"><div data-mic hidden><p data-heard role="status" hidden></p>
+  d.innerHTML = connectionCard({
+    title: reconnect ? 'Reconnect by code' : host ? 'Pair a phone' : 'Join over Wi-Fi',
+    cancel: '<button data-cancel>Cancel</button>',
+    body: `<div class="ll-pair-ways"><div data-mic hidden><p data-heard role="status" hidden></p>
     <div class="ll-pair-progress" role="progressbar" aria-label="Finding the other phone" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
     <button data-sound></button><button data-louder hidden>Turn sound up</button>
-    <small data-why></small></div>
+    <div data-listening hidden></div><small data-why></small></div>
     <p data-note role="status"></p><canvas hidden aria-label="Wi-Fi pairing code"></canvas>
     <div class="ll-pair-actions"><button data-read>Scan code</button><button data-paste>Paste code</button></div>
     <details hidden><summary>Show pairing code</summary><textarea readonly aria-label="Outgoing pairing code"></textarea><button data-copy>Copy code</button></details>
-    <button data-retry hidden>Try again with camera access</button></div>`;
+    <button data-retry hidden>Try again with camera access</button></div>`,
+  });
   document.body.append(d);
   d.showModal();
   // Otherwise the first button has the focus, and that one is Cancel.
@@ -67,6 +72,7 @@ export async function pairWifi(
   let setUp = false,
     unheard = false,
     acoustic = false,
+    listening = false,
     caller: string | undefined,
     sound: AbortController | undefined,
     verifying = false,
@@ -128,6 +134,8 @@ export async function pairWifi(
       button.textContent = sound ? 'Turn sound off' : known.length ? 'Use sound' : setUp ? 'Sound is set up' : 'Set up sound';
       button.disabled = setUp && !known.length;
       heard.hidden = bar.hidden = !sound;
+      el('[data-listening]').hidden = !sound;
+      if (sound) el('[data-listening]').innerHTML = micNotice(listening);
       const volume = loadRadioSettings().audio.volume;
       el('[data-louder]').hidden = !offered || !!sound || volume >= faintVolume;
       el('[data-why]').textContent = why(volume);
@@ -163,6 +171,7 @@ export async function pairWifi(
       return !peer || (!acoustic && ['gathering', 'offer', 'answer', 'failed'].includes(peer.stage));
     }
     function why(volume: number) {
+      if (reconnect) return 'Only a code from the same phone will reconnect this lobby.';
       if (!offered)
         return 'Here the phones need the code. By sound they pair on the Games page, in the Wi-Fi lobby.';
       if (sound)
@@ -171,7 +180,7 @@ export async function pairWifi(
         ? `For phones that have met before: ${names(friends.map((p) => p.name))}. The microphone is used now, and again when a link is lost. Nothing is recorded.`
         : setUp
           ? 'Pair with the code now. From then on these two phones find each other by sound.'
-          : 'This phone has not met another one yet. Pair with the code this first time, then sound works too. Nothing is recorded.';
+          : 'This phone has not met another one yet. Pair by code once. Nothing is recorded.';
       return volume < faintVolume
         ? `${volume ? `Sound is turned down to ${Math.round(volume * 100)}% in Audio check.` : 'Sound is turned off in Audio check.'} ${met}`
         : met;
@@ -192,7 +201,9 @@ export async function pairWifi(
     async function read(mode: 'camera' | 'paste') {
       // The camera and the microphone get in each other's way on some phones.
       sound?.abort();
+      d.close();
       const packet = await scan.openReader(host ? 'answer' : 'offer', mode, host ? peer?.id : undefined);
+      if (!finished) d.showModal();
       if (!packet || finished) return;
       incoming = packet;
       if (host) await peer?.acceptAnswer(packet);
@@ -221,6 +232,8 @@ export async function pairWifi(
           attempt.abort(Error('Sound was interrupted.'));
           if (document.hidden) document.addEventListener('visibilitychange', back, { once: true });
         });
+        listening = true;
+        draw();
         if (tapped) soundWasAllowed();
         limit = setTimeout(() => attempt.abort(Error('No phone answered by sound.')), 180000);
         quiet = setTimeout(() => {
@@ -257,6 +270,7 @@ export async function pairWifi(
         if (finished || verifying) return;
         const stopped = attempt.signal.aborted;
         const reason = stopped ? attempt.signal.reason : error;
+        listening = false;
         sound = undefined;
         recordWifi('Sound negotiation interrupted or unavailable');
         // A code that is on the screen stays good. Anything half done starts over.

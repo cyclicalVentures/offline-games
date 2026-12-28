@@ -1,4 +1,5 @@
 import type { FleetController } from '../controller';
+import { allows } from '../../../../lobby/role';
 import {
   CAPTAINS,
   HULLS,
@@ -703,6 +704,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       return;
     }
     if (action === 'host-setup' || action === 'join-setup') {
+      if (setup.transport === 'wifi' && !allows(action === 'host-setup', 'last-light')) return;
       setup.mode = action === 'host-setup' ? 'host' : 'crew';
       setup.choosing = 0;
       setup.names[0] = soundName();

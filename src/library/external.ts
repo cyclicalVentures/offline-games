@@ -1,4 +1,5 @@
 import { back, linkButtons, pairingHint, readName, setupName } from './index';
+import { allows } from '../lobby/role';
 import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
 import sandbox from './guest-window.js?raw';
@@ -128,7 +129,7 @@ export async function mountExternal(root: HTMLElement) {
       ${
         has
           ? `<div role="status" class="lib-error">${escape(error)}</div>${savedGames()}<h2>New game</h2><p>Games save automatically on this phone. Play with 2–4 people on Wi-Fi.</p>
-      ${setupName()}${linkButtons}<button data-role="local">Pass one phone · 3–6 players</button>
+      ${setupName()}${linkButtons('catan-web')}<button data-role="local">Pass one phone · 3–6 players</button>
       <p>${pairingHint}</p><p>The host taps <b>Pair a phone</b> for each guest. Guests tap <b>Ready</b>, then the host taps <b>Start game</b>.</p>`
           : import.meta.env.DEV
             ? '<button data-role="install">Install for offline play</button>'
@@ -407,7 +408,7 @@ export async function mountExternal(root: HTMLElement) {
         await link?.pair();
         update();
       } else if (role === 'local') await open(newTable('local', '', ''));
-      else if (role === 'join' || role === 'host')
+      else if ((role === 'join' || role === 'host') && allows(role === 'host', 'catan-web'))
         await open(newTable(role === 'join' ? 'guest' : 'host', readName(root), (await deviceKey()).id));
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Could not open the game.';
