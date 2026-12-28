@@ -2,7 +2,8 @@ import { chart, spark } from './chart';
 import { button, clock, esc, fmt, tool } from './icons';
 import { stepper, tabs } from './widgets';
 import { pick } from './picker';
-import { transfers } from './controls';
+import { spaceFor, transfers } from './controls';
+import { purchaseProgress, type PickupDraft } from './purchases';
 import { preview, type Instrument, cents } from './presentation';
 
 import { badge, stockKinds } from './atlas';
@@ -49,7 +50,7 @@ export function sweep(item: Instrument, buy: boolean, qty: number, budget: numbe
   };
 }
 
-export function orders(v: View, collect = false) {
+export function orders(v: View, collect = false, draft?: PickupDraft, busy = false) {
   const count = exchanges(v.map);
   const many = count > 1;
   /** Where, if there is more than one place. */
@@ -77,12 +78,19 @@ export function orders(v: View, collect = false) {
       <div class="row"><b>#${id} ${words(o.side)} · ${GOOD_INFO[o.good].name}</b><span>${progress}${words(o.state)}</span></div>
       <small>${words(o.kind)}${at(o.station)}${o.limit !== null ? ' at ' + fmt(o.limit / CREDIT) : ''}${o.stop ? ' · Trigger ' + fmt(o.stop / CREDIT) : ''} · ${displayTime(o.placed)}</small>
       <div>Filled ${o.filled}/${o.qty} · ${fmt(o.cash / CREDIT)} cr${left && o.why ? ' · ' + left + ' unfilled. ' + UNFILLED_WORDS[o.why] : ''}</div>
+      ${purchaseProgress(v, +id, busy)}
       ${detail}
       ${active(o) ? '<div class="actions">' + button('cancelOrder:' + id, 'Cancel') + button('replaceOrder:' + id, 'Cancel & replace') + '</div>' : ''}
     </div>`;
   };
-  return transfers(v) + rows.filter(([, o]) => active(o)).map(order).join('') +
-    pickups + rows.filter(([, o]) => !active(o)).map(order).join('') || '<small>No orders yet.</small>';
+  const older = Object.keys(v.me.purchases ?? {}).filter((id) => !v.me.orders[+id]).map((id) =>
+    `<div class="rule" data-key="purchase-${id}"><b>#${id} · ${GOOD_INFO[v.me.purchases![+id].good].name}</b>${purchaseProgress(v, +id, busy)}</div>`).join('');
+  const live = ([id, o]: [string, OrderView]) => {
+    const p = v.me.purchases?.[+id];
+    return active(o) || !!(p && (p.loading || p.transit || p.available.length));
+  };
+  return transfers(v, true) + rows.filter(live).map(order).join('') + older +
+    (collect && draft ? draft.html(v, busy) : '') + pickups + rows.filter((row) => !live(row)).map(order).join('') || '<small>No orders yet.</small>';
 }
 const types = { market: 'Market', limit: 'Limit', stop: 'Stop market', stopLimit: 'Stop limit' };
 const meanings = {
@@ -105,6 +113,7 @@ export class Exchange {
   /** The station that was chosen for the goods. Without a choice it is the nearest. */
   at?: number;
   ship?: number;
+  destination: number | null = null;
   get stop() {
     return this.kind === 'stop' || this.kind === 'stopLimit';
   }
@@ -114,7 +123,7 @@ export class Exchange {
   item(items: Instrument[]) {
     return items.find((i) => i.id === this.selected) ?? items[0];
   }
-  open(item: Instrument, tab = 'book', buy = true, n = 1, available = 0) {
+  open(item: Instrument, tab = 'book', buy = true, n = 1, available = 0, destination: number | null = item.receivers[0]?.id ?? null) {
     this.selected = item.id;
     this.tab = tab;
     this.focus = true;
@@ -128,6 +137,7 @@ export class Exchange {
     this.kind = 'market';
     this.at = undefined;
     this.ship = undefined;
+    this.destination = destination;
   }
   /** The host has already cancelled it. Preserve the original terms on the editable draft. */
   replaceOrder(item: Instrument, order: OrderView, cash: number) {
@@ -240,6 +250,7 @@ export class Exchange {
     };
     return {
       type: 'placeOrder',
+      ...(this.buy && { destination: this.destination }),
       side: this.buy ? 'buy' : 'sell',
       kind: this.kind,
       good: item.id,
@@ -266,6 +277,8 @@ export class Exchange {
       );
     const problem = !valid
       ? 'Use whole units and positive prices in credits, up to two decimals.'
+      : this.buy && this.destination !== null && !item.receivers.some((r) => r.id === this.destination)
+        ? 'Ship lost. Choose another ship or buy to depot.'
       : this.buy && locked > cash
         ? 'Not enough available credits.'
         : this.buy && this.qty > space
@@ -302,11 +315,26 @@ export class Exchange {
   /** Where the goods get to, what a freighter has to bring first, and how long that takes. */
   private delivery({ apart, size }: { apart: number; size: number }, where: string, place: Stop | undefined, many: boolean) {
     if (!this.buy) return `Sold from ${where}.`;
-    const fetch = `Your bots fetch them at ${where}.`;
+    const fetch = this.destination === null ? `Goods stay at ${where}.` : `Your bots fetch them at ${where}.`;
     if (!place || !many) return fetch;
     if (this.stop || !size) return `${fetch} A freighter brings what lies at the other depot.`;
     if (!apart) return fetch;
     return `${apart === size ? (size === 1 ? 'A freighter brings it' : 'A freighter brings all ' + size) : `${size - apart} ${size - apart === 1 ? 'is' : 'are'} there. A freighter brings the other ${apart === 1 ? 'one' : apart}`} to ${where} in about ${clock(place.wait(apart))}.`;
+  }
+  private destinationField(item: Instrument, station: number) {
+    const target = item.receivers.find((r) => r.id === this.destination)?.ship;
+    const options = [...item.receivers.map(({ id, ship }) => ({
+      value: String(id), label: 'Buy & load · ' + ship.name,
+      note: `<small>${spaceFor(ship, item.id)} fit · ${ship.near.station === station ? 'In range' : 'Out of range'}</small>`,
+    })), { value: 'depot', label: 'Buy to depot' }];
+    const select = this.review
+      ? `<b>${target ? 'Buy &amp; load · ' + esc(target.name) : 'Buy to depot'}</b>`
+      : pick('buyTo', 'Delivery', options, String(this.destination ?? 'depot'));
+    if (!target) return select;
+    const n = spaceFor(target, item.id);
+    const note = !target.crew.bots ? 'Waiting for bots' : target.near.station !== station ? 'Out of range · No auto flight' :
+      n < this.qty ? 'In range · Extra waits at depot' : 'In range';
+    return `<div class="buy-to">${select}<small>${n} fit · ${note}</small></div>`;
   }
   private stock(item: Instrument, stops: readonly Stop[], space: number) {
     const { station, ready, near, far, held, ship, eligible, idle } = this.supply(item, stops);
@@ -360,6 +388,7 @@ export class Exchange {
     }
     return `<div class="ticket-body" data-key="ticket">${inputs}
     <div class="stack estimate">
+      ${this.buy ? this.destinationField(item, station) : ''}
       ${this.buy || this.review ? `<div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : ready + ' to sell'}</span><span>${fmt(space)} / ${fmt(item.capacity)} free</span></div>` : '<span>' + ready + ' to sell</span>'}
       <strong>${reserve}</strong>
       ${problem ? '<div role="alert">' + problem + '</div>' : '<span>' + summary + '</span>'}
@@ -393,7 +422,7 @@ export class Exchange {
     if (this.kind === 'market' && !this.review)
       return `<div class="actions ${this.buy ? '' : 'confirm-order'}">
         ${button('market:book', 'Back', 'back')}
-        ${button('submit', label + ' ' + this.qty + ' ' + item.label + ' at market', 'check', 'hot', !!problem || pending)}</div>`;
+        ${button('submit', (this.buy ? (this.destination === null ? 'Buy to depot' : 'Buy & load') : label) + ' ' + this.qty + ' ' + item.label + ' at market', 'check', 'hot', !!problem || pending)}</div>`;
     // Separate the review and confirm hit areas even for a rapid double tap.
     return `<div class="actions ${this.review ? 'confirm-order' : ''}">
       ${button(this.review ? 'edit' : 'market:book', this.review ? 'Edit' : 'Back', 'back')}

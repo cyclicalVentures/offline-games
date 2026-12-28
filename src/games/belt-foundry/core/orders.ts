@@ -21,6 +21,7 @@ import { colonyOrder, extend, isColonyOrder } from './colony/orders';
 import { besideOf, inReach } from './claiming';
 import { claimsFor, freeAboard, freeIn, neighbours, queued, sources, stationBy } from './claims';
 import { pickup, releaseSale, unload } from './delivery';
+import { collectPurchases, routePurchase, stopTransfer } from './purchases';
 import { takeFrom } from './crew';
 import { cancelProduction, queueParts, setProduct } from './production';
 import { digging } from './industry';
@@ -230,23 +231,19 @@ export function perform(state: State, seat: number, command: Command): Answer {
       return transfer(state, seat, command, own);
     case 'pickup':
       return pickup(state, corp, command);
+    case 'routePurchase':
+      return routePurchase(state, corp, command.order, command.ship);
+    case 'collectPurchases':
+      return collectPurchases(state, corp, command);
     case 'unload':
     case 'sellCargo':
       return unload(state, corp, command);
     case 'cancelTransfer': {
       const t = corp.transfers.find((t) => t.id === command.transfer);
       if (!t) return no('noTransfer');
+      if (t.automatic !== undefined) return routePurchase(state, corp, t.automatic, null);
       releaseSale(state, corp, t);
-      corp.transfers = corp.transfers.filter((t) => t.id !== command.transfer);
-      for (const bot of corp.bots) {
-        if (bot.job?.transfer !== command.transfer) continue;
-        // Goods already in a bot's hands are delivered. Everything else stops here.
-        if (bot.n) delete bot.job.transfer;
-        else {
-          bot.job = null;
-          halt(state, bot);
-        }
-      }
+      stopTransfer(state, corp, t);
       return done;
     }
     case 'jettison': {
@@ -310,6 +307,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const free = freeGoods(state, seat, station, good);
       if (kept && qty <= free && qty > free - kept) return no('reserved');
       const placed = placeOrder(state, seat, {
+        destination: command.destination,
         kind,
         side,
         good,

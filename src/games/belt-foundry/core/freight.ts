@@ -1,7 +1,7 @@
 import { FREIGHT } from '../shared';
 import { KINDS } from './bag';
 import { notify } from './notices';
-import type { State, Trip } from './state';
+import type { Purchase, State, Trip } from './state';
 import { countLanding } from './tally';
 
 /**
@@ -9,7 +9,7 @@ import { countLanding } from './tally';
  * and what does not fit goes on the one after that. Room at the other end was set aside with the order. Until they are
  * there they are at no station and aboard no ship, only in `freight`.
  */
-export function send(state: State, owner: number, good: number, qty: number, from: number, to: number) {
+export function send(state: State, owner: number, good: number, qty: number, from: number, to: number, purchase?: Purchase) {
   state.ledger.stations[from].taken[good] += qty;
   while (qty > 0) {
     const trip = nextTrip(state, from, to);
@@ -17,6 +17,7 @@ export function send(state: State, owner: number, good: number, qty: number, fro
     const load = trip.loads.find((l) => l.owner === owner && l.good === good);
     if (load) load.n += n;
     else trip.loads.push({ owner, good, n });
+    purchase?.parcels.push({ order: purchase.order, fill: state.accounts[owner].nextFill, trip: trip.id, due: trip.due, qty: n });
     qty -= n;
   }
 }
@@ -42,6 +43,8 @@ export function runFreight(state: State) {
       countLanding(state, owner, trip.to, good, n);
       account.incoming -= n;
       account.stock[trip.to][good] += n;
+      for (const p of state.corps[owner]?.purchases ?? []) if (p.good === good && p.station === trip.to)
+        for (const lot of p.parcels) if (lot.trip === trip.id) delete lot.due;
       state.ledger.stations[trip.to].brought[good] += n;
       notify(state, owner, { code: 'freightIn', urgent: false, good, n, station: trip.to });
     }
