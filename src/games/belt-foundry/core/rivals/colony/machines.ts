@@ -1,4 +1,4 @@
-import { RECIPES, stackSize, type Command, type OwnShipView } from '../../../shared';
+import { RECIPES, isShut, stackSize, type Command, type OwnShipView } from '../../../shared';
 import { recipes } from '../factory';
 import { bills, type Program } from './program';
 import { OLD_PANTRY, PANTRY, type ColonySurvey } from './survey';
@@ -7,7 +7,7 @@ import { OLD_PANTRY, PANTRY, type ColonySurvey } from './survey';
 const LOW = 0.6;
 
 /** What its fabricators make: parts for its rooms, water for its passengers, and what sells best. `sells` is how many barrels the colony will take. */
-export function machines({ ship, id, stock, steps, mind, replay35 }: ColonySurvey, makes: Program, sells = 0): Command[] {
+export function machines({ ship, id, stock, steps, mind, replay35, replay38 }: ColonySurvey, makes: Program, sells = 0): Command[] {
   const list = { steps: bills(steps, makes), stock, id };
   const beds = steps.some(({ step }) => step.name === 'supplies') ? Object.values(ship.modules).filter((m) => m.type === 'cabin').length * 2 : 0;
   // On the way to the colony it also makes what is sold there, as much as goes in.
@@ -21,7 +21,8 @@ export function machines({ ship, id, stock, steps, mind, replay35 }: ColonySurve
   const thirsty = wants > 0 && stock.ice > 0 && stock.water < (ships ? sells : brewing ? wants : wants * LOW);
   // The smallest one does it, for nothing takes less than water.
   const pot = thirsty ? (brewing ?? fabs.find(({ fab }) => !fab.batch && !fab.changing)) : undefined;
-  if (!pot) return recipes({ ...list, ship });
+  // Shut in it has nobody to brew for but who is aboard already, and may need the machine for its airlock.
+  if (!pot || (!replay38 && isShut(ship) && !ship.life?.taken)) return recipes({ ...list, ship });
   const rest: OwnShipView = { ...ship, modules: Object.fromEntries(Object.entries(ship.modules).filter(([key]) => Number(key) !== pot.module)) };
   const limit = Math.ceil(wants / RECIPES.water.output) * RECIPES.water.output;
   const order: Command[] = pot.fab.good === 'water' && pot.fab.limit === limit ? [] : [{ type: 'setRecipe', ship: id, module: pot.module, good: 'water', limit }];

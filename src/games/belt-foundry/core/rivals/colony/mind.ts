@@ -56,6 +56,8 @@ export interface Venture {
 }
 /** The name under which it writes down that it could not get goods for the colony. */
 export const CARGO = 'cargo';
+/** And that it flew to an exchange and did not get alongside. */
+export const VISIT = 'visit';
 export interface ColonyMind extends Mind {
   colony: Venture;
 }

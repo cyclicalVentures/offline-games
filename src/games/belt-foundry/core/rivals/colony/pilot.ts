@@ -2,11 +2,12 @@ import { CELL, GOODS, GOOD_INFO, RECIPES, comingTo, freeAt, headingTo, quote, sl
 import { helm, type Branches } from '../helm';
 import { marketCheck, PACE } from '../purse';
 import { recover } from '../recover';
-import { far, homeward, isSafe } from '../survey';
+import { shelter } from '../shut';
+import { MISSES, far, homeward, isSafe } from '../survey';
 import { unseen } from '../travel';
 import { dangers, healthOf } from '../war';
 import { WIND_DOWN, type Facts, type Ladder } from './facts';
-import { CARGO } from './mind';
+import { CARGO, VISIT } from './mind';
 import { FRESH, joined, rations } from './people';
 import { ICE_EACH, SPARE, apply, callsNow, canArrive, goodsFrom, greedy, model, options, plan, provisions, root, surplus, trip, valueOf, type Act, type Plan } from './plan';
 import { chance, seedOf } from './chance';
@@ -63,6 +64,15 @@ const underWay = (s: Trip) => s.ship.route.length > 0;
 /** Alongside, and not just passing by. People only cross to a ship that lies still. */
 const lies = ({ ship }: Trip, station: number) => ship.near.station === station && ship.still;
 const same = (a: Act, b: Act) => a.do === b.do && ('lode' in a ? a.lode === (b as typeof a).lode : !('station' in a) || a.station === (b as typeof a).station);
+
+/** It stopped, and is not where it wanted to be, whatever kept it from that. After a few times it rests for a while. */
+function missed({ mind, view, replay38 }: Trip) {
+  mind.colony.job = null;
+  if (replay38) return null;
+  mind.missed = (mind.missed ?? 0) + 1;
+  if (mind.missed >= MISSES.most) mind.colony.later[VISIT] = view.tick + MISSES.rest;
+  return null;
+}
 
 /** Thinks, and begins with the first thing of the best plan. */
 function think(s: Trip): Command[] {
@@ -286,6 +296,12 @@ const DUTIES: Branches<Trip> = {
     mind.colony.job = null;
     return [{ type: 'move', ship: id, x: at(ship.x, near?.x ?? 0), y: at(ship.y, near?.y ?? 0), heading: ship.heading, queue: false }];
   },
+  /** Without an airlock nothing comes aboard or leaves it anywhere, so no trip is of any use, see `unlock`. */
+  'shut in': (s) => {
+    const orders = shelter(s);
+    if (orders) s.mind.colony.job = null;
+    return orders;
+  },
   'take over a wreck': (s) => {
     const { mind, view, ship, id, danger } = s;
     if (mind.errand.kind === 'claim') {
@@ -371,6 +387,7 @@ const DUTIES: Branches<Trip> = {
       return [{ type: 'transfer', from: id, to: 'depot', goods }];
     }
     if (!away && moves.some(([, t]) => t.state === 'moving') && view.tick - job.since < 1800) return [];
+    if (away && job.stage === 'way') missed(s);
     mind.colony.job = null;
     return moves.length ? moves.map(([transfer]) => ({ type: 'cancelTransfer', transfer: Number(transfer) })) : null;
   },
@@ -380,7 +397,7 @@ const DUTIES: Branches<Trip> = {
     if (job?.act.do !== 'board' || !facts.colony) return null;
     const { station, people } = job.act;
     if (!lies(s, station)) {
-      if (!underWay(s)) return (mind.colony.job = null);
+      if (!underWay(s)) return job.stage === 'way' ? missed(s) : (mind.colony.job = null);
       // What it lacks for them may lie at the other exchange, and then it takes a while. So it is ordered from out here.
       const need = neededFor(s, station, Math.min(people, ship.life?.free ?? 0));
       return need ? ordered(stockUp(s, station, need.stock).orders) : [];
@@ -446,7 +463,7 @@ const DUTIES: Branches<Trip> = {
     if (job?.act.do !== 'load') return null;
     if (s.facts.left < 30) return (mind.colony.job = null);
     const { station, goods } = job.act;
-    if (ship.near.station !== station) return underWay(s) ? ordered(stockUp(s, station, goods).orders) : (mind.colony.job = null);
+    if (ship.near.station !== station) return underWay(s) ? ordered(stockUp(s, station, goods).orders) : job.stage === 'way' ? missed(s) : (mind.colony.job = null);
     if (job.stage === 'way') Object.assign(job, { stage: 'work', since: view.tick });
     const { orders, done } = stockUp(s, station, goods);
     const wait = view.tick - job.since;
@@ -494,6 +511,7 @@ const DUTIES: Branches<Trip> = {
   'look around': (s) => (s.mind.errand.kind === 'scout' && underWay(s) && s.view.tick - s.mind.errand.since < 1800 ? [] : null),
   think: (s) => {
     const { mind, view, ship, id, facts } = s;
+    if ((mind.colony.later[VISIT] ?? 0) > view.tick) return [];
     // Everything for the next rooms is there: it has them built first, and sells what it has at the same place.
     if (isReady(s) && !facts.party.n && (s.replay35 || !lastCall(s))) return begin(s, { acts: [{ do: 'sell', station: mind.colony.site }], gain: 0, seconds: 0, score: 0 });
     // Plan the next routine trip at the market check. People already aboard
@@ -544,6 +562,7 @@ function rethink(s: Trip): Command[] {
 
 export function pilot(s: ColonySurvey, facts: Facts, program: Program): Command[] {
   const { mind, ship, view } = s;
+  if (ship.near.station !== null) delete mind.missed;
   const strength = healthOf(ship);
   const hit = strength < mind.strength - 30 && Object.values(mind.feuds).some((t) => view.tick - t < JUST);
   mind.strength = strength;

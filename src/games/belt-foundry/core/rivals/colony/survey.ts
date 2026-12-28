@@ -1,4 +1,4 @@
-import { GOODS, MODULES, PROJECT, RAW, RECIPES, addStock, bomOf, comingTo, expand, freeAt, stackSize, units, type CorpView, STACK, type Good, type ModuleDef, type OwnShipView, type Stock, type View } from '../../../shared';
+import { GOODS, MODULES, PROJECT, RAW, RECIPES, addStock, bomOf, comingTo, expand, freeAt, isShut, stackSize, units, type CorpView, STACK, type Good, type ModuleDef, type OwnShipView, type Stock, type View } from '../../../shared';
 import { designOf, fit } from '../growth';
 import { look } from '../sights';
 import type { Survey } from '../survey';
@@ -39,7 +39,7 @@ function withPirates(view: View, { sights }: ColonyMind): View {
   return owners.length ? { ...view, corps: { ...view.corps, ...Object.fromEntries(owners.map((seat) => [seat, PIRATES])) } } : view;
 }
 
-export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false): ColonySurvey | null {
+export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false, replay38 = replay35): ColonySurvey | null {
   const view = withPirates(seen, mind);
   const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
   const manned = mine.filter(([, ship]) => ship.crew.bots);
@@ -91,7 +91,8 @@ export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false): Co
   const now = steps.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);
   const { raw } = expand(now, stock);
   const keeps = addStock({}, now);
-  const at = [stock, freeAt(view, mind.colony.site), comingTo(view, mind.colony.site)];
+  // What lies at an exchange is no help to a ship that nothing gets into.
+  const at = !replay38 && isShut(ship) ? [stock] : [stock, freeAt(view, mind.colony.site), comingTo(view, mind.colony.site)];
   const lacks: Stock = {};
   for (const [g, n] of Object.entries(now) as [Good, number][]) {
     const lack = n - at.reduce((sum, s) => sum + (s[g] ?? 0), 0);
@@ -106,6 +107,7 @@ export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false): Co
   if ((!windingDown || mind.war) && Object.values(ship.modules).some((m) => (MODULES[m.type] as ModuleDef).weapon?.steel)) addStock(keeps, { steel: AMMO });
   return {
     ...(replay35 && { replay35 }),
+    ...(replay38 && { replay38 }),
     view,
     mind,
     id,
