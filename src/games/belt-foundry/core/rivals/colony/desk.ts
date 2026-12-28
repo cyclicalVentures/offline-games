@@ -32,10 +32,10 @@ function fetches({ job }: ColonySurvey['mind']['colony'], station: number, good:
  * still lack. Otherwise nothing.
  */
 function hurry({ view, mind: { colony }, lacks }: ColonySurvey, facts?: Facts): number {
-  if (facts?.depth) return billCost(facts, lacks) > facts.cash ? (colony.drafts?.adds ?? 0) : 0;
+  if (facts?.depth) return billCost(facts, lacks) > facts.cash ? (colony.adds ?? 0) : 0;
   let due = 0;
   for (const [good, n] of Object.entries(lacks) as [Good, number][]) due += Math.max(quote(view.market[good], 'buy', colony.site, Math.ceil(n)).cash, n * GOOD_INFO[good].reference);
-  return due > view.me.cash - view.me.cashHeld ? (colony.drafts?.adds ?? 0) : 0;
+  return due > view.me.cash - view.me.cashHeld ? (colony.adds ?? 0) : 0;
 }
 /** Cents for each of so many units if it sells them now. Those that nobody takes bring nothing. */
 const eachNow = (facts: Facts, good: Good, n: number) => walk(facts.bids[good], 0, n).cash / Math.max(1, n);

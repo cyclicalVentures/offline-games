@@ -35,8 +35,6 @@ export interface Drafts {
   /** What holds its present ship up, and the cents a second that it brings from now on. */
   strains: Strains | null;
   rate: number;
-  /** Cents a second more that it would bring with the rooms that it has decided on. */
-  adds?: number;
   /** Lists that it has made up, decided on, and dropped before they stood. */
   made: number;
   built: number;
@@ -162,7 +160,7 @@ export function design(s: ColonySurvey, facts: Facts, program: Program) {
   colony.chosen.push(...names);
   colony.since = view.tick;
   colony.site = nearest(facts);
-  if (colony.rests) drafts.adds = Math.max(0, (worth.next.gain - worth.now.gain) / worth.now.seconds);
+  if (colony.rests) colony.adds = Math.max(0, (worth.next.gain - worth.now.gain) / worth.now.seconds);
   Object.assign(drafts, { pool: [], looks: 0, built: drafts.built + 1 });
 }
 /** What a second is worth to it, for everything that takes time. */

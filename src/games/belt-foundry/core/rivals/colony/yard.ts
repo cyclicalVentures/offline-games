@@ -326,6 +326,8 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   colony.chosen.push(...all);
   colony.since = view.tick;
   colony.site = nearest(facts);
+  // Every second that they come later costs that much.
+  if (colony.rests) colony.adds = Math.max(0, (worth(best) + costs.price) / (facts.left - costs.wait));
 }
 export const nearest = ({ stations, ship }: Facts) =>
   stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(stations[a].x, stations[a].y, ship.x, ship.y) ? i : a), 0);
@@ -415,7 +417,7 @@ export function shop(s: ColonySurvey, facts?: Facts): Command[] {
   let cash = view.me.cash - view.me.cashHeld - mealsFor(Object.values(ship.modules), s.replay35);
   // Nothing can be bought that has no place to lie.
   let room = view.me.depot.capacity - usedDepot(view.me.depot);
-  const { rests, drafts } = mind.colony;
+  const { rests, adds = 0 } = mind.colony;
   /** What it has orders for already that wait in the book. */
   const waits: Stock = {};
   if (rests) for (const [, { good, side, qty, filled }] of ordersOf(view)) if (side === 'buy') waits[good] = (waits[good] ?? 0) + qty - filled;
@@ -430,8 +432,8 @@ export function shop(s: ColonySurvey, facts?: Facts): Command[] {
     for (const good of Object.keys(bill) as Good[]) {
       const n = Math.min(Math.ceil(bill[good]! - there[good] - (waits[good] ?? 0)), room);
       if (n <= 0) continue;
-      const limit = facts?.depth ? dearest(s, facts, good, n, fabs, drafts?.adds ?? 0) : limitOf(good, n, fabs);
-      const split = rests && left > CLOSES + STANDS && first?.step.name !== 'repairs' && !waits[good] ? buying(view, good, n, limit, Math.max(0, cash), { station: site, seconds: STANDS, each: drafts?.adds ?? 0, ...(facts?.depth && { usual: usualCost(facts, good) }) }) : null;
+      const limit = facts?.depth ? dearest(s, facts, good, n, fabs, adds) : limitOf(good, n, fabs);
+      const split = rests && left > CLOSES + STANDS && first?.step.name !== 'repairs' && !waits[good] ? buying(view, good, n, limit, Math.max(0, cash), { station: site, seconds: STANDS, each: adds, ...(facts?.depth && { usual: usualCost(facts, good) }) }) : null;
       // Whatever its own machines can make does not have to come from others when nobody offers any.
       const rest = split && (recipeOf(good)?.tier ?? 9) <= Math.max(0, ...fabs) ? Math.min(split.rest, n - split.now, quote(view.market[good], 'buy', site, n, { limit }).filled - split.now) : (split?.rest ?? 0);
       if (split && rest > 0) {

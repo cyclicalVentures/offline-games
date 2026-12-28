@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashOf, problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
-import { newColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony/mind';
+import { newColonyMind, type ColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony/mind';
 import { CLOSES, STANDS, buying, flow, selling, stale, standing, stepOf, withoutOwn } from '../../../src/games/belt-foundry/core/rivals/colony/offers';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { State } from '../../../src/games/belt-foundry/core/state';
@@ -120,9 +120,9 @@ describe('two companies', () => {
 });
 
 describe('a match of rivals that leave orders in the book', () => {
-  it('keeps every unit and every cent, and goes on the same after it was saved', () => {
+  it.each(['ahead', 'search'] as const)('keeps every unit and every cent, and goes on the same after it was saved, with the planner %s', (brain) => {
     const state = colonyMatch({ seed: 1, minutes: 30, seats: 4, humans: 0 });
-    for (const corp of state.corps.slice(0, 4)) corp.mind = newColonyMind('search', true);
+    for (const corp of state.corps.slice(0, 4)) corp.mind = newColonyMind(brain, true);
     let stood = 0,
       other: State | null = null;
     while (state.tick < 2700) {
@@ -140,11 +140,13 @@ describe('a match of rivals that leave orders in the book', () => {
         }
     }
     expect(stood).toBeGreaterThan(0);
+    // Whoever has decided on rooms knows what every second costs that they come later.
+    expect(state.corps.slice(0, 4).some(({ mind }) => (mind as ColonyMind).colony.adds! > 0)).toBe(true);
     expect(hashOf(state)).toBe(hashOf(other!));
   }, 60_000);
-  it('has none of them unless it is asked for', () => {
+  it.each([undefined, 'search'] as const)('has none of them unless it is asked for, with the planner %s', (brain) => {
     const state = colonyMatch({ seed: 1, minutes: 30, seats: 4, humans: 0 });
-    for (const corp of state.corps.slice(0, 4)) corp.mind = newColonyMind('search');
+    if (brain) for (const corp of state.corps.slice(0, 4)) corp.mind = newColonyMind(brain);
     while (state.tick < 2000) {
       step(state);
       if (state.tick % 20 === 0) for (let seat = 0; seat < 4; seat++) expect(standing(viewFor(state, seat))).toEqual([]);

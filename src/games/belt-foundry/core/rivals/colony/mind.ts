@@ -20,6 +20,8 @@ export interface Venture {
   brain: 'ahead' | 'simple' | 'search';
   /** It may leave orders in the book, see `offers.ts`. An experiment as well. */
   rests?: true;
+  /** Cents that every second costs in which the rooms that it has decided on have to wait. Only with `rests`. */
+  adds?: number;
   /** It reckons with what whole loads bring and cost along the book, and with what the book usually takes, see `depth.ts`. Also an experiment. */
   depth?: true;
   tape?: Tape;
