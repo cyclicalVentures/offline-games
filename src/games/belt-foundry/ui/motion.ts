@@ -355,9 +355,9 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
       c.translate(w / 2 - 7 - pivot, 0);
       c.scale(d.h, d.h);
       // Leave room for the flickering tip inside the existing nozzle clearance.
-      const length = Math.min(55.5, ((d.clear ?? 0) * 100 / d.h - 10) / 3);
+      const length = Math.min(166.5, (d.clear ?? 0) * 100 / d.h - 10);
       const r = push * length * (0.92 + (s >= NEAR ? 0.08 * Math.sin(tick * 1.67) : 0));
-      poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10, 0, r * 0.48, 21, 0, 32);
+      poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10 * push, 0, r * 0.48, 21, 0, 32);
       poly(c, '#45deff', 0, -25, r * 0.74, 0, 0, 25);
       poly(c, '#e1ffff', 0, -16, r * 0.51, 0, 0, 16);
     }

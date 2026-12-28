@@ -11,12 +11,14 @@ export interface ProjectSpec {
   /** Which list of recipes. Earlier matches have none and keep theirs, see `playBy`. */
   recipes?: number;
 }
+/** First room bills with revised quarters and physical salvage. */
+export const SALVAGE_PRICES = 4;
 /** The price list of a new warp race: the one in the catalogue. */
-export const PRICES = 4;
+export const PRICES = 6;
 /** The one of a colony match: some rooms have a quantum energy lattice built in as well. */
-export const COLONY_PRICES = 5;
+export const COLONY_PRICES = 7;
 /** A saved game keeps the prices it started with, including any room still under construction. */
-const EARLIER_COLONY = 3;
+const COLONY_LISTS = [3, 5, COLONY_PRICES];
 const EARLIER_QUARTERS: Stock = { steel: 16, polymer: 12, wire: 6 };
 /** What rooms take in a colony match on top of what they take in the warp race. */
 const EXTRA: Partial<Record<ModuleType, Stock>> = {
@@ -75,10 +77,13 @@ export const projectTotal = (bom: ProjectSpec['bom']) =>
 export function bomOf(type: ModuleType, project?: Pick<ProjectSpec, 'bom' | 'prices'>): Stock {
   if (isProject(type)) return project!.bom[type];
   if (!project) return MODULES[type].bom;
-  if (type === 'quarters' && (project.prices ?? 0) < PRICES) return EARLIER_QUARTERS;
+  if (type === 'quarters' && (project.prices ?? 0) < SALVAGE_PRICES) return EARLIER_QUARTERS;
   if (!project.prices && FORMER[type]) return FORMER[type]!;
-  if (project.prices === COLONY_PRICES || project.prices === EARLIER_COLONY) return COLONY_BOMS[type] ?? MODULES[type].bom;
-  return MODULES[type].bom;
+  const prices = project.prices ?? 0;
+  const bill = (COLONY_LISTS.includes(prices) && COLONY_BOMS[type]) || MODULES[type].bom;
+  if (prices < PRICES && type === 'mediumThruster') return { ...bill, steel: 32 };
+  if (prices < PRICES && type === 'largeThruster') return { ...bill, steel: 64 };
+  return bill;
 }
 
 export const projectWork = (bom: ProjectSpec['bom']) => expand(projectTotal(bom));

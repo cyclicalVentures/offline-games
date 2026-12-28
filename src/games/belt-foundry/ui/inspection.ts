@@ -241,6 +241,8 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const passive = !d.floor && !d.energy;
   const packets = d.battery && energy ? Math.floor(energy.stored / PACKET) : 0;
   const does = effect(m.type);
+  const burn = m.burn?.[0] ?? 0;
+  const draw = d.thrust ? fmt(burn * d.energy!.use) + '/s now' : power(m.type, true);
   const until = changingUntil(m) ?? 0,
     changing = until > v.tick;
   const percent = fab?.batch ? Math.floor(progressAt(fab.batch, v.tick) * 100) : 0;
@@ -263,9 +265,10 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(steered && !m.on ? toggle : '')}
     ${slot(livingRoom(v, id, m))}
     <div class="wrap readings">
+    ${d.thrust ? `<b class="does">${fmt(burn * d.thrust.main)} / ${fmt(d.thrust.main)} push</b>` : ''}
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${'drill' in d && staff.have ? drillPace(staff.have, staff.need) : `${staff.have}/${staff.need} staffed`}</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
-    ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
+    ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : draw}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
     ${slot((m.lacks && !m.leaving ? repairText(m) : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}

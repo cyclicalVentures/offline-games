@@ -509,7 +509,7 @@ function rivalShip(state: State, hull: Hull, sighting: number): RivalShipView {
   return { own: false, ...base(hull, sighting), modules };
 }
 const burn = ({ push, swing }: Part): [number, number] => [
-  push > 0 ? Math.max(1, Math.round(push * 3)) : 0,
+  push,
   push > 0 ? swing : 0,
 ];
 /** The heading a gun points at, on the hull. */

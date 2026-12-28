@@ -5,7 +5,7 @@ import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
-import { withFlight39 } from '../shared';
+import { withEngines40, withFlight39 } from '../shared';
 import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
 import type { State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
@@ -24,6 +24,7 @@ const previousPlanner = (rules: string) => rules === PRE_LOGISTICS || rules === 
 // Finish journals saved before the changes to mining and airlock recovery under their original rules.
 // Orders of 16.36 lack a destination and replay unchanged without creating pickup reservations.
 const previousRivals = (rules: string) => rules === '16.36' || rules === '18.38' || rules === '19.38';
+const previousEngines = (rules: string) => rules === '20.40' || rules === '20.41';
 /** Matches of 0.15 with a bigger thruster are marked `10b.`, so that older versions leave them alone. */
 const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 /** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
@@ -75,6 +76,7 @@ export class Authority {
     // flush writes a full copy under the new rules before any new journal.
     const replay = savedRules === PRE_LOGISTICS;
     const advance = previousPlanner(savedRules) ? replayStep35 : previousRivals(savedRules) ? replayStep38 : savedRules === '19.39' ? replayStep39 : step;
+    const underRules = advance !== step ? withFlight39 : previousEngines(savedRules) ? withEngines40 : null;
     if (!replay) upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
@@ -83,15 +85,21 @@ export class Authority {
     const old = goesBack(row) > 0;
     if (old) authority.entry = journal.at(-1)!.n;
     // The same steps and commands in the same order lead to the same match.
-    else for (const { n, tick, action } of journal) {
-      while (state.tick < tick) advance(state);
-      if (action) {
-        const { envelope, receipt } = action;
-        const again = advance === step ? authority.apply(envelope) : withFlight39(() => authority.apply(envelope));
-        if (JSON.stringify(again) !== JSON.stringify(receipt))
-          throw Error('The saved match does not add up.');
-      }
-      authority.entry = n;
+    else {
+      const play = () => {
+        for (const { n, tick, action } of journal) {
+          while (state.tick < tick) advance(state);
+          if (action) {
+            const { envelope, receipt } = action;
+            const again = authority.apply(envelope);
+            if (JSON.stringify(again) !== JSON.stringify(receipt))
+              throw Error('The saved match does not add up.');
+          }
+          authority.entry = n;
+        }
+      };
+      if (underRules) underRules(play);
+      else play();
     }
     if (replay) upgrade(state);
     authority.savedTick = state.tick;
@@ -283,7 +291,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

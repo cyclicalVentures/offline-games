@@ -7,11 +7,11 @@
  */
 
 /** Bump when a command, view or receipt changes shape. Both phones must match. */
-// Each firing nozzle carries its individual angle. Views can contain a reaction wheel.
+// Each nozzle carries its paid fraction of full thrust and its individual angle. Views can contain a reaction wheel.
 // Views also select the recipes and room prices the match began with.
-export const CONTRACT = 24;
+export const CONTRACT = 25;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 40;
+export const RULES_VERSION = 42;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

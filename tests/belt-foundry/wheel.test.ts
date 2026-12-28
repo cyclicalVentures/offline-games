@@ -73,7 +73,7 @@ it('pays both jets for a pure turn with no wheel, no translation and no guess at
   expect(a.swing).toBe(b.swing);
   expect(a.push * defOf(a).thrust!.main).toBeCloseTo(b.push * defOf(b).thrust!.main, 9);
   expect([ship.vx, ship.vy]).toEqual([0, 0]);
-  expect(TURN / 10 - ship.spin).toBeCloseTo(wanted, 0);
+  expect(TURN / 10 - ship.spin).toBeCloseTo(wanted / 2, 0);
   const after = fuel();
   thrusters.forEach((p, i) => expect(before[i] - after[i]).toBeCloseTo(p.push * defOf(p).energy!.use / TICK_RATE, 8));
 });

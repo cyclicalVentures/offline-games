@@ -1,4 +1,4 @@
-import { CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell, type Placed } from '../shared';
+import { replayingEngines40, CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell, type Placed } from '../shared';
 import { bag, pour, total } from './bag';
 import { settingOf } from './changeover';
 import { blast, goAlong, putOut, strand, takeAir } from './colony/survivors';
@@ -40,6 +40,7 @@ export function hurt(state: State, hull: Hull, part: Part, damage: number, at: C
   countHit(state, hull.owner, by, Math.min(part.hp, damage));
   const oldHp = part.hp;
   part.hp = Math.max(0, part.hp - damage);
+  if (!sound(part) && !replayingEngines40()) part.push = part.swing = 0;
   observedHealth(state,hull,part,oldHp,at,by);
   if (!part.hp) {
     shatter(state, hull, part, at, by);

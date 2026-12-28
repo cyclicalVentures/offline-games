@@ -398,7 +398,7 @@ export interface OwnModuleView {
   /** The cell of a rock it is cutting. */
   drill?: { rock: RockId; x: number; y: number; cut: Progress } | null;
   /**
-   * Thruster power level (0 to 3) and the actual signed fraction of
+   * Paid fraction of full thrust (0 to 1) and the actual signed fraction of
    * NOZZLE_LIMIT, clockwise positive in the module's local frame.
    */
   burn?: [push: number, swing: number];

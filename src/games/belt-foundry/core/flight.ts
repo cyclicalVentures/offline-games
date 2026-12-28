@@ -6,6 +6,7 @@ import {
   DRAG,
   NOZZLE_LIMIT,
   PACKET,
+  replayingEngines40,
   SPIN_DRAG,
   STEPS,
   TICK_RATE,
@@ -108,6 +109,13 @@ const armOf = ({ inertia, mass }: Handling) => Math.sqrt(inertia / mass);
 
 /** What fraction of a full tick can the module still pay for? */
 const powerLeft = (p: Part) => clamp(((p.energy - p.drain) * TICK_RATE) / defOf(p).energy!.use, 0, 1);
+
+/** The last paid push is saved on each nozzle. Only increases take time.
+ * Cutting a jet is immediate, even partway through a ramp. */
+function availablePush(p: Part): number {
+  const paid = powerLeft(p);
+  return replayingEngines40() ? paid : Math.min(paid, p.push + 1 / defOf(p).thrust!.rampTicks);
+}
 
 function actsOf(hull: Hull, handling: Handling, state?: State): Act[] {
   const { mass, inertia, centre } = handling;
@@ -350,7 +358,8 @@ function halts(hull: Hull, handling: Handling): Halt[] {
     const heading = wrapHeading(back - way.off);
     const angle = Math.abs(turnBetween(hull.heading, heading));
     const push = way.push * CARE * lasting(hull, way, slowDown(speed, 0, way.push * CARE).seconds, turnTime(angle, handling.turn));
-    return { way, heading, ...flipDown(speed, 0, push, swing(angle, handling.turn)) };
+    const turn = swing(angle, handling.turn);
+    return { way, heading, ...flipDown(speed, 0, push, turn + rampDelay(hull, way, turn)) };
   });
 }
 /** Seconds until its nose points somewhere, with the turn that it already has. */
@@ -452,29 +461,37 @@ function drive(
     wy = (-ax * sin + ay * cos) / CELL;
   const arm = armOf(handling);
   const twist = ((turn * 2 * PI) / TURN) * arm;
-  const acts = actsOf(hull, handling, state)
-    .filter((a) => !a.part || a.x * wx + a.y * wy > 0)
+  const bank = actsOf(hull, handling, state);
+  // The straight-line rating includes the paid counter-torque of a second
+  // nozzle. When a wheel-less bank pulls only to one side, excluding every
+  // opposing jet can leave it unable to brake at all.
+  const aligned = (a: Act) => a.x * wx + a.y * wy > 0;
+  const trim = !replayingEngines40() && !!(wx || wy) && !!bank[0]?.part &&
+    !(bank.some(a => aligned(a) && a.t <= 0) && bank.some(a => aligned(a) && a.t >= 0));
+  const acts = bank
+    .filter((a) => !a.part || aligned(a) || (trim && a.x * wx + a.y * wy < 0))
     .map((a) => {
-      // One last unit in a large engine cannot pay for a full tick at 280 E/s.
+      // A partial last tick is limited by the remaining charge too.
       const p = a.part;
-      const high = p ? powerLeft(p) : 1;
+      const high = p ? availablePush(p) : 1;
       const along = a.x * wx + a.y * wy;
       const across = a.x * wy - a.y * wx;
-      const target = !p || fixed ? 0 : Math.round(clamp(across / (along * SLOPE), -1, 1) * STOPS);
+      const target = !p || fixed || along <= 0 ? 0 : Math.round(clamp(across / (along * SLOPE), -1, 1) * STOPS);
       return { ...a, base: a, stop: 0, target, high, u: p ? clamp(p.push, 0, high) : 0 };
     });
+  // Read the previous burn before clearing it for this tick.
+  const pairs = !wx && !wy ? turnPairs(thrusters.filter(running), availablePush) : null;
   // Includes unpowered, opposing and previously saved sideways pushes.
   for (const part of thrusters) part.push = part.swing = 0;
   // The first actuator is the wheel bank only when it can supply torque.
   const wheels = acts[0]?.part === null ? acts[0] : undefined;
-  if (!wx && !wy) {
+  if (pairs) {
     // Ask a balanced pair only for the shortfall, charging both jets.
     // A wheel gets no lever bonus even if a stronger pair is present.
     const limit = wheels ? ((wheels.t / arm) * TURN) / (2 * PI) : 0;
     const spin = clamp(turn, -limit, limit);
     const extra = turn - spin;
     if (Math.abs(extra) > 0.5) {
-      const pairs = turnPairs(thrusters.filter(running), powerLeft);
       const pair = extra > 0 ? pairs.right : pairs.left;
       if (!pair) return shove(hull, 0, 0, spin);
       const fraction = Math.min(1, Math.abs(extra) * handling.inertia * (2 * PI / TURN) / pair.torque);
@@ -495,7 +512,7 @@ function drive(
     ey += a.y * a.u;
     et += a.t * a.u;
   }
-  for (let round = 0; round < 6; round++)
+  for (let round = 0; round < (trim ? 16 : 6); round++)
     for (const a of acts) {
       const size = a.x * a.x + a.y * a.y + HEAVY * a.t * a.t + 0.002;
       const u = clamp(a.u - (a.x * ex + a.y * ey + HEAVY * a.t * et + 0.002 * a.u) / size, a.low, a.high);
@@ -581,7 +598,7 @@ function approachingRock(hull: Hull, rock: Rock, handling: Handling): Wish | nul
     const angle = Math.abs(turnBetween(hull.heading, heading));
     const delay = turnTo(hull, heading, handling.turn);
     const stop = slowDown(speed, 0, way.push * CARE);
-    return { heading, angle, far: speed * delay + stop.far };
+    return { heading, angle, far: speed * (delay + rampDelay(hull, way, delay)) + stop.far };
   });
   if (!options.length) return null;
   const back = soonest(options, b => b.far);
@@ -847,7 +864,7 @@ function bendsAhead(hull: Hull, now: Cell, way: readonly Cell[], past: number, h
 }
 /** The share of its push one way that those thrusters can keep up for so long, with what is in them by then and what bots bring at the moment. */
 function lasting(hull: Hull, { off }: Way, seconds: number, until: number): number {
-  const rot = (Math.round(off / (TURN / 4)) + 6) % 4;
+  const rot = bankFacing(off);
   let use = 0,
     have = 0,
     room = 0;
@@ -1064,6 +1081,26 @@ function refillingBrake(state: State, hull: Hull, end: number, ticks: number, ur
     return left <= ticks;
   });
 }
+const bankFacing = (off: number) => (Math.round(off / (TURN / 4)) + 6) % 4;
+
+/** Missing impulse while the braking bank ramps up, expressed as seconds
+ * at rated thrust. Each paid step i adds 1/N until full. A turn that
+ * interrupts a burn starts a fresh ramp. Weight mixed banks by push. */
+function rampDelay(hull: Hull, way: Way, turning: number) {
+  if (replayingEngines40()) return 0;
+  const rot = bankFacing(way.off);
+  let lost = 0, thrust = 0;
+  for (const p of planOf(hull).thrusters) {
+    if (p.rot !== rot || !running(p)) continue;
+    const { main, rampTicks } = defOf(p).thrust!;
+    const missing = turning ? 1 : 1 - p.push;
+    const steps = Math.max(0, Math.ceil(missing * rampTicks) - 1);
+    lost += main * steps * (missing - (steps + 1) / (2 * rampTicks));
+    thrust += main;
+  }
+  return thrust ? lost / (thrust * TICK_RATE) : 0;
+}
+
 /** After a supply interruption, allow three seconds for a packet if coasting
  * that long would carry the ship beyond even the widest waypoint tolerance. */
 function deliveryDelay(hull: Hull) {
@@ -1088,7 +1125,6 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
   // Use the same sustainable brake rating for the time and distance
   // budgets. A full-power duration understates the reserve after a gap.
   const burn = speed / Math.max(1, back.push * CARE);
-  const gap = Math.min(delay, burn);
   // Budget for repeated interruptions at speed or when comparing opposed
   // jets. At low speed with only one direction of thrust, the turn already
   // gives bots time to refill. A second penalty can start another turn.
@@ -1098,7 +1134,10 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
   // original line for measuring the miss, but brake against the new velocity.
   const end = wrapHeading(headingTo(-vx, -vy) - back.off);
   const off = Math.abs(turnBetween(hull.heading, end));
-  const about = off < trueFor(speed, back.push) && Math.abs(hull.spin) < off * 2 + TURN / 180 ? 0 : turnTo(hull, end, rate) + 0.3;
+  const turn = off < trueFor(speed, back.push) && Math.abs(hull.spin) < off * 2 + TURN / 180 ? 0 : turnTo(hull, end, rate) + 0.3;
+  const ramp = Math.min(burn, rampDelay(hull, back, turn));
+  const about = turn + ramp;
+  const gap = Math.min(delay + ramp, burn);
   const stop = flipDown(speed, 0, push, about);
   const wait = drifting(along - stop.far, speed);
   // Braking harder than it planned to, and leaning a little to the side, makes up for some of what is not right.
@@ -1112,7 +1151,11 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
   const miss = Math.sqrt(late * late + wide * wide);
   const again = clamp((miss / aim.near - 0.7) * 2, 0, 1) * (turnTime(TURN / 4, rate) + flip + 3 * Math.sqrt(miss / main.push));
   const course = { seconds: wait + stop.seconds + turnAfter(end, aim.after, rate) + again, x: 0, y: 0, heading: end, push: false, wait, way: main, back };
-  if (along > 0 && along - slowDown(speed, 0, push).far > speed * (0.1 + gap)) {
+  // Once the brake is ramping, throttle it toward the remaining distance.
+  // Cutting it for a single tick would repeatedly throw away the ramp.
+  const active = !replayingEngines40() && !turn && hull.route[0]?.course?.braking &&
+    planOf(hull).thrusters.some(t => t.push > 0 && t.rot === bankFacing(back.off));
+  if (!active && along > 0 && along - slowDown(speed, 0, push).far > speed * (0.1 + gap)) {
     // On its way round, its nose passes a side. A short push there takes away what would lead it past its goal.
     const cross = beside - aside * along / speed;
     const more = depot ? cross * speed / along : beside / Math.max(1, floats) - aside;
@@ -1338,7 +1381,7 @@ function brakeDue(hull: Hull, rate: number, aim: Aim, back: Way, flip: number): 
   // A ship without a reverse jet may still be spinning away from the burn.
   if (flip && speed > CELL && hull.route[0]?.dry === undefined && about > 0)
     about = Math.max(about, turnTo(hull, end, rate) + 0.3);
-  return speed > SLOW && flipDown(speed, 0, back.push * CARE, about + deliveryDelay(hull)).far + speed * 0.05 >= closingOn(aim, hull) / speed;
+  return speed > SLOW && flipDown(speed, 0, back.push * CARE, about + rampDelay(hull, back, about) + deliveryDelay(hull)).far + speed * 0.05 >= closingOn(aim, hull) / speed;
 }
 /** The change of speed that is left of a push, from the speed that it will have once its nose points there. `on` is how long it drifts until then. */
 function leftOf(hull: Hull, rate: number, course: NonNullable<Waypoint['course']>, way: Way) {

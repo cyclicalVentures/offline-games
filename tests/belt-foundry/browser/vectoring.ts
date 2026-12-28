@@ -3,7 +3,7 @@ import { room } from '../../../src/games/belt-foundry/ui/cutaway';
 import { actuate } from '../../../src/games/belt-foundry/ui/motion';
 
 const engines = ['thruster', 'mediumThruster', 'largeThruster'] as const;
-const moduleAt = (type: typeof engines[number], swing: number, rot: RivalModuleView['rot'] = 0, power = 3): RivalModuleView =>
+const moduleAt = (type: typeof engines[number], swing: number, rot: RivalModuleView['rot'] = 0, power = 1): RivalModuleView =>
   ({ type, rot, x: 0, y: 0, running: !!power, burn: [power, swing], health: 100 });
 
 /** Observe the real canvas transformations for bell and exhaust, including all four room rotations. */
@@ -28,7 +28,7 @@ export function angles() {
   for (const type of engines) for (const rot of [0, 1, 2, 3] as const)
     for (const s of [3, 6, 18, 58]) for (const swing of [-1, -0.125, 0, 0.53125, 1, null]) {
       drawn.length = 0;
-      const m = moduleAt(type, swing ?? 0, rot, swing === null ? 0 : 3);
+      const m = moduleAt(type, swing ?? 0, rot, swing === null ? 0 : swing === 0 ? 1 / 16 : 1);
       // The same paused tick must draw the same paid angle every frame.
       for (let i = 0; i < 2; i++) actuate(c, m, s, 42, []);
       if (drawn.length !== (swing === null ? 2 : 4)) throw Error(JSON.stringify({ type, rot, s, swing, drawn }));

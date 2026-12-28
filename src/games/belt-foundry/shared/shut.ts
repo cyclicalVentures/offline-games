@@ -1,7 +1,7 @@
 import { RECIPES, units, type Good, type MadeGood, type Stock } from './goods';
 import { doorsOf, hallwaysOf, inspect, objection } from './layout';
 import { MODULES, type ModuleDef, type ModuleType } from './modules';
-import { PRICES, bomOf } from './project';
+import { SALVAGE_PRICES, bomOf } from './project';
 import type { ModuleId, ShipId } from './units';
 import type { OwnModuleView, OwnShipView, View } from './view';
 
@@ -113,7 +113,7 @@ export function shutIn(view: View, id: ShipId): ShutIn | null {
         if (type === 'cabin' && ship.life?.taken) continue;
         // Damage sheds whole parts, usually steel first. A percentage of each material
         // would disagree with both the editor and the actual salvage.
-        const current = (view.project.prices ?? 0) >= PRICES;
+        const current = (view.project.prices ?? 0) >= SALVAGE_PRICES;
         const gives = Object.fromEntries(goodsOf(bomOf(type, view.project)).map(([g, n]) =>
           [g, current ? n - (m.lacks?.[g] ?? 0) : Math.floor((n * m.health) / 100)])) as Stock;
         if (!short.some(([g]) => gives[g])) continue;
