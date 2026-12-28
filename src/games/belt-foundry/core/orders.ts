@@ -1,5 +1,6 @@
 import {
   GOODS,
+  canFabricate,
   replayingEngines40,
   distance,
   exchanges,
@@ -15,7 +16,7 @@ import {
 } from '../shared';
 import { complete } from './adrift';
 import { choose } from './changeover';
-import { BATCHES, KINDS, bag, goBy, indexOf, kindsIn, pour, total, type Bag } from './bag';
+import { BATCHES, KINDS, bag, goBy, indexOf, tradable, pour, total, type Bag } from './bag';
 import { atStation, reservedFor } from './building';
 import { trades } from './colony/deals';
 import { colonyOrder, extend, isColonyOrder } from './colony/orders';
@@ -165,7 +166,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       const { fab } = defOf(place);
       if (!fab) return no('wrongModule');
       const good = command.good === null ? null : indexOf[command.good];
-      if (good !== null && good >= kindsIn(state)) return no('notInMode');
+      if (command.good !== null && !canFabricate(state.mode, command.good)) return no('notInMode');
       if (good !== null && BATCHES[good]!.tier > fab.tier) return no('wrongFab');
       if (ghost) {
         const locked = ghost.fab?.auto === false;
@@ -206,7 +207,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       const place = module(command.ship, command.module)?.part ?? plan(command.ship, command.module);
       if (!place) return no('noModule');
       if (!defOf(place).storage) return no('wrongModule');
-      if (command.allow?.some((g) => indexOf[g] >= kindsIn(state))) return no('notInMode');
+      if (command.allow?.some((g) => !tradable(state, indexOf[g]))) return no('notInMode');
       place.allow = command.allow && command.allow.map((g) => indexOf[g]).sort((a, b) => a - b);
       return done;
     }
@@ -334,7 +335,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       const { kind, side, station, qty, limit, stop, maxSpend } = command;
       if (station >= exchanges(state.world)) return no('noTarget');
       const good = indexOf[command.good];
-      if (good >= kindsIn(state)) return no('notInMode');
+      if (!tradable(state, good)) return no('notInMode');
       const kept = side === 'sell' ? heldAtDepot(state, corp, station, good) : 0;
       const free = freeGoods(state, seat, station, good);
       if (kept && qty <= free && qty > free - kept) return no('reserved');

@@ -5,7 +5,7 @@ export const RAW = ['iron', 'copper', 'silica', 'ice', 'carbon', 'stellium'] as 
  * Every recipe's inputs appear before it, so one pass in reverse expands any bill of materials. Saved matches and
  * messages know a good by its place in this list, so a new one always goes to the end, see `addGoods`.
  */
-export const MADE = [
+const PARTS = [
   'steel',
   'wire',
   'coolant',
@@ -23,12 +23,14 @@ export const MADE = [
 ] as const;
 /** Only in a colony match, see `goodsIn`: what people live on, and what only the colony makes. */
 export const SUPPLIES = ['water', 'food', 'cultures', 'lattice'] as const;
-export const GOODS = [...RAW, ...MADE, ...SUPPLIES] as const;
+// The first 24 positions are also used in journals and depot reservations.
+export const MADE = [...PARTS, 'niu'] as const;
+export const GOODS = [...RAW, ...PARTS, ...SUPPLIES, 'niu'] as const;
 export type RawGood = (typeof RAW)[number];
 export type MadeGood = (typeof MADE)[number];
 export type SupplyGood = (typeof SUPPLIES)[number];
 export type Good = RawGood | MadeGood | SupplyGood;
-/** What a fabricator can make. Water only in a colony match. `MADE` alone is what the warp race knows. */
+/** The union of the two modes. NIUs are a Warp recipe only. Use canFabricate for eligibility. */
 export const FABRICATED = [...MADE, 'water'] as const;
 export type FabGood = (typeof FABRICATED)[number];
 /** Whole units of each good. A missing good is zero. */
@@ -90,6 +92,8 @@ const LATEST: Recipes = {
   core: recipe('core', 3, 4, 60, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 8 }),
   nav: recipe('nav', 3, 4, 60, { radar: 4, control: 4, battery: 4, stellium: 8 }),
   powerAssembly: recipe('powerAssembly', 3, 4, 20, { wire: 10, truss: 4, control: 4, stellium: 2 }),
+  // Warp has no Colony. Build the lattice substrate in the same Fab III batch.
+  niu: recipe('niu', 3, 1, 36, { steel: 4, wire: 8, wafer: 12, control: 4, stellium: 6 }),
   water: recipe('water', 1, 4, 6, { ice: 1 }),
 };
 /** What matches go on with that began before motors and batteries were each made of three basic goods. */
@@ -112,9 +116,10 @@ export const baseSeconds = (r: Recipe) => r.seconds * fabSpeed(r.tier);
 export const batchSeconds = (r: Recipe, tier: Tier) => baseSeconds(r) / fabSpeed(tier);
 /**
  * What only the colony makes, out of goods that it has. No fabricator can. `inputs` go into one unit.
- * Both are built into rooms for good, and nothing ever uses them up.
+ * The NIU uses the stock of finished lattice here. Its separate ship recipe is for Warp alone.
  */
-export const COLONY_RECIPES: Readonly<Record<'cultures' | 'lattice', Stock>> = {
+export const COLONY_RECIPES: Readonly<Record<'cultures' | 'lattice' | 'niu', Stock>> = {
+  niu: { lattice: 1, control: 2, wafer: 4 },
   cultures: { water: 6, carbon: 8, polymer: 2 },
   lattice: { stellium: 6, wafer: 8, wire: 8, steel: 4, control: 2 },
 };
@@ -162,6 +167,7 @@ const names: Record<Good, [name: string, ticker: string]> = {
   water: ['Water', 'H2O'],
   food: ['Food', 'FOD'],
   cultures: ['Engineered cultures', 'CUL'],
+  niu: ['Neural Intelligence Unit', 'NIU'],
   lattice: ['Quantum energy lattice', 'QEL'],
 };
 

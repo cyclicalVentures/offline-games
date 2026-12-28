@@ -162,7 +162,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
   const colony = mode === 'colony';
   const lesson = practice && colony;
   const prices = colony ? COLONY_PRICES : PRICES;
-  goBy({ project: { recipes: RECIPE_LIST, prices } });
+  goBy({ mode, project: { recipes: RECIPE_LIST, prices } });
   if (lesson) {
     seed = COLONY_LESSON_SEED;
     players = players.filter((p) => p.human).slice(0, 1);

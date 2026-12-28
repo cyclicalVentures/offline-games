@@ -1,4 +1,4 @@
-import { GOODS, MADE, RAW, type Good } from './goods';
+import { FABRICATED, GOODS, MADE, RAW, type FabGood, type Good } from './goods';
 import { BUILDABLE, COLONY_MODULES, isProject, type ModuleType } from './modules';
 
 /**
@@ -15,9 +15,11 @@ export type MatchMinutes = (typeof MATCH_MINUTES)[number];
 export const isMatchMinutes = (value: unknown): value is MatchMinutes => (MATCH_MINUTES as readonly unknown[]).includes(value);
 export const EXTRA_MINUTES = 20;
 
-/** Goods that exist in a match of each kind. New ones are the last of `GOODS`, so a warp race knows the first ones. */
+/** Market order, independent of the saved numeric good IDs. */
 const KNOWN: Readonly<Record<GameMode, readonly Good[]>> = { warp: [...RAW, ...MADE], colony: GOODS };
 export const goodsIn = (mode: GameMode) => KNOWN[mode];
+export const canFabricate = (mode: GameMode, good: Good): good is FabGood =>
+  (FABRICATED as readonly Good[]).includes(good) && (mode === 'warp' ? good !== 'water' : good !== 'niu');
 
 /** Rooms of the warp race that a colony match has something else for. */
 const REPLACED: readonly ModuleType[] = ['batteryRoom'];

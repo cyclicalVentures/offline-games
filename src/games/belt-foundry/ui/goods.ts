@@ -3,6 +3,7 @@ import {
   GOOD_INFO,
   MODULES,
   COLONY_RECIPES,
+  canFabricate,
   batchSeconds,
   tieredFabs,
   buildableIn,
@@ -68,6 +69,7 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   water: 'People drink it, wash with it and breathe what an oxygen generator makes of it. Greenhouses need it too. Only 5 barrels fit in a stack.',
   food: 'What people eat. It grows in greenhouses and on the farms of the colony. Only 5 units fit in a stack.',
   cultures: 'Living cells that turn water into air and food. They are built into a room for good and never run out. Only the colony makes them.',
+  niu: 'A durable processor for an Automation Core. Build one in a Fabricator III or buy it at an exchange.',
   lattice: 'Carries more power than any wire. It is built into the strongest rooms for good. Only the colony makes it.',
 };
 /** Rooms that make things, the simplest first. Each one also makes everything a simpler one does. */
@@ -87,9 +89,10 @@ export const makerOf = (tier: Tier) => MAKERS.find((m) => m.tier >= tier)!.name;
 export const fabFor = (tier: Tier) => makerOf(tier) + (tier < MAKERS.at(-1)!.tier ? ' or higher' : '');
 
 /** What a fabricator does to make it. There is none for ore and for what only grows or comes from the colony. */
-export const recipeOf = (g: Good) => (RECIPES as Partial<Record<Good, Recipe>>)[g];
+export const recipeOf = (g: Good, mode?: GameMode) =>
+  mode && !canFabricate(mode, g) ? undefined : (RECIPES as Partial<Record<Good, Recipe>>)[g];
 /** Every recipe of a match of this kind. */
-export const recipesIn = (mode: GameMode): Recipe[] => Object.values(RECIPES).filter((r) => goodsIn(mode).includes(r.good));
+export const recipesIn = (mode: GameMode): Recipe[] => Object.values(RECIPES).filter((r) => canFabricate(mode, r.good));
 export const recipesWith = (g: Good, mode: GameMode = 'warp'): Recipe[] => recipesIn(mode).filter((r) => r.inputs[g]);
 /** Rooms that are built with it, the three of the project first, then the ones that take most. */
 export const roomsWith = (g: Good, project: View['project'], mode: GameMode = 'warp') =>
@@ -127,6 +130,7 @@ const onTheWay = (v: View, g: Good) =>
 
 /** Some goods have another use where there is no warp drive to build. */
 const COLONY_ABOUT: Partial<Record<Good, string>> = {
+  niu: 'Only the colony makes these processors. Collect one there or buy a delivered unit at an exchange. Each Automation Core needs one.',
   ice: 'Frozen water. Fabricators melt it for drinking water, and make coolant from it. One small rock near every start has it. More lies farther away.',
   truss: 'A stiff frame for big structures. Homes in the colony and rec halls take some of it.',
   exchanger: 'Carries heat away. Reactor cores and advanced oxygen generators need it.',
@@ -155,9 +159,9 @@ interface Group {
 }
 export const groupsIn = (mode: GameMode): readonly Group[] => [
   { name: 'Mined', goods: RAW },
-  ...([1, 2, 3] as const).map((tier) => ({ name: makerOf(tier), goods: goodsIn(mode).filter((g) => recipeOf(g)?.tier === tier) })),
+  ...([1, 2, 3] as const).map((tier) => ({ name: makerOf(tier), goods: goodsIn(mode).filter((g) => recipeOf(g, mode)?.tier === tier) })),
   { name: 'Grown', goods: goodsIn(mode).filter((g) => g === 'food') },
-  { name: 'Made by the colony', goods: goodsIn(mode).filter((g) => g in COLONY_RECIPES) },
+  { name: 'Made by the colony', goods: goodsIn(mode).filter((g) => mode === 'colony' && g in COLONY_RECIPES) },
 ].filter(({ goods }) => goods.length);
 export const GROUPS = groupsIn('warp');
 /** In the lesson there is no exchange. */
@@ -270,7 +274,7 @@ export function inventory(
   filter: ResourceFilter = 'all',
 ) {
   const estimate = valuation.estimate(v);
-  const recipe = recipeOf(g);
+  const recipe = recipeOf(g, v.mode);
   const ship = shipId !== undefined ? v.ships[shipId] : undefined;
   const orders = ship?.own ? ship.production : undefined;
   const work = shipId !== undefined && recipe ? productionControls(v, shipId, recipe, craft, busy) : '';
@@ -302,7 +306,7 @@ function origin(g: Good) {
 /** Everything about one good: where it is, what it is, how to get it, what it is for. */
 export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true, showQuantity = true) {
   const where = [...whereabouts(v, g), ...onTheWay(v, g)];
-  const recipe = recipeOf(g);
+  const recipe = recipeOf(g, v.mode);
   const makes = recipesWith(g, v.mode);
   const rooms = roomsWith(g, v.project, v.mode);
   const eaten = usedBy(g, v.mode);
