@@ -50,9 +50,10 @@ export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false): Co
   const id = Number(key);
   if (id !== mind.ship) {
     const { skip, left, feuds, hauls, sizes, met, heard, peace, sights, purse, colony } = mind;
-    const fresh = newColonyMind(colony.brain);
+    const fresh = newColonyMind(colony.brain, colony.rests, colony.depth);
     Object.assign(mind, fresh, { ship: id, skip, left, feuds, hauls, sizes, met, heard, peace, sights, purse });
     mind.colony.pace = colony.pace;
+    if (colony.tape) mind.colony.tape = colony.tape;
   }
   const stock = Object.fromEntries(GOODS.map((g) => [g, ship.cargo.stock[g] ?? 0])) as Record<Good, number>;
   for (const m of Object.values(ship.modules)) {

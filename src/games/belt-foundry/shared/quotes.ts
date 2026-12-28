@@ -56,6 +56,36 @@ export function quote(book: BookView, side: Side, station: number, qty: number, 
   return result;
 }
 
+export interface Walk {
+  /** Units that these prices take, cents for them, the price of the last one, and units for which there is nobody. */
+  filled: number;
+  cash: number;
+  last: number | null;
+  left: number;
+}
+/**
+ * Goes along one side of a book, the best price first, for `qty` units after `before` others are gone, up to the price `most` for a buyer or down to `least` for a seller.
+ * Units that nobody takes are only counted, never priced. Like `quote` it changes nothing.
+ */
+export function walk(levels: readonly (readonly [price: number, qty: number, ...unknown[]])[], before: number, qty: number, { most = Infinity, least = -Infinity }: { most?: number; least?: number } = {}): Walk {
+  let skip = Math.max(0, before),
+    left = Math.max(0, qty),
+    cash = 0,
+    last: number | null = null;
+  for (const [price, there] of levels) {
+    if (left <= 0) break;
+    const free = there - skip;
+    skip = Math.max(0, skip - there);
+    if (free <= 0) continue;
+    if (price > most || price < least) break;
+    const n = Math.min(free, left);
+    cash += n * price;
+    left -= n;
+    last = price;
+  }
+  return { filled: Math.max(0, qty) - left, cash, last, left };
+}
+
 /** The public ladder stays intact. This seat can sell only into the prefix before its first bid. */
 export function sellBook(view: View, good: Good): BookView {
   const eligible = view.me.liquidation?.bids[good];

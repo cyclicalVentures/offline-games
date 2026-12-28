@@ -1,4 +1,5 @@
 import type { Good, Handling, Stock, Tier } from '../../../shared';
+import type { Depth } from './depth';
 import type { Need } from './forecast';
 
 /**
@@ -58,6 +59,8 @@ export interface Craft {
 /** What a ship offers to people, all of it for as long as there are goods and energy. */
 export interface Care {
   replay35?: boolean;
+  /** It reckons with what drills really brought in when whole ships were tried out. The rivals that play today do not. */
+  measured?: boolean;
   beds: number;
   /** People that its generators can give air to, and barrels a minute that takes for each of them. */
   air: number;
@@ -115,6 +118,8 @@ export interface Facts {
   /** The book of the exchange, the same at every station. */
   bids: Readonly<Record<Good, Ladder>>;
   asks: Readonly<Record<Good, Ladder>>;
+  /** What the books usually take and offer, for a rival that reckons with that. Without it, the ones of now count for the whole match. */
+  depth?: Depth;
   promises: readonly Deal[];
   colony: ColonyFacts | null;
   /** Whether it can get goods for the colony at the exchanges, as far as it knows. */

@@ -1,5 +1,6 @@
 import { COLONY_PRICES, COLONY_STARTER, addStock, bomOf, type ModuleType, type Placed, type Stock } from '../../../shared';
 import { down, put, shipAfter, type Step } from '../growth';
+import { foundBy } from './packages';
 
 /**
  * How the ship of a colony rival can grow. It begins with the ship that everybody has, and nothing of that ever has to move
@@ -61,7 +62,11 @@ export const OPTIONS: readonly Option[] = [
   option('a gun', [], [...BACK_UP.slice(1), put('cannon', -7, -5, 2)]),
   option('a shield', ['a gun'], [...BACK_UP, put('shield', -6, -6, 2)]),
 ];
-export const optionBy = (name: string) => OPTIONS.find((o) => o.name === name);
+/** A step of the plan, or one that was found, which stands on nothing but the ship that it was found for. */
+export function optionBy(name: string): Option | undefined {
+  const step = foundBy(name);
+  return step ? { ...step, needs: [] } : OPTIONS.find((o) => o.name === name);
+}
 
 const same = (a: Placed, b: Placed) => a.type === b.type && a.x === b.x && a.y === b.y;
 /** Plans that it worked out already. They are always the same, and only looked at. */
@@ -88,7 +93,7 @@ export function shipOf(names: readonly string[]): readonly Placed[] {
 }
 function laidOut(names: readonly string[]): Step[] {
   const there: Placed[] = [];
-  return [FIRST, ...OPTIONS.filter((o) => names.includes(o.name)).sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name))].map((step) => {
+  return [FIRST, ...[...new Set(names)].flatMap((name) => optionBy(name) ?? [])].map((step) => {
     const modules = step.modules.filter((m) => !there.some((t) => same(t, m)));
     // It has given that place up already.
     const instead = 'instead' in step && step.instead ? step.instead.filter((m) => there.some((t) => same(t, m)) && step.modules.some((n) => n.type === m.type && modules.includes(n))) : undefined;

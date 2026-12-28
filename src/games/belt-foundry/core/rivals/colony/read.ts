@@ -2,16 +2,24 @@ import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, han
 import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
 import { believes } from '../../colony/economy/offers';
 import { ESSENTIAL, SUPPLY } from '../../colony/economy/supply';
+import { depthOf } from './depth';
 import { needOf, type Need } from './forecast';
 import { CARGO, type ColonyMind } from './mind';
+import { offered } from './offers';
 import { FRESH, NOBODY, joined } from './people';
 
 /** The only place where a colony rival reads the view of its seat for its plans. */
 
-/** Effective units per second including gaps between cuts and repositioning along the rim. */
-const DRILL = 0.85;
-/** Units a second for each bot that has nothing else to do. */
+/**
+ * Units a second that drills bring in, with gaps between cuts and with the ship on its way along the rim. Rivals of today count every small one like the first
+ * and a big one twice, see `measured`. Beside six
+ * rocks whole ships brought in 1.3 with one small drill, 1.8 with two, 1.9 with three and 2.4 with four: a third one hardly ever reaches the rock while the
+ * others are at work. A big one, which reaches half as far again, added 1.5.
+ */
+const DRILLS = { two: 0.85, more: 0.3, big: 1.6 };
+/** Units a second for each bot that has nothing else to do, at a station and at a rock, where the ore floats in front of the ship. */
 const HANDS = 0.26;
+const GATHERS = 0.8;
 /** Energy a second that one bot brings from the reactors to whatever uses it. */
 const FETCH = 17;
 /** Cells of a rock it cannot see hold about this much altogether for each solid cell. */
@@ -37,12 +45,13 @@ const TELLS = 300;
 const GUESS_FARES: Ladder = [[11_000, 4], [9_500, 6], [8_000, 10]];
 
 const defOf = (type: Placed['type']) => MODULES[type] as ModuleDef;
-/** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building, which it has to work out how it flies. */
-export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load), replay35 = false): Craft {
+/** What the rooms of a ship offer and ask for, all of them together. */
+function sumOf(modules: readonly Placed[]) {
   let bots = 0,
     posts = 0,
     watch = 0,
-    drills = 0,
+    small = 0,
+    big = 0,
     size = 0,
     makes = 0,
     base = 0,
@@ -67,7 +76,7 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     if (!def.weapon && !def.shield) posts += def.posts?.length ?? 0;
     // Somebody is at the helm and at every reactor on the way. The others carry.
     if (def.reactor || type === 'command') watch++;
-    if (def.drill) drills += def.drill.rock < 6 ? 2 : 1;
+    if (def.drill) def.drill.rock < 6 ? big++ : small++;
     size += def.storage?.slots ?? 0;
     makes += def.reactor?.output ?? 0;
     const use = def.energy?.use ?? 0;
@@ -82,13 +91,38 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
   // Engines run on the way, and drills at the rock, never both.
   const uses = base + breath + (thrust + digs) / 2;
   const power = uses ? Math.min(1, makes / uses) : 1;
-  // Engines get what is left after everything else.
-  const supply = Math.min(makes, Math.max(1, bots - watch) * FETCH);
-  const flight = (air: number) => (thrust ? Math.max(WEAK, Math.min(1, (supply - base - air) / thrust)) : 1);
-  const flying = (share: number) => (share < 1 ? throttled(handling, share) : handling);
   // Energy has to be carried as well, a packet at a time.
   const hands = Math.max(1, bots - posts - uses / 40);
   const carries = Math.max(0.5, Math.min(MOST.hands, hands * HANDS));
+  const gathers = Math.max(0.5, Math.min(MOST.gathers, hands * GATHERS));
+  const drills = Math.min(2, small) * DRILLS.two + Math.max(0, small - 2) * DRILLS.more + big * DRILLS.big;
+  // Engines get what is left after everything else, and of that as much as its bots bring them.
+  const brings = Math.max(1, bots - watch) * FETCH;
+  const flight = (air: number) => (thrust ? Math.max(WEAK, Math.min(1, (Math.min(makes, brings) - base - air) / thrust)) : 1);
+  // This is how rivals of today count them.
+  const counted = (small + 2 * big) * DRILLS.two;
+  return { size, makes, brings, breath, power, carries, cuts: Math.min(drills * power, gathers), drills, counted, gathers, fabs, care, flight };
+}
+/** What holds up a ship with these rooms. */
+export interface Strain {
+  /** Units a second that its drills would cut with all of the energy that they need, and that its bots would bring in from a rock. */
+  drills: number;
+  gathers: number;
+  /** Energy that its reactors make, and that its bots could bring. */
+  makes: number;
+  brings: number;
+  /** The share of its energy that it has, and the share of their push that its engines get. */
+  power: number;
+  push: number;
+}
+export function strainOf(modules: readonly Placed[]): Strain {
+  const { drills, gathers, makes, brings, power, flight } = sumOf(modules);
+  return { drills, gathers, makes, brings, power, push: flight(0) };
+}
+/** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building, which it has to work out how it flies. */
+export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load), replay35 = false, measured = false): Craft {
+  const { size, breath, power, carries, cuts, counted, fabs, care, flight } = sumOf(modules);
+  const flying = (share: number) => (share < 1 ? throttled(handling, share) : handling);
   return {
     x: at.x,
     y: at.y,
@@ -97,17 +131,17 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     load,
     slots,
     size,
-    cuts: drills * DRILL * power,
+    cuts: measured ? cuts : counted * power,
     carries,
     fabs: power < 1 ? fabs.slice(0, Math.max(1, Math.round(fabs.length * power))) : fabs,
-    care: replay35 ? { ...care, replay35 } : care,
+    care: { ...care, ...(replay35 && { replay35 }), ...(measured && { measured }) },
   };
 }
 /** No ship is so short of energy that it does not get anywhere. */
 const WEAK = 0.1;
 const throttled = (h: Handling, share: number): Handling => ({ ...h, ahead: h.ahead * share, right: h.right * share, left: h.left * share, astern: h.astern * share, turn: h.turn * share, speed: topSpeed(h.ahead * share) });
-/** The most units a second that get through the airlock, and how many ships it remembers. */
-const MOST = { hands: 2.5, ships: 60 };
+/** The most units a second that get through the airlock at a station, and at a rock, where nobody has to go far, and how many ships it remembers. */
+const MOST = { hands: 2.5, gathers: 5, ships: 60 };
 /** How ships fly that it has thought about, by what they are made of. It thinks about the same few again and again. */
 const FLIES = new Map<string, Handling>();
 function flies(modules: readonly Placed[], load: number): Handling {
@@ -121,13 +155,15 @@ function flies(modules: readonly Placed[], load: number): Handling {
   }
   return handling;
 }
-const standing = (ship: OwnShipView): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && m.on);
+const standing = (ship: OwnShipView, off: boolean): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && (m.on || off));
 
 export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, keeps, lacks, replay35 }: Pick<Facts, 'keeps' | 'lacks'> & { stock: Stock; replay35?: boolean }, left: number): Facts {
   const { me, map, market, tick } = view;
   const load = GOODS.reduce((n, g) => n + (ship.cargo.stock[g] ?? 0), 0);
+  // In a fight it switches its drills off for a while. One that plans until the end knows that they are still there.
+  const searches = mind.colony.brain === 'search';
   // Not how it flies at this moment, for its engines may just be waiting for energy.
-  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship, undefined, replay35);
+  const craft = craftOf(standing(ship, searches), load, ship.cargo.slots - ship.cargo.used, ship, undefined, replay35, searches);
   const book = (side: 'bids' | 'asks') => Object.fromEntries(GOODS.map((g) => [g, market[g][side].map(([price, qty]) => [price, qty] as const)])) as unknown as Record<Good, Ladder>;
   const racing = Object.values(view.corps).filter((c) => !c.conceded).length || 1;
   const deals = Object.values(view.news).flatMap((n): Deal[] =>
@@ -148,8 +184,9 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, k
     lodes: lodes(view, mind, ship),
     bids: book('bids'),
     asks: book('asks'),
+    ...(mind.colony.tape && { depth: depthOf(mind.colony.tape, offered(view)) }),
     promises: deals,
-    colony: colonyOf(view, replay35),
+    colony: colonyOf(view, replay35, searches),
     buys: (mind.colony.later[CARGO] ?? 0) <= tick,
     party: partyOf(Object.values(view.colony?.people ?? {}).filter((p) => p.berth?.ship === mind.ship && (p.state === 'aboard' || p.state === 'boarding'))),
     lost: lostIn(view, mind, ship),
@@ -177,13 +214,26 @@ function climb(fares: Ladder): number {
   }
   return 0;
 }
-function colonyOf(view: View, replay35 = false): ColonyFacts | null {
+/** As much of these fares as there is money for. */
+function affords(fares: Ladder, cash: number): Ladder {
+  const list: [number, number][] = [];
+  for (const [price, qty] of fares) {
+    const n = Math.min(qty, Math.floor(cash / price));
+    if (n > 0) list.push([price, n]);
+    if (n < qty) break;
+    cash -= n * price;
+  }
+  return list;
+}
+function colonyOf(view: View, replay35 = false, searches = false): ColonyFacts | null {
   if (!view.colony) return null;
   const { station, town } = view.colony;
   const { x, y } = view.map.stations[station];
   const { bids, asks, fares } = town.quotes;
   const opens = Math.max(0, (OPENS - view.tick) / 10);
-  const pays = fares.length || !opens ? fares : GUESS_FARES;
+  const guess = fares.length || !opens ? fares : GUESS_FARES;
+  // Everybody sees what the colony has. It cannot pay more than that.
+  const pays = searches ? affords(guess, town.cash) : guess;
   const others = Object.entries(town.brought).reduce((n, [seat, k]) => n + (Number(seat) === view.seat ? 0 : k), 0);
   const grows = Math.max(0, GROWS - others / Math.max(TELLS, (view.tick - OPENS) / 10));
   return { ...(replay35 && { replay35 }), x, y, reach: BESIDE, bids, asks, fares: pays, climbs: climb(pays), grows, opens, walks: WALKS, ...(SUPPLY.foresees && { needs: needsOf(view) }) };

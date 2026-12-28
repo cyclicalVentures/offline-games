@@ -1,11 +1,13 @@
-import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock } from '../../../shared';
+import { GOODS, GOOD_INFO, RAW, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
 import { CHOICES, OPTIONS, billOf, bundle, optionBy, planOf, shipOf } from './design';
 import { WIND_DOWN, type Facts } from './facts';
+import { foundBy, isFound } from './packages';
 import { apply, closing as homeFrom, earns, goOn, model, options, outlook, trip } from './plan';
-import { proceeds } from './prices';
-import type { Program } from './program';
+import { billCost, costsBy, sells, usualCost } from './depth';
+import { CLOSES, STANDS, buying, stale, standing as ordersOf } from './offers';
+import { DUG, type Program } from './program';
 import { craftOf } from './read';
 import type { ColonySurvey } from './survey';
 
@@ -16,7 +18,7 @@ import type { ColonySurvey } from './survey';
  */
 
 /** Share of the difference that it reckons with. A market takes less and less of the same, and others want it too. */
-const SURE = 0.8;
+export const SURE = 0.8;
 /** Seconds ahead for which it thinks through what a ship would do. */
 const AHEAD = 600;
 /** Things that it thinks through in one look. A phone has little time for it. */
@@ -25,16 +27,16 @@ const TURNS = 3;
 const TRIPS = 6;
 const EMPTY = GOODS.map(() => 0);
 /** It saves up or makes parts for this many seconds at most. */
-const SAVES_UP = 600;
+export const SAVES_UP = 600;
 /** Seconds until all is carried to its place and of use, once the parts are there, and some more for each room. */
 const BUILDS = 60;
 const EACH = 6;
 /** How much of what it finds out about the worth of a second counts at once. */
-const LEARNS = 0.25;
+export const LEARNS = 0.25;
 /** While rooms are on their way it looks at that every so many ticks. */
-const PACED = 300;
+export const PACED = 300;
 /** What it has to be worth at least, in cents. */
-const LEAST = 3000;
+export const LEAST = 3000;
 /** It pays at most this much of the usual value for a part, and less for one that its own machines make, unless only a few are missing. */
 const DEAR = 3;
 const DEAR_OWN = 1.4;
@@ -42,16 +44,16 @@ const FEW = 12;
 /** Share of the time that its machines really run. */
 const RUNS = 0.6;
 /** Without everything for the next rooms after this many ticks it gives them up, and thinks of them again so much later. */
-const PATIENCE = 4800;
-const LATER = 3000;
+export const PATIENCE = 4800;
+export const LATER = 3000;
 /** Rooms that were begun and still lack something after so many ticks are given up as well. */
 const HOPELESS = 6000;
 /** Rooms for a fight, for how long it is wary after one, and the share of its ship that they save. */
 const GUARDS: ReadonlySet<string> = new Set(['a gun', 'a shield']);
-const WARY = 6000;
+export const WARY = 6000;
 const SAVES = 0.25;
 /** Seconds for which guns have to be of use. A ship is worth nothing when the match is over. */
-const LASTS = 480;
+export const LASTS = 480;
 /** Cents that stay for food and water once it has beds, for each cabin. */
 const mealsFor = (rooms: readonly { type: string }[], replay35 = false) => {
   const cabins = rooms.filter((m) => m.type === 'cabin').length;
@@ -62,21 +64,58 @@ const recipeOf = (good: Good) => (RECIPES as Partial<Record<Good, (typeof RECIPE
 const limitOf = (good: Good, n: number, fabs: readonly number[]) => Math.ceil(GOOD_INFO[good].reference * (n > FEW && (recipeOf(good)?.tier ?? 9) <= Math.max(0, ...fabs) ? DEAR_OWN : DEAR));
 
 /** Cents for so many units if it sold them instead. Nobody pays the first price for all of them. */
-const brings = ({ bids }: Facts, good: Good, n: number) => proceeds(bids[good], good, 0, n);
+const brings = (facts: Facts, good: Good, n: number) => sells(facts, good, 0, n, 0);
 
+/** Rooms that it decides on have to bring so many times their price until the end. */
+const BRINGS = 1.6;
+/** Seconds that it can put off buying something that is dear right now. */
+const PATIENT = 120;
+/**
+ * Cents a unit up to which it buys rather than makes `n` of these, or waits for a better price if it cannot make them. What it makes costs what the ingredients would
+ * bring instead, what its machines would make in that time, and `hurry` cents for every second that something else has to wait for it.
+ */
+export function dearest({ stock }: Pick<ColonySurvey, 'stock'>, facts: Facts, good: Good, n: number, fabs: readonly number[], hurry: number): number {
+  const most = DEAR * Math.max(GOOD_INFO[good].reference, facts.depth!.asks[good].price);
+  const { raw, batches, machineSeconds } = expand({ [good]: n });
+  if (!recipeOf(good) || (Object.keys(batches) as FabGood[]).some((g) => RECIPES[g].tier > Math.max(0, ...fabs))) {
+    // Nobody has offered any yet, so it cannot tell what is dear.
+    if (!facts.depth!.asks[good].price) return most;
+    return Math.min(most, Math.ceil(costsBy(facts, good, n, PATIENT) * 1.05 + (hurry * PATIENT) / n));
+  }
+  let cash = machineSeconds * facts.depth!.machine,
+    digs = 0;
+  for (const [g, k] of Object.entries(raw) as [Good, number][]) {
+    const has = Math.min(k, stock[g]),
+      lacks = k - has;
+    // It would sell those last, for the lowest bids.
+    cash += sells(facts, g, Math.max(0, stock[g] - has), has, 0);
+    if (lacks > 0) (digs += lacks), (cash += Math.max(sells(facts, g, 0, lacks, PATIENT), lacks * GOOD_INFO[g].reference * DUG));
+  }
+  const seconds = Math.max(machineSeconds / (fabs.length * RUNS), digs / Math.max(0.1, Math.min(facts.ship.cuts, facts.ship.carries)));
+  return Math.min(most, Math.ceil((cash + hurry * seconds) / n));
+}
+
+/** Units a second that somebody who waits can count on, going by what changed hands in the last minutes. The others want some of that too. */
+const MINUTES = 5;
+const MINE = 0.4;
+const lately = (view: ColonySurvey['view'], good: Good) =>
+  (view.market[good].candles.reduce((n, [start, , , , , volume]) => n + (start > view.tick - MINUTES * 600 ? volume : 0), 0) * MINE) / (MINUTES * 60);
 /**
  * What a list of parts costs: cents to pay, cents with everything that it has already or digs for it at what that would bring,
  * what the ore for it that it still has to dig would bring, and the seconds until all of it is there. Whatever is not on offer it makes
  * itself. Null if some cannot be had.
  */
-function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, firstFab: boolean): { cash: number; price: number; ore: number; wait: number } | null {
+function priceOf(bill: Stock, { view, stock, mind }: ColonySurvey, facts: Facts, firstFab: boolean): { cash: number; price: number; ore: number; wait: number } | null {
   let cash = 0,
     apart = 0,
-    price = 0;
+    price = 0,
+    orders = 0;
   const { cuts, carries } = facts.ship;
   const fabs = firstFab ? [...facts.ship.fabs, 1] : facts.ship.fabs;
   const site = nearest(facts);
   const make: Stock = {};
+  // Every second that the rooms come later costs what they have to bring in it.
+  const hurry = facts.depth ? (billCost(facts, bill) * BRINGS) / Math.max(120, facts.left) : 0;
   for (const good of GOODS) {
     const n = bill[good] ?? 0;
     if (!n) continue;
@@ -84,10 +123,17 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     const has = Math.min(n, stock[good] + lying);
     price += brings(facts, good, has);
     if (has === n) continue;
-    const q = quote(view.market[good], 'buy', site, n - has, { limit: limitOf(good, n - has, fabs) });
+    const q = quote(view.market[good], 'buy', site, n - has, { limit: facts.depth ? (recipeOf(good) ? dearest({ stock }, facts, good, n - has, fabs, hurry) : DEAR * usualCost(facts, good)) : limitOf(good, n - has, fabs) });
     cash += q.cash;
     apart += q.apart;
     if (!q.left) continue;
+    if (mind.colony.rests && (recipeOf(good)?.tier ?? 9) > Math.max(0, ...fabs)) {
+      // Nobody offers enough of it now, and it cannot make any. As fast as people traded it lately, it can get some with an order that waits.
+      const each = limitOf(good, q.left, fabs);
+      cash += q.left * each;
+      orders = Math.max(orders, q.left / lately(view, good));
+      continue;
+    }
     if (!recipeOf(good)) return null;
     make[good] = q.left;
   }
@@ -103,12 +149,12 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
   }
   const freight = apart ? (freightDue(view, site, apart) - view.tick) / 10 : 0;
   const making = machineSeconds ? Math.max(machineSeconds / (fabs.length * RUNS), digs / Math.max(0.1, Math.min(cuts, carries))) : 0;
-  return { cash, price: price + cash, ore, wait: Math.max(making, freight) };
+  return { cash, price: price + cash, ore, wait: Math.max(making, freight, orders) };
 }
 
 /** Reconcile the mining forecast with what actually sold. Do not count an order until it fills.
  * A full shift includes the trip, docking, handling, fighting and waiting for the next bid. */
-function receipts({ mind: { colony }, view, replay35 }: ColonySurvey) {
+export function receipts({ mind: { colony }, view, replay35 }: ColonySurvey) {
   const sold = (colony.sold ??= { fill: 0, minutes: [] });
   const minute = Math.floor(view.tick / 600);
   // A market order can fill on the same tick as the view that prompted it.
@@ -162,7 +208,7 @@ function passage35(m: ReturnType<typeof model>, wait: number) {
  * of the time, also until the first trip can arrive when the colony takes people. A single trip says too little: nobody builds rooms
  * for one. The search for the best next thing does not see it either, for a rock nearby crowds a long way off the list.
  */
-function passage(m: ReturnType<typeof model>, wait: number, otherwise: number) {
+export function passage(m: ReturnType<typeof model>, wait: number, otherwise: number) {
   if (m.facts.ship.care.replay35) return passage35(m, wait);
   const { colony, ship, stations, left } = m.facts;
   if (!ship.care.beds || !colony?.fares.length) return 0;
@@ -190,6 +236,37 @@ function passage(m: ReturnType<typeof model>, wait: number, otherwise: number) {
   }
   return best;
 }
+
+/** Its ship with some more steps, and with whatever stands on it and is in no plan. */
+export function standing({ mind, fit }: ColonySurvey, names: readonly string[]) {
+  const { chosen } = mind.colony;
+  const planned = new Set(shipOf(chosen).map((m) => `${m.type} ${m.x} ${m.y}`));
+  return [...shipOf([...chosen, ...names]), ...fit.design.filter((m) => !planned.has(`${m.type} ${m.x} ${m.y}`))];
+}
+/**
+ * What it earns more with these rooms until the end than they cost, and what a second is worth to it now. Null if they are for people and none
+ * of them would get there in time.
+ */
+export function worthOf(s: ColonySurvey, facts: Facts, program: Program, names: readonly string[], costs: NonNullable<ReturnType<typeof costsOf>>, actual: number) {
+  const { pace } = s.mind.colony;
+  // Compare both ships at the same exchange, with the same quotes, rocks and time left.
+  // A price change since the previous look is no reason to credit the next room with a profit.
+  const now = modelOf(s, facts, program, null, facts.cash + costs.saved);
+  const next = modelOf(s, facts, program, names, facts.cash + costs.saved - costs.cash);
+  const income = (m: ReturnType<typeof model>) => earns(m, goOn(m, pace, outlook(m, AHEAD, costs.wait), TURNS));
+  const estimate = income(now);
+  // Use the same correction for ore on both hulls. A bad few minutes should not make a rival give up digging.
+  const share = Math.max(0.4, Math.min(1, actual / Math.max(1, estimate)));
+  const digs = estimate * share,
+    would = income(next) * share;
+  const current = Math.max(digs, passage(now, costs.wait, digs));
+  const crossing = passage(next, costs.wait, would);
+  // A bigger hold or a faster motor can still pay late. New passenger rooms need at least one payable arrival.
+  if (next.facts.ship.care.beds > now.facts.ship.care.beds && !crossing) return null;
+  return { now: current, gain: gainOf(Math.max(would, crossing) - current, facts.left - costs.wait, costs.price) };
+}
+/** Cents that rooms bring if they earn so much more a second for as long as they stand, which is until the end of the match and not of a look ahead, less what they cost. */
+export const gainOf = (better: number, seconds: number, price: number, sure = SURE) => better * sure * seconds - price;
 
 /** Thinks a little further about its next rooms, and decides once it has thought about all that it could have. */
 export function invest(s: ColonySurvey, facts: Facts, program: Program) {
@@ -224,23 +301,10 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
     // What it cannot have before long is no work.
     if (!costs || costs.wait > (s.replay35 ? 480 : SAVES_UP) || costs.wait + 120 >= facts.left) continue;
     if (!names.some((n) => GUARDS.has(n))) {
-      // Compare both ships at the same exchange, with the same quotes, rocks and time left.
-      // A price change since the previous look is no reason to credit the next room with a profit.
-      const now = modelOf(s, facts, program, null, facts.cash + costs.saved);
-      const next = modelOf(s, facts, program, names, facts.cash + costs.saved - costs.cash);
-      const income = (m: ReturnType<typeof model>) => earns(m, goOn(m, colony.pace, outlook(m, AHEAD, costs.wait), TURNS));
-      const estimate = income(now);
-      // Use the same correction for ore on both hulls. A bad few minutes should not make a rival give up digging.
-      const share = Math.max(0.4, Math.min(1, actual / Math.max(1, estimate)));
-      const digs = estimate * share,
-        would = income(next) * share;
-      const current = Math.max(digs, passage(now, costs.wait, digs));
-      const crossing = passage(next, costs.wait, would);
-      // A bigger hold or a faster motor can still pay late. New passenger rooms need at least one payable arrival.
-      if (next.facts.ship.care.beds > now.facts.ship.care.beds && !crossing) return;
-      const better = Math.max(would, crossing) - current;
-      colony.pace += (current - colony.pace) * LEARNS;
-      colony.yard[names.join('+')] = better * SURE * (facts.left - costs.wait) - costs.price;
+      const worth = worthOf(s, facts, program, names, costs, actual);
+      if (!worth) return;
+      colony.pace += (worth.now - colony.pace) * LEARNS;
+      colony.yard[names.join('+')] = worth.gain;
       return;
     }
     // Guns and shields earn nothing. They save a part of what the ship is worth, once somebody has shown that it needs them.
@@ -263,10 +327,10 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   colony.since = view.tick;
   colony.site = nearest(facts);
 }
-const nearest = ({ stations, ship }: Facts) =>
+export const nearest = ({ stations, ship }: Facts) =>
   stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(stations[a].x, stations[a].y, ship.x, ship.y) ? i : a), 0);
 /** What these rooms and all that they need cost, and when they would stand, or null when it cannot have them now. */
-function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
+export function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   const { chosen, later } = s.mind.colony;
   const names = bundle(wanted, s.done);
   if (names.some((n) => (later[n] ?? 0) > s.view.tick)) return null;
@@ -275,7 +339,7 @@ function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   // Whatever only moves to another place costs nothing.
   const bill = addStock(billOf(modules), billOf(plan.slice(-names.length).flatMap(({ instead = [] }) => instead)), -1);
   // It can only count on a new fabricator for the steps after it has actually paid for that machine.
-  const firstFab = names[0] === 'first fabricator' && names.length > 1;
+  const firstFab = names.length > 1 && (names[0] === 'first fabricator' || (isFound(names[0]) && !facts.ship.fabs.length && !!foundBy(names[0])?.modules.some(({ type }) => type === 'fab1')));
   const costs = priceOf(bill, s, facts, firstFab);
   if (!costs) return null;
   // It makes parts while it earns the money for the others.
@@ -283,16 +347,13 @@ function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   const saved = Math.max(0, costs.cash + reserve - facts.cash);
   // The same drills dig what it sells for that and what it makes the rest of, one after the other.
   const saves = (s.replay35 ? saved : Math.max(0, costs.cash + reserve + costs.ore - facts.cash)) / Math.max(s.mind.colony.pace, 100);
-  return { ...costs, saved, wait: Math.max(costs.wait, saves) + BUILDS + EACH * modules.filter((m) => m.type !== 'corridor').length };
+  const builds = BUILDS + EACH * modules.filter((m) => m.type !== 'corridor').length;
+  return { ...costs, saved, builds, wait: Math.max(costs.wait, saves) + builds };
 }
 /** Its facts, but with the ship that it thinks about, and nothing aboard. */
-function modelOf({ mind, ship, done, fit }: ColonySurvey, facts: Facts, program: Program, names: readonly string[] | null, cash: number) {
-  if (!names) return model({ ...facts, cash, ship: craftOf(designOf(ship), 0, facts.ship.size, facts.ship, undefined, facts.ship.care.replay35) }, program);
-  const { chosen } = mind.colony;
-  // Whatever stands on this ship and is in no plan stays where it is.
-  const planned = new Set(shipOf(chosen).map((m) => `${m.type} ${m.x} ${m.y}`));
-  const extra = fit.design.filter((m) => !planned.has(`${m.type} ${m.x} ${m.y}`));
-  const grown = craftOf([...shipOf([...chosen, ...bundle(names, done)]), ...extra], 0, 0, facts.ship, undefined, facts.ship.care.replay35);
+export function modelOf(s: ColonySurvey, facts: Facts, program: Program, names: readonly string[] | null, cash: number) {
+  if (!names) return model({ ...facts, cash, ship: craftOf(designOf(s.ship), 0, facts.ship.size, facts.ship, undefined, facts.ship.care.replay35, facts.ship.care.measured) }, program);
+  const grown = craftOf(standing(s, bundle(names, s.done)), 0, 0, facts.ship, undefined, facts.ship.care.replay35, facts.ship.care.measured);
   // The saving time above includes the working cash needed for a first load.
   return model({ ...facts, cash, ship: { ...grown, slots: grown.size } });
 }
@@ -340,7 +401,7 @@ export function inputs(s: ColonySurvey): Stock {
 }
 
 /** Buys what is missing for the next rooms, those that come first before the others, and the dearest goods first. */
-export function shop(s: ColonySurvey): Command[] {
+export function shop(s: ColonySurvey, facts?: Facts): Command[] {
   const { view, mind, ship } = s;
   const { site, job } = mind.colony;
   if (job?.act.do === 'board' || job?.act.do === 'load' || job?.act.do === 'land') return [];
@@ -354,13 +415,32 @@ export function shop(s: ColonySurvey): Command[] {
   let cash = view.me.cash - view.me.cashHeld - mealsFor(Object.values(ship.modules), s.replay35);
   // Nothing can be bought that has no place to lie.
   let room = view.me.depot.capacity - usedDepot(view.me.depot);
+  const { rests, drafts } = mind.colony;
+  /** What it has orders for already that wait in the book. */
+  const waits: Stock = {};
+  if (rests) for (const [, { good, side, qty, filled }] of ordersOf(view)) if (side === 'buy') waits[good] = (waits[good] ?? 0) + qty - filled;
+  if (rests) {
+    const needs = addStock(addStock({}, s.now), inputs(s));
+    const back = stale(view, left, ({ side, good }) => side === 'buy' && (needs[good] ?? 0) <= there[good]).filter((id) => view.me.orders[id].side === 'buy');
+    if (back.length) return back.map((order) => ({ type: 'cancelOrder', order }));
+  }
   /** Orders for what is missing of these parts. */
   const buys = (bill: Stock) => {
     const list: { command: Command; cash: number }[] = [];
     for (const good of Object.keys(bill) as Good[]) {
-      const n = Math.min(Math.ceil(bill[good]! - there[good]), room);
+      const n = Math.min(Math.ceil(bill[good]! - there[good] - (waits[good] ?? 0)), room);
       if (n <= 0) continue;
-      const q = quote(view.market[good], 'buy', site, n, { limit: limitOf(good, n, fabs), maxSpend: Math.max(0, cash) });
+      const limit = facts?.depth ? dearest(s, facts, good, n, fabs, drafts?.adds ?? 0) : limitOf(good, n, fabs);
+      const split = rests && left > CLOSES + STANDS && first?.step.name !== 'repairs' && !waits[good] ? buying(view, good, n, limit, Math.max(0, cash), { station: site, seconds: STANDS, each: drafts?.adds ?? 0, ...(facts?.depth && { usual: usualCost(facts, good) }) }) : null;
+      // Whatever its own machines can make does not have to come from others when nobody offers any.
+      const rest = split && (recipeOf(good)?.tier ?? 9) <= Math.max(0, ...fabs) ? Math.min(split.rest, n - split.now, quote(view.market[good], 'buy', site, n, { limit }).filled - split.now) : (split?.rest ?? 0);
+      if (split && rest > 0) {
+        waits[good] = rest;
+        cash -= rest * split.limit;
+        room -= rest;
+        list.push({ command: { type: 'placeOrder', kind: 'limit', side: 'buy', good, station: site, qty: rest, limit: split.limit, stop: null, maxSpend: null }, cash: split.better });
+      }
+      const q = quote(view.market[good], 'buy', site, split ? split.now : n, { limit, maxSpend: Math.max(0, cash) });
       if (!q.filled) continue;
       cash -= q.cash;
       room -= q.filled;
@@ -372,18 +452,31 @@ export function shop(s: ColonySurvey): Command[] {
   if (!first) return [];
   const orders = buys(first.bill);
   if (orders.length || first.step.name === 'supplies') return orders;
+  // Whoever makes up its own ship has many small steps. As soon as it has all that the first one takes, it buys for the next.
+  if (mind.colony.brain === 'search') {
+    const bill: Stock = { ...first.bill };
+    for (const { step, bill: more } of s.steps.slice(1)) {
+      if (step.name === 'supplies' || (Object.keys(bill) as Good[]).some((g) => bill[g]! > there[g])) break;
+      const next = buys(addStock(bill, more));
+      if (next.length) return next;
+    }
+  }
   // Do not spend the last of the budget on a later room while the first one lacks parts.
   return buys(inputs(s));
 }
 /** Below this share of its strength in percent a room does not work, what rivals give up for an airlock, least important first. */
 const SOUND = 30;
 const SPARES: readonly ModuleType[] = ['plating', 'wedge', 'bathroom', 'cannon', 'shield', 'cafeteria', 'beam', 'drill'];
+/** Whoever makes up its own ship may have none of those with polymer in it. Then it does without some beds for a while, as long as somebody still lives there to do the work. */
+const BEDS: readonly ModuleType[] = ['cabin', 'quarters'];
+/** Free slots for what comes out of a room. */
+const CLEAR = 3;
 /**
  * Its last airlock is shot to pieces, and what it takes to mend it is not aboard. It could lie beside an exchange for ever, for nothing comes
  * in any other way. So it puts off what is still to be built and takes a room apart that holds what it lacks. Null as long as there is no
  * call for that.
  */
-export function unlock({ view, ship, id, stock }: ColonySurvey): Command[] | null {
+export function unlock({ view, ship, id, stock, mind, slots }: ColonySurvey): Command[] | null {
   const rooms = Object.values(ship.modules);
   if (!ship.still || rooms.some((m) => m.type === 'airlock' && m.health >= SOUND)) return null;
   const short = (Object.keys(bomOf('airlock', view.project)) as Good[]).filter((g) => ship.shortfall[g] && !stock[g]);
@@ -392,8 +485,16 @@ export function unlock({ view, ship, id, stock }: ColonySurvey): Command[] | nul
   const all = designOf(ship);
   const needed = all.filter((m) => !ship.ghosts[m.id!] || m.type === 'airlock');
   if (needed.length < all.length && inspect(needed, view.project).buildable) return [{ type: 'refit', ship: id, modules: needed }];
-  for (const type of SPARES) {
+  const search = mind.colony.brain === 'search';
+  const free = (g: Good) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0);
+  if (search && slots < CLEAR) {
+    // What was in a room needs a place to lie, or it is lost. There is more ore out there.
+    const [ore] = RAW.filter((g) => free(g) > 0).sort((a, b) => free(b) - free(a));
+    if (ore) return [{ type: 'jettison', ship: id, goods: { [ore]: Math.min(free(ore), CLEAR * ship.cargo.size) } }];
+  }
+  for (const type of search ? [...SPARES, ...BEDS] : SPARES) {
     if (!short.some((g) => bomOf(type, view.project)[g])) continue;
+    if (type === 'cabin' ? ship.life?.taken : type === 'quarters' && needed.filter((m) => m.type === type).length < 2) continue;
     for (const part of needed) {
       const rest = all.filter((m) => m !== part);
       if (part.type === type && !ship.ghosts[part.id!] && inspect(rest, view.project).buildable) return [{ type: 'refit', ship: id, modules: rest }];

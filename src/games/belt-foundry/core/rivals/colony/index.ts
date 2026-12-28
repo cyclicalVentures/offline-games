@@ -7,13 +7,16 @@ import { paysSoon, wantsAt } from './forecast';
 import { machines } from './machines';
 import { decisionDue, give, isLate, refill } from '../purse';
 import { healthOf, stations, war } from '../war';
+import { costsBy, note } from './depth';
 import { sales } from './desk';
 import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
-import { pilot } from './pilot';
+import { withoutOwn } from './offers';
+import { KNOWS, pilot } from './pilot';
 import type { Facts } from './facts';
-import { program } from './program';
+import { program, type Program } from './program';
 import { read } from './read';
 import { colonySurvey } from './survey';
+import { design } from './inventor';
 import { invest, raise, shop, unlock } from './yard';
 
 export { newColonyMind, isColonyMind, type ColonyMind };
@@ -35,22 +38,31 @@ export function runColonyRivals(state: State, replay35 = false) {
   }
 }
 
+/** On a trip that it put together itself, its machines first make what it is to bring. */
+const onCourse = (all: Program, { colony: { course } }: ColonyMind, tick: number): Program =>
+  course?.makes?.length && tick - course.tick < KNOWS ? { ...all, makes: [...course.makes, ...all.makes.filter(({ good }) => !course.makes!.some((m) => m.good === good))] } : all;
 /** Barrels that the colony takes for more than the ice for them costs, by the time that a ship is there. */
-const takesWater = ({ colony, asks, left }: Facts): number =>
-  colony?.needs ? wantsAt(paysSoon(colony, 'water', left) ?? [], (asks.ice[0]?.[0] ?? GOOD_INFO.ice.reference) / RECIPES.water.output) : 0;
+/** Ice for a load of water. */
+const LOAD = 20;
+const takesWater = ({ colony, asks, left, depth }: Facts): number =>
+  colony?.needs ? wantsAt(paysSoon(colony, 'water', left) ?? [], (depth ? costsBy({ asks, depth }, 'ice', LOAD, 0) : (asks.ice[0]?.[0] ?? GOOD_INFO.ice.reference)) / RECIPES.water.output) : 0;
 /**
  * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as
  * many of them as a player can give, like every other rival. `ends` is the tick when the match is over.
  */
-export function decideColony(view: View, mind: ColonyMind, ends: number, difficulty: RivalDifficulty = 'standard', replay35 = false): Command[] {
+export function decideColony(seen: View, mind: ColonyMind, ends: number, difficulty: RivalDifficulty = 'standard', replay35 = false): Command[] {
+  // Its own orders are no offers of others.
+  const view = mind.colony.rests ? withoutOwn(seen) : seen;
   refill(mind, view.tick);
+  if (mind.colony.depth) mind.colony.tape = note(mind.colony.tape, view);
   const s = colonySurvey(view, mind, replay35);
   if (!s) return [];
   s.difficulty = difficulty;
   const left = Math.max(0, (ends - view.tick) / 10);
   if (!Object.keys(s.ship.ghosts).length) mind.colony.fits = view.tick;
   const facts = read(view, mind, s.ship, s, left);
-  const makes = program(facts);
+  const makes = onCourse(program(facts), mind, view.tick);
+  if (facts.depth) facts.depth.machine = makes.spare ?? 0;
 
   let off: Command[] | null = null;
   const apart = give(mind, () => (off = strip(s) ?? (replay35 ? null : unlock(s))) ?? []);
@@ -64,17 +76,17 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
     mind.colony.job = null;
   }
   // Goods at the end of the match are worth nothing, so the desk comes first then.
-  const last = left < 120 ? give(mind, () => sales(s, left), 0) : [];
+  const last = left < 120 ? give(mind, () => sales(s, left, facts), 0) : [];
   const way = busy || off ? [] : give(mind, () => pilot(s, facts, makes));
   // Rooms are for later, so it thinks about them when it has not just thought about where to fly.
-  if (mind.colony.thought !== view.tick) invest(s, facts, makes);
+  if (mind.colony.thought !== view.tick) (mind.colony.brain === 'search' ? design : invest)(s, facts, makes);
   const rooms = off ? apart : give(mind, () => raise(s));
   const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
   const late = settings(s);
   const early = isLate(mind) ? give(mind, () => late, 1) : null;
   const making = give(mind, () => machines(s, makes, takesWater(facts)), 1);
-  const parts = give(mind, () => shop(s), 1);
-  const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
+  const parts = give(mind, () => shop(s, facts), 1);
+  const desk = left < 120 ? [] : give(mind, () => sales(s, left, facts), 1);
   const rest = early ?? give(mind, () => late, 2);
   mind.purse.late = rest.length < late.length ? mind.purse.late || view.tick : 0;
   return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way];
