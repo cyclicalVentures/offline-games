@@ -1,4 +1,5 @@
-import { CELL } from '../../../src/games/belt-foundry/shared';
+import { CELL, GOOD_INFO, MODULES, type Good, type Stock } from '../../../src/games/belt-foundry/shared';
+import { MAKERS } from '../../../src/games/belt-foundry/core/rules';
 import { OPENING } from '../../../src/games/belt-foundry/core/colony/economy/numbers';
 
 /** The rules since the colony looks ahead. A copy of an older version has no such file, and then these switches do nothing there. */
@@ -9,6 +10,8 @@ const out = ((await import('../../../src/games/belt-foundry/core/colony/setup'))
 
 /** What rivals think of rooms that still count when the match is over. */
 const keeps = ((await import('../../../src/games/belt-foundry/core/rivals/colony/yard')) as { KEEPS?: { price: number } }).KEEPS;
+
+const ORES: readonly Good[] = ['iron', 'copper', 'carbon', 'silica', 'ice'];
 
 /** Numbers that a study can try out for one run, `name:value` with commas between them. Only in memory, before the match is set up. */
 export const KNOBS: Record<string, (value: number) => void> = {
@@ -22,6 +25,29 @@ export const KNOBS: Record<string, (value: number) => void> = {
   people: (n) => void ((OPENING as { people?: number }).people = n),
   /** The share of what a room cost that rivals count as still theirs at the end, in percent. */
   counts: (n) => void (keeps && (keeps.price = n / 100)),
+  /** What a Drill II, a Fabricator II and a medium engine take, and how much ore the exchanges want, with the money for it. Both in percent of the usual. */
+  big: (n) => {
+    for (const type of ['bigDrill', 'fab2', 'mediumThruster'] as const) {
+      const bom: Stock = MODULES[type].bom;
+      for (const good of Object.keys(bom) as Good[]) bom[good] = Math.ceil((bom[good]! * n) / 100);
+    }
+  },
+  ore: (n) => {
+    for (const maker of MAKERS as unknown as { stock: Stock; cash: number; capacity: number }[]) {
+      const goods = Object.entries(maker.stock) as [Good, number][];
+      const usual = goods.reduce((sum, [good, k]) => sum + k * GOOD_INFO[good].reference, 0);
+      let more = 0,
+        worth = 0;
+      for (const [good, k] of goods) {
+        if (!ORES.includes(good)) continue;
+        maker.stock[good] = Math.round((k * n) / 100);
+        more += maker.stock[good]! - k;
+        worth += (maker.stock[good]! - k) * GOOD_INFO[good].reference;
+      }
+      maker.capacity += 2 * more;
+      maker.cash = Math.round(maker.cash * (1 + worth / usual));
+    }
+  },
   far: (n) => void (out && Object.assign(out, { colony: n * CELL, reach: (n + 800) * CELL })),
 };
 export function apply(set: string) {
