@@ -81,14 +81,16 @@ function next(state: State, old = false): Command[] {
 /** Plays on and counts every kind of order, for as long as asked or until it can work again. */
 function play({ state, hull }: ReturnType<typeof rival>, ticks: number, { by = step, until = false } = {}) {
   const orders: Partial<Record<Command['type'], number>> = {};
+  const routes = new Set<string>();
   const from = state.tick;
   while (state.tick < from + ticks && !(until && works(hull))) {
     if (state.tick % 10 === 0) for (const { type } of next(state, by === replayStep38)) orders[type] = (orders[type] ?? 0) + 1;
     by(state);
+    if (hull.route.length) routes.add(hull.route[0].kind);
     if (state.tick % 100 === 0) expect(problems(state)).toEqual([]);
   }
   expect(tallyProblems(state)).toEqual([]);
-  return { orders, after: state.tick - from };
+  return { orders, routes, after: state.tick - from };
 }
 const GOES = ['visitDepot', 'transfer', 'pickup', 'mine', 'move'] as const;
 const goes = (orders: Partial<Record<Command['type'], number>>) => GOES.reduce((n, type) => n + (orders[type] ?? 0), 0);
@@ -99,8 +101,12 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
     const { after } = play(game, 1500, { until: true });
     expect(works(game.hull)).toBe(true);
     expect(after).toBeLessThan(600);
-    const { orders } = play(game, 900);
-    expect(goes(orders)).toBeGreaterThan(0);
+    // The pilot can accept a trip between the ten-tick decision samples.
+    // Check the resulting route on the real ship, within the same interval.
+    expect(game.hull.route).toHaveLength(0);
+    const { routes } = play(game, 900);
+    expect(routes).toContain('depot');
+    if (mode === 'warp') expect(routes).toContain('mine');
     expect(isShut(own(game.state))).toBe(false);
   }, 60_000);
 

@@ -84,7 +84,27 @@ it.each(engines)('ramps the %s pair, charges the actual push and restarts cold',
   expect(b.push).toBe(0);
 });
 
-it.each(['20.40', '20.41', RULES])('replays a %s large-engine journal and resumes at the saved throttle', async rules => {
+it('keeps the 20.40 full checkpoint and its engine bill, reporting only the interrupted tail', async () => {
+  const { state } = tripLane(SHIPS.large.modules);
+  const { match } = state;
+  const store = new MemoryStore();
+  const saved = { ...state, schema: 20, project: { ...state.project, prices: 4 } };
+  const checkpoint = { rules: '20.40', tick: state.tick, after: 0, state: JSON.stringify(saved), seats: [{ last: 0, receipts: [] }] };
+  const journal = [{ tick: state.tick + 28, n: 1, action: null }];
+  expect(goesBack({ checkpoint, journal: [] })).toBe(0);
+  expect(goesBack({ checkpoint, journal })).toBe(28);
+  await store.commit(match, {
+    slot: { match, mode: 'solo', title: '', phase: 'playing', tick: journal[0].tick, updated: 0, names: ['A'], devices: [] },
+    checkpoint, journal,
+  });
+  const host = await Authority.restore(store, match);
+  expect(host.state.tick).toBe(checkpoint.tick);
+  expect(bomOf('largeThruster', host.state.project).steel).toBe(64);
+  await host.flush(true);
+  expect(hashOf((await Authority.restore(store, match)).state)).toBe(hashOf(host.state));
+});
+
+it.each(['20.41', RULES])('replays a %s large-engine journal and resumes at the saved throttle', async rules => {
   const { state } = tripLane(SHIPS.large.modules);
   const { match } = state;
   const store = new MemoryStore();
