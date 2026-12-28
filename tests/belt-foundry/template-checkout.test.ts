@@ -46,7 +46,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe.each(['warp', 'colony'] as const)('%s examples in a fresh match', mode => {
   it('checks the connected launch core, stock, starter quotes and the nominal stats on every card', () => {
     const { v, id } = begin(mode);
-    expect(v.me.cash).toBe(60000);
+    expect(v.me.cash).toBe(100_000);
     expect(v.project).toMatchObject({ prices: mode === 'warp' ? PRICES : COLONY_PRICES, recipes: RECIPE_LIST });
     const html = exampleCards(mode);
     for (const { key, pieces } of examplesFor(mode)) {

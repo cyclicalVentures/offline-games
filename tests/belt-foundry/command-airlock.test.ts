@@ -160,7 +160,8 @@ it('keeps people out of Command even when the normal door is lost after a boardi
 it('uses fast normal traffic first, brings the missing repair steel from the depot, and switches back immediately', () => {
   const { s, h } = dock('warp');
   const ship = h.id, [lock] = planOf(h).airlocks, [command] = planOf(h).commands;
-  send(s, { type: 'unload', station: 0, loads: [{ ship, goods: { steel: 80 } }] });
+  const steel = cargoOf(h)[GOODS.indexOf('steel')];
+  send(s, { type: 'unload', station: 0, loads: [{ ship, goods: { steel } }] });
   const bots = s.corps[0].bots;
   const exits: number[] = [];
   for (let t = 0; t < 1800 && (s.corps[0].transfers.length || bots.some(b => b.at.on !== 'hull')); ++t) {
@@ -173,7 +174,7 @@ it('uses fast normal traffic first, brings the missing repair steel from the dep
   expect(exits.length).toBeGreaterThan(10);
   expect(exits[1] - exits[0]).toBeLessThan(50);
   expect(h.commandReady).toBeUndefined();
-  expect(s.accounts[0].stock[0][GOODS.indexOf('steel')]).toBe(80);
+  expect(s.accounts[0].stock[0][GOODS.indexOf('steel')]).toBe(steel);
   hurt(s, h, lock, 85, partCentre(h, lock));
   expect(sound(lock)).toBe(false);
   let carried = false;
@@ -184,7 +185,7 @@ it('uses fast normal traffic first, brings the missing repair steel from the dep
   }
   expect(carried).toBe(true);
   expect(lock.hp).toBe(defOf(lock).integrity);
-  expect(s.accounts[0].stock[0][GOODS.indexOf('steel')]).toBe(77);
+  expect(s.accounts[0].stock[0][GOODS.indexOf('steel')]).toBe(steel - 3);
   expect(own(s, h).emergency).toBeUndefined();
   expect(command.energy).toBeGreaterThan(0);
   check(s);

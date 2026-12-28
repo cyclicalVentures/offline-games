@@ -26,6 +26,7 @@ describe('Colony cash deadline', () => {
     const state = newMatch({ players, seed: 7, match: 'scores', mode: 'colony', minutes: 30 });
     const colony = state.colony!;
     state.accounts[0].cash = state.accounts[2].cash = 60123;
+    state.accounts[1].cash = 60000;
     state.accounts[0].cashHeld = 60000;
     state.accounts[3].cash = 77700;
     state.corps[3].conceded = true;

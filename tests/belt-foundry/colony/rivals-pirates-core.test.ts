@@ -65,10 +65,11 @@ describe('the seat of the pirates', () => {
     const state = soon();
     // Such a match has no seat for them at all. All that matters here is that nobody finds one.
     const seat = pirates(state).seat;
+    const initial = state.hulls.map(h => h.id);
     delete pirates(state).raider;
     pass(state, 40);
     expect(state.hulls.filter((h) => h.owner === seat)).toEqual([]);
-    expect(state.hulls).toHaveLength(2);
+    expect(state.hulls.map(h => h.id)).toEqual(initial);
   });
 });
 

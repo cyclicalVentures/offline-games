@@ -208,9 +208,9 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     expect(room()).toBe(before - 20);
     check();
     until(() => !corp.transfers.length);
-    expect(cargo().stock.steel).toBe(100);
+    expect(cargo().stock.steel).toBe(68 + 20);
     expect(me.stock[0][STEEL]).toBe(me.held[0][STEEL]);
-    expect(me.cash).toBe(60000);
+    expect(me.cash).toBe(100_000);
     check();
   });
 
@@ -219,13 +219,13 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     send(bid(12, 500), 1);
     const start = me.cash, other = buyer.cash;
     send(sell(id));
-    expect(cargo()).toMatchObject({ stock: { steel: 80 }, held: { steel: 12 } });
+    expect(cargo()).toMatchObject({ stock: { steel: 68 }, held: { steel: 12 } });
     expect(me.stock[0][STEEL]).toBe(0);
     expect(view().me.depot.incoming).toBe(12);
     expect(view().me.orders).toEqual({});
     expect(viewFor(state, 1).me.transfers).toEqual({});
-    expect(perform(state, 0, sell(id, 69))).toMatchObject({ code: 'noCargo' });
-    expect(perform(state, 0, { type: 'jettison', ship: id, goods: { steel: 69 } })).toMatchObject({ code: 'noCargo' });
+    expect(perform(state, 0, sell(id, 57))).toMatchObject({ code: 'noCargo' });
+    expect(perform(state, 0, { type: 'jettison', ship: id, goods: { steel: 57 } })).toMatchObject({ code: 'noCargo' });
     check();
     until(() => corp.bots.some((b) => b.n && b.job?.transfer));
     expect(view().me.depot.incoming).toBe(12);
@@ -236,7 +236,7 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     until(() => !!me.closed.length);
     expect(me.closed).toMatchObject([{ kind: 'market', placed: state.tick, state: 'cancelled', filled: 7, cash: 2450 }]);
     expect([me.cash, buyer.cash, buyer.cashHeld]).toEqual([start + 2450, other - 2450, 0]);
-    expect([cargo().stock.steel, me.stock[0][STEEL], me.held[0][STEEL], buyer.stock[0][STEEL]]).toEqual([68, 5, 0, 7]);
+    expect([cargo().stock.steel, me.stock[0][STEEL], me.held[0][STEEL], buyer.stock[0][STEEL]]).toEqual([56, 5, 0, 7]);
     expect(corp.transfers).toEqual([]);
     expect(me.nextOrder).toBe(2);
     check();
@@ -270,18 +270,18 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
   it('cancels before pickup or after some loads land, without taking goods back from a bot in flight', () => {
     const { state, id, corp, me, cargo, send, until, check } = scene(mode);
     const start = me.cash;
-    send(sell(id, 80));
+    send(sell(id, 68));
     send({ type: 'cancelTransfer', transfer: 1 });
     expect(cargo().held).toEqual({});
     expect(freeSpace(state, 0)).toBe(me.capacity);
-    send(sell(id, 80));
+    send(sell(id, 68));
     until(() => !!me.stock[0][STEEL] && corp.bots.some((b) => b.job?.transfer && b.n));
     const due = me.stock[0][STEEL] + corp.bots.reduce((n, b) => n + (b.job?.transfer ? b.n : 0), 0);
     send({ type: 'cancelTransfer', transfer: 2 });
     expect(perform(state, 0, { type: 'cancelTransfer', transfer: 2 })).toMatchObject({ code: 'noTransfer' });
     expect(me.held[0][STEEL]).toBe(0);
     until(() => me.stock[0][STEEL] === due);
-    expect((cargo().stock.steel ?? 0) + due).toBe(80);
+    expect((cargo().stock.steel ?? 0) + due).toBe(68);
     expect([me.cash, me.nextOrder]).toEqual([start, 1]);
     expect(viewFor(state, 0).volumes!.market).toEqual({});
     check();
@@ -341,7 +341,7 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     expect(perform(state, 0, bid(1, 5))).toMatchObject({ code: 'depotFull' });
     check();
     until(() => !corp.transfers.length);
-    expect(cargo().stock).toEqual({ steel: 80, wire: 12, polymer: 7, wafer: 8 });
+    expect(cargo().stock).toEqual({ steel: 68, wire: 6, polymer: 7, wafer: 8 });
     expect([me.stock[0][indexOf.wire], me.stock[0][indexOf.polymer]]).toEqual([12, 3]);
     check();
   });

@@ -78,7 +78,7 @@ const holdings = ({ state }: Authority) => ({
 });
 
 describe('a phone that closes in the middle of a purchase', () => {
-  const once = { cash: 400, trusses: 2, paid: 60_600, volume: 2 };
+  const once = { cash: 400, trusses: 2, paid: 100_600, volume: 2 };
 
   it('after the commit but before the receipt: one fill and the same receipt on retry', async () => {
     const { store, authority } = await shop();
@@ -121,7 +121,7 @@ describe('a phone that closes in the middle of a purchase', () => {
 
     store.before = null;
     const back = await Authority.restore(store, 'replay');
-    expect(holdings(back)).toEqual({ cash: 1000, trusses: 0, paid: 60_000, volume: 0 });
+    expect(holdings(back)).toEqual({ cash: 1000, trusses: 0, paid: 100_000, volume: 0 });
     const answer = back.submit(0, envelope(1, buy));
     await back.flush();
     expect(await answer).toMatchObject({ ok: true, made: { filled: 2, cash: 600 } });
