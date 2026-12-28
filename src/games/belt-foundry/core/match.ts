@@ -76,12 +76,13 @@ import { makeWorld, nextArrival } from './world';
 // Older hosts do not know the Small Bot Bay, including in fallen ship reports.
 // Earlier hosts cannot advance ship-wide production orders.
 // Older hosts would route a three-exchange game's two arrival streams to only the first two depots.
-export const SCHEMA = 25;
+// Older hosts cannot debit NIUs or enforce job slots.
+export const SCHEMA = 26;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25];
 
 export interface Setup {
   match: string;

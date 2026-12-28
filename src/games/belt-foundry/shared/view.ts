@@ -215,6 +215,7 @@ export interface RivalModuleView {
 }
 
 export interface ProductionView {
+  job?: number;
   id: number;
   good: FabGood;
   kind: 'make' | 'maintain';
@@ -252,6 +253,7 @@ export interface OwnShipView extends ShipBase {
   collect: boolean;
   privateStock?: true;
   production?: ProductionView[];
+  automation?: import('./automation').AutomationView;
   /** Host forecast for the committed plan, including intermediate ingredients. */
   materials?: {
     needed: Stock;
@@ -361,6 +363,8 @@ export interface EnergyView {
 }
 
 export interface OwnModuleView {
+  /** Present only on an installed Automation Core. */
+  automationPowered?: boolean;
   type: ModuleType;
   x: number;
   y: number;
@@ -382,7 +386,7 @@ export interface OwnModuleView {
   output?: Stock;
   fab?: {
     auto?: boolean;
-    work?: { order: number; manual: FabGood | null; limit: number | null };
+    work?: { order: number; job?: number; manual: FabGood | null; limit: number | null };
     queue?: { site: ShipId; manual: FabGood | null; limit: number | null; paused: boolean };
     good: FabGood | null;
     /** What it is set up for, or is being set up for. It keeps that without a recipe too. See `changeTime`. */

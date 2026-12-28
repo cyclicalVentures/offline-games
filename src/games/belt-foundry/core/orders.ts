@@ -188,6 +188,9 @@ function apply(state: State, seat: number, command: Command): Answer {
       }
       return done;
     }
+    case 'automate':
+    case 'automationJob':
+      return no('unsupported');
     case 'produce':
     case 'productionOrder':
     case 'setFabAuto': {
