@@ -127,12 +127,6 @@
   text-align: left;
   line-height: 1.15;
 }
-.bf .console .hud:has(.manifest) {
-  container: flight / inline-size;
-}
-.bf .console .hud:has(.manifest) .vessel {
-  min-width: 82px;
-}
 .bf .console .manifest > span {
   display: grid;
   gap: 1px;
@@ -180,7 +174,10 @@
   }
 }
 @container flight (max-width: 745px) {
-  .bf .console .hud:has(.manifest) :is(.manifest .bf-icon, .link-state, .new-ship) {
+  .bf .console .hud .manifest {
+    padding-inline: 3px;
+  }
+  .bf .console .hud:has(.manifest) :is(.manifest .bf-icon, .link-state) {
     display: none;
   }
 }
@@ -202,9 +199,6 @@
 @container flight (max-width: 555px) {
   .bf .console .hud:has(.manifest) :is([data-do='hold'], [data-do='race']) svg {
     display: none;
-  }
-  .bf .console .hud:has(.manifest) .vessel {
-    min-width: 44px;
   }
 }
 

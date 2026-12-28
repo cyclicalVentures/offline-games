@@ -1538,8 +1538,11 @@ export class Bridge {
         this.scene.cam.center = { x: s.x, y: s.y };
         this.scene.cam.scale = (Math.min(this.scene.cam.wide, this.scene.cam.high) * 0.43) / BOT_RANGE;
       } else this.choose(ship);
-    } else if (key === 'choose') this.choose(+arg);
-    else if (key === 'collapse') this.collapsed = !this.collapsed;
+    } else if (key === 'choose' || key === 'switchShip') {
+      // A finger still held on the map must not send its order to the new ship.
+      this.pointers.cancel();
+      this.choose(+arg);
+    } else if (key === 'collapse') this.collapsed = !this.collapsed;
     else if (key === 'notice') {
       const a = v.feed[+arg];
       if (!a) return;
@@ -1948,11 +1951,11 @@ export class Bridge {
       case 'ships':
         return {
           title: 'Your ships',
-          body: owned(v)
+          body: this.shipList()
             .map((o) =>
               button(
                 'choose:' + o.id,
-                o.s.name + ' · ' + words(o.s.activity),
+                o.label + ' · ' + words(o.s.activity),
                 'focus',
                 o.id === id ? 'active' : '',
               ),
@@ -2135,6 +2138,25 @@ export class Bridge {
         }
     }
   }
+  /** Two builds from one design can share a name. Keep the same short label in both selectors. */
+  private shipList() {
+    const ships = owned(this.view);
+    const counts = new Map<string, number>();
+    for (const { s } of ships) counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
+    return ships.map(({ id, s }) => ({ id, s, label: counts.get(s.name)! > 1 ? '#' + id + ' ' + s.name : s.name }));
+  }
+  /** The selected hull opens the full list, even if the other names overflow. */
+  private fleet() {
+    const ships = this.shipList();
+    const name = esc(ships.find(({ id }) => id === this.id)!.label);
+    const current = `<button class="vessel active" data-do="ships" aria-current="true" aria-label="${name} · Your ships">${icon('ship')}<span class="cut">${name}</span>${icon('next')}</button>`;
+    if (ships.length === 1) return current;
+    const peers = ships.filter(({ id }) => id !== this.id).map(({ id, label }) => {
+      const text = esc(label);
+      return `<button data-do="switchShip:${id}" title="${text}" aria-label="Switch to ${text}"><span class="cut">${text}</span></button>`;
+    });
+    return `<div class="fleet" role="group" aria-label="Your ships">${current}<div class="ship-tabs">${peers.join('')}</div></div>`;
+  }
   private hud(s?: OwnShipView) {
     const v = this.view,
       corp = v.corps[v.seat],
@@ -2152,7 +2174,7 @@ export class Bridge {
       return `${menu}
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
     return `${menu}
-      ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
+      ${s ? this.fleet() : ''}
       ${s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${v.colony && s ? passengerHud(s) : ''}
