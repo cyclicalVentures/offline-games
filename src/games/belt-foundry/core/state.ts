@@ -25,6 +25,7 @@ import type { Air, ColonyState, Rooming } from './colony/state';
 import type { Talk } from './hearsay';
 import type { Streams } from './random';
 import type { Tally } from './tally';
+import type { VolumeLedger } from './volume';
 
 /** Only Authority.restore can step a schema 15 state, to finish the journal
  * written before shared pickups and production queues were introduced. */
@@ -64,6 +65,7 @@ export interface State {
   /** Rich rocks still to drift in. Never sent to anyone. */
   arrivals: Arrival[];
   books: Book[];
+  volumes?: VolumeLedger;
   /** Time priority for the next order on any book. */
   sequence: number;
   contracts: Contract[];

@@ -1,6 +1,7 @@
 import {
   CREDIT,
   TICK_RATE,
+  VOLUME_TICKS,
   GOODS,
   GOOD_INFO,
   MODULES,
@@ -16,7 +17,7 @@ import {
   type Stock,
   type BookView,
 } from '../shared';
-import { clock } from './icons';
+import { clock, fmt } from './icons';
 import type { Print } from './chart';
 export const botText = (s: string) => s.replace(/robots?/gi, (word) => word.slice(2));
 /** Narrow inventory and builder labels. The info sheet always gets the full name. */
@@ -69,6 +70,11 @@ export function oneBook(book: BookView): BookView {
   const sum = (all: number[]) => [all.reduce((a, b) => a + b, 0)];
   return { ...book, bids: side(book.bids, -1), asks: side(book.asks, 1), depth: { bids: sum(book.depth.bids), asks: sum(book.depth.asks) } };
 }
+export function volumeText(n: number | undefined, tick: number) {
+  if (n === undefined) return '15 min volume unavailable';
+  return fmt(n) + (n === 1 ? ' unit' : ' units') + (tick < VOLUME_TICKS ? ' since start' : ' in 15 min');
+}
+
 function instrument(id: Good, view: View, icon: number) {
   const book = oneBook(view.market[id]);
   const levels = (rows: BookView['asks']) => rows.map(([p, n]): [number, number] => [p / CREDIT, n]);
@@ -78,6 +84,8 @@ function instrument(id: Good, view: View, icon: number) {
     label: GOOD_INFO[id].name,
     icon,
     book,
+    tick: view.tick,
+    traded: view.volumes ? view.volumes.market[id] ?? 0 : undefined,
     ...(view.colony && {
       outsideBids: Object.values(view.news)
         .filter((c) => c.good === id && (c.state === 'announced' || c.state === 'open') && c.filled < c.qty)

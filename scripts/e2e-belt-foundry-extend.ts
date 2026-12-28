@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import type { Plugin } from 'vite';
-import { EXTRA_MINUTES } from '../src/games/belt-foundry/shared';
+import { EXTRA_MINUTES, GOODS, VOLUME_TICKS } from '../src/games/belt-foundry/shared';
 import { problems } from '../src/games/belt-foundry/core/audit';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { NAMES, comeBack, home, joinLobby, key, openBelt, phones, tap, watch } from './belt-foundry-party';
@@ -59,6 +59,8 @@ try {
   await openBelt(host, 'host');
   await openBelt(guest, 'guest');
   await both(watch);
+  // Wait for the guest to join before tapping a mode in the host's redrawn lobby.
+  await host.locator('.bf', { hasText: 'Waiting for ' + NAMES[1] + '.' }).waitFor();
   await tap(host, 'mode:colony');
   await tap(host, 'minutes:30');
   await tap(host, 'rivals:0');
@@ -97,6 +99,15 @@ try {
   assert.equal(asked.ok, false, 'the host does not take that order from a guest either');
   await pictures('over');
   const final = await count();
+  // This accelerated match ends before the first rolling cutoff. The
+  // independent all-time book totals must match for every good and seat.
+  assert(final.tick < VOLUME_TICKS);
+  for (const volumes of await both(p => p.evaluate(() => window.beltTable.view.volumes))) {
+    assert.deepEqual(volumes, final.volumes!.totals);
+    assert((volumes!.market.iron ?? 0) >= 5);
+    GOODS.forEach((g, i) => assert.equal(volumes!.market[g] ?? 0, final.books[i].volume));
+  }
+  good('both phones counted each exchange fill once, including the guest purchase');
   await both(p => tap(p, 'startingMap'));
   for (const opening of await both(p => p.evaluate(() => window.beltTable.view.report?.startingMap)))
     assert.deepEqual(opening, final.startingMap);
@@ -125,6 +136,8 @@ try {
   const back = await until('Both should play again', (a) => a.every((s) => !s.pause && s.tick > more[0].tick + 20));
   assert.deepEqual(back[0].clock, back[1].clock);
   assert.equal(back[1].match, first[0].match);
+  const after = await guest.evaluate(() => window.beltTable.view.volumes);
+  assert((after?.market.iron ?? 0) >= final.volumes!.totals.market.iron!);
   await count();
   good('the guest came back to the same match with the same clock');
   assert.deepEqual(errors, []);

@@ -1,6 +1,6 @@
 import type { OrderKind, Priority, Side, Stance } from './commands';
 import type { ColonyView, LifeView, LivingView } from './colony';
-import type { FabGood, Good, Stock, Tier } from './goods';
+import type { FabGood, Good, Stock, Tier, TradeVolume } from './goods';
 import type { Cell, Handling, Placed } from './layout';
 import type { GameMode } from './mode';
 import type { ModuleType, ProjectModule } from './modules';
@@ -49,6 +49,9 @@ export interface View {
   /** Rival bots aboard or near ships in sight. What they carry and why stays private. */
   others: Record<BotId, OtherBotView>;
   market: Record<Good, BookView>;
+  /** Last 15 game minutes, or the match so far. Missing means incomplete
+   * history or an older host. Within a recorded interval, missing goods are zero. */
+  volumes?: TradeVolume;
   news: Record<number, ContractView>;
   /**
    * Freighters that carry bought goods from one station to the other, by the numbers of the stations. They belong to

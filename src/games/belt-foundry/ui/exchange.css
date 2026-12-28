@@ -55,7 +55,22 @@
 .bf .stockhead span:first-child {
   text-align: left;
 }
+.bf .listing .trade-volume {
+  display: grid;
+  justify-items: end;
+  color: var(--sky);
+  font-variant-numeric: tabular-nums;
+}
+.bf .last-trade {
+  text-align: right;
+  font-size: var(--size-meta);
+}
+.bf .last-trade b {
+  display: block;
+  color: var(--sky);
+}
 .bf .listing .spark {
+  max-height: 16px;
   width: 100%;
   max-width: 78px;
   justify-self: end;

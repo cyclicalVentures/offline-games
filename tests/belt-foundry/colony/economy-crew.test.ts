@@ -82,6 +82,8 @@ describe('real bots sell at the colony', () => {
     expect(state.ledger.stations[state.colony!.station].brought[g.carbon]).toBe(20);
     expect(dealingsOf(state, state.colony!, 0)).toMatchObject({ earned: note.price });
     expect(dealingsOf(state, state.colony!, 0).sold[g.carbon]).toBe(20);
+    expect(viewFor(state, 0).volumes!.colonyBuys).toEqual({ carbon: 20 });
+    expect(viewFor(state, 0).volumes!.colonySells).toEqual({});
     expect(aboard(ship, 'carbon') + inHands(state, 0, 'carbon')).toBeLessThanOrEqual(had.goods - 20);
     expect(state.corps[0].tally!.sold[g.carbon]).toBe(20);
     expect(state.corps[0].tally!.earned[g.carbon]).toBe(note.price);
@@ -144,6 +146,8 @@ describe('real bots sell at the colony', () => {
     const sold = [0, 1].map((seat) => dealingsOf(state, state.colony!, seat).sold[g.stellium]);
     expect(Math.min(...sold)).toBeGreaterThan(0);
     expect(state.ledger.stations[state.colony!.station].brought[g.stellium]).toBe(sold[0] + sold[1]);
+    expect(viewFor(state, 1).volumes!.colonyBuys.stellium).toBe(sold[0] + sold[1]);
+    expect(viewFor(state, 1).volumes).toEqual(viewFor(state, 0).volumes);
     expect(cashIn(state)).toBe(all);
   });
 });
@@ -166,6 +170,8 @@ describe('real bots buy at the colony', () => {
     const mine = dealingsOf(state, state.colony!, 0);
     expect(least).toBeGreaterThanOrEqual(0);
     expect(mine.bought[g.cultures]).toBeGreaterThan(0);
+    expect(viewFor(state, 0).volumes!.colonySells.cultures).toBe(mine.bought[g.cultures]);
+    expect(viewFor(state, 0).volumes!.colonyBuys).toEqual({});
     expect(mine.bought[g.cultures]).toBeLessThan(50);
     expect(mine.paid).toBe(state.corps[0].tally!.paid[g.cultures]);
     expect(state.accounts[0].cash).toBe(cash - mine.paid);
@@ -225,6 +231,9 @@ describe('a deal that does not go as planned', () => {
     expect(perform(state, 0, { type: 'cancelTransfer', transfer: state.corps[0].transfers[0].id })).toMatchObject({ ok: true });
     until(state, () => !inHands(state, 0, 'stellium'));
     expect([sold[g.stellium], state.accounts[0].cash]).toEqual([n, cash]);
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(60);
+    expect(viewFor(state, 0).volumes!.colonyBuys).toEqual({ stellium: n });
     expect(all(state)).toBe(before);
   });
   it('ends when the ship flies off, with every unit in one place', () => {

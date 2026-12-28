@@ -82,6 +82,7 @@ import { eyesOf } from './sight';
 import { discoveredRegions } from './starting-map';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, statusOf } from './status';
+import { publicVolume } from './volume';
 import { reportOf } from './tally';
 import type { Bot, Corp, Find, Hull, Order, Part, Position, Rock, Spot, State } from './state';
 
@@ -96,6 +97,7 @@ export function viewFor(state: State, seat: number): View {
   const corp = state.corps[seat];
   const { world } = state;
   const regions = discoveredRegions(state, corp);
+  const volumes = publicVolume(state);
   const claims = claimsFor(state, corp);
   const saved = reservedFor(state, corp, claims);
   const materials = new Materials(state, corp, claims, saved);
@@ -183,6 +185,7 @@ export function viewFor(state: State, seat: number): View {
     piles,
     bots: Object.fromEntries(corp.bots.map((b) => [b.id, botView(state, b)])),
     others: others(state, corp, sees),
+    ...(volumes && { volumes }),
     market: Object.fromEntries(GOODS.map((good, g) => [good, book(state, g)])) as Record<Good, BookView>,
     news,
     ...(freighters.length && { freighters: Object.fromEntries(freighters) }),

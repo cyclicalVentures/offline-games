@@ -59,6 +59,7 @@ import type { Hull, Ledger, Spot, State, World } from './state';
 import { put } from './store';
 import { countGift, noLots, startTallies } from './tally';
 import { contractFor, traderAccounts } from './traders';
+import { newVolumes } from './volume';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
@@ -101,6 +102,9 @@ export function upgrade(state: State) {
   // older hosts. Absent fields mean sharing on, manual recipes and existing
   // jobs unchanged. Never recreate a pickup or reassign a carried load here.
   if (state.startingMap) freezeMap(state.startingMap);
+  // The last 20 prints and minute candles cannot recover a partial minute.
+  // Also restart coverage after playing on a version that did not track it.
+  if (state.volumes?.through !== state.tick) state.volumes = newVolumes(state.tick);
   state.schema = SCHEMA;
 }
 /** It had one depot, which is its only station now. */
@@ -233,6 +237,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     nextPile: 1,
     arrivals: [],
     books: newBooks(!!colony),
+    volumes: newVolumes(),
     sequence: 1,
     contracts: [],
     freight: { next: 1, trips: [] },

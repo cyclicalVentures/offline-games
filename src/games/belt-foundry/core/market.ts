@@ -4,6 +4,7 @@ import { claimsOf } from './claims';
 import { send, underWay } from './freight';
 import { hear } from './hearsay';
 import { notify } from './notices';
+import { recordVolume } from './volume';
 import { countTrade } from './tally';
 import type { Account, Book, Order, State } from './state';
 
@@ -222,6 +223,7 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
     if (!n) return 'budget';
     fill(state, order, resting, n, price);
     fill(state, resting, order, n, price);
+    recordVolume(state, 'market', order.good, n);
     record(state, book, order.side, order.side === 'buy' ? resting.station : order.station, n, price);
     if (order.side === 'buy') hear(state, order.good, order.owner, resting.owner, n, price);
     else hear(state, order.good, resting.owner, order.owner, n, price);

@@ -1,4 +1,5 @@
 import { clamp, wantedBy, type PriceTier, type Side } from '../../../shared';
+import { recordVolume } from '../../volume';
 import type { Book } from '../../state';
 import type { Town } from '../town-state';
 import { cashOf, giveOut, pay, stockOf, takeIn, type Here } from './accounts';
@@ -100,6 +101,7 @@ export function trade(here: Here, offer: Offer): { n: number; cash: number } {
   }
   const { deals } = here.state.accounts[town.account];
   if (deals) deals[side === 'sell' ? 'bought' : 'sold'][good] += n;
+  recordVolume(here.state, side === 'sell' ? 'colonyBuys' : 'colonySells', good, n);
   town.now.units[good] = (town.now.units[good] ?? 0) + n;
   return { n, cash };
 }

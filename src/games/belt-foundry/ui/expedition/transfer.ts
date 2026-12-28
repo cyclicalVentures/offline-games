@@ -8,7 +8,7 @@ import { button, esc, fmt, icon } from '../icons';
 import { pick } from '../picker';
 import { depotAt, stationName, stationNear } from '../station';
 import { stepper, tabs } from '../widgets';
-import { credits, directTrip, estimate, fares, levels, passengerEstimate, quoteTime, settlement } from './offers';
+import { colonyVolume, credits, directTrip, estimate, fares, levels, passengerEstimate, quoteTime, settlement } from './offers';
 import { passengers, quality } from './passengers';
 
 type Tab = 'goods' | 'passengers' | 'colony';
@@ -228,7 +228,9 @@ export class TransferPlan {
       body: `<div class="line haul-way">${tabs('direction', town ? { send: 'Sell', receive: 'Buy' } : { send: 'Send', receive: 'Receive' }, receive ? 'receive' : 'send')}
         ${!town && !receive && this.station !== undefined ? button('bulk:' + this.station, 'Bulk', 'cargo') : ''}</div>
         ${options.length ? pick('transferGood', 'Goods', options, good) : !s.crew.bots ? '<p>No bots aboard.</p>' :
-          town ? '' : '<p>No free goods fit at this destination.</p>'}${max ? amount(n, max) : ''}
+          town ? '' : '<p>No free goods fit at this destination.</p>'}
+        ${town && options.length ? `<small class="deal-volume">Colony ${receive ? 'sells' : 'buys'} · ${colonyVolume(v, !receive, good)}</small>` : ''}
+        ${max ? amount(n, max) : ''}
         ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}${note}`,
       action: max ? `${action} ${fmt(n)} ${GOOD_INFO[good].name}${value}` : 'No cargo selected',
     };

@@ -263,6 +263,7 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     check();
     send({ type: 'cancelOrder', order: 1 });
     expect(freeGoods(state, 0, 0, STEEL)).toBe(44);
+    expect(viewFor(state, 0).volumes!.market).toEqual({ steel: 4 });
     check();
   });
 
@@ -282,6 +283,7 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     until(() => me.stock[0][STEEL] === due);
     expect((cargo().stock.steel ?? 0) + due).toBe(80);
     expect([me.cash, me.nextOrder]).toEqual([start, 1]);
+    expect(viewFor(state, 0).volumes!.market).toEqual({});
     check();
   });
 

@@ -34,6 +34,15 @@ export type FabGood = (typeof FABRICATED)[number];
 /** Whole units of each good. A missing good is zero. */
 export type Stock = Partial<Record<Good, number>>;
 
+/** Executed units only. The market combines all exchanges. Colony trades
+ * are separate, named from the colony's point of view. */
+export const VOLUME_TICKS = 15 * 60 * TICK_RATE;
+export interface TradeVolume {
+  market: Stock;
+  colonyBuys: Stock;
+  colonySells: Stock;
+}
+
 /** Which fabricator a recipe needs at least. Higher ones run every lower recipe too. */
 export type Tier = 1 | 2 | 3;
 

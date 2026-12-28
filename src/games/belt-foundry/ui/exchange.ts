@@ -7,8 +7,8 @@ import { preview, type Instrument, cents } from './presentation';
 
 import { badge, stockKinds } from './atlas';
 import { stationName, type Stop } from './station';
-import { exchanges, quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, TICK_RATE, type Command, type OrderView, type View } from '../shared';
-import { words, displayTime } from './presentation';
+import { VOLUME_TICKS, exchanges, quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, TICK_RATE, type Command, type OrderView, type View } from '../shared';
+import { words, displayTime, volumeText } from './presentation';
 export const good = (item: Instrument) => badge(item.id);
 
 /** An announcement is public but cannot be filled until its order actually opens. */
@@ -207,8 +207,8 @@ export class Exchange {
       <div class="more-depth">${button('resource:' + item.id, 'What it is and how to make it', 'info')}</div>`;
   }
   history(item: Instrument) {
-    const volume = item.book.volume;
-    return `<div class="row">${item.history.length ? 'Minute candles' : 'Recent trades'} <span>${fmt(volume)} units traded</span></div>${chart(item.tape, item.history)}
+    const lifetime = item.tick >= VOLUME_TICKS || item.traded === undefined ? fmt(item.book.volume) + ' units total' : '';
+    return `<div class="row">${item.history.length ? 'Minute candles' : 'Recent trades'} <span>${lifetime}</span></div>${chart(item.tape, item.history)}
     <div class="row"><small>Time</small><small>Price</small><small>Units</small></div>
     ${item.tape
       .slice(-20)
@@ -410,17 +410,18 @@ export class Exchange {
     const hint = !first && item.ownBid ? 'Your bid is first' : near ? near + ' in range' : !ready && far ? 'Out of range' : '';
     return `<section class="exchange ${this.focus ? 'focused' : ''} ${ticket ? 'trading' : ''}" data-key="trade">
     <section class="listing"><div class="row"><h2>Market</h2>${button('portfolio', 'Your account', 'cargo')}</div>
-    <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span>Trades</span></div>
+    <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span aria-label="Units traded in the last 15 game minutes">Vol. 15m</span></div>
     <div class="scroll">${items
       .map(
         (i) => `<button class="instrument ${i.id === item.id ? 'active' : ''}" data-do="good:${esc(i.id)}">
     <span class="line">${good(i)}<span class="cut">${esc(i.label)}</span></span>
-    <span>${i.stock} <small>· ${i.locked}</small></span><span class="mint">${quote(i.bids[0]?.[0])}</span><span class="coral">${quote(i.asks[0]?.[0])}</span>${spark(i.tape)}</button>`,
+    <span>${i.stock} <small>· ${i.locked}</small></span><span class="mint">${quote(i.bids[0]?.[0])}</span><span class="coral">${quote(i.asks[0]?.[0])}</span>
+    <span class="trade-volume" aria-label="${volumeText(i.traded, i.tick)}">${i.traded === undefined ? '—' : fmt(i.traded)}${i.tape.length >= 2 ? spark(i.tape) : ''}</span></button>`,
       )
       .join('')}</div></section>
     <section class="detail" data-key="${esc(item.id)}"><div class="row trade-head">
     <div class="line">${ticket ? '' : '<span class="list-back">' + tool('list', 'All resources', 'back') + '</span>'}${good(item)}<h3>${esc(item.label)}</h3></div>
-    ${ticket && !this.review ? this.ticketOptions() : '<small>Last ' + (last ? fmt(last[1]) + ' · ' + clock(last[0]) : '—') + '</small>'}</div>
+    ${ticket && !this.review ? this.ticketOptions() : `<span class="last-trade"><small>Last ${last ? fmt(last[1]) + ' · ' + clock(last[0]) : '—'}</small><b>${volumeText(item.traded, item.tick)}</b></span>`}</div>
     ${ticket ? '' : tabs('market', { book: 'Depth', chart: 'Trades', orders: 'My orders' }, this.tab)}
     <div class="scroll stack" data-key="${this.tab + this.review}">${this.tab === 'ticket' ? this.ticket(item, cash, space, stops) : this.tab === 'chart' ? this.history(item) : this.tab === 'orders' ? account : this.depth(item)}</div>
     ${this.tab === 'ticket' ? this.ticketActions(item, cash, space, pending, stops) : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}<button class="sell-quote" data-do="side:sell">Sell · ${quote(first && first[0] / CREDIT)}${hint ? '<small>' + hint + '</small>' : ''}</button></div>`}</section></section>`;

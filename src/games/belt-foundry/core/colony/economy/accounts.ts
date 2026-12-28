@@ -4,7 +4,7 @@ import type { Bill } from './numbers';
 
 /** The colony in its match: whose money it is, and where its goods lie. */
 export interface Here {
-  state: Pick<State, 'tick' | 'accounts' | 'ledger'>;
+  state: Pick<State, 'tick' | 'accounts' | 'ledger' | 'volumes'>;
   town: Town;
   /** Its place in `world.stations`. */
   station: number;

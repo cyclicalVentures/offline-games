@@ -258,6 +258,18 @@
 .bf .manifest-pane .tabs {
   background: #0a1a28;
 }
+.bf .town-offer > span {
+  flex-shrink: 0;
+  max-width: 54%;
+}
+.bf .manifest-pane .deal-volume,
+.bf .town-offer > span small {
+  display: block;
+  color: var(--sky);
+}
+.bf .town-offer > b {
+  text-align: right;
+}
 .bf .town-stock {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -285,6 +297,12 @@
   }
   .bf .manifest-pane > .scroll {
     gap: 6px;
+  }
+}
+@media (max-height: 355px) {
+  .bf .manifest-pane > .scroll:has(.deal-volume) {
+    gap: 3px;
+    padding-block: 2px;
   }
 }
 @media (max-width: 620px) {

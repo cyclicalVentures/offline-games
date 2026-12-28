@@ -21,6 +21,7 @@ import { countPosts, operating } from './staff';
 import { replaying34 } from './state';
 import type { State } from './state';
 import { runTraders } from './traders';
+import { ageVolumes } from './volume';
 import { runWorld } from './world';
 
 /** Moves the whole match on by one tick. */
@@ -36,6 +37,7 @@ export function replayStep35(state: State) {
 function advance(state: State, replay35: boolean) {
   if (state.result) return;
   state.tick++;
+  ageVolumes(state);
   countPosts(state);
   forget(state);
   runWorld(state);
