@@ -39,7 +39,7 @@ try {
   await p.locator('.drawing canvas').waitFor();
   const original = await pieces(p);
   // Use an exposed corridor on either starter layout.
-  const cells = [[-5, -3], [-5, 3], [0, -1], [0, 1], [1, -1], [1, 1]];
+  const cells = [[-1, 1], [-2, 1], [-5, -3], [-5, 3], [0, -1], [0, 1], [1, -1], [1, 1]];
   const site = cells.find(([x, y]) => !inspect([...original, { type: 'corridor', x, y, rot: 0 }]).issues.length);
   assert(site);
   await reveal(p, 'category:Structure');

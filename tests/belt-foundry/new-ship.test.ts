@@ -86,8 +86,10 @@ describe('a new ship beside one that has everything for it', () => {
 });
 
 describe.each(['warp', 'colony'] as const)('%s exterior work on a new foundation', (mode) => {
+  // Fast construction smoke: run just this test in both modes with -t 'delivers at the planned room'.
   it('delivers at the planned room before there is an airlock without entering Command', () => {
     const { state, fresh } = lay(BOW, 36, 0, mode);
+    const started = state.tick;
     let hatch = false;
     while (state.tick < 900 && !fresh.parts.some((p) => p.type === 'airlock')) {
       step(state);
@@ -98,6 +100,11 @@ describe.each(['warp', 'colony'] as const)('%s exterior work on a new foundation
     expect(portsOf(fresh, state).map((p) => p.part.type)).toContain('airlock');
     expect(build(state, () => !fresh.ghosts.length)).toBe(true);
     expect(fresh.foundation).toBe(false);
+    // Same 36-cell site on signed 0.22.21 (cd8582a). Catch another queue
+    // slowdown before it reaches the old 4,000-tick limit. Allow one hatch cycle.
+    const released = mode === 'warp' ? 1635 : 1636;
+    const elapsed = state.tick - started;
+    expect(elapsed, `${mode} foundation took ${elapsed} ticks vs ${released} on .21`).toBeLessThanOrEqual(released + 50);
   });
 
   it('replays the 22.45 queue, then uses exterior deliveries after the last recorded tick', async () => {
