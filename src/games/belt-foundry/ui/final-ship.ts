@@ -1,9 +1,10 @@
 import { boundsOf, type View } from '../shared';
 import { frost } from './atlas';
 import { room, surface } from './cutaway';
-import { Camera, bindSurface, clamp } from './gestures';
+import { Camera, clamp } from './gestures';
 import { doors, rim, skinFor, underbody } from './hull-skin';
 import { button, esc, tool } from './icons';
+import { openReport } from './report-view';
 import { displayTime } from './presentation';
 
 /** The report survives an offline reopen. Negative indices address recorded losses.
@@ -19,7 +20,7 @@ export function finalLayout(v: View, seat: number, index: number) {
 
 export function inspectHull(root: HTMLElement, v: View, seat: number, index: number, signal: AbortSignal) {
   const ship = finalLayout(v, seat, index);
-  if (!ship || root.querySelector('.final-ship')) return;
+  if (!ship || root.querySelector('.report-view')) return;
   const modal = document.createElement('dialog');
   modal.className = 'final-ship';
   modal.setAttribute('aria-label', ship.name);
@@ -50,36 +51,5 @@ export function inspectHull(root: HTMLElement, v: View, seat: number, index: num
     modal.querySelector<HTMLButtonElement>('[data-do=shipOut]')!.disabled = cam.scale <= cam.min;
     modal.querySelector<HTMLButtonElement>('[data-do=shipIn]')!.disabled = cam.scale >= cam.max;
   }
-  function act(key: string) {
-    if (key === 'shipBack' || key === 'Escape') return modal.close();
-    if (key === 'shipFit' || key === 'f') return draw(true);
-    if (key === 'shipIn' || key === '+' || key === '=') cam.zoom(1.5);
-    else if (key === 'shipOut' || key === '-') cam.zoom(1 / 1.5);
-    else if (key === 'ArrowLeft' || key === 'ArrowRight') cam.center.x += (key === 'ArrowLeft' ? -60 : 60) / cam.scale;
-    else if (key === 'ArrowUp' || key === 'ArrowDown') cam.center.y += (key === 'ArrowUp' ? -60 : 60) / cam.scale;
-    else return;
-    draw();
-  }
-  modal.onclick = e => {
-    e.stopPropagation();
-    const action = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
-    if (action) act(action);
-  };
-  modal.onkeydown = e => {
-    e.stopPropagation();
-    if (!e.metaKey && !e.ctrlKey && !e.altKey) act(e.key);
-  };
-  bindSurface(canvas, cam, () => 'pan', () => draw(), () => {}, () => {});
-  const resize = new ResizeObserver(() => draw(true));
-  const dispose = () => {
-    resize.disconnect();
-    signal.removeEventListener('abort', dispose);
-    modal.remove();
-  };
-  signal.addEventListener('abort', dispose);
-  modal.onclose = dispose;
-  root.append(modal);
-  modal.showModal();
-  resize.observe(canvas);
-  draw(true);
+  openReport(root, modal, signal, cam, 'ship', draw);
 }

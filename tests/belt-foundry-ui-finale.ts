@@ -54,7 +54,10 @@ export async function saveFinale({ winner = 0, ticks = 3000, counted = true } = 
     for (const part of [...lost.parts]) if (lost.parts.includes(part)) hurt(state, lost, part, 1e6, lost, winner);
     const jump = gift(winner, 'Farsight', shipAfter(GROWTH), { steel: 60 });
     for (const part of jump.parts) if (part.type === 'warpCore' || part.type === 'manifold' || part.type === 'warpGnc') part.energy = 500;
-    if (!counted) for (const corp of state.corps) delete corp.tally;
+    if (!counted) {
+      for (const corp of state.corps) delete corp.tally;
+      delete state.startingMap;
+    }
     await game.flush(true);
     return { deal, tick: state.tick, parts: jump.parts.length, bag: bag().length };
   } finally {

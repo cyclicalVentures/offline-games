@@ -218,6 +218,6 @@ export function outcome(v: View, page: Page, host = false, busy = false) {
               : fights(list)
           : '<p class="note big">Not recorded. This match began in an earlier version of the game, which did not count this yet.</p>';
   return `<header class="${v.result!.winners.includes(v.seat) ? 'won' : ''}">${icon('project')}<div class="grow"><h2 class="cut">${esc(title)}</h2><small>${why} after ${time}</small></div>
-    ${extend}${button('seeMap', 'Map', 'map')}${button('exit', 'Leave', 'back', 'go')}</header>
-    ${known ? `<nav>${tabs('page', colony ? EXPEDITION_PAGES : PAGES, page)}</nav>` : ''}<div class="scroll" data-key="page-${page}">${body}</div>`;
+    ${extend}${button('seeMap', 'Final map', 'map')}${button('exit', 'Leave', 'back', 'go')}</header>
+    <nav>${known ? tabs('page', colony ? EXPEDITION_PAGES : PAGES, page) : ''}${button('startingMap', 'Starting map', 'map')}</nav><div class="scroll" data-key="page-${page}">${body}</div>`;
 }

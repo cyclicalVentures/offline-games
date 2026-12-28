@@ -68,7 +68,12 @@ export interface View {
   report?: MatchReport;
 }
 
+/** A place name at a broad field centre. No survey figures or claims about what is left. */
+export type MapRegion = Readonly<Cell & { name: string }>;
+
 export interface MapView {
+  /** Only names in fog tiles already explored by this seat. */
+  regions?: readonly MapRegion[];
   /** Distance from the middle to the edge of the belt. */
   radius: number;
   /** How far out ships can fly. Missing where that is the edge of the belt. */

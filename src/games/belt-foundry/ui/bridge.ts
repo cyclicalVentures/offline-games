@@ -34,6 +34,7 @@ import {
 import { button, esc, fmt, icon, tool } from './icons';
 import { TransferPlan } from './expedition/transfer';
 import { inspectHull } from './final-ship';
+import { inspectStart } from './starting-map';
 import { numberPad } from './number-pad';
 import { directTrip, settlement } from './expedition/offers';
 import { Unload } from './unload';
@@ -514,7 +515,7 @@ export class Bridge {
       this.page = 'overall';
       this.ended = true;
     } else if (!v.result && this.ended) {
-      const preview = this.query<HTMLDialogElement>('.final-ship');
+      const preview = this.query<HTMLDialogElement>('.report-view');
       preview?.close();
       preview?.remove();
       this.query('.outcome').replaceChildren();
@@ -1188,6 +1189,10 @@ export class Bridge {
         } else this.choose(ship);
       });
       this.render();
+      return;
+    }
+    if (key === 'startingMap') {
+      if (this.page && v.result) inspectStart(this.query('.console'), v.report?.startingMap, this.signal);
       return;
     }
     if (key === 'inspectHull') {

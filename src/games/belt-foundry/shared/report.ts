@@ -1,10 +1,36 @@
 import type { ColonyReport } from './colony';
 import type { Stock } from './goods';
-import type { Placed } from './layout';
-import type { Seat, Tick } from './units';
+import type { Placed, Pose } from './layout';
+import type { RockId, Seat, Tick } from './units';
+import type { MapRegion, MapView, RockView } from './view';
+
+/** The actual grid and units at the opening bell. Wrecks contain salvage.
+ * A cell letter identifies a good, but a cell need not contain a full load. */
+export type StartingSite = Readonly<Pose & {
+  id: RockId;
+  kind: RockView['kind'];
+  radius: number;
+  pivot: Readonly<RockView['pivot']>;
+  cells: readonly string[];
+  stock: Readonly<Stock>;
+}>;
+
+/** Independent of all later sightings, motion, depletion and arrivals. */
+export type StartingMap = Readonly<{
+  radius: number;
+  reach?: number;
+  quasar?: Readonly<NonNullable<MapView['quasar']>>;
+  stations: readonly Readonly<MapView['stations'][number]>[];
+  zones: readonly Readonly<MapView['zones'][Seat]>[];
+  players: readonly Readonly<Pose & { seat: Seat; name: string }>[];
+  sites: readonly StartingSite[];
+  regions: readonly MapRegion[];
+}>;
 
 /** Everybody's numbers when a match is over. Money is in cents, goods in units, strength in the points a room has. */
 export interface MatchReport {
+  /** Missing for older saves and hosts that did not record the start. */
+  startingMap?: StartingMap;
   /** What one unit counts for: the last price paid in this match, or the usual price if nobody traded it. */
   prices: Stock;
   companies: Record<Seat, CompanyReport>;

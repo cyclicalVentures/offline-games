@@ -12,6 +12,8 @@ import type { Arrival, Rock, State, World } from './state';
 const GAP = 22;
 
 interface Layout {
+  /** The field centres the generator actually used, kept only for naming the winning layout. */
+  centres: Cell[];
   homes: { angle: number; x: number; y: number }[];
   rocks: Rock[];
   stations: World['stations'];
@@ -198,7 +200,9 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
     });
   }
 
+  const centres: Cell[] = [];
   if (plan.middle) {
+    centres.push({ x: 0, y: 0 });
     const { reach, fields, rare } = plan.middle;
     // More rocks for a full table, but no more than there is room for.
     const more = (1 + Math.ceil(seats / 3)) / 2;
@@ -235,6 +239,7 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
   regions.forEach(({ ore, rocks: count, radius, share, ring, shell = 0 }, r) => {
     const angle = turnTo + Math.round((r * TURN) / regions.length);
     const centre = place(angle, TURN / (regions.length * 3), ring, 45 * CELL);
+    centres.push(centre);
     for (let i = 0; i < count; i++) {
       const size = between(streams, S, ...radius);
       let spot = centre;
@@ -275,7 +280,7 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
     rocks.push(wreck);
   });
   if (off) for (const rock of rocks.slice(homes.length * plan.home.length)) rock.roams = true;
-  return { homes, rocks, stations };
+  return { homes, rocks, stations, centres };
 }
 
 /** Picks the next rich rock that will drift in. Only the host ever knows it in advance. */

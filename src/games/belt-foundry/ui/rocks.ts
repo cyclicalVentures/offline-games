@@ -16,7 +16,7 @@ import type { Point } from './gestures';
 import { doors, skinFor } from './hull-skin';
 import { boundaries, index } from './perimeter';
 
-type Terrain = Pick<RockView, 'kind' | 'live' | 'cells' | 'ship'>;
+type Terrain = Pick<RockView, 'kind' | 'live' | 'ship'> & { cells: readonly string[] };
 type Patch = { x: number; y: number; good: Good | null };
 const tau = 2 * Math.PI;
 
@@ -273,7 +273,7 @@ function surface(d: Terrain, scale: number) {
   return skin;
 }
 
-export function asteroid(c: Pen, d: RockView, p: Point, pose: Pose, s: number, selected = false) {
+export function asteroid(c: Pen, d: Terrain & Pick<RockView, 'pivot'>, p: Point, pose: Pose, s: number, selected = false) {
   const skin = surface(d, s);
   if (!skin) return;
   c.save();

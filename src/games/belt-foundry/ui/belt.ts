@@ -829,5 +829,22 @@ export class Belt {
     effects(c, cam, v, tick, pose);
     this.bolts.draw(c, cam, v, tick, pose);
     overAll?.();
+    // Place names come last in priority. Never push aside a ship, order,
+    // deposit or station to make room for one on the overview.
+    if (v.map.regions && !state.blueprint && px >= 0.13 && px <= 1.1) {
+      for (const region of v.map.regions) {
+        const at = cam.project(region);
+        if (!onScreen(cam, at, 0)) continue;
+        c.font = deckFont(lettering.grid, false);
+        const w = c.measureText(region.name).width / 2 + 5;
+        for (const dy of [-24, 24, -43, 43, 0]) {
+          const y = at.y + dy;
+          if (y < 10 || this.hits.some(({p, r}) => Math.abs(p.x - at.x) < w + r + 5 && Math.abs(p.y - y) < r + 13)) continue;
+          if (!this.label({ x: at.x, y: y - 11 }, 0, region.name, w)) continue;
+          print(c, at.x, y, region.name, trim, lettering.grid);
+          break;
+        }
+      }
+    }
   }
 }

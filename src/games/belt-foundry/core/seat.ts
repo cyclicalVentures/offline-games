@@ -79,6 +79,7 @@ import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
 import { BATCHES_KEPT, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
+import { discoveredRegions } from './starting-map';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, statusOf } from './status';
 import { reportOf } from './tally';
@@ -94,6 +95,7 @@ export function viewFor(state: State, seat: number): View {
   countPosts(state);
   const corp = state.corps[seat];
   const { world } = state;
+  const regions = discoveredRegions(state, corp);
   const claims = claimsFor(state, corp);
   const saved = reservedFor(state, corp, claims);
   const materials = new Materials(state, corp, claims, saved);
@@ -163,6 +165,7 @@ export function viewFor(state: State, seat: number): View {
     }),
     map: {
       radius: world.radius,
+      ...(regions?.length && { regions }),
       ...(world.reach && { reach: world.reach }),
       stations: world.stations.map((s) => ({ ...s })),
       ...(world.quasar && { quasar: { ...world.quasar } }),

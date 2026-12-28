@@ -41,11 +41,23 @@
   font-size: var(--size-meta);
 }
 .bf .outcome > nav {
+  display: flex;
+  gap: 5px;
   padding: 4px var(--rightPad) 4px var(--leftPad);
   background: #0a1a28;
 }
-.bf .outcome > nav button {
-  flex: 1 0 auto;
+.bf .outcome > nav .tabs {
+  flex: 1;
+}
+.bf .outcome > nav > button {
+  border-color: var(--sky);
+  color: var(--sky);
+}
+@media (max-width: 740px) {
+  .bf .outcome > nav button,
+  .bf .outcome > header button {
+    padding-inline: 6px;
+  }
 }
 .bf .outcome > .scroll {
   flex: 1;
@@ -142,6 +154,9 @@
   gap: 6px;
   font-size: var(--size-meta);
   color: var(--sub);
+}
+.bf .outcome .warp li > b {
+  flex: none;
 }
 .bf .outcome .warp .built b {
   color: #fff;
@@ -287,7 +302,7 @@
   width: 18px;
   height: 18px;
 }
-.bf .final-ship {
+.bf .report-view {
   width: 100%;
   height: 100%;
   max-width: none;
@@ -299,28 +314,168 @@
   color: inherit;
   overflow: hidden;
 }
-.bf .final-ship[open] {
+.bf .report-view[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
-.bf .final-ship header {
+.bf .report-view header {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.bf .final-ship header > span {
+.bf .report-view header > span {
   flex: 1;
 }
-.bf .final-ship .cut {
+.bf .report-view .cut {
   display: block;
 }
-.bf .final-ship canvas {
+.bf .report-view canvas {
   width: 100%;
   height: 100%;
   min-height: 0;
   cursor: grab;
   touch-action: none;
 }
-.bf .final-ship canvas:active {
+.bf .report-view canvas:active {
   cursor: grabbing;
+}
+
+/* The recorded belt leaves the full height below the header for the map.
+   The legend stays out of the way of both fingers. */
+.bf .starting-map[open] {
+  grid-template-columns: minmax(0, 1fr) clamp(196px, 27vw, 276px);
+  column-gap: 5px;
+}
+.bf .starting-map header {
+  grid-column: 1 / -1;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .starting-map h2 {
+  flex: 1;
+  padding-left: 5px;
+}
+.bf .starting-map .map-symbols {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-inline-end: 12px;
+}
+.bf .starting-map .map-symbols span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.bf .starting-map .map-symbols i {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--mint);
+  background: #63f5c81c;
+  margin-inline-start: 8px;
+}
+.bf .starting-map .map-symbols .danger {
+  border-color: #ffb4e4;
+  background: #ffb4e41c;
+}
+.bf .starting-map aside {
+  padding: 10px;
+  background: #0c1e30e6;
+  border-inline-start: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bf .starting-map aside > strong {
+  font-size: var(--size-section);
+}
+.bf .starting-map .key {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1;
+}
+.bf .starting-map .key button {
+  padding: 4px;
+  justify-content: start;
+  padding-left: clamp(4px, 1vw, 14px);
+  text-align: left;
+}
+.bf .starting-map .key span {
+  font-size: var(--size-meta);
+  font-weight: 500;
+  line-height: 1.15;
+}
+.bf .starting-map .key b {
+  display: block;
+  font-size: var(--size-body);
+  font-weight: 700;
+}
+.bf .starting-map .browse,
+.bf .starting-map .contents {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.bf .starting-map .contents {
+  justify-content: space-evenly;
+  min-height: 24px;
+  flex-wrap: wrap;
+}
+.bf .starting-map .contents span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bf .starting-map .absent {
+  grid-column: 1 / -1;
+  text-align: center;
+  place-self: center;
+}
+.bf .starting-map .absent strong {
+  font-size: var(--size-section);
+}
+@media (max-width: 760px) {
+  .bf .starting-map .map-symbols {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+    margin-right: 0;
+  }
+  .bf .starting-map .map-symbols i {
+    margin-left: 0;
+    width: 11px;
+    height: 11px;
+  }
+  .bf .starting-map [data-do=showColony] .bf-icon {
+    display: none;
+  }
+  .bf .starting-map header button {
+    padding-inline: 6px;
+  }
+  .bf .starting-map .key button {
+    padding-left: 4px;
+    gap: 3px;
+  }
+  .bf .starting-map .packet {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-height: 400px), (max-width: 760px) {
+  .bf .starting-map aside {
+    padding: 4px;
+    gap: 3px;
+  }
+  .bf .starting-map .key {
+    gap: 3px;
+  }
+  .bf .starting-map aside > strong {
+    display: none;
+  }
+  .bf .starting-map .contents {
+    min-height: 18px;
+  }
 }

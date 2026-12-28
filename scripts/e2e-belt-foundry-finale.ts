@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { launch, shot, site, solo } from './belt-foundry-play';
-import { action, observe, tap } from './belt-foundry-input';
+import { action, drag, middle, observe, pinch, tap } from './belt-foundry-input';
 import { home, joinLobby, openBelt, phones } from './belt-foundry-party';
 
 const flag = (name: string) => process.argv.includes('--' + name);
@@ -111,6 +111,62 @@ async function read(p: Page, who: string) {
     await tap(p, 'shipBack');
     good('goods, trades, fights and ships are readable, with the ship that fell');
   }
+  await tap(p, 'startingMap');
+  const survey = p.locator('dialog.starting-map');
+  await survey.waitFor();
+  const map = await p.evaluate(() => window.watchBelt.view.report!.startingMap);
+  await picture(p, who + '-start');
+  if (!map) {
+    assert(old);
+    assert.match(await survey.innerText(), /Starting map unavailable/);
+    assert.equal(await survey.locator('canvas').count(), 0);
+  } else {
+    assert(!old);
+    assert.deepEqual(map.players.map(player => player.name), names);
+    assert.deepEqual(await survey.locator('button').evaluateAll(all => all.filter(b => {
+      const r = b.getBoundingClientRect();
+      return r.width < 43.9 || r.height < 43.9 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || b.scrollWidth > b.clientWidth + 1;
+    }).map(b => b.textContent)), []);
+    assert(await survey.locator('aside').evaluate(e => e.scrollHeight <= e.clientHeight+1), 'legend fits vertically');
+    const canvas = survey.locator('canvas');
+    const total = map.sites.reduce((sum, s) => sum + (s.stock.iron ?? 0), 0);
+    assert.equal(await action(p, 'filter:iron').locator('b').innerText(), total.toLocaleString('en-US'));
+    await tap(p, 'filter:iron');
+    await picture(p, who + '-iron');
+    const first = map.sites.filter(s => s.stock.iron).sort((a,b) => b.stock.iron! - a.stock.iron!)[0];
+    await tap(p, 'nextSite');
+    assert.match(await survey.locator('.browse').innerText(), /Rock 1/);
+    for (const [g,n] of Object.entries(first.stock))
+      assert.equal(await survey.locator(`.contents .packet[aria-label^="${g}" i]`).locator('..').innerText(), String(n));
+    await picture(p, who + '-deposit');
+    await tap(p, 'filter:wreck');
+    await tap(p, 'prevSite');
+    assert.match(await survey.locator('.browse').innerText(), /Wreck 4/);
+    await tap(p, 'filter:all');
+    const rect = (await canvas.boundingBox())!;
+    const center = await middle(canvas);
+    if (p.context().browser()?.browserType().name() === 'chromium') {
+      const session = await p.context().newCDPSession(p);
+      const pixels = () => canvas.evaluate(c => (c as HTMLCanvasElement).toDataURL());
+      const fit = await pixels();
+      await pinch(session, center);
+      const zoomed = await pixels();
+      assert(fit !== zoomed, 'pinch zooms');
+      await drag(session, center, { x: center.x + 50, y: center.y - 20 });
+      assert(zoomed !== await pixels(), 'one finger pans');
+      await session.detach();
+      await tap(p, 'startMapFit');
+    }
+    const scale = Math.min(rect.width - 100,rect.height - 16)/(2*map.radius);
+    await p.touchscreen.tap(center.x + first.x * scale, center.y + first.y * scale);
+    await survey.locator('.contents .packet').first().waitFor();
+    await tap(p, 'startMapIn');
+    await tap(p, 'startMapOut');
+    await tap(p, 'startMapFit');
+    good('starting deposits, exact units, filters, tap, browse and zoom');
+  }
+  await tap(p, 'startMapBack');
+  await survey.waitFor({ state: 'detached' });
   // Held upright there is the sign to turn it, and then it is where it was.
   await p.setViewportSize({ width: height, height: width });
   await p.getByText('Turn your phone sideways').waitFor();
@@ -126,7 +182,7 @@ async function read(p: Page, who: string) {
   await page.waitFor();
   good('turning the phone keeps the page, the map is one tap away, and the menu leads back');
   await tap(p, 'page:overall');
-  return { overview, title: await page.locator('h2').innerText() };
+  return { overview, map, title: await page.locator('h2').innerText() };
 }
 type Read = Awaited<ReturnType<typeof read>>;
 /** A finished match that is opened again. It has nothing to go on with, so there is nobody to wait for. */
@@ -137,6 +193,10 @@ async function again(p: Page, who: string, before: Read) {
   await page.waitFor({ timeout: 20000 });
   assert.equal(await page.locator('h2').innerText(), before.title);
   assert.equal(await page.locator('.scroll').innerText(), before.overview);
+  await tap(p, 'startingMap');
+  assert.deepEqual(await p.evaluate(() => window.watchBelt.view.report!.startingMap), before.map);
+  await p.keyboard.press('Escape');
+  await p.locator('.starting-map').waitFor({state: 'detached'});
   await page.locator('button.hull').first().tap();
   await tap(p, 'shipIn');
   await picture(p, who + '-reopened');
@@ -183,6 +243,7 @@ try {
     await Promise.all([host, guest].map((p) => tap(p, 'resume')));
     const [a, b] = await Promise.all([read(host, 'host'), read(guest, 'guest')]);
     assert.notEqual(a.title, b.title);
+    assert.deepEqual(a.map, b.map);
     // The guest first, while the host is still there, then each one without the other.
     for (const p of [guest, host]) await leave(p);
     await again(guest, 'guest', b);

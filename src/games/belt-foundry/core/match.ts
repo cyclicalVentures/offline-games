@@ -54,6 +54,7 @@ import {
   START_CASH,
 } from './rules';
 import { discover, fogRows, runSight } from './sight';
+import { freezeMap, startingMap } from './starting-map';
 import type { Hull, Ledger, Spot, State, World } from './state';
 import { put } from './store';
 import { countGift, noLots, startTallies } from './tally';
@@ -99,6 +100,7 @@ export function upgrade(state: State) {
   // Schema 16 protects sharing choices, queued recipes and shared loads from
   // older hosts. Absent fields mean sharing on, manual recipes and existing
   // jobs unchanged. Never recreate a pickup or reassign a carried load here.
+  if (state.startingMap) freezeMap(state.startingMap);
   state.schema = SCHEMA;
 }
 /** It had one depot, which is its only station now. */
@@ -136,7 +138,7 @@ function nameStations(state: State) {
 /** A clear flight from the first exchange. Keep the regular exchange numbering. */
 function shuttleCourse(): ReturnType<typeof makeWorld> {
   const stations = [{ ...DEPOT, x: 900 * CELL }, { ...DEPOT, y: 580 * CELL }];
-  return { stations, homes: [{ x: stations[0].x, y: 0, angle: TURN / 2 }], rocks: [] };
+  return { centres: [], stations, homes: [{ x: stations[0].x, y: 0, angle: TURN / 2 }], rocks: [] };
 }
 
 export function newMatch({ match, seed, players, practice = false, mode = 'warp', minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
@@ -153,7 +155,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       streamSeed(seed, name),
     ]),
   );
-  const { homes, rocks, stations } = lesson ? shuttleCourse() : makeWorld(streams, players.length, players.filter((p) => p.human).length, plan);
+  const { homes, rocks, stations, centres } = lesson ? shuttleCourse() : makeWorld(streams, players.length, players.filter((p) => p.human).length, plan);
   const zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone }));
   const markets = stations.length;
   if (lesson) stations.push({ ...DEPOT, x: -900 * CELL, colony: true });
@@ -284,6 +286,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     for (const rock of state.rocks)
       if (distance(rock.x, rock.y, home.x, home.y) <= plan.zone) discover(state, corp, rock, false);
   }
+  if (!practice) state.startingMap = startingMap(state, centres);
   startTallies(state);
   runSight(state, true);
   return state;

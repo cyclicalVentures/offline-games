@@ -96,7 +96,15 @@ try {
   const asked = await guest.evaluate(() => window.beltTable.order({ type: 'extend' }));
   assert.equal(asked.ok, false, 'the host does not take that order from a guest either');
   await pictures('over');
-  await count();
+  const final = await count();
+  await both(p => tap(p, 'startingMap'));
+  for (const opening of await both(p => p.evaluate(() => window.beltTable.view.report?.startingMap)))
+    assert.deepEqual(opening, final.startingMap);
+  await pictures('starting-map');
+  await both(p => tap(p, 'showColony'));
+  await pictures('starting-colony');
+  await tap(host, 'startMapBack');
+  // Leave the guest inspecting the start while the host extends the match.
   good('the clock ran out, and both read the same result');
 
   await tap(host, 'extend');
@@ -106,6 +114,8 @@ try {
     assert.equal(s.clock.ends, over[0].result!.tick + EXTRA_MINUTES * 600);
   }
   await both((p) => p.locator('.outcome').waitFor({ state: 'hidden' }));
+  await guest.locator('dialog.starting-map').waitFor({ state: 'detached' });
+  for (const report of await both(p => p.evaluate(() => window.beltTable.view.report))) assert.equal(report, undefined);
   await pictures('extended');
   assert((await go(host, 1)).ok && (await go(guest, 0)).ok, 'both can give orders again');
   good('the host added 20 minutes, and both go on in the same match');

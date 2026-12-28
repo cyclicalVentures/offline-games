@@ -13,7 +13,9 @@ export function stationNear(v: View, ship?: ShipId): number {
 /** What the player has at one station, with the part of it that is promised. */
 export const depotAt = ({ me }: View, station: number): { stock: Stock; held: Stock } => me.depot.stations[station];
 /** A number only where there is more than one. It is the same on the map, on every page and for everybody. */
-export const stationName = ({ map }: Pick<View, 'map'>, station: number) => (map.stations[station]?.colony ? 'Colony' : exchanges(map) > 1 ? `Depot ${station + 1}` : 'Depot');
+export const stationName = ({ map }: Pick<View, 'map'>, station: number) => stopName(map.stations[station], station, exchanges(map));
+export const stopName = (stop: { colony?: boolean }, station: number, markets: number) =>
+  stop?.colony ? 'Colony' : markets > 1 ? `Depot ${station + 1}` : 'Depot';
 /** A station as the player reads it. */
 export interface Stop {
   station: number;

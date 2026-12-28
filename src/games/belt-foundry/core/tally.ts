@@ -328,6 +328,7 @@ export function reportOf(state: State): MatchReport | undefined {
     const neutral = neutralReport(state, prices);
     report = {
       prices: toStock(prices),
+      ...(state.startingMap && { startingMap: state.startingMap }),
       ...(neutral && { neutral }),
       ...(state.colony && { colony: colonyReport(state, state.colony) }),
       companies: Object.fromEntries(state.corps.filter((c) => (!state.practice || c.human) && !c.raider).map((c) => [c.seat, companyReport(state, c, prices)])),

@@ -14,6 +14,7 @@ import type {
   Rot,
   Side,
   Stance,
+  StartingMap,
   Task,
   Tick,
   Tier,
@@ -47,6 +48,8 @@ export interface State {
   streams: Streams;
   project: ProjectSpec;
   world: World;
+  /** Host only until the result. Live views can learn discovered place names. */
+  startingMap?: StartingMap;
   corps: Corp[];
   /** Corporations by seat, then the market's own traders. */
   accounts: Account[];

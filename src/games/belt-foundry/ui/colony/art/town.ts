@@ -192,18 +192,21 @@ function structure(town: TownArt) {
   return image;
 }
 
-export function drawColony(c: Pen, x: number, y: number, r: number, tick: number, town: TownArt) {
-  if (r <= 0) return;
+export function colonyMark(c: Pen, x: number, y: number, r: number) {
   c.save();
   c.translate(x, y);
-  if (r < 32) {
-    c.scale(r / 128, r / 128);
-    box(c, -126, -26, 252, 52, gold, 9);
-    box(c, -26, -126, 52, 252, gold, 9);
-    dome(new Shop(c));
-    c.restore();
-    return;
-  }
+  c.scale(r / 128, r / 128);
+  box(c, -126, -26, 252, 52, gold, 9);
+  box(c, -26, -126, 52, 252, gold, 9);
+  dome(new Shop(c));
+  c.restore();
+}
+
+export function drawColony(c: Pen, x: number, y: number, r: number, tick: number, town: TownArt) {
+  if (r <= 0) return;
+  if (r < 32) return colonyMark(c, x, y, r);
+  c.save();
+  c.translate(x, y);
   c.drawImage(structure(town), -r, -r, 2 * r, 2 * r);
   c.scale(r / 400, r / 400);
   for (const good of ['cultures', 'lattice'] as const) {
