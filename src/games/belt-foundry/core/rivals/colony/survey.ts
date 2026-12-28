@@ -3,7 +3,7 @@ import { designOf, fit } from '../growth';
 import { look } from '../sights';
 import type { Survey } from '../survey';
 import { armed, inTheOpen } from '../war';
-import { FIRST, LOCK, planOf, shipOf } from './design';
+import { FIRST, planOf, shipOf } from './design';
 import { WIND_DOWN } from './facts';
 import { newColonyMind, type ColonyMind } from './mind';
 
@@ -103,7 +103,6 @@ export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false): Co
   const share = Math.min(1, (ship.cargo.slots * STACK * ORE) / Math.max(1, units(ore)));
   for (const [g, n] of Object.entries(ore) as [Good, number][]) keeps[g] = (keeps[g] ?? 0) + Math.ceil(n * share);
   if ((!windingDown || mind.war) && Object.values(ship.modules).some((m) => (MODULES[m.type] as ModuleDef).weapon?.steel)) addStock(keeps, { steel: AMMO });
-  if (mind.colony.brain === 'search' && !windingDown) addStock(keeps, LOCK);
   return {
     ...(replay35 && { replay35 }),
     view,

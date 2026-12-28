@@ -25,8 +25,6 @@ const deck = (from: number, to: number) => across(-7, from, to);
 
 const option = (name: string, needs: readonly string[], modules: Placed[], instead?: Placed[]): Option => ({ name, needs, modules, ...(instead && { instead }) });
 
-/** Everything comes aboard through the airlock, also what a new one is made of. So this much of what no ore gives it stays aboard, in case it loses its only one. */
-export const LOCK: Stock = { polymer: bomOf('airlock').polymer };
 export const FIRST: Step = { name: 'the first ship', modules: [...COLONY_STARTER.modules] };
 export const OPTIONS: readonly Option[] = [
   option('more storage', [], [...LOW, put('largeStorage', 1, 4)]),

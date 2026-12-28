@@ -34,10 +34,6 @@ const calm = (state: State) => {
 };
 
 describe('the only airlock of a rival', () => {
-  it('has parts for another one aboard soon after the first stop at a station', () => {
-    const state = played((s) => (shipOf(s).cargo.stock.polymer ?? 0) >= 2);
-    expect(state.tick).toBeLessThan(3000);
-  });
   it('is built again from a room that it can do without, and the ship goes on', () => {
     const state = played(calm, 12_000);
     expect(calm(state)).toBe(true);
