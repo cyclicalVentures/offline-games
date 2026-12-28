@@ -34,7 +34,7 @@ export function step(state: State) {
 export function replayStep35(state: State) {
   advance(state, true, true);
 }
-/** The same for one from before rivals knew what to do without an airlock, see `unlock` in `rivals/shut.ts`. */
+/** Replay saved orders with the original mining and airlock decisions. */
 export function replayStep38(state: State) {
   advance(state, false, true);
 }

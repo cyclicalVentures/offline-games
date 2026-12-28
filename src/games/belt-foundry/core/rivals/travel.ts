@@ -17,6 +17,7 @@ import {
   type Stock,
   type View,
 } from '../../shared';
+import { getsOn, getsOn38, solidIn } from './digging';
 import { helm, type Branches } from './helm';
 import { frontOf } from './goals';
 import { recover } from './recover';
@@ -209,7 +210,8 @@ const WORK: Branches<Trip> = {
     const list = s.slots <= 1 && units(s.ship.cargo.stock) ? dump(s) : [];
     return list.length ? list : null;
   },
-  mine: ({ mind, view, ship, slots, wants, danger }) => {
+  mine: (s) => {
+    const { mind, view, ship, slots, wants, danger } = s;
     const { errand } = mind;
     const { tick } = view;
     if (errand.kind !== 'mine') return null;
@@ -217,11 +219,8 @@ const WORK: Branches<Trip> = {
     const holds = (g: Good) => mind.left[errand.target]?.[g] ?? (rock!.ores.includes(g) ? 1 : 0);
     // A stronger ship that shoots is a reason to leave before the ore is gone.
     const useful = !!rock && !danger.some((d) => far(d, rock) < WIDE) && RAW.some((g) => wants[g] && !mind.refuse.includes(g) && holds(g));
-    // The rock has to get smaller while it is there. If not, something is wrong with it. What is aboard says nothing
-    // about that, for the machines use it up meanwhile.
-    const left = rock?.stock ? units(rock.stock) : 0;
-    if (ship.activity !== 'mining' || !mind.gain.ore || left < mind.gain.ore) mind.gain = { ore: left, tick };
-    const idle = tick - mind.gain.tick > 450;
+    // The rock has to get smaller while it is there. If not, something is wrong with it.
+    const idle = s.replay38 ? !getsOn38(s, rock) : !!rock && !getsOn(s, rock);
     if (useful && slots > 1 && ship.route.length && !idle) return [];
     if (rock && (!ship.route.length || idle)) mind.skip[errand.target] = tick + 3000;
     return null;
@@ -361,7 +360,7 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
     if ((mind.skip[id] ?? 0) > view.tick || rock.kind !== 'asteroid' || !fits(rock)) continue;
     if (hurt && inReach(view, rock, ship.radius)) continue;
     // Out of sight it only knows what it saw last, and else guesses by size.
-    const solid = rock.cells.reduce((sum, row) => sum + row.replace(/\./g, '').length, 0);
+    const solid = solidIn(rock);
     const inside = rock.stock ?? mind.left[id];
     let value = 0,
       amount = 0,
