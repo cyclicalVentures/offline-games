@@ -13,6 +13,7 @@ import { runIndustry } from './industry';
 import { notify } from './notices';
 import { runPhysics } from './physics';
 import { runProduction } from './production';
+import { runShipOrders } from './ship-production';
 import { runQuasar } from './quasar';
 import { runRefits } from './refit';
 import { runRivals } from './rivals';
@@ -60,6 +61,7 @@ function advance(state: State, replay35: boolean, replay38: boolean) {
   runCombat(state);
   runQuasar(state);
   if (!replaying34(state)) runProduction(state);
+  runShipOrders(state);
   runIndustry(state);
   runCrew(state);
   runFirms(state);

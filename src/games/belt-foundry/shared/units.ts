@@ -12,9 +12,10 @@
 // The end report can show materials stowed again after editing a ship.
 // The owner can see when a bot may next pass through Command.
 // A private ship view distinguishes the issued freighter from a later build.
-export const CONTRACT = 28;
+// Ship production orders and machine assignments are private to the owner.
+export const CONTRACT = 29;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 46;
+export const RULES_VERSION = 47;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

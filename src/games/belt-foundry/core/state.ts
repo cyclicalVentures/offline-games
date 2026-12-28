@@ -236,6 +236,16 @@ export interface Body {
   moved: Tick;
 }
 
+export interface ProductionOrder {
+  id: number;
+  kind: 'make' | 'maintain';
+  good: number;
+  qty: number;
+  /** Only actual units completed for this order, never ingredients or forecasts. */
+  made: number;
+  paused?: true;
+}
+
 export interface Hull extends Body {
   /** Match tick at which another bot can cross the emergency hatch, either way. */
   commandReady?: Tick;
@@ -261,6 +271,8 @@ export interface Hull extends Body {
   collect: boolean;
   /** Opt out of donating to other ships. A manual transfer is always explicit. */
   privateStock?: true;
+  /** Production belongs to the original hull when a ship breaks apart. */
+  production?: { next: number; orders: ProductionOrder[] };
   /** When it last touched something solid. */
   touched: Tick | null;
   /** True until everything it needs to work is there. */
@@ -365,6 +377,9 @@ export interface Part {
   leaving: boolean;
 }
 export interface Fab {
+  /** An idle machine is available by default. Borrow a manual one only by explicit choice. */
+  auto?: boolean;
+  work?: { ship: number; order: number; manual: number | null; limit: number | null; paused?: true };
   /** Rebuilding the same room starts a fresh observation window. */
   installed?: Tick;
   /** One temporary job. The normal recipe resumes when the site is supplied. */
@@ -408,7 +423,7 @@ export interface Ghost {
   lost: boolean;
   /** Settings of the module it replaces, or that were chosen in advance. */
   priority: Priority;
-  fab: { good: number | null; limit: number | null; set?: number | null; until?: Tick } | null;
+  fab: { good: number | null; limit: number | null; set?: number | null; until?: Tick; auto?: boolean } | null;
   allow: number[] | null;
   first?: true;
 }

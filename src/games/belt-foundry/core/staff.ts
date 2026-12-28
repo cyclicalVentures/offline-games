@@ -27,7 +27,7 @@ export const fewest = (part: Part) => (defOf(part).drill ? 1 : (defOf(part).post
 /** Whole, switched on and with enough bots at its posts. A bot on its way does not count. */
 export const manned = (state: State, part: Part) => working(part) && staffed(state, part) >= fewest(part);
 /** Manned and with energy left in its store. */
-export const operating = (state: State, part: Part) => manned(state, part) && part.energy > 0;
+export const operating = (state: State, part: Part) => manned(state, part) && part.energy > 0 && !part.fab?.work?.paused;
 
 export const inFight = (state: State, hull: Hull) =>
   hull.target !== null || (!!hull.provoked && state.tick - hull.provoked.tick < ENGAGED);
@@ -45,7 +45,7 @@ export const vital = (part: Part) => part.type === 'command' || !!defOf(part).re
 /** How much a module needs its operators now. Null when they would have nothing to do. */
 export function staffScore(state: State, hull: Hull, part: Part): number | null {
   if (!working(part)) return null;
-  if (part.fab?.queue?.paused) return null;
+  if (part.fab?.queue?.paused || part.fab?.work?.paused) return null;
   const def = defOf(part);
   const rank = RANK[part.priority];
   if (part.type === 'command') return 5000;

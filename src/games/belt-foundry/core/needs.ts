@@ -68,8 +68,8 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
   const batchOf = (part: Part) => BATCHES[part.fab!.good!]!;
   const loaded = (part: Part, g: number) => part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
   const asking = fabs
-    .filter((p) => p.fab!.good !== null && working(p) && !p.fab!.queue?.paused &&
-      (p.fab!.queue ? !p.fab!.left && underLimit(state, hull, p) : p.fab!.left || underLimit(state, hull, p)))
+    .filter((p) => p.fab!.good !== null && working(p) && !p.fab!.queue?.paused && !p.fab!.work?.paused &&
+      (p.fab!.queue || p.fab!.work ? !p.fab!.left && underLimit(state, hull, p) : p.fab!.left || underLimit(state, hull, p)))
     .sort((a, b) => ORDER[a.priority] - ORDER[b.priority] || (a.fab!.left ? 1 : 0) - (b.fab!.left ? 1 : 0) || a.id - b.id);
   for (const part of fabs) {
     if (!part.fab!.gives) continue;
@@ -114,7 +114,7 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
   });
   // What is left goes to those that wait for something else, and then into second batches.
   for (const part of short) if (!part.fab!.gives) fetch(part, 1);
-  for (const part of takers) if (!part.fab!.gives && !part.fab!.queue) fetch(part, BATCHES_KEPT);
+  for (const part of takers) if (!part.fab!.gives && !part.fab!.queue && !part.fab!.work) fetch(part, BATCHES_KEPT);
   return share;
 }
 

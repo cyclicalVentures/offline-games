@@ -923,6 +923,33 @@
 .bf .valuation .tabs {
   margin-block: 3px;
 }
+.bf .ship-work {
+  display: grid;
+  gap: 5px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.bf .ship-work .row {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.bf .ship-work .pick {
+  max-width: 60%;
+}
+.bf .work-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.bf .work-actions > button {
+  flex: 1 0 auto;
+  padding-inline: 8px;
+}
+.bf .work-actions .step {
+  width: auto;
+  flex: 1 1 160px;
+}
 .bf .value-detail {
   padding-bottom: 6px;
   border-bottom: 1px solid var(--edge);

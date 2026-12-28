@@ -73,7 +73,7 @@ function runFab(state: State, hull: Hull, part: Part) {
     if (state.tick < fab.until) return;
     delete fab.until;
   }
-  if (!working(part) || fab.queue?.paused) return;
+  if (!working(part) || fab.queue?.paused || fab.work?.paused) return;
   const batch = BATCHES[fab.good ?? -1];
   if (!batch) return;
   if (!fab.left) {
@@ -94,6 +94,10 @@ function runFab(state: State, hull: Hull, part: Part) {
   if (fab.half) delete fab.half;
   else if (!Number.isInteger(batchTicks(batch, defOf(part).fab!.tier))) fab.half = true;
   const made = fab.yields ?? batch.output;
+  if (fab.work?.ship === hull.id) {
+    const order = hull.production?.orders.find(o => o.id === fab.work!.order);
+    if (order?.good === batch.good) order.made += made;
+  }
   if (fab.queue && !fab.queue.waiting) fab.queue.made++;
   part.output![batch.good] += made;
   fab.recent[fab.recent.length - 1] += made;

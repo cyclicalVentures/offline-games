@@ -74,12 +74,13 @@ import { makeWorld, nextArrival } from './world';
 // A host using the previous catalog would reprice rooms and recipes from this match.
 // Schema 21 hosts would misprice dense storage and lose the Colony additions on list 9.
 // Older hosts do not know the Small Bot Bay, including in fallen ship reports.
-export const SCHEMA = 23;
+// Earlier hosts cannot advance ship-wide production orders.
+export const SCHEMA = 24;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23];
 
 export interface Setup {
   match: string;
