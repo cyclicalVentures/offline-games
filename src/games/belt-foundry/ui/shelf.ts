@@ -44,7 +44,7 @@ export function summary(pieces: Placed[]) {
 /** Only copies enter the editor. No save, delete or build actions on an original. */
 export function exampleCards(mode?: GameMode) {
   const ships = examplesFor(mode);
-  return `<h3>Example ships · ${ships.length}</h3><small>Tap to edit a copy. Building costs the materials shown.</small>` +
+  return `<h3>${mode ? 'Built-in ships' : 'Example ships'} · ${ships.length}</h3><small>Tap to edit a copy. Building costs the materials shown.</small>` +
     ships.map(({ key, name, note, pieces }) => {
       const { bom, bots, output, handling } = inspect(pieces);
       return `<div class="design example" data-key="example-${key}">
@@ -57,6 +57,19 @@ export function exampleCards(mode?: GameMode) {
         </button></div>`;
     }).join('');
 }
+
+// Keep every starter in view above the saved designs, even on a short phone.
+// The cost of editing a ship depends on which rooms can be reused. Parts
+// calculates that bill once the player has previewed a layout on the grid.
+function starters(mode: GameMode) {
+  return `<div class="row"><h3>Built-in ships</h3><small>Tap to preview</small></div>
+    <div class="starter-ships">${examplesFor(mode).map(({ key, name, pieces }) =>
+      `<button type="button" data-do="example:${key}">${picture('example/' + key, pieces)}<span>${esc(name)}</span></button>`
+    ).join('')}</div>`;
+}
+
+const exampleMode = (e: Editor, home: boolean) =>
+  !home && (e.kind === 'ship' || e.kind === 'refit') ? e.mode : undefined;
 
 /** One design in a list. The first tap on the bin asks, the second one deletes. */
 export function card(d: Omit<Design, 'updated'> & { updated?: number }, asking: boolean, note = '') {
@@ -111,18 +124,23 @@ export class Shelf {
       .filter((d) => !home || d !== mine)
       .map((d) => card(d, this.asking === d.id, incompatible(home ? undefined : e.mode, d.pieces)))
       .join('');
-    const examples = !home && e.kind === 'ship' ? exampleCards(e.mode) : '';
-    return `<label class="design-name">Name<input name="designName" maxlength="${MAX_NAME}" autocomplete="off" value="${esc(this.name)}"></label>
+    const mode = exampleMode(e, home);
+    const editing = mode && e.kind === 'refit';
+    const heading = home ? 'Saved on this phone' : 'My designs';
+    const list = saved && !editing ? `<h3>${heading}</h3>${saved}` : saved;
+    return `${editing ? starters(mode) + `<h3>My designs · ${all.length}</h3>` : ''}
+      <div class="${editing && !mine ? 'blueprint-save' : 'stack'}">
+      <label class="design-name">Name<input name="designName" maxlength="${MAX_NAME}" autocomplete="off" value="${esc(this.name)}"></label>
       <div class="actions">${
         home
           ? button('saveDesign', 'Save blueprint', 'save', 'go', missingBay) + (mine ? button('saveNew', 'Save a copy', 'copy', '', missingBay) : '')
           : button('saveNew', 'Save blueprint', 'save', 'go', missingBay) +
             (mine ? button('saveDesign', 'Replace “' + mine.name + '”', 'copy', '', missingBay) : '')
-      }</div>
+      }</div></div>
       <div role="alert">${esc(this.problem || (missingBay ? LAYOUT_WORDS.noQuarters : ''))}</div>
       ${!missingBay && problem ? `<small>Not finished. ${esc(problem)} You can still save it.</small>` : ''}
-      ${saved ? `<h3>Saved on this phone</h3>${saved}` : examples ? '' : '<p>No other blueprint saved yet.</p>'}
-      ${examples}
+      ${list || (mode ? '' : '<p>No other blueprint saved yet.</p>')}
+      ${mode && !editing ? exampleCards(mode) : ''}
       <small>Blueprints stay on this phone. Each match has its own set of rooms.</small>`;
   }
   /** Returns what to tell the player. Undefined means that the key is not for the shelf. */
@@ -141,8 +159,9 @@ export class Shelf {
         this.name = e.plan.name;
         return { note: `Saved “${saved.name}” on this phone.`, close: true };
       }
-      if (key === 'example' && !home && e.kind === 'ship') {
-        const copy = exampleDraft(arg, e.mode);
+      if (key === 'example') {
+        const mode = exampleMode(e, home);
+        const copy = mode && exampleDraft(arg, mode);
         return copy ? { note: '', close: true, open: copy } : { note: 'Unavailable in this match.' };
       }
       if (key === 'openDesign') {

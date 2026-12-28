@@ -136,6 +136,29 @@ describe('a saved design on a ship that already stands', () => {
     expect(diff.add).toEqual([]);
     expect(diff.remove).toEqual([]);
   });
+  it('undoes the layout and saved design together without writing copies to the library', () => {
+    const a = writeDesign({ id: 'a', name: 'Courser', pieces: rooms });
+    const b = writeDesign({ id: 'b', name: 'Shipper', pieces: shifted(rooms, 3, 2) });
+    const original = designs();
+    const plan = new Plan({ match: 'two', seat: 1 }, 8, 'ship', rooms);
+    plan.name = 'Courier';
+    plan.edit(a.pieces, { name: a.name, design: a.id });
+    const unfinished = a.pieces.filter(m => m.type !== 'quarters');
+    plan.edit(unfinished);
+    plan.edit(b.pieces, { name: b.name, design: b.id });
+    plan.history(true);
+    expect(plan).toMatchObject({ design: 'a', name: a.name, pieces: unfinished });
+    const reopened = new Plan(plan.key, 8, 'ship', rooms);
+    expect(reopened.design).toBe('a');
+    expect(reopened.pieces.map(placed)).toEqual(unfinished);
+    plan.history(false);
+    expect(plan).toMatchObject({ design: 'b', name: b.name, pieces: b.pieces });
+    for (let i = 0; i < 3; i++) plan.history(true);
+    expect(plan.design).toBeUndefined();
+    expect(plan.name).toBe('Courier');
+    expect(designs()).toEqual(original);
+  });
+
   it('only adds and removes what is really different', () => {
     const next = layOver(base, [...rooms.filter((m) => m.type !== 'thruster'), { type: 'beam', x: 20, y: 20, rot: 0 }]);
     const diff = changes(base, next);

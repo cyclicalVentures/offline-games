@@ -408,12 +408,21 @@ export class Editor {
     this.show();
     this.refresh();
   }
+  /** Loading a blueprint autosaves over the current grid, including a restored draft. */
+  get hasDraft() {
+    if (this.kind === 'refit') return this.plan.touched;
+    if (sameRooms(this.pieces, initial(this.kind, this.ship, this.mode))) return false;
+    const saved = this.plan.design && readDesign(this.plan.design);
+    return !saved || !sameRooms(this.pieces, saved.pieces);
+  }
   /** Puts a saved design on the grid. Undo brings back what was there. */
   load(d: Design) {
     const { plan } = this;
-    plan.design = d.id;
-    if (this.kind !== 'refit') plan.name = d.name;
-    plan.edit(this.kind === 'refit' ? layOver(plan.original, d.pieces) : d.pieces.map(placed));
+    const editing = this.kind === 'refit';
+    plan.edit(editing ? layOver(plan.original, d.pieces) : d.pieces.map(placed), {
+      design: d.id,
+      name: editing ? plan.name : d.name,
+    });
     this.choose();
     this.fit();
   }
@@ -742,7 +751,7 @@ export class Editor {
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
       <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
       ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
-      ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design', '', !!pending)}
+      ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'Blueprints', 'design', '', !!pending)}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
           ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))

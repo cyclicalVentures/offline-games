@@ -478,6 +478,33 @@
   font-weight: 500;
   text-wrap: pretty;
 }
+.bf .blueprint-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bf .blueprint-save .design-name {
+  flex: 1 1 180px;
+}
+.bf .starter-ships {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: 5px;
+}
+.bf .starter-ships button {
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 3px 3px 7px;
+  gap: 2px;
+  font-size: var(--size-meta);
+  line-height: 1.14;
+  white-space: normal;
+}
+.bf .starter-ships img {
+  width: min(100%, 70px);
+  height: 44px;
+  object-fit: contain;
+}
 .bf .design-name {
   display: flex;
   align-items: center;

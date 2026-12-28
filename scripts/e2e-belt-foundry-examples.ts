@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { site, shot } from './belt-foundry-play';
 import { phones, home, joinLobby, openBelt, key, tap, seen } from './belt-foundry-party';
-import { observe, pieces, reveal } from './belt-foundry-input';
+import { grid as cell, observe, pieces, reveal } from './belt-foundry-input';
+import { changes, layOver } from '../src/games/belt-foundry/ui/plan';
 import { examplesFor } from '../src/games/belt-foundry/ui/examples';
 import { CELL, inspect, type GameMode, type Placed } from '../src/games/belt-foundry/shared';
 import { contents } from '../src/games/belt-foundry/ui/presentation';
@@ -14,7 +15,7 @@ const errors: string[] = [];
 const table = await phones(2, errors, ['chromium', 'webkit'], { width: 568, height: 320 });
 const [h, g] = table.map((x) => x.page);
 const both = <T>(work: (p: Page, i: number) => Promise<T>) => Promise.all([h, g].map(work));
-const snap = (p: Page, name: string) => shot(p, (p === h ? 'chromium-568' : 'webkit-844') + '-' + name);
+const snap = (p: Page, name: string) => shot(p, (p === h ? 'chromium-568' : 'webkit-956') + '-' + name);
 const saved = (p: Page) =>
   p.evaluate(
     async (path) => ((await import(path)) as typeof import('../src/games/belt-foundry/ui/designs')).designs(),
@@ -131,18 +132,119 @@ const assets = (p: Page) =>
       steel: me.owned.steel,
     };
   });
+async function applyFreighter(p: Page, tag: string) {
+  const kept = await saved(p);
+  await tap(p, 'apply');
+  await tap(p, 'yes');
+  await p.locator('.drydock').waitFor({ state: 'hidden' });
+  await p.waitForFunction(() => Object.values(window.watchBelt.ship!.ghosts).some(g => g.type === 'reactionWheel' && g.wanting.motor === 1));
+  assert.deepEqual(await saved(p), kept);
+  await snap(p, tag + '-applied');
+  console.log(tag, p === g ? 'guest' : 'host', 'Apply accepted, missing motor still required');
+}
+
+async function editShip(p: Page, mode: GameMode, solo = false) {
+  const tag = mode + (solo ? '-solo' : '') + '-edit';
+  const designs = await saved(p);
+  const before = await assets(p);
+  const all = examplesFor(mode);
+  await tap(p, 'build');
+  const base = await pieces(p);
+  const cards = p.locator('.starter-ships button');
+  const shelf = async () => {
+    await tap(p, 'designs');
+    await cards.first().waitFor();
+    assert.deepEqual(await cards.evaluateAll(buttons => buttons.map(b => b.dataset.do)), all.map(d => 'example:' + d.key));
+    assert.equal(await p.locator('.sheet [data-do^="openDesign:"]').count(), designs.length);
+    assert.match(await p.locator('.sheet').innerText(), /Built-in ships[\s\S]*My designs/);
+  };
+  for (const d of all) {
+    await shelf();
+    if (d.key === 'miner') {
+      assert(await cards.evaluateAll(buttons => buttons.every(b => {
+        const box = b.getBoundingClientRect();
+        return box.width >= 44 && box.height >= 44 && box.top >= 0 && box.bottom <= innerHeight &&
+          b.scrollWidth <= b.clientWidth + 1 && b.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      })));
+      await snap(p, tag + '-starters');
+    }
+    await tap(p, 'example:' + d.key);
+    await sheetClosed(p);
+    const layout = layOver(base, d.pieces);
+    assert.deepEqual(await pieces(p), layout);
+    assert(await key(p, 'apply').isEnabled());
+    const needed = inspect(changes(base, layout).add).bom;
+    assert.deepEqual(await p.evaluate(() => window.watchBelt.bill), needed);
+    if (d.key === 'miner') {
+      assert.deepEqual(needed, { steel: 10, motor: 1 });
+      await tap(p, 'materials');
+      await p.locator('.sheet').waitFor();
+      assert.match(await p.locator('.sheet').innerText(), /moved at no cost/);
+      await snap(p, tag + '-parts');
+      await tap(p, 'close');
+    }
+    await tap(p, 'undo');
+    assert.deepEqual(await pieces(p), base);
+  }
+  const mine = designs.find(d => d.name === 'Miner')!;
+  await shelf();
+  await tap(p, 'openDesign:' + mine.id);
+  await sheetClosed(p);
+  assert.deepEqual(await pieces(p), layOver(base, mine.pieces));
+  const bay = (await pieces(p)).find(part => part.type === 'quarters')!;
+  const spot = await cell(p, bay.x + 1, bay.y + 1);
+  await p.touchscreen.tap(spot.x, spot.y);
+  await tap(p, 'erase');
+  assert(await key(p, 'apply').isDisabled());
+  // The draft decoder restores an explicit undefined id for a new room.
+  const draft = (await pieces(p)).map(m => ({ ...m, id: m.id }));
+  await tap(p, 'leaveGrid');
+  await tap(p, 'build');
+  assert.deepEqual(await pieces(p), draft);
+  await shelf();
+  assert(await key(p, 'saveNew').isDisabled());
+  assert(await key(p, 'saveDesign').isDisabled());
+  await tap(p, 'example:freighter');
+  await p.locator('.ask').waitFor();
+  await snap(p, tag + '-keep');
+  await tap(p, 'no');
+  await tap(p, 'close');
+  await tap(p, 'leaveGrid');
+  await tap(p, 'build');
+  assert.deepEqual(await pieces(p), draft);
+  await shelf();
+  await tap(p, 'example:freighter');
+  await tap(p, 'yes');
+  await sheetClosed(p);
+  assert(await key(p, 'apply').isEnabled());
+  assert.deepEqual(await pieces(p), layOver(base, all.find(d => d.key === 'freighter')!.pieces));
+  await tap(p, 'undo');
+  assert.deepEqual(await pieces(p), draft);
+  await shelf();
+  assert.match(await key(p, 'saveDesign').innerText(), /Replace .*Miner/);
+  await tap(p, 'close');
+  await tap(p, 'redo');
+  await shelf();
+  assert.equal(await key(p, 'saveDesign').count(), 0);
+  await tap(p, 'close');
+  await tap(p, 'apply');
+  await p.locator('.ask').waitFor();
+  assert.match(await p.locator('.ask').innerText(), /Dismantle/);
+  await tap(p, 'no');
+  assert.deepEqual(await assets(p), before);
+  assert.deepEqual(await saved(p), designs);
+  if (solo) await applyFreighter(p, tag);
+  else await tap(p, 'leaveGrid');
+  console.log(tag, p === h ? 'host' : 'guest', all.length, 'built-ins, cost, saved copy, draft recovery, bay guard and Undo passed');
+}
+
 async function inMatch(p: Page, mode: GameMode) {
   // On the smallest phone the opening Colony briefing covers the Build controls.
   if (await key(p, 'close').isVisible()) await tap(p, 'close');
   const before = await assets(p);
   assert.equal(before.ships.length, 1);
   const original = await saved(p);
-  await tap(p, 'build');
-  await tap(p, 'designs');
-  await p.locator('.sheet').waitFor();
-  assert.equal(await p.locator('[data-do^="example:"]').count(), 0);
-  await tap(p, 'close');
-  await tap(p, 'leaveGrid');
+  await editShip(p, mode);
   await tap(p, 'newShip');
   await grid(p);
   const base = plain(await pieces(p));
@@ -196,6 +298,7 @@ async function inMatch(p: Page, mode: GameMode) {
   await tap(p, 'designs');
   const miner = original.find((d) => d.name === 'Miner')!;
   await tap(p, 'openDesign:' + miner.id);
+  if (mode === 'warp') await tap(p, 'yes');
   await sheetClosed(p);
   assert.deepEqual(plain(await pieces(p)), miner.pieces);
   assert.deepEqual(
@@ -204,15 +307,30 @@ async function inMatch(p: Page, mode: GameMode) {
   );
   assert.deepEqual(await assets(p), before);
   await tap(p, 'leaveGrid');
+  await tap(p, 'build');
+  assert.deepEqual(await p.evaluate(() => window.watchBelt.bill), { steel: 42, motor: 1 });
+  await applyFreighter(p, mode + '-edit');
   console.log(
     p === h ? 'Host' : 'Guest',
     mode,
-    'New Ship, filtering, undo, reopen, reuse, unchanged ships/cash/steel passed',
+    'New Ship, filtering, undo, reopen and reuse with no purchases or free rooms passed',
   );
 }
 try {
-  await g.setViewportSize({ width: 844, height: 390 });
+  await g.setViewportSize({ width: 956, height: 440 });
   await both(library);
+  await openBelt(h, 'solo');
+  await tap(h, 'mode:warp');
+  await tap(h, 'rivals:0');
+  await tap(h, 'start');
+  await h.locator('canvas[data-surface=map]').waitFor();
+  if (await key(h, 'close').isVisible()) await tap(h, 'close');
+  await editShip(h, 'warp', true);
+  await tap(h, 'menu');
+  await tap(h, 'exit');
+  await key(h, 'slots').waitFor();
+  await h.locator('.lib-back').tap();
+  await h.locator('.lib-lobby').waitFor();
   await joinLobby(h, [g]);
   for (const mode of ['colony', 'warp'] as const) {
     for (const p of [h, g]) {
@@ -240,7 +358,7 @@ try {
       }
   }
   assert.deepEqual(errors, []);
-  console.log('PASS example blueprints on Chromium and WebKit with two real games');
+  console.log('PASS example blueprints on Chromium and WebKit in solo and paired games');
 } catch (err) {
   console.error(err, errors);
   await both(async (p) => {

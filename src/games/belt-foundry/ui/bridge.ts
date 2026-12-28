@@ -893,13 +893,27 @@ export class Bridge {
     const e = this.editor!;
     const done = this.shelf.act(key, arg, e, false);
     if (!done) return false;
-    if (done.close) this.panel = '';
-    if (done.open) {
-      e.load(done.open);
-      // A toast covers the instruction to add Quarters on small screens.
-      if (hasBotBay(e.pieces)) this.toast(`“${done.open.name}” is on the grid. Undo brings back what was there.`);
-      else this.query('.toast').textContent = '';
-    } else if (done.note) this.toast(done.note);
+    const design = done.open;
+    if (design) {
+      const load = () => {
+        if (this.editor !== e || this.panel !== 'designs') return;
+        this.panel = '';
+        e.load(design);
+        // Keep the missing bay instruction clear on small screens.
+        if (hasBotBay(e.pieces)) this.toast(`“${design.name}” is on the grid. Undo brings back what was there.`);
+        else this.query('.toast').textContent = '';
+      };
+      if (e.hasDraft) this.sure({
+        title: 'Replace this draft?',
+        text: `Open “${design.name}” over your draft? Undo can restore it while this editor is open. Your ship won’t change yet.`,
+        yes: 'Replace draft',
+        no: 'Keep draft',
+      }, load);
+      else load();
+    } else {
+      if (done.close) this.panel = '';
+      if (done.note) this.toast(done.note);
+    }
     return true;
   }
   /** Leaving for a warning has exactly the same draft semantics as Back.
@@ -1914,7 +1928,7 @@ export class Bridge {
         if (this.editor) return { title: 'Bots, power and thrust', body: this.editor.capacity(), wide: true };
         break;
       case 'designs':
-        if (this.editor) return { title: 'My blueprints', body: this.shelf.html(this.editor, false), wide: true };
+        if (this.editor) return { title: 'Blueprints', body: this.shelf.html(this.editor, false), wide: true };
         break;
     }
     if (!s) return;

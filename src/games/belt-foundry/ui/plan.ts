@@ -493,10 +493,20 @@ export function decode(list: unknown): Piece[] {
   });
 }
 
+interface BlueprintSource {
+  name: string;
+  design?: string;
+}
+// Only switching blueprints changes which saved design Replace will update.
+interface EditStep {
+  pieces: Piece[];
+  source?: BlueprintSource;
+}
+
 export class Plan {
   pieces: Piece[];
-  readonly undo: Piece[][] = [];
-  readonly redo: Piece[][] = [];
+  readonly undo: EditStep[] = [];
+  readonly redo: EditStep[] = [];
   original: Piece[];
   saved = '';
   name = '';
@@ -557,22 +567,29 @@ export class Plan {
       this.saved = 'Cannot clear draft';
     }
   }
-  edit(next: Piece[]) {
-    if (next.length === this.pieces.length && next.every((p, i) => p === this.pieces[i])) return;
-    this.undo.push(this.pieces);
+  private swap(next: EditStep): EditStep {
+    const previous: EditStep = { pieces: this.pieces };
+    if (next.source) {
+      previous.source = { name: this.name, design: this.design };
+      this.name = next.source.name;
+      this.design = next.source.design;
+    }
+    this.pieces = next.pieces;
+    this.save();
+    return previous;
+  }
+  edit(next: Piece[], source?: BlueprintSource) {
+    if (!source && next.length === this.pieces.length && next.every((p, i) => p === this.pieces[i])) return;
+    this.undo.push(this.swap({ pieces: next, source }));
     if (this.undo.length > 80) this.undo.shift();
     this.redo.length = 0;
-    this.pieces = next;
-    this.save();
   }
   history(back: boolean) {
     const from = back ? this.undo : this.redo,
       to = back ? this.redo : this.undo;
     const next = from.pop();
     if (!next) return;
-    to.push(this.pieces);
-    this.pieces = next;
-    this.save();
+    to.push(this.swap(next));
   }
   /**
    * Goes on from the ship as it is now. What was changed here stays, also in Undo and Redo. Returns the pieces that
@@ -586,9 +603,9 @@ export class Plan {
     const same = (a: readonly Piece[], b: readonly Piece[] | undefined) => !!b && a.length === b.length && a.every((p, i) => p === b[i]);
     const pieces = onto(this.pieces);
     for (const past of [this.undo, this.redo]) {
-      const steps = past.map(onto);
+      const steps = past.map(step => ({ ...step, pieces: onto(step.pieces) }));
       // A step that only brought back what is gone now does nothing any more.
-      past.splice(0, Infinity, ...steps.filter((list, i) => !same(list, steps[i + 1] ?? pieces)));
+      past.splice(0, Infinity, ...steps.filter((step, i) => step.source || !same(step.pieces, steps[i + 1]?.pieces ?? pieces)));
     }
     this.pieces = pieces;
     this.original = live;
