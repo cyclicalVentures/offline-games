@@ -1,4 +1,5 @@
 import { GOOD_INFO, RECIPES, isShut, type Command, type RivalDifficulty, type View } from '../../../shared';
+import { ferry, fitDrill, needsDrill } from '../courier';
 import { perform } from '../../orders';
 import { viewFor } from '../../seat';
 import type { State } from '../../state';
@@ -47,6 +48,9 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   refill(mind, view.tick);
   const s = colonySurvey(view, mind, replay35, replay38);
   if (!s) return [];
+  const missingDrill = needsDrill(s.ship);
+  const drill = missingDrill && fitDrill(s);
+  if (drill) return give(mind, () => [drill]);
   s.difficulty = difficulty;
   const left = Math.max(0, (ends - view.tick) / 10);
   if (!Object.keys(s.ship.ghosts).length) mind.colony.fits = view.tick;
@@ -68,7 +72,10 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   }
   // Goods at the end of the match are worth nothing, so the desk comes first then.
   const last = left < 120 ? give(mind, () => sales(s, left), 0) : [];
-  const way = busy || off ? [] : give(mind, () => pilot(s, facts, makes));
+  const way = busy || off ? [] : give(mind, () => {
+    const orders = pilot(s, facts, makes);
+    return missingDrill ? orders.filter(c => c.type !== 'mine') : orders;
+  });
   // Rooms are for later, so it thinks about them when it has not just thought about where to fly.
   if (mind.colony.thought !== view.tick && !shut) invest(s, facts, makes);
   const rooms = off ? apart : shut ? [] : give(mind, () => raise(s));
@@ -80,5 +87,6 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
   const rest = early ?? give(mind, () => late, 2);
   mind.purse.late = rest.length < late.length ? mind.purse.late || view.tick : 0;
-  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way];
+  const haul = s.courier && !busy && !off && !way.length ? give(mind, () => ferry(s, s.keeps), 1) : [];
+  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way, ...haul];
 }

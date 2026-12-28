@@ -62,7 +62,7 @@ const JUST = 300;
  * It is done at `back`, or after `most` ticks if it cannot mend them. Then it works on, but not where the bolts come.
  */
 const MEND = { leave: 0.8, weak: 40, back: 0.95, most: 1200 };
-const VITAL = new Set<string>(['command', 'quarters', 'reactor', 'bigReactor']);
+const VITAL = new Set<string>(['command', 'quarters', 'smallBotBay', 'reactor', 'bigReactor']);
 
 /** Whoever runs from somebody goes on for this long after it last saw anybody with guns. */
 const FOLLOWS = 150;

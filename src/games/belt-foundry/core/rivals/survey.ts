@@ -33,6 +33,8 @@ const WARY = 6000;
 export interface Mind {
   /** Which kind of rival this is. The first kind, in `first`, has no mark. */
   brain: 2;
+  /** Earliest retry for a Courier trip, absent on single-ship starts. */
+  courierNext?: number;
   /** Its main ship. */
   ship: number;
   /** What it is after, and the armed ships of others it saw. */
@@ -140,6 +142,7 @@ export interface Survey {
   mind: Mind;
   id: number;
   ship: OwnShipView;
+  courier?: { id: number; ship: OwnShipView } | null;
   /** Its second ship once that flies, and the one it is still building. */
   guard: { id: number; ship: OwnShipView } | null;
   site: { id: number; ship: OwnShipView } | null;
@@ -173,25 +176,38 @@ const EXTRA = new Set<string>(['plating', 'wedge', 'interceptor', 'radar']);
 /** What it can do without until the project is finished: armor and the like, and every drill but one. */
 export const canWait = ({ type }: { type: string }, { modules }: OwnShipView) => EXTRA.has(type) || (type === 'drill' && Object.values(modules).some((m) => m.type === 'drill'));
 
-export function survey(view: View, mind: Mind, difficulty: RivalDifficulty = 'standard'): Survey | null {
-  // A rival from before it kept these has nothing to remember.
-  mind.hauls ??= {};
-  mind.sizes ??= {};
+/** The issued Courier has its own job. A captured ship or a Warden can still escort the miner.
+ * A lone surviving Courier is still a ship. With no fleet marker old selections stay identical. */
+export function fleetOf(view: View, mind: Mind) {
   const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
   // Without a crew a ship does nothing any more, however big it is, as long as there is another one that has some.
   const manned = mine.filter(([, ship]) => ship.crew.bots);
   const own = manned.length ? manned : mine;
   if (!own.length) return null;
+  const issued = manned.find(([, h]) => h.courier);
+  const others = own.filter(([, h]) => !h.courier);
+  const candidates = others.length ? others : own;
   const size = (ship: OwnShipView) => Object.keys(ship.modules).length;
-  const [key, ship] = own.reduce((a, b) => (Number(b[0]) === mind.ship || size(b[1]) > size(a[1]) + 6 ? b : a));
+  const [key, ship] = candidates.reduce((a, b) => (Number(b[0]) === mind.ship || size(b[1]) > size(a[1]) + 6 ? b : a));
   const id = Number(key);
+  const other = others.find(([k]) => Number(k) !== id);
+  const guard = other ? { id: Number(other[0]), ship: other[1] } : null;
+  const courier = issued && Number(issued[0]) !== id ? { id: Number(issued[0]), ship: issued[1] } : null;
+  return { id, ship, guard, courier };
+}
+
+export function survey(view: View, mind: Mind, difficulty: RivalDifficulty = 'standard'): Survey | null {
+  // A rival from before it kept these has nothing to remember.
+  mind.hauls ??= {};
+  mind.sizes ??= {};
+  const fleet = fleetOf(view, mind);
+  if (!fleet) return null;
+  const { id, ship, guard, courier } = fleet;
   // Another ship than before, perhaps because the old one is gone. It starts afresh.
   if (id !== mind.ship) {
     const { skip, left, shut, feuds, hauls, sizes, met, heard, peace, guards, laid, sights, purse } = mind;
     Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, hauls, sizes, met, heard, peace, guards, laid, sights, purse });
   }
-  const other = own.find(([k]) => Number(k) !== id);
-  const guard = other ? { id: Number(other[0]), ship: other[1] } : null;
   // Out of reach of its bots a half built ship is nothing to wait for.
   const found = Object.entries(view.ships).find(
     (e): e is [string, OwnShipView] =>
@@ -295,7 +311,7 @@ export function survey(view: View, mind: Mind, difficulty: RivalDifficulty = 'st
     else if (more > 0) use[g] = more;
   }
   const scarce = lost.filter((g) => whole[g]);
-  return { view, mind, difficulty, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), last, wants, soon, now, first, whole, spare, use, scarce };
+  return { view, mind, difficulty, id, ship, guard, courier, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), last, wants, soon, now, first, whole, spare, use, scarce };
 }
 
 /** Bills of the first steps added up, one more step each time. */

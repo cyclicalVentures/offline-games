@@ -61,7 +61,7 @@ export function wantsGuard(view: View, mind: Mind, ship: OwnShipView): boolean {
 }
 
 /** Free places around a ship, `out` world units from its middle, the first one away from what is nearest. */
-function* around({ view }: Survey, ship: OwnShipView, out: number, room: number): Generator<Cell> {
+export function* around({ view }: Survey, ship: OwnShipView, out: number, room: number): Generator<Cell> {
   const solid = [...Object.values(view.rocks), ...Object.values(view.ships).filter((o) => o !== ship)];
   const [near] = [...solid].sort((a, b) => far(ship, a) - a.radius - far(ship, b) + b.radius);
   const away = near ? headingTo(ship.x - near.x, ship.y - near.y) : 0;
