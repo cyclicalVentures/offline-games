@@ -71,13 +71,20 @@ describe('pirates', () => {
       }
     }
     expect(seen).toContain('attack');
-    // The crew finishes repairing this ship just before the pirate leaves.
     expect(lowest).toBeLessThan(before);
     expect(state.corps[0].tally?.taken).toBeGreaterThanOrEqual(before - lowest);
     expect(state.corps[1].tally?.dealt).toBe(state.corps[0].tally?.taken);
-    expect(health()).toBe(before);
     expect(mind.raids[pirate.id].leaves).toBe(true);
     expect(gone).toContain(pirate.id);
+    // Signed 0.22.3 had both ships out of combat and the target repaired
+    // at tick 1080. Lower drag gets the attacker to the edge one decision
+    // earlier. Check both deadlines independently and keep the same end time.
+    expect(state.tick).toBeLessThanOrEqual(1080);
+    const taken = state.corps[0].tally!.taken;
+    const deadline = Math.min(1080, state.tick + 20);
+    while (state.tick < deadline) step(state);
+    expect(state.corps[0].tally!.taken).toBe(taken);
+    expect(health()).toBe(before);
     expect(problems(state)).toEqual([]);
     expect(tallyProblems(state)).toEqual([]);
     // Giving orders all the time would be more than anybody could do.

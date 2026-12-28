@@ -53,7 +53,9 @@ const HULL = [
 const BOW = [...HULL.filter((m) => m.type !== 'beam'), ...across(0, 2, 2), ...down(2, -2, -1), put('corridor', 2, 1), put('beam', 3, 0), put('cannon', 3, -2), put('wedge', -5, -1, 2)];
 /** The first ones only teach. Each kind after that is a little stronger, and none gets faster. */
 export const PIRATES: readonly Blueprint[] = [
-  { name: 'Skiff', modules: [...HULL, ...wall(2, -2, -1), put('thruster', 1, 1), put('wedge', -5, -1, 2)] },
+  // A full plate in the aft corner keeps even the empty Skiff slow enough
+  // for a loaded starter to pull away. The later waves already weigh more.
+  { name: 'Skiff', modules: [...HULL, ...wall(2, -2, -1), put('thruster', 1, 1), put('plating', -5, -1)] },
   { name: 'Cutter', modules: [...BOW, put('plating', 3, -1), put('thruster', 3, 1)] },
   { name: 'Marauder', modules: [...BOW, put('shield', 3, -1), put('cannon', 3, 1), put('corridor', 2, 2), put('thruster', 3, 2)] },
 ];

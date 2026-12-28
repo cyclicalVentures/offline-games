@@ -421,15 +421,14 @@ export function objection(
  * comes from its push, its weight and the energy that its bots bring. There is no other limit.
  * The share of its speed that it loses in a second: a little always, and more for each world unit a second.
  */
-export const DRAG = { still: 1 / 20, each: 1 / (1100 * CELL) };
+export const DRAG = { still: 1 / 80, each: 1 / (2200 * CELL) };
 /** The share of its speed that a ship loses in a second at a speed. */
 export const dragAt = (speed: number) => DRAG.still + DRAG.each * speed;
 /** The speed at which drag takes all of a push. */
 export const topSpeed = (push: number) =>
   push > 0 ? Math.round((Math.sqrt(DRAG.still * DRAG.still + 4 * DRAG.each * push) - DRAG.still) / (2 * DRAG.each)) : 0;
-// Use the low-speed damping time for rotation too. The old 1.6 s decay bled off
-// the momentum of heavy hulls before a command wheel could build up a turn.
-export const SPIN_DRAG = 1 / DRAG.still;
+/** Rotational damping time in seconds, independent of straight-line drag. */
+export const SPIN_DRAG = 20;
 /** No ship turns faster than this, in heading units a second. */
 export const TOP_SPIN = TURN / 5;
 
