@@ -11,7 +11,7 @@ import { unlock40 } from '../shut40';
 import { healthOf, stations, war } from '../war';
 import { sales } from './desk';
 import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
-import { withoutOwn } from './offers';
+import { offers, release, withoutOwn } from './offers';
 import { pilot } from './pilot';
 import type { Facts } from './facts';
 import { program } from './program';
@@ -85,5 +85,9 @@ export function decideColony(seen: View, mind: ColonyMind, ends: number, difficu
   const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
   const rest = early ?? give(mind, () => late, 2);
   mind.purse.late = rest.length < late.length ? mind.purse.late || view.tick : 0;
-  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way];
+  const all = [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way];
+  if (!mind.colony.rests) return all;
+  // Everything above is decided as if there were no such orders. One of them only comes on top.
+  const back = give(mind, () => release(s, left), 0);
+  return [...back, ...all, ...(back.length ? [] : give(mind, () => offers(s, left, all), 0))];
 }
