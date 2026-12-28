@@ -7,7 +7,7 @@ import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { withEngines40, withFlight39 } from '../shared';
 import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
-import type { State } from '../core/state';
+import { withCrew42, type State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
 
 /** Answers kept for every seat. A phone never has this many commands unanswered. */
@@ -99,8 +99,11 @@ export class Authority {
           authority.entry = n;
         }
       };
-      if (underRules) underRules(play);
-      else play();
+      // Only new ticks can pull loose parts directly into a planned build.
+      // Preserve earlier movement and engine rules for their journals too.
+      const resume = () => underRules ? underRules(play) : play();
+      if (rules <= 42) withCrew42(state, resume);
+      else resume();
     }
     if (replay) upgrade(state);
     authority.savedTick = state.tick;
@@ -292,7 +295,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

@@ -18,7 +18,7 @@ import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
-import { ACROSS, cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
+import { ACROSS, cellUnder, find, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs, underLimit } from './industry';
 import { connected, Materials, sharedTrip, stillFree } from './materials';
 import { freeSpaceAt, needsOf, type Need } from './needs';
@@ -34,7 +34,7 @@ import { takeOver } from './claiming';
 import { inLine, liftAt, lineSpot, queueUp } from './storing';
 import { awayFrom, colonyAt, dealDone, dealLeft, tellDeal } from './colony/deals';
 import { dealRoom, handOver, pickUp } from './colony/economy/deals';
-import { replaying34 } from './state';
+import { replaying34, replaying42 } from './state';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
@@ -88,11 +88,27 @@ function act(state: State, corp: Corp, bot: Bot) {
     rest(state, corp, bot);
     return;
   }
+  const salvage = job.task === 'build' && job.from && 'pile' in job.from && !replaying42(state);
+  const site = salvage ? find(state, job.to) : null;
+  const direct = site && 'ghost' in site && site.ghost && !site.ghost.lost;
+  if (salvage && !site && !bot.n) {
+    delete bot.act;
+    return quit(state, bot);
+  }
+  if (direct && !bot.n) {
+    // An order, the airlock or the pile may disappear during a walk or
+    // even during pickup. Leave uncollected units in the world.
+    const source = find(state, job.from!);
+    if (!source || !('pile' in source) || !salvageRoute(site.hull, site.ghost, source.pile) || !requested(state, job)) {
+      delete bot.act;
+      return quit(state, bot);
+    }
+  }
   if (job.step === 'toSource') {
     const from = job.from!;
     if (!sourceHas(state, corp, job)) return quit(state, bot);
     const checked = job.transfer !== undefined && corp.transfers.some((t) => t.id === job.transfer && t.parcels);
-    const went = goTo(state, bot, from, fetchSpot(state, bot, job), checked || (job.shared && job.task !== 'build'));
+    const went = goTo(state, bot, from, fetchSpot(state, bot, job), checked || !!direct || (job.shared && job.task !== 'build'));
     if (went === 'stuck') return quit(state, bot);
     const shelves = went === 'there' && liftAt(state, from);
     if (shelves) {
@@ -119,7 +135,7 @@ function act(state: State, corp: Corp, bot: Bot) {
   }
   if (job.step === 'toTarget') {
     if (!wanted(state, bot, job)) return reroute(state, corp, bot);
-    const went = goTo(state, bot, job.to, targetSpot(state, bot, job), job.shared && job.task !== 'build');
+    const went = goTo(state, bot, job.to, targetSpot(state, bot, job), !!direct || (job.shared && job.task !== 'build'));
     if (went === 'stuck') {
       if (!mayOpen(state, bot, job)) return reroute(state, corp, bot);
       job.noWay ??= state.tick;

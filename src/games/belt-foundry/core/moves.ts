@@ -159,6 +159,18 @@ export function lockGap(hull: Hull, to: Cell): number {
   }
   return least;
 }
+/** A local pickup must be able to come back through a working airlock
+ * and reach the construction face along the floor. */
+export function salvageRoute(hull: Hull, ghost: Ghost, pile: Cell): boolean {
+  if (!calm(hull)) return false;
+  const goals = besideGhost(hull, ghost);
+  return airlocksOf(hull).some(door => {
+    if (door.leaving) return false;
+    const at = doorstep(hull, door);
+    return distance(at.x, at.y, pile.x, pile.y) <= BOT_RANGE && walks(hull, door, goals);
+  });
+}
+
 /** The station closest to a hull's airlocks, and how far bots would fly to its edge. */
 export function depotGap(state: State, hull: Hull): { station: number; gap: number } {
   let best = { station: 0, gap: Infinity };
@@ -200,7 +212,10 @@ function aimFor(state: State, from: Cell, to: Found, range = Infinity): Aim | nu
       vy: 0,
     };
   }
-  if ('pile' in to) return { at: { x: to.pile.x, y: to.pile.y }, vx: 0, vy: 0 };
+  if ('pile' in to) {
+    if (range !== Infinity && distance(from.x, from.y, to.pile.x, to.pile.y) > range) return null;
+    return { at: { x: to.pile.x, y: to.pile.y }, vx: 0, vy: 0 };
+  }
   if ('rock' in to) {
     const far = ({ at }: { at: Cell }) => distance(from.x, from.y, at.x, at.y);
     const [door] = locksOf(to.rock).sort((a, b) => far(a) - far(b));
@@ -223,7 +238,7 @@ function aimFor(state: State, from: Cell, to: Found, range = Infinity): Aim | nu
       }
     }
   }
-  if (!best && to.ghost) best = { at: ghostAt(hull, to.ghost), vx: hull.vx, vy: hull.vy };
+  if (!best && to.ghost && range === Infinity) best = { at: ghostAt(hull, to.ghost), vx: hull.vx, vy: hull.vy };
   return best;
 }
 
@@ -254,7 +269,9 @@ export function goTo(state: State, bot: Mover, spot: Spot, end: Cell | null = nu
   }
   if (at.on === 'space') {
     const from = { x: at.x, y: at.y };
-    const goal = aimFor(state, from, to);
+    // Local salvage must return through a real door, even if a refit
+    // or a hit removed the original entrance while the bot was outside.
+    const goal = aimFor(state, from, to, bounded && 'ghost' in to ? BOT_RANGE : Infinity);
     if (!goal) return 'stuck';
     if (distance(from.x, from.y, goal.at.x, goal.at.y) > TOUCH) {
       fly(state, bot, from, goal);

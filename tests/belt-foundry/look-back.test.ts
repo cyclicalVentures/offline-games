@@ -32,6 +32,23 @@ it('shows a finished match on the phone of a guest without the host', async () =
   await table.guest.close();
 });
 
+it('can still open a 0.22.17 guest report without the optional returned materials', async () => {
+  const table = await over();
+  await table.guest.close();
+  await table.host.close();
+  const store = table.phones.guest.device.store;
+  const { guest } = (await store.load('table'))!;
+  const ended = guest!.ended!;
+  ended.contract = 25;
+  for (const company of Object.values(ended.report!.companies))
+    if (company.tally) delete company.tally.returned;
+  await store.commit('table', { guest: guest! });
+  await table.reopenGuest();
+  expect(table.guest.phase).toBe('over');
+  expect(table.guest.view!.report).toEqual(ended.report);
+  await table.guest.close();
+});
+
 it('does not wait for a host that leaves after the end', async () => {
   const table = await over();
   await table.host.close();

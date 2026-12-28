@@ -5,7 +5,7 @@ import { calm } from './moves';
 import { braced, inFight, staffScore } from './staff';
 import { TOGETHER } from './rules';
 import { opens, usedSlots } from './store';
-import type { Bot, Corp, Hull, State } from './state';
+import { replaying42, type Bot, type Corp, type Hull, type State } from './state';
 
 /** Ticks after which a hull is looked at again even if nothing seems to have changed. */
 export const SAFETY = 10;
@@ -94,7 +94,7 @@ export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[
   if (still) {
     const { stock, held } = state.accounts[corp.seat];
     for (const here of [...stock, ...held]) mix(total(here));
-    if (hull.collect) {
+    if (hull.collect || (!replaying42(state) && hull.ghosts.some(g => !g.lost))) {
       const reach = BOT_RANGE + plan.radius;
       for (const pile of state.piles)
         if (Math.abs(pile.x - hull.x) <= reach && Math.abs(pile.y - hull.y) <= reach) mix(pile.id * 64 + pile.n);
