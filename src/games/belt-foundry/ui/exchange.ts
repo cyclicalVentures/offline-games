@@ -80,7 +80,7 @@ export function orders(v: View, collect = false, draft?: PickupDraft, busy = fal
       <div>Filled ${o.filled}/${o.qty} · ${fmt(o.cash / CREDIT)} cr${left && o.why ? ' · ' + left + ' unfilled. ' + UNFILLED_WORDS[o.why] : ''}</div>
       ${purchaseProgress(v, +id, busy)}
       ${detail}
-      ${active(o) ? '<div class="actions">' + button('cancelOrder:' + id, 'Cancel') + button('replaceOrder:' + id, 'Cancel & replace') + '</div>' : ''}
+      ${active(o) ? '<div class="actions">' + button('cancelOrder:' + id, v.me.purchases?.[+id] ? 'Cancel unfilled' : 'Cancel') + button('replaceOrder:' + id, 'Cancel & replace') + '</div>' : ''}
     </div>`;
   };
   const older = Object.keys(v.me.purchases ?? {}).filter((id) => !v.me.orders[+id]).map((id) =>

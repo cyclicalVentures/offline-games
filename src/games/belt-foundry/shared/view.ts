@@ -649,7 +649,7 @@ export interface PurchaseView {
   transit: number;
   due?: Tick;
   status: 'Waiting for fill' | 'In transit' | 'Ready for pickup' | 'Waiting for range' | 'Waiting for space' |
-    'Waiting for bots' | 'Waiting for transfer slot' | 'Loading' | 'Complete' | 'Pickup stopped' | 'Ship lost' | 'Released';
+    'Waiting for bots' | 'Waiting for transfer slot' | 'Loading' | 'Complete' | 'Ship lost' | 'Released';
   available: { fill: number; trip: number; qty: number }[];
 }
 export interface OrderView {

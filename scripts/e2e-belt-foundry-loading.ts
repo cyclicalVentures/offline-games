@@ -8,7 +8,7 @@ import { endow, limit, quiet } from '../tests/belt-foundry/settled';
 import { Scene } from '../tests/belt-foundry/scene';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { RULES } from '../src/games/belt-foundry/net/authority';
-import { action, tap } from './belt-foundry-input';
+import { action, choose, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 
 const errors: string[] = [];
@@ -74,6 +74,33 @@ try {
       assert.deepEqual([...problems(now), ...tallyProblems(now)], []);
       assert.deepEqual(errors, []);
       console.log(engine.name(), mode, width, height, count, 'taps, 2 wire aboard for 200 cents');
+      if (!before) {
+        for (const id of [2, 3]) {
+          await tap(p, 'side:buy');
+          assert.equal(await action(p, 'pick:buyTo').getAttribute('data-value'), String(hull.id));
+          await choose(p, 'buyTo', 'depot');
+          assert.match(await action(p, 'submit').innerText(), /Buy to depot/i);
+          await tap(p, 'submit');
+          await p.waitForFunction((order) => !!window.beltTable.view.me.purchases?.[order]?.available.length, id);
+        }
+        await p.locator('.collect-paid summary:visible').first().tap();
+        assert(await action(p, 'collectPaid').isDisabled());
+        await tap(p, 'pickLot:3-0');
+        await tap(p, 'pickLot:2-0');
+        assert.match(await action(p, 'collectPaid').innerText(), /Collect 2/i);
+        await shot(p, 'manual-' + engine.name() + '-' + mode);
+        await tap(p, 'collectPaid');
+        await p.waitForFunction((wire) => window.beltTable.state!.cargo.wire === wire, start + 4, { timeout: 45000 });
+        const end = JSON.parse(await p.evaluate(() => window.beltTable.real().state)) as State;
+        assert.deepEqual(end.corps[0].purchases!.map((o) => o.delivered), [2, 1, 1]);
+        assert.equal(end.accounts[0].cash, state.accounts[0].cash - 400);
+        assert.deepEqual([...problems(end), ...tallyProblems(end), ...errors], []);
+        console.log(engine.name(), mode, 'two depot orders collected together, 4 wire total for 400 cents');
+      }
+    } catch (error) {
+      const page = browser.contexts()[0]?.pages()[0];
+      if (page) await shot(page, 'loading-failure');
+      throw error;
     } finally {
       await browser.close();
     }

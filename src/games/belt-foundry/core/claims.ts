@@ -83,7 +83,7 @@ export function claimsFor(state: State, corp: Corp): Claims {
       const hull = hullOf(state, t.to);
       if (hull) t.left.forEach((n, g) => {
         if (n) reserveUpTo(claims, hull, t.id, g, n - (claims.fetching.get(t.id)?.[g] ?? 0),
-          t.automatic !== undefined ? state.world.stations[t.station!] : undefined);
+          t.parcels ? state.world.stations[t.station!] : undefined);
       });
       continue;
     }

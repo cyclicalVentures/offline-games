@@ -13,14 +13,14 @@ export function purchaseProgress(v: View, id: number, busy: boolean) {
   const label = p.due === undefined ? '' : ` · ${p.transit} in transit · Next ${clock(Math.ceil((p.due - v.tick) / TICK_RATE))}`;
   const options = owned(v).map(({ id, s }) => ({ value: String(id), label: s.name,
     note: `<small>${spaceFor(s, p.good)} fit · ${s.near.station === p.station ? 'In range' : 'Out of range'}</small>` }));
-  const change = !busy && options.some((o) => o.value !== String(p.ship)) && (p.ship !== null || p.lost) ?
+  const change = !busy && options.some((o) => o.value !== String(p.ship)) ?
     pick('routePurchase-' + id, 'Change pickup ship', options, String(p.ship)) : '';
   const active = p.status !== 'Complete' && p.status !== 'Released';
   const actions = active ? change + (ship ? button('stopPickup:' + id, 'Stop pickup', undefined, '', busy) : '') : '';
   const moving = p.loading ? ' · ' + p.loading + ' loading' : '';
   return `<div class="paid-load" data-key="load-${id}">
     <div class="row"><b class="${p.status.startsWith('Waiting') || p.lost ? 'gold' : 'mint'}">${p.status}</b><span>${target}</span></div>
-    <small>${p.delivered}/${p.paid} aboard${moving}${label}</small>
+    <small>${p.delivered}/${p.paid} delivered${moving}${label}</small>
     ${actions ? '<div class="actions">' + actions + '</div><small>Loads already carried finish. Open bids stay on the book.</small>' : ''}
   </div>`;
 }

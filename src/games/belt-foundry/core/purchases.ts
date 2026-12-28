@@ -1,9 +1,10 @@
 import { GOODS, exchanges, type Command, type PurchaseView, type View } from '../shared';
 import { bag } from './bag';
-import { claimsFor, reserveUpTo, stationBy, type Claims } from './claims';
-import { hullOf } from './hull';
+import { bestStore, claimsFor, reserveUpTo, stationBy, type Claims } from './claims';
+import { hullOf, partOf, sound } from './hull';
 import { atExchange, Materials } from './materials';
-import { halt } from './moves';
+import { carriedIn, halt } from './moves';
+import { opens, roomFor } from './store';
 import type { Answer } from './orders';
 import { amount, landed, returnParcels, takeParcels } from './parcels';
 import { MAX_TRANSFERS } from './rules';
@@ -23,9 +24,32 @@ export function stopTransfer(state: State, corp: Corp, t: Transfer) {
     else {
       bot.job = null;
       halt(state, bot);
-      delete bot.act;
+      if (t.parcels) delete bot.act;
     }
   }
+}
+
+/** One deterministic allocation for the review, redirection and collection.
+ * Free depot quantities already exclude bids for sale, outbound trips and
+ * launch reservations. A client cannot substitute another free receipt. */
+function availableParcels(state: State, corp: Corp, claims: Claims) {
+  const available = new Map<Parcel, number>();
+  const materials = new Materials(state, corp, claims);
+  const free = state.world.stations.map(() => new Map<number, number>());
+  for (const p of corp.purchases ?? []) {
+    const here = free[p.station];
+    for (const lot of landed(p)) {
+      if (p.ship !== null) {
+        available.set(lot, lot.qty);
+        continue;
+      }
+      const left = here.get(p.good) ?? materials.depot(p.station, p.good);
+      const qty = Math.min(left, lot.qty);
+      here.set(p.good, left - qty);
+      available.set(lot, qty);
+    }
+  }
+  return available;
 }
 
 export function routePurchase(state: State, corp: Corp, order: number, ship: number | null): Answer {
@@ -34,8 +58,10 @@ export function routePurchase(state: State, corp: Corp, order: number, ship: num
   if (ship !== null && hullOf(state, ship)?.owner !== corp.seat) return { ok: false, code: 'noShip' };
   if (p.ship === ship) return { ok: false, code: 'nothingToDo' };
   // Restoring a stopped pickup cannot claim units sold or committed since.
-  if (p.ship === null && amount(landed(p)) > new Materials(state, corp, claimsFor(state, corp)).depot(p.station, p.good))
-    return { ok: false, code: 'noGoods' };
+  if (p.ship === null) {
+    const available = availableParcels(state, corp, claimsFor(state, corp));
+    if (landed(p).some((lot) => available.get(lot) !== lot.qty)) return { ok: false, code: 'noGoods' };
+  }
   for (const t of corp.transfers) if (t.automatic === order) stopTransfer(state, corp, t);
   p.ship = ship;
   delete p.lost;
@@ -59,15 +85,12 @@ export function collectPurchases(state: State, corp: Corp, c: Extract<Command, {
   if (!corp.bots.some((b) => b.home === c.ship)) return { ok: false, code: 'noBots' };
   if (corp.transfers.length + c.lines.length > MAX_TRANSFERS) return { ok: false, code: 'tooManyTransfers' };
   const claims = claimsFor(state, corp);
-  const materials = new Materials(state, corp, claims);
-  const used = bag();
+  const available = availableParcels(state, corp, claims);
   const pending = new Map<Parcel, Transfer>();
   for (const line of c.lines) {
     const p = corp.purchases?.find((p) => p.order === line.order);
     const lot = p && landed(p).find((l) => l.fill === line.fill && l.trip === line.trip);
-    if (!p || p.station !== c.station || !lot || line.qty > lot.qty || pending.has(lot))
-      return { ok: false, code: 'noGoods' };
-    if (p.ship === null && (used[p.good] += line.qty) > materials.depot(c.station, p.good))
+    if (!p || p.station !== c.station || !lot || line.qty > (available.get(lot) ?? 0) || pending.has(lot))
       return { ok: false, code: 'noGoods' };
     const id = corp.nextTransfer + pending.size;
     if (reserveUpTo(claims, hull, id, p.good, line.qty, state.world.stations[c.station]) !== line.qty)
@@ -84,23 +107,50 @@ export function collectPurchases(state: State, corp: Corp, c: Extract<Command, {
   return { ok: true, made: { type: 'transfer', transfer: first } };
 }
 
+/** A refit, filter change or loss can invalidate slots after assignment.
+ * Validate both the unassigned balance and the exact room each bot expects. */
+function stillFits(state: State, corp: Corp, hull: Hull, t: Transfer, claims: Claims) {
+  const g = t.left.findIndex((n) => n > 0);
+  if (g < 0) return true;
+  let held = claims.fetching.get(t.id)?.[g] ?? 0;
+  for (const stock of claims.loads?.get(t.id)?.values() ?? []) held += stock[g];
+  if (held < t.left[g]) return false;
+  const accessible = carriedIn(hull, state.world.stations[t.station!]);
+  for (const { job, n } of corp.bots) {
+    if (job?.transfer !== t.id || n || !('part' in job.to)) continue;
+    const part = partOf(hull, job.to.part);
+    if (!part?.store || part.leaving || !sound(part) || !opens(part) || !accessible(part)) return false;
+    const incoming = [...claims.into.get(part.id)!];
+    incoming[g] -= job.n;
+    if (roomFor(part, g, incoming) < job.n) return false;
+  }
+  return true;
+}
+
 /** Only the server dispatches. No bids, flight commands, inventory credits
  * or client timers. Unlanded buys occupy their existing exchange space only. */
 export function runPurchases(state: State, corp: Corp) {
   if (!corp.purchases?.length) return;
+  let claims: Claims | undefined;
+  for (const t of corp.transfers) {
+    if (!t.parcels || t.to === 'depot' || !t.left.some(Boolean)) continue;
+    const hull = hullOf(state, t.to);
+    const check = !(state.tick % 5) || corp.bots.some((b) =>
+      b.job?.transfer === t.id && b.job.step === 'loading' && b.due <= state.tick);
+    if (!hull || hull.owner !== corp.seat || !reachable(state, hull, t.station!) ||
+      !corp.bots.some((b) => b.home === t.to) || (check && !stillFits(state, corp, hull, t, claims ??= claimsFor(state, corp)))) {
+      stopTransfer(state, corp, t);
+      claims = undefined;
+    }
+  }
   for (const p of corp.purchases) {
-    if (p.ship === null) continue;
-    const hull = hullOf(state, p.ship);
-    const lost = !hull || hull.owner !== corp.seat;
-    if (!lost && reachable(state, hull, p.station) && corp.bots.some((b) => b.home === hull.id)) continue;
-    for (const t of corp.transfers) if (t.automatic === p.order) stopTransfer(state, corp, t);
-    if (lost) {
+    if (p.ship !== null && (p.open || p.delivered < p.paid) && hullOf(state, p.ship)?.owner !== corp.seat) {
       p.ship = null;
       p.lost = true;
+      claims = undefined;
     }
   }
   if (state.tick % 5) return;
-  let claims: Claims | undefined;
   for (const p of corp.purchases) {
     if (corp.transfers.length >= MAX_TRANSFERS) break;
     if (p.ship === null || corp.transfers.some((t) => t.automatic === p.order)) continue;
@@ -132,8 +182,7 @@ export function purchasesView(state: State, corp: Corp, claims: Claims): View['m
   const add = (lot: Parcel) => loading.set(lot.order, (loading.get(lot.order) ?? 0) + lot.qty);
   for (const t of corp.transfers) t.parcels?.forEach(add);
   for (const bot of corp.bots) bot.job?.parcels?.forEach(add);
-  const materials = new Materials(state, corp, claims);
-  const free = state.world.stations.map((_, station) => bag().map((_, g) => materials.depot(station, g)));
+  const remaining = availableParcels(state, corp, claims);
   for (const p of corp.purchases) {
     const { order, station, ship, paid, delivered } = p;
     const transit = p.parcels.filter((l) => l.due !== undefined);
@@ -145,12 +194,11 @@ export function purchasesView(state: State, corp: Corp, claims: Claims): View['m
         !hull || !reachable(state, hull, station) ? 'Waiting for range' :
         !corp.bots.some((b) => b.home === ship) ? 'Waiting for bots' :
         corp.transfers.length >= MAX_TRANSFERS ? 'Waiting for transfer slot' :
-        !reserveUpTo(claimsFor(state, corp), hull, corp.nextTransfer, p.good, 1, state.world.stations[station])
+        !bestStore(hull, claims, p.good, carriedIn(hull, state.world.stations[station]))
           ? 'Waiting for space' : 'Ready for pickup' :
       transit.length ? 'In transit' : p.open ? 'Waiting for fill' : paid && delivered === paid ? 'Complete' : 'Released';
     const available = ready.flatMap((lot) => {
-      const qty = ship === null ? Math.min(free[station][p.good], lot.qty) : lot.qty;
-      if (ship === null) free[station][p.good] -= qty;
+      const qty = remaining.get(lot)!;
       return qty ? [{ fill: lot.fill, trip: lot.trip, qty }] : [];
     });
     view[order] = { good: GOODS[p.good], station, ship, paid, delivered, loading: busy, status, available,

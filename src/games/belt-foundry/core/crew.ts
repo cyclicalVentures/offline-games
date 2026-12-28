@@ -91,7 +91,7 @@ function act(state: State, corp: Corp, bot: Bot) {
   if (job.step === 'toSource') {
     const from = job.from!;
     if (!sourceHas(state, corp, job)) return quit(state, bot);
-    const checked = job.transfer !== undefined && corp.transfers.some((t) => t.id === job.transfer && t.automatic !== undefined);
+    const checked = job.transfer !== undefined && corp.transfers.some((t) => t.id === job.transfer && t.parcels);
     const went = goTo(state, bot, from, fetchSpot(state, bot, job), checked || (job.shared && job.task !== 'build'));
     if (went === 'stuck') return quit(state, bot);
     const shelves = went === 'there' && liftAt(state, from);

@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, parseCommand, payloadHash, usedDepot, type Command, type GameMode, type Good, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, coreBill, parseCommand, payloadHash, usedDepot, type Command, type GameMode, type Good, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { indexOf } from '../../src/games/belt-foundry/core/bag';
+import { claimsFor } from '../../src/games/belt-foundry/core/claims';
 import { abandon } from '../../src/games/belt-foundry/core/damage';
 import { freeGoods, freeSpace } from '../../src/games/belt-foundry/core/market';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
-import type { State } from '../../src/games/belt-foundry/core/state';
+import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Authority } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
+import { onOrder } from '../../src/games/belt-foundry/ui/parts';
+import { PickupDraft } from '../../src/games/belt-foundry/ui/purchases';
 import { along, park, shipAt } from './colony/people-ships';
+import { loadingShips } from './loading-ships';
 import { endow, quiet } from './settled';
 
 const layout = along(['command', 'reactor', 'quarters', 'smallStorage']);
@@ -49,6 +53,239 @@ function shop(mode: GameMode, stock: Stock = {}) {
 }
 
 describe.each(['warp', 'colony'] as const)('%s paid pickup', (mode) => {
+  it('keeps six landed wire for A when B needs six but only two are free, across selection and guest reconnect', async () => {
+    const table = openTable();
+    const w = indexOf.wire;
+    let state!: State, a!: Hull, b!: Hull;
+    await table.start({ mode, rivals: 0 }, (s) => {
+      state = s;
+      ({ a, b } = loadingShips(s));
+    });
+    const mine = state.accounts[1], corp = state.corps[1], cash = mine.cash;
+    const fab = b.parts.find((p) => p.fab)!;
+    const send = async (command: Command) => {
+      const receipt = table.guest.send(command);
+      await table.advance(6);
+      const result = await receipt;
+      expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
+    };
+    const pending = () => {
+      expect(table.guest.view!.me.purchases?.[1]).toMatchObject({
+        ship: a.id, paid: 10, delivered: 4, status: 'Waiting for space', available: [{ fill: 1, trip: 0, qty: 6 }],
+      });
+      expect(cargoOf(a)[w]).toBe(20);
+      expect(mine).toMatchObject({ cash: cash - 1000, nextOrder: 2, nextFill: 2 });
+      expect(claimsFor(state, corp).depotOut.get(0)?.[w]).toBe(6);
+      clean(state);
+    };
+    await send(buy(a.id, 10));
+    await table.advance(140);
+    pending();
+    expect(mine.stock[0][w]).toBe(8);
+    expect(freeGoods(state, 1, 0, w)).toBe(2);
+    const draft = new PickupDraft().forShip(a.id);
+    expect(draft.forShip(b.id).command(table.guest.view!)).toBeUndefined();
+    await send({ type: 'setRecipe', ship: b.id, module: fab.id, good: 'powerAssembly', limit: 4 });
+    await table.advance(160);
+    expect(fab.input![w]).toBe(6); // Four local and two from the depot. A batch takes ten.
+    expect(mine.stock[0][w]).toBe(6);
+    expect(freeGoods(state, 1, 0, w)).toBe(0);
+    await table.guest.close();
+    await table.advance(3);
+    await table.reopenGuest();
+    await table.pair();
+    await table.advance(4);
+    table.host.resume();
+    table.guest.resume();
+    await table.advance(60);
+    expect(table.guest.pause).toBeFalsy();
+    pending();
+    expect(fab.input![w]).toBe(6);
+
+    // With aboard sharing back on, B can physically fetch four from A.
+    // Only A may collect from this receipt, and only the four that now fit.
+    const shared = JSON.parse(JSON.stringify(state)) as State;
+    upgrade(shared);
+    expect(perform(shared, 1, { type: 'setSharing', ship: a.id, on: true }).ok).toBe(true);
+    for (let i = 0; i < 270; i++) step(shared);
+    expect(shared.hulls.find((h) => h.id === b.id)!.parts.find((p) => p.id === fab.id)!.input![w]).toBe(10);
+    expect(cargoOf(shared.hulls.find((h) => h.id === a.id)!)[w]).toBe(20);
+    expect(shared.accounts[1].stock[0][w]).toBe(2);
+    expect(shared.accounts[1].cash).toBe(cash - 1000);
+    expect(viewFor(shared, 1).me.purchases?.[1]).toMatchObject({ ship: a.id, delivered: 8, available: [{ qty: 2 }] });
+    expect(freeGoods(shared, 1, 0, w)).toBe(0);
+    clean(shared);
+
+    // Fork the same full-hold checkpoint. Stopping pickup lets B take its
+    // missing four from the released six. It must never charge the buyer.
+    const stopped = JSON.parse(JSON.stringify(state)) as State;
+    upgrade(stopped);
+    expect(perform(stopped, 1, { type: 'routePurchase', order: 1, ship: null }).ok).toBe(true);
+    expect(freeGoods(stopped, 1, 0, w)).toBe(6);
+    for (let i = 0; i < 160; i++) step(stopped);
+    expect(stopped.hulls.find((h) => h.id === b.id)!.parts.find((p) => p.id === fab.id)!.input![w]).toBe(10);
+    expect(stopped.accounts[1].stock[0][w]).toBe(2);
+    expect(stopped.accounts[1].cash).toBe(cash - 1000);
+    expect(viewFor(stopped, 1).me.purchases?.[1]).toMatchObject({ ship: null, delivered: 4, available: [{ qty: 2 }] });
+    clean(stopped);
+
+    await send({ type: 'unload', station: 0, loads: [{ ship: a.id, goods: { iron: 20 } }] });
+    await table.advance(340);
+    expect(table.guest.view!.me.purchases?.[1]).toMatchObject({ ship: a.id, paid: 10, delivered: 10, status: 'Complete' });
+    expect([cargoOf(a)[w], fab.input![w], mine.stock[0][w]]).toEqual([26, 6, 0]);
+    expect(mine).toMatchObject({ cash: cash - 1000, nextOrder: 2, nextFill: 2 });
+    expect(corp.bots.some((bot) => bot.good === w && bot.n)).toBe(false);
+    expect(corp.transfers).toEqual([]);
+    clean(state);
+    await table.guest.close();
+    await table.host.close();
+  });
+
+  it('rejects a hidden receipt even when another order has enough free wire', () => {
+    const { state, ship, info, send } = shop(mode);
+    sell(state, 10);
+    send(buy(null, 5));
+    send(buy(null, 5));
+    send({ type: 'placeOrder', kind: 'limit', side: 'sell', good: 'wire', station: 0, qty: 5, limit: 200, stop: null, maxSpend: null });
+    expect(info(1)?.available[0].qty).toBe(5);
+    expect(info(2)?.available).toEqual([]);
+    expect(perform(state, 0, { type: 'collectPurchases', station: 0, ship: ship.id,
+      lines: [{ order: 2, fill: 2, trip: 0, qty: 1 }] })).toMatchObject({ code: 'noGoods' });
+    expect(perform(state, 0, { type: 'routePurchase', order: 2, ship: ship.id })).toMatchObject({ code: 'noGoods' });
+    clean(state);
+  });
+
+  it('keeps the exact paid launch core reserved even as new stock arrives at that depot', () => {
+    const { state, ship, mine, send, until, info } = shop(mode);
+    const core = coreBill(layout, state.project);
+    for (const [good, n] of Object.entries(core)) {
+      if (good !== 'steel') endow(state, 0, good as Good, n);
+    }
+    sell(state, core.steel! + 3, 0, 100, 'steel');
+    send(buy(null, core.steel!, 0, 'steel'));
+    send({ type: 'buildShip', near: ship.id, x: ship.x, y: ship.y + 25 * CELL, heading: 0,
+      blueprint: { name: 'Reserved', modules: layout } });
+    expect(info()?.available).toEqual([]);
+    expect(perform(state, 0, { type: 'routePurchase', order: 1, ship: ship.id })).toMatchObject({ code: 'noGoods' });
+    send(buy(ship.id, 3, 0, 'steel'));
+    expect(mine.stock[0][indexOf.steel]).toBe(core.steel! + 3);
+    expect(freeGoods(state, 0, 0, indexOf.steel)).toBe(core.steel);
+    until(() => state.corps[0].purchases?.[1]?.delivered === 3);
+    expect(info(1)?.delivered).toBe(0);
+    expect(mine.cashHeld).toBe(0);
+  });
+
+  it('separates orders that share one freighter, including a stopped pickup', () => {
+    const { state, ship, send, until, info, mine } = shop(mode);
+    sell(state, 15, 1);
+    send(buy(ship.id, 8));
+    send(buy(ship.id, 7));
+    send({ type: 'routePurchase', order: 1, ship: null });
+    expect(state.freight.trips[0].loads.filter((l) => l.owner === 0)).toMatchObject([{ n: 15 }]);
+    until(() => state.corps[0].purchases?.[1]?.delivered === 7);
+    expect(info(2)?.status).toBe('Complete');
+    expect(info(1)?.available).toEqual([{ fill: 1, trip: 1, qty: 8 }]);
+    expect(mine.stock[0][indexOf.wire]).toBe(8);
+    expect(cargoOf(ship)[indexOf.wire]).toBe(7);
+  });
+
+  it('stops at the 2,000 unit depot limit, including a stop-limit and a freight hold', () => {
+    const { state, ship, mine, send, info } = shop(mode);
+    endow(state, 0, 'iron', 1990);
+    send({ ...buy(ship.id, 8), kind: 'stopLimit', stop: 90, limit: 100, maxSpend: null });
+    expect(info()?.status).toBe('Waiting for fill');
+    sell(state, 10, 1, 90);
+    send(buy(null, 2));
+    expect(mine.incoming).toBe(10);
+    expect(mine.stock[0][indexOf.wire]).toBe(0);
+    expect(info(1)).toMatchObject({ paid: 8, transit: 8, loading: 0 });
+    expect(info(2)).toMatchObject({ paid: 2, transit: 2, loading: 0 });
+    expect(perform(state, 0, buy(ship.id, 1))).toMatchObject({ code: 'depotFull' });
+    expect(freeSpace(state, 0)).toBe(0);
+    expect(mine.cashHeld).toBe(0);
+    clean(state);
+  });
+
+  it('never sells or shares an assigned lot, then allows its delivered ingredients to supply a nearby fabrication queue', () => {
+    const { state, ship, send, info, until, run } = shop(mode);
+    const all = along(['command', 'quarters', 'reactor', 'fab1', 'smallStorage', 'smallStorage']);
+    const room = all.filter((m) => m.type === 'smallStorage')[1];
+    const yard = shipAt(state, 0, all.filter((m) => m !== room), { carbon: 4 });
+    yard.y += 18 * CELL;
+    const modules = yard.parts.map(({ id, x, y, type, rot }) => ({ id, x, y, type, rot }));
+    send({ type: 'refit', ship: yard.id, modules: [...modules, { ...room, id: null }] });
+    send({ type: 'queueParts', ship: yard.id, module: yard.parts.find((p) => p.fab)!.id, action: 'start' });
+    ship.x += 100 * CELL;
+    sell(state, 12, 0, 100, 'iron');
+    send(buy(ship.id, 12, 0, 'iron'));
+    expect(onOrder(viewFor(state, 0)).iron).toBe(12);
+    expect(perform(state, 0, { type: 'placeOrder', good: 'iron', side: 'sell', kind: 'market',
+      qty: 1, station: 0, stop: null, limit: null, maxSpend: null })).toMatchObject({ code: 'noGoods' });
+    run(100);
+    expect(state.accounts[0].stock[0][indexOf.iron]).toBe(12);
+    expect(state.ledger.produced[indexOf.steel]).toBe(0);
+    park(state, ship, 0);
+    until(() => !yard.ghosts.length, 1400);
+    expect(info()).toMatchObject({ status: 'Complete', delivered: 12 });
+    expect(state.corps[0].tally!.made[indexOf.steel]).toBe(12);
+    expect(state.accounts[0].stock[0][indexOf.iron]).toBe(0);
+  });
+
+  it('rechecks a changed filter while en route and waits for a real compatible slot', () => {
+    const { state, ship, corp, mine, send, until, run, info } = shop(mode);
+    sell(state, 6);
+    send(buy(ship.id, 6));
+    until(() => corp.bots.some((b) => b.job?.transfer && b.at.on === 'space' && !b.n));
+    const module = ship.parts.find((p) => p.store)!.id;
+    send({ type: 'setStorage', ship: ship.id, module, allow: ['iron'] });
+    run(120);
+    expect(mine.stock[0][indexOf.wire]).toBe(6);
+    expect(info()?.status).toBe('Waiting for space');
+    send({ type: 'setStorage', ship: ship.id, module, allow: null });
+    until(() => cargoOf(ship)[indexOf.wire] === 6);
+    expect(info()?.delivered).toBe(6);
+  });
+
+  it('uses the last real stack in check order, never silently changes selected amounts', () => {
+    const { state, ship, send, until } = shop(mode, { steel: 140 });
+    sell(state, 8, 0, 100, 'copper');
+    sell(state, 10);
+    send(buy(null, 8, 0, 'copper'));
+    send(buy(null, 10));
+    const draft = new PickupDraft().forShip(ship.id);
+    const view = viewFor(state, 0);
+    expect(draft.command(view)).toBeUndefined();
+    draft.toggle(view, '2-0');
+    draft.toggle(view, '1-0');
+    expect(draft.command(view)?.lines).toEqual([{ order: 2, fill: 2, trip: 0, qty: 10 }]);
+    draft.toggle(view, '2-0');
+    draft.toggle(view, '1-0');
+    const command = draft.command(view)!;
+    expect(command.lines).toEqual([{ order: 1, fill: 1, trip: 0, qty: 8 }]);
+    send(command);
+    expect(draft.command(viewFor(state, 0))).toBeUndefined();
+    until(() => cargoOf(ship)[indexOf.copper] === 8);
+    expect(freeGoods(state, 0, 0, indexOf.wire)).toBe(10);
+  });
+
+  it('checks actual purchase IDs and forbids invalid order destinations', () => {
+    const { state, ship, send, mine } = shop(mode);
+    const before = mine.cash;
+    const enemy = state.hulls.find((h) => h.owner === 1)!;
+    expect(parseCommand({ ...buy(ship.id, 2), side: 'sell', maxSpend: null })).toBeNull();
+    expect(parseCommand({ ...buy(ship.id, 2), destination: -1 })).toBeNull();
+    expect(perform(state, 0, buy(enemy.id, 2))).toMatchObject({ code: 'noShip' });
+    sell(state, 3, 1);
+    send(buy(ship.id, 3));
+    const line = { order: 1, fill: 1, trip: 1, qty: 3 };
+    const c = { type: 'collectPurchases' as const, ship: ship.id, station: 0, lines: [line] };
+    expect(parseCommand({ ...c, lines: [line, line] })).toBeNull();
+    expect(perform(state, 0, c)).toMatchObject({ code: 'noGoods' });
+    expect(mine.cash).toBe(before - 300);
+    expect(state.corps[0].transfers).toEqual([]);
+    clean(state);
+  });
+
   it('tracks local, remote and later resting fills without mixing deliveries or cash', () => {
     const { state, ship, corp, mine, send, until, info } = shop(mode);
     const cash = mine.cash;
@@ -90,7 +327,7 @@ describe.each(['warp', 'colony'] as const)('%s paid pickup', (mode) => {
     expect(info()).toMatchObject({ status: 'Waiting for space', delivered: 2 });
     expect(mine.stock[1][indexOf.wire]).toBe(4);
     send({ type: 'unload', station: 1, loads: [{ ship: ship.id, goods: { wire: 5 } }] });
-    until(() => info()?.delivered === 6 && !corp.transfers.length);
+    until(() => corp.purchases?.[0]?.delivered === 6 && !corp.transfers.length);
     expect(cargoOf(ship)[indexOf.wire]).toBe(159);
     expect(mine.stock[1][indexOf.wire]).toBe(5);
   });
