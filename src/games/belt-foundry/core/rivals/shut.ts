@@ -1,10 +1,8 @@
-import { BOT_RANGE, RAW, bomOf, inspect, isShut, shutIn, units, type Command, type DesignPart, type Good, type ModuleType, type Stock } from '../../shared';
+import { BOT_RANGE, RAW, bomOf, isShut, linksFor, shutIn, units, type Command, type DesignPart, type Good, type Stock } from '../../shared';
 import { designOf } from './growth';
 import { far, homeward, isSafe, station, type Survey } from './survey';
 import { dangers } from './war';
 
-/** Without these it cannot get about, so plans for them stay next to the one for an airlock. */
-const MOVES: ReadonlySet<ModuleType> = new Set<ModuleType>(['airlock', 'corridor', 'thruster', 'mediumThruster', 'command', 'reactor', 'quarters']);
 /** Ticks since somebody last shot at it, out in the open, until it feels safe to stop. */
 const SHOT = 150;
 /** It does not set off for home again sooner than this, whatever keeps it from getting there. */
@@ -50,13 +48,18 @@ export function unlock(s: Survey): Command[] | null {
   const shut = shutIn(view, id);
   // Half of an airlock is no reason to take anything apart, and under fire it gets away first.
   if (!shut || !ship.still || units(shut.beyond) || pressed(s)) return null;
-  const refit = (modules: DesignPart[]): Command[] | null => (inspect(modules, view.project).buildable ? [{ type: 'refit', ship: id, modules }] : null);
-  const all = designOf(ship);
-  const needed = all.filter((m) => !ship.ghosts[m.id!] || MOVES.has(m.type));
+  const refit = (modules: DesignPart[]): Command[] => [{ type: 'refit', ship: id, modules }];
   if (!shut.planned) {
-    // The plan for it is gone as well, and without one no other room may be taken apart.
-    const place = fit.missing.flatMap(({ modules }) => modules).find((m) => m.type === 'airlock');
-    return place ? refit([...needed, { ...place, id: null }]) : null;
+    // The plan for it is gone as well, or hangs on nothing, and without one no other room may be taken apart.
+    const lost = fit.missing.flatMap(({ modules }) => modules).map((m): DesignPart => ({ ...m, id: null }));
+    const place = lost.find((m) => m.type === 'airlock');
+    const design = place && [...shut.plan, place];
+    // Corridors that lead there may be planned still, or not any more.
+    const halls = [...designOf(ship).filter((m) => ship.ghosts[m.id!]), ...lost].filter((m) => m.type === 'corridor');
+    const links = design && linksFor(design, halls, view.project);
+    if (links) return refit([...design, ...links]);
+    const other = anywhere(shut.plan, view.project);
+    return other ? refit([...shut.plan, other]) : null;
   }
   // Other damaged rooms want the same parts, and this one comes first.
   const first = Object.entries(ship.modules).find(([, m]) => m.type === 'airlock' && !m.leaving && m.priority !== 'high');
@@ -70,7 +73,8 @@ export function unlock(s: Survey): Command[] | null {
   // What the last room gave is on its way. For a new airlock its view says so itself.
   const isNew = Object.values(ship.ghosts).some((g) => g.type === 'airlock');
   if (!isNew && view.tick - (mind.apart ?? -1e9) < CARRIED) return [];
-  if (needed.length < all.length) return refit(needed);
+  // Everything else that is planned would take the same parts, and what was brought there already comes back.
+  if (Object.keys(ship.ghosts).length > shut.plan.filter((m) => ship.ghosts[m.id!]).length) return refit(shut.plan);
   for (const way of shut.ways) {
     // Its machines go by what its next room lacks, and that is the airlock.
     if (way.kind === 'make') return null;
@@ -83,10 +87,20 @@ export function unlock(s: Survey): Command[] | null {
     const more = Math.min(ship.cargo.slots, Object.values(way.gives).reduce((n, k) => n + Math.ceil(k / size), 0)) - slots;
     const drop = more > 0 ? toDrop(stock, held, bomOf('airlock', view.project)) : null;
     if (drop) return [{ type: 'jettison', ship: id, goods: { [drop.good]: Math.min(drop.n, more * size) } }];
-    const apart = refit(all.filter((m) => m.id !== way.module));
-    if (!apart) continue;
     mind.apart = view.tick;
-    return apart;
+    return refit(shut.plan.filter((m) => m.id !== way.module));
+  }
+  return null;
+}
+/** The first place beside a corridor where an airlock fits, for when the one in its plans is taken. */
+function anywhere(ship: readonly DesignPart[], project: Survey['view']['project']): DesignPart | null {
+  for (const { type, x, y } of ship) {
+    if (type !== 'corridor') continue;
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
+      for (const rot of [0, 1, 2, 3] as const) {
+        const lock: DesignPart = { id: null, type: 'airlock', x: x + dx, y: y + dy, rot };
+        if (linksFor([...ship, lock], [], project)) return lock;
+      }
   }
   return null;
 }
