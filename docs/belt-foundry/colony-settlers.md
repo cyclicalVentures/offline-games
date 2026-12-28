@@ -151,6 +151,7 @@ wanting three more people a minute from minute 10 on. It does not make bringing 
   and the other one its airlock, so that nobody could get off at the colony.
 - **A colony of 50 gets hungry.** The live game had 8 people there after 50 minutes. In matches of 50 minutes there was no food for 3 to 11 minutes near the end, the fare fell to a tenth, and some of the last
   trips brought only 70 to 150 credits. The four farms feed 16 people, and no rival brought food: the exchanges have about 30 units on sale. Nothing was changed about that here, because nobody asked for it.
+  In the match that was made longer twice, nobody came any more after minute 50: the 57 people there were without food for 46 minutes and without water for 29, and could do nothing.
   Possible answers: more food in the store at the start, more farms, or rivals with a greenhouse.
 - Digging still brings a rival about 200 credits a minute before costs, as much as four plain berths do at a fare of 200. So it is right that some rivals only dig in a short match.
 - The numbers come from whole matches among scripted companies, not from people playing. No match was played over a real connection or on a phone for this. A decision of a rival takes as long as before
@@ -161,7 +162,7 @@ wanting three more people a minute from minute 10 on. It does not make bringing 
 
 ## What was checked
 
-- Every test file of Colony (36), the first flight and the levels of the rivals pass. Three older tests had counted on nobody living in the colony and now say so.
+- Every test file of Colony (35), the first flight and the levels of the rivals pass. Three older tests had counted on nobody living in the colony and now say so.
 - The Warp match of four rivals is the same as in 0.22.4, state for state. A Colony match that was begun before keeps its map, its distance and its people.
 - Every unit and every cent add up in all matches (`problems`).
 - `scripts/e2e-belt-foundry-colony.ts 844` starts a Colony match in Chromium with the real host. The build stops at the release lock, as it should: the files changed and the version did not.
