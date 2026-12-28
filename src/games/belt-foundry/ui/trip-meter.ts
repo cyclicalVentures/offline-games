@@ -1,5 +1,5 @@
-import { RULES_VERSION, TICK_RATE, type Placed } from '../shared';
-import { tripIssue, type TripResult } from '../shared/empty-trip';
+import { PRICES, ROOM_PRICES, RULES_VERSION, TICK_RATE, type Placed } from '../shared';
+import { tripIssue, type TripRequest, type TripResult } from '../shared/empty-trip';
 import { placed } from './plan';
 import { displayTime } from './presentation';
 
@@ -47,16 +47,17 @@ export class TripMeter {
     window.clearTimeout(this.timer);
     if (this.busy) this.close();
     const modules = pieces.map(placed);
-    const key = JSON.stringify([RULES_VERSION, modules]);
+    const prices = ROOM_PRICES ?? PRICES;
+    const key = JSON.stringify([RULES_VERSION, prices, modules]);
     const ticks = results.get(key);
     if (ticks !== undefined) return this.show({ ticks });
     const issue = tripIssue(modules);
     if (issue) return this.show({ issue });
     this.output.textContent = 'Timing…';
-    this.timer = window.setTimeout(() => this.run(modules, key), 320);
+    this.timer = window.setTimeout(() => this.run({ modules, prices }, key), 320);
   }
 
-  private run(modules: Placed[], key: string) {
+  private run(request: TripRequest, key: string) {
     try {
       const worker = this.worker ??= new Worker(new URL('../core/empty-trip-worker.ts', import.meta.url), { type: 'module' });
       this.busy = true;
@@ -79,7 +80,7 @@ export class TripMeter {
         this.close();
         this.show({ issue: 'timeout' });
       }, 10_000);
-      worker.postMessage(modules);
+      worker.postMessage(request);
     } catch {
       this.close();
       this.show({ issue: 'unavailable' });

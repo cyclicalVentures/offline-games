@@ -1,4 +1,4 @@
-import { addStock, expand, type Stock } from './goods';
+import { ROOM_PRICES, addStock, expand, type Stock } from './goods';
 import { MODULES, PROJECT, isProject, type ModuleType, type ProjectModule } from './modules';
 
 /** The same three bills for everyone in a match, revealed at the start. */
@@ -13,12 +13,15 @@ export interface ProjectSpec {
 }
 /** First room bills with revised quarters and physical salvage. */
 export const SALVAGE_PRICES = 4;
+const THRUSTER_PRICES = 6;
+const DENSE_PRICES = 8;
 /** The price list of a new warp race: the one in the catalogue. */
-export const PRICES = 6;
+export const PRICES = DENSE_PRICES;
 /** The one of a colony match: some rooms have a quantum energy lattice built in as well. */
-export const COLONY_PRICES = 7;
+export const COLONY_PRICES = 9;
 /** A saved game keeps the prices it started with, including any room still under construction. */
-const COLONY_LISTS = [3, 5, COLONY_PRICES];
+const COLONY_LISTS = [3, 5, 7, COLONY_PRICES];
+const EARLIER_DENSE: Stock = { steel: 32, motor: 6, control: 4, wire: 6 };
 const EARLIER_QUARTERS: Stock = { steel: 16, polymer: 12, wire: 6 };
 /** What rooms take in a colony match on top of what they take in the warp race. */
 const EXTRA: Partial<Record<ModuleType, Stock>> = {
@@ -80,10 +83,16 @@ export function bomOf(type: ModuleType, project?: Pick<ProjectSpec, 'bom' | 'pri
   if (type === 'quarters' && (project.prices ?? 0) < SALVAGE_PRICES) return EARLIER_QUARTERS;
   if (!project.prices && FORMER[type]) return FORMER[type]!;
   const prices = project.prices ?? 0;
+  if (prices < DENSE_PRICES && type === 'denseStorage') return EARLIER_DENSE;
   const bill = (COLONY_LISTS.includes(prices) && COLONY_BOMS[type]) || MODULES[type].bom;
-  if (prices < PRICES && type === 'mediumThruster') return { ...bill, steel: 32 };
-  if (prices < PRICES && type === 'largeThruster') return { ...bill, steel: 64 };
+  if (prices < THRUSTER_PRICES && type === 'mediumThruster') return { ...bill, steel: 32 };
+  if (prices < THRUSTER_PRICES && type === 'largeThruster') return { ...bill, steel: 64 };
   return bill;
+}
+
+/** Use the same frame weight as the bill, including in a restored match and its editor. */
+export function massOf(type: ModuleType, prices = ROOM_PRICES ?? PRICES): number {
+  return type === 'denseStorage' && prices < DENSE_PRICES ? 26 : MODULES[type].mass;
 }
 
 export const projectWork = (bom: ProjectSpec['bom']) => expand(projectTotal(bom));

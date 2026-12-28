@@ -54,7 +54,7 @@ export let BATCHES = batches();
 /** What each good is worth, in cents, before anyone has traded it. */
 export let REFERENCE = references();
 /** From here on everything goes by the recipes of this match, see `playBy`. Whatever moves one on or looks at one begins with it. */
-export function goBy({ project }: { project: Pick<ProjectSpec, 'recipes'> }) {
+export function goBy({ project }: { project: Pick<ProjectSpec, 'recipes' | 'prices'> }) {
   playBy(project);
   BATCHES = batches();
   REFERENCE = references();

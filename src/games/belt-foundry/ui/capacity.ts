@@ -14,6 +14,7 @@ import {
   turnTime,
   boxOf,
   handlingOf,
+  massOf,
   inspect,
   type FabGood,
   type ModuleDef,
@@ -151,7 +152,7 @@ export function thrustOf(modules: readonly Placed[], cargo = 0): Thrust {
 }
 /** Units aboard a real ship, from what it weighs beyond its modules. */
 export const cargoIn = (modules: readonly Placed[], mass: number) =>
-  Math.max(0, Math.round((mass - modules.reduce((n, m) => n + MODULES[m.type].mass, 0)) / CARGO_MASS));
+  Math.max(0, Math.round((mass - modules.reduce((n, m) => n + massOf(m.type), 0)) / CARGO_MASS));
 const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 
 export const fewBots = (c: Capacity) => c.bots < c.advised.bots;

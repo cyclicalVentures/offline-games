@@ -68,12 +68,13 @@ import { makeWorld, nextArrival } from './world';
 // Schema 17 belongs to a separate flight build with different physics.
 // Older hosts cannot advance saved production windows without losing samples.
 // A host using the previous catalog would reprice rooms and recipes from this match.
-export const SCHEMA = 21;
+// Schema 21 hosts would misprice dense storage and lose the Colony additions on list 9.
+export const SCHEMA = 22;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21];
 
 export interface Setup {
   match: string;
@@ -153,7 +154,8 @@ function shuttleCourse(): ReturnType<typeof makeWorld> {
 export function newMatch({ match, seed, players, practice = false, mode = 'warp', minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
   const colony = mode === 'colony';
   const lesson = practice && colony;
-  goBy({ project: { recipes: RECIPE_LIST } });
+  const prices = colony ? COLONY_PRICES : PRICES;
+  goBy({ project: { recipes: RECIPE_LIST, prices } });
   if (lesson) {
     seed = COLONY_LESSON_SEED;
     players = players.filter((p) => p.human).slice(0, 1);
@@ -208,7 +210,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     practice,
     mode: colony ? 'colony' : 'warp',
     streams,
-    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices: colony ? COLONY_PRICES : PRICES, recipes: RECIPE_LIST },
+    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices, recipes: RECIPE_LIST },
     world,
     corps: sides.map(({ name, human }, seat) => ({
       seat,

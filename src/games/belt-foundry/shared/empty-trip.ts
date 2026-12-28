@@ -5,6 +5,7 @@ import { TICK_RATE } from './units';
 export const TRIP_CELLS = 1000;
 export const TRIP_LIMIT = 20 * 60 * TICK_RATE;
 export type TripIssue = 'command' | 'power' | 'bots' | 'propulsion' | 'steering' | 'layout';
+export type TripRequest = { modules: Placed[]; prices: number };
 export type TripResult = { ticks: number } | { issue: TripIssue | 'timeout' | 'stopped' | 'unavailable' };
 
 /** Check the installed design, even when a ghost part is hovering over the grid. */

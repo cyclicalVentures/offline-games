@@ -1,4 +1,4 @@
-import { CELL, MADE, MODULES, RECIPES, TICK_RATE, TURN, isBeam, isProject, type FabGood, type ModuleDef, type ModuleType } from '../shared';
+import { CELL, MADE, MODULES, RECIPES, TICK_RATE, TURN, isBeam, isProject, massOf, type FabGood, type ModuleDef, type ModuleType } from '../shared';
 import { badge } from './atlas';
 import { fmt, icon } from './icons';
 
@@ -104,7 +104,7 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['For its size', d.thrust && `${Math.round(d.thrust.main / (d.w * d.h))} push for each cell it takes`],
     ['Keep free', !!d.clear && `${plural(d.clear, 'cell')} ${d.thrust ? 'behind its nozzle' : 'in front of it'}, as wide as it is`],
     ['Stacks', d.storage && `${d.storage.slots} of up to ${d.storage.size}`],
-    ['Size', `${d.w} × ${d.h} cells · ${d.mass} mass`],
+    ['Size', `${d.w} × ${d.h} cells · ${massOf(t)} mass`],
     ['Strength', `${d.integrity} damage to destroy it`],
   ];
   return rows.flatMap(([name, value]) => (value ? [[name, value]] : []));

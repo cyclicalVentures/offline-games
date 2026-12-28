@@ -1,5 +1,6 @@
-import { CELL, distance, turnBetween, type Placed } from '../shared';
+import { CELL, PRICES, distance, turnBetween, type Placed } from '../shared';
 import { TRIP_CELLS, TRIP_LIMIT, tripIssue, type TripResult } from '../shared/empty-trip';
+import { goBy } from './bag';
 import { runCrew } from './crew';
 import { runFlight } from './flight';
 import { runIndustry } from './industry';
@@ -13,11 +14,13 @@ import { countPosts } from './staff';
 const END = (TRIP_CELLS / 2) * CELL;
 
 /** One finished draft in an isolated game. Nothing is read from the player's match. */
-export function tripLane(modules: readonly Placed[]) {
+export function tripLane(modules: readonly Placed[], prices = PRICES) {
   const state = newMatch(
     { match: 'empty-trip', seed: 1, players: [{ name: 'Pilot', human: true }] },
     { ...FIRST_MAP, home: [], fields: [] },
   );
+  state.project.prices = prices;
+  goBy(state);
   state.hulls = [];
   state.corps[0].bots = [];
   state.world.stations = [];
@@ -30,10 +33,10 @@ export function tripLane(modules: readonly Placed[]) {
 }
 
 /** Tick the same flight, movement and onboard systems as step(). No map events, rivals or external supply. */
-export function emptyTrip(modules: readonly Placed[], deadline = Infinity): TripResult {
+export function emptyTrip(modules: readonly Placed[], deadline = Infinity, prices = PRICES): TripResult {
   const issue = tripIssue(modules);
   if (issue) return { issue };
-  const { state, ship, order } = tripLane(modules);
+  const { state, ship, order } = tripLane(modules, prices);
   if (!order.ok) return { issue: 'stopped' };
   while (state.tick < TRIP_LIMIT) {
     if (!(state.tick % 16) && performance.now() >= deadline) return { issue: 'timeout' };

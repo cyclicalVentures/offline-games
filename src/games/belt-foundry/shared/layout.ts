@@ -1,7 +1,7 @@
 import { addStock, type Stock } from './goods';
 import { ALL_ROUND, CARGO_MASS, MODULES, nozzleLimit, withEngines40, isOld, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
 import { cosine, distance, sine } from './math';
-import { bomOf, type ProjectSpec } from './project';
+import { bomOf, massOf, type ProjectSpec } from './project';
 import { BOT_RANGE, CELL, GRID_MAX, GRID_MIN, TURN, cellNumber, type ModuleId, type Rot } from './units';
 
 /** `x` and `y` name the top-left cell after rotation. */
@@ -374,6 +374,7 @@ export function inspect(modules: readonly (Placed & { id?: ModuleId | null })[],
 
   const total = (read: (def: ModuleDef) => number | undefined) =>
     defs.reduce((sum, def) => sum + (read(def) ?? 0), 0);
+  const handling = handlingOf(modules, 0, undefined, project ? project.prices ?? 0 : undefined);
   return {
     issues,
     buildable: modules.length > 0 && !issues.some((i) => i.fatal),
@@ -381,7 +382,7 @@ export function inspect(modules: readonly (Placed & { id?: ModuleId | null })[],
     mobile: defs.some((d) => d.thrust),
     doors,
     bounds: boundsOf(modules),
-    mass: total((d) => d.mass),
+    mass: handling.mass,
     bots: total((d) => d.bots),
     posts: total((d) => d.posts?.length),
     storage: total((d) => d.storage && d.storage.slots * d.storage.size),
@@ -392,7 +393,7 @@ export function inspect(modules: readonly (Placed & { id?: ModuleId | null })[],
       (sum, m) => addStock(sum, project || !isProject(m.type) ? bomOf(m.type, project) : {}),
       {} as Stock,
     ),
-    handling: handlingOf(modules, 0),
+    handling,
   };
 }
 
@@ -513,13 +514,14 @@ export function handlingOf(
   modules: readonly Placed[],
   cargo: number,
   runs: (at: number) => boolean = () => true,
+  prices?: number,
 ): Handling {
   let mass = 0,
     cx = 0,
     cy = 0;
   const boxes = modules.map((m) => {
     const { x, y, w, h } = boxOf(m);
-    const weight = MODULES[m.type].mass;
+    const weight = massOf(m.type, prices);
     mass += weight;
     cx += (x + w / 2) * weight;
     cy += (y + h / 2) * weight;

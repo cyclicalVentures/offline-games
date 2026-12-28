@@ -22,7 +22,7 @@ try {
   await p.addInitScript(() => {
     const send = Worker.prototype.postMessage;
     Object.defineProperty(Worker.prototype, 'postMessage', { value(...args: Parameters<typeof send>) {
-      if (Array.isArray(args[0]) && args[0][0]?.type) performance.mark('layout-sent');
+      if (Array.isArray(args[0]?.modules) && args[0].modules[0]?.type) performance.mark('layout-sent');
       send.apply(this, args);
     } });
   });

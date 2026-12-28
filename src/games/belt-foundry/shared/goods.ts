@@ -190,13 +190,16 @@ const infoWith = (recipes: Recipes): Readonly<Record<Good, GoodInfo>> => {
 };
 const INFO = new Map([LATEST, FORMER].map((recipes) => [recipes, infoWith(recipes)]));
 export let GOOD_INFO = INFO.get(RECIPES)!;
+/** Like RECIPES, selected before simulation or display. Zero denotes an unnumbered old match. */
+export let ROOM_PRICES: number | undefined;
 
 /**
  * A match goes on with the recipes it began with, and with the values that follow from them. Whatever moves a match on or
  * looks at one says so first, and until the next one does, everything goes by the recipes of that match. Without a match the
  * latest ones count. What is worked out from recipes and kept has to be kept for each list, see `perRecipes`.
  */
-export function playBy(project?: { recipes?: number }) {
+export function playBy(project?: { recipes?: number; prices?: number }) {
+  ROOM_PRICES = project ? project.prices ?? 0 : undefined;
   RECIPES = !project || project.recipes ? LATEST : FORMER;
   GOOD_INFO = INFO.get(RECIPES)!;
 }

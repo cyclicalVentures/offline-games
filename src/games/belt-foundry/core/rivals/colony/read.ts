@@ -1,4 +1,4 @@
-import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, topSpeed, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
+import { CELL, GOODS, MODULES, NEEDS, RECRUITS, ROOM_PRICES, distance, exchanges, freeAt, handlingOf, isProtected, topSpeed, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
 import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
 import { believes } from '../../colony/economy/offers';
 import { ESSENTIAL, SUPPLY } from '../../colony/economy/supply';
@@ -111,7 +111,7 @@ const MOST = { hands: 2.5, ships: 60 };
 /** How ships fly that it has thought about, by what they are made of. It thinks about the same few again and again. */
 const FLIES = new Map<string, Handling>();
 function flies(modules: readonly Placed[], load: number): Handling {
-  let key = `${load}`;
+  let key = `${load}:${ROOM_PRICES}:`;
   for (const { type, x, y, rot } of modules) key += `${type}${x},${y},${rot} `;
   let handling = FLIES.get(key);
   if (!handling) {

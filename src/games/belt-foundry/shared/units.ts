@@ -12,7 +12,7 @@
 // The end report can show materials stowed again after editing a ship.
 export const CONTRACT = 26;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 44;
+export const RULES_VERSION = 45;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
