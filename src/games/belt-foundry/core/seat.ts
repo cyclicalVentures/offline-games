@@ -85,7 +85,6 @@ import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
 import { BATCHES_KEPT, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
-import { discoveredRegions } from './starting-map';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, reachable, statusOf } from './status';
 import { readMeter } from './throughput';
@@ -104,7 +103,8 @@ export function viewFor(state: State, seat: number): View {
   countPosts(state);
   const corp = state.corps[seat];
   const { world } = state;
-  const regions = discoveredRegions(state, corp);
+  // Public geography. Keep the original survey and every live contact out of this list.
+  const regions = state.startingMap?.regions.map(({ name, x, y }) => ({ name, x, y }));
   const volumes = publicVolume(state);
   const claims = claimsFor(state, corp);
   const saved = reservedFor(state, corp, claims);

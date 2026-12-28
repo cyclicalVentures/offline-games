@@ -14,7 +14,7 @@ The field centres from the winning layout and the middle field anchor the survey
 
 Name a field only if it contains at least three asteroids and at least two carry the material. It must supply at least 10% of local units and its share must exceed 1.5 times its share across the belt. Use the highest such ratio, with stable indirect variants for repeated specializations. These survey parameters are isolated in `core/starting-map.ts` for comparison against future census findings. Changes affect new matches only.
 
-The saved name sits at a fog-tile centre. In a running match the projection contains only the name and that broad position after the seat explores the tile. The overview yields space to ships and other labels. No survey totals, scores, field members or enemy positions accompany it. The initial report can display all recorded names regardless of fog.
+The saved name sits at a fog-tile centre. In both modes every seat sees the name and that broad position from the start, including over unexplored fog. This leaves each seat’s visibility and discovery history unchanged. The overview yields space to ships and other labels. No survey totals, scores, field members or enemy positions accompany it. The initial report can display all recorded names regardless of fog.
 
 ## Checks
 

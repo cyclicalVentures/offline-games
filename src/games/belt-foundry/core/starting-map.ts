@@ -14,7 +14,7 @@ import { toStock } from './bag';
 import { shapeOf } from './physics';
 import { oreIn } from './rocks';
 import { FOG_TILE } from './rules';
-import type { Corp, State } from './state';
+import type { State } from './state';
 
 const names: Record<RawGood, string[]> = {
   iron: ['Ferrocious Doldrums', 'Rustwake', 'Anvil Strait', 'Red Kiln'],
@@ -118,10 +118,4 @@ export function startingMap({ world, rocks, hulls, corps }: State, centres: read
     sites,
     regions: nameFields(centres, sites, radius),
   });
-}
-
-/** Only a tile the seat has personally uncovered. The fog history survives
- * mining and loss of sight. Never send field membership, ore or density here. */
-export function discoveredRegions({ startingMap: map }: State, { fog }: Corp) {
-  return map?.regions.filter(({ x, y }) => fog[tile(y, map.radius)]?.[tile(x, map.radius)] === '1');
 }

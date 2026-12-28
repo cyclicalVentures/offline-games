@@ -75,7 +75,7 @@ export interface View {
 export type MapRegion = Readonly<Cell & { name: string }>;
 
 export interface MapView {
-  /** Only names in fog tiles already explored by this seat. */
+  /** Public field names and broad centres, including unexplored space. */
   regions?: readonly MapRegion[];
   /** Distance from the middle to the edge of the belt. */
   radius: number;

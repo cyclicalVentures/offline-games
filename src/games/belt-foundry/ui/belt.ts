@@ -832,19 +832,33 @@ export class Belt {
     effects(c, cam, v, tick, pose);
     this.bolts.draw(c, cam, v, tick, pose);
     overAll?.();
-    // Place names come last in priority. Never push aside a ship, order,
-    // deposit or station to make room for one on the overview.
-    if (v.map.regions && !state.blueprint && px >= 0.13 && px <= 1.1) {
+    // Names sit above fog but yield to ships, stations and their labels. On the
+    // full Colony map the entire belt can be smaller than a single name.
+    if (v.map.regions && !state.blueprint && px <= 1.1) {
+      const origin = cam.project({ x: 0, y: 0 });
+      const controls = this.free?.parentElement;
+      const tools = controls?.querySelector('.tools')?.getBoundingClientRect();
+      const stores = controls?.querySelector('.stores')?.getBoundingClientRect();
+      const canvas = this.el.getBoundingClientRect();
+      const compact = px < 0.22;
+      const offsets = compact ? [0, -19, 19, -38, 38, -57, 57, -76, 76] : [-24, 24, -43, 43, 0, -62, 62];
       for (const region of v.map.regions) {
         const at = cam.project(region);
         if (!onScreen(cam, at, 0)) continue;
         c.font = deckFont(lettering.grid, false);
         const w = c.measureText(region.name).width / 2 + 5;
-        for (const dy of [-24, 24, -43, 43, 0]) {
+        const side = at.x < origin.x ? -1 : 1;
+        const aim = compact ? at.x + side * (w + 30) : at.x;
+        for (const dy of offsets) {
           const y = at.y + dy;
-          if (y < 10 || this.hits.some(({p, r}) => Math.abs(p.x - at.x) < w + r + 5 && Math.abs(p.y - y) < r + 13)) continue;
-          if (!this.label({ x: at.x, y: y - 11 }, 0, region.name, w)) continue;
-          print(c, at.x, y, region.name, trim, lettering.grid);
+          const left = tools && canvas.top + y < tools.bottom + 10 ? tools.right - canvas.left : 0;
+          const right = stores && canvas.top + y < stores.bottom + 10 ? stores.left - canvas.left : cam.wide;
+          const x = clamp(aim, left + w, right - w);
+          if (y < 10 || x < left + w || Math.abs(x - at.x) > w + 40 || this.hits.some(({ p, r }) => Math.abs(p.x - x) < w + r + 5 && Math.abs(p.y - y) < r + 13)) continue;
+          if (!this.label({ x, y: y - 11 }, 0, region.name, w)) continue;
+          const edge = clamp(at.x, x - w, x + w);
+          if (Math.abs(edge - at.x) > 6) line(c, '#99c9da70', 1, at.x, at.y, edge, y);
+          print(c, x, y, region.name, trim, lettering.grid);
           break;
         }
       }
