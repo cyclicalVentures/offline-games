@@ -160,7 +160,7 @@ function aboardOf(state: State, colony: ColonyState, hull: Hull, p: Walker, peop
   if (errand?.do === 'board') return goHome(state, colony, p);
   if (errand?.do === 'back') p.errand = null;
   if (errand?.do === 'leave') {
-    if (stationBy(state, hull) !== colony.station) {
+    if (stationBy(state, hull, 'passenger') !== colony.station) {
       drop(state, p);
       return;
     }
@@ -200,8 +200,8 @@ function outside(state: State, colony: ColonyState, p: Walker, arrivals: Arrivin
   // Their own ship, or another one of its company, takes them back in when it is close and has a bed.
   if (p.owner === null || p.at.on !== 'space') return;
   for (const hull of state.hulls) {
-    if (hull.owner !== p.owner || !planOf(hull).cabins.length || !calm(hull) || lockGap(hull, p.at) > BOT_RANGE) continue;
-    const mine = p.berth?.hull === hull.id && !!partOf(hull, p.berth.part) && carriedIn(hull)(partOf(hull, p.berth.part)!);
+    if (hull.owner !== p.owner || !planOf(hull).cabins.length || !calm(hull) || lockGap(hull, p.at, state, 'passenger') > BOT_RANGE) continue;
+    const mine = p.berth?.hull === hull.id && !!partOf(hull, p.berth.part) && carriedIn(hull, undefined, 'passenger')(partOf(hull, p.berth.part)!);
     const [bed] = mine ? [] : freeBeds(state, hull);
     if (!mine && !bed) continue;
     if (bed) p.berth = { hull: hull.id, ...bed };
@@ -217,7 +217,7 @@ function goHome(state: State, colony: ColonyState, p: Walker) {
   const hull = p.berth && hullOf(state, p.berth.hull);
   const cabin = hull && partOf(hull, p.berth!.part);
   const inside = p.at.on === 'hull';
-  if (hull && cabin && p.at.on === 'depot' && errand.from === 'exchange' && !calm(hull) && stationBy(state, hull) === errand.station) {
+  if (hull && cabin && p.at.on === 'depot' && errand.from === 'exchange' && !calm(hull) && stationBy(state, hull, 'passenger') === errand.station) {
     // It is still coming to rest there.
     p.due = state.tick + 1;
     return;

@@ -215,6 +215,8 @@ export interface RivalModuleView {
 }
 
 export interface OwnShipView extends ShipBase {
+  /** A reachable emergency bot hatch. No passengers. */
+  emergency?: { module: ModuleId; ready: Tick };
   own: true;
   /** Finite, in order. Empty when holding position. */
   route: WaypointView[];

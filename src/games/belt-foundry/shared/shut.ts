@@ -16,8 +16,8 @@ const WORKS = 30;
 const works = (m: OwnModuleView) => m.health >= WORKS && !m.leaving;
 
 /** No airlock of it works, or the last one is about to be taken apart. A ship that is still being built is another matter. */
-export const isShut = ({ modules, activity }: Pick<OwnShipView, 'modules' | 'activity'>) =>
-  activity !== 'foundation' && !Object.values(modules).some((m) => m.type === 'airlock' && works(m));
+export const isShut = ({ modules, activity, emergency }: Pick<OwnShipView, 'modules' | 'activity' | 'emergency'>) =>
+  activity !== 'foundation' && !emergency && !Object.values(modules).some((m) => m.type === 'airlock' && works(m));
 
 export type WayOut =
   /** Take this room apart. All that is left of its parts goes into the storage rooms. */

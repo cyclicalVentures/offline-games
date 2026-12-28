@@ -255,7 +255,7 @@ const catalogue = {
   },
   command: {
     name: 'Command module',
-    about: 'A bot flies the ship from here. For precise turns fit a powered reaction wheel or a pair of thrusters that can turn the ship both ways.',
+    about: 'A bot flies the ship from here. With no usable airlock, an exposed edge lets one bot through every 5 seconds. Passengers need an airlock. For precise turns fit a powered reaction wheel or a pair of thrusters that can turn the ship both ways.',
     group: 'command',
     w: 2,
     h: 2,

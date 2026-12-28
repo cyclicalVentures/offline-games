@@ -13,7 +13,6 @@ import {
   objection,
   pieces,
   pivotOf,
-  toHull,
   toWorld,
   type Blueprint,
   type Cell,
@@ -45,7 +44,7 @@ import { insideOf } from './industry';
 import { newMeter } from './throughput';
 import { groundOf, lockGap, regroup } from './moves';
 import { notify } from './notices';
-import { blockedAt, isRock, shapeOf, wallsOf } from './physics';
+import { blockedAt, blockedCell, shapeOf } from './physics';
 import { spill } from './rocks';
 import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
@@ -235,14 +234,7 @@ function walled(state: State, hull: Hull, placed: Placed): boolean {
       x: ((cell % 64) + GRID_MIN + 0.5) * CELL,
       y: (Math.floor(cell / 64) + GRID_MIN + 0.5) * CELL,
     });
-    if (wallsOf(state.world).some((s) => distance(at.x, at.y, s.x, s.y) < s.radius + CELL / 2)) return true;
-    for (const other of [...state.hulls, ...state.rocks]) {
-      if (other === hull || (!isRock(other) && !(other as Hull).parts.length)) continue;
-      const shape = shapeOf(other);
-      if (distance(at.x, at.y, other.x, other.y) > shape.radius + CELL) continue;
-      const point = toHull(other, shape.pivot, at);
-      if (shape.solid(Math.floor(point.x / CELL), Math.floor(point.y / CELL))) return true;
-    }
+    if (blockedCell(state, hull, at)) return true;
   }
   return false;
 }
@@ -569,7 +561,7 @@ export function buildShip(
   const pivot = pivotOf(modules);
   const probe = { ...newHullAt(near, name, pivot), x, y, heading };
   probe.parts = modules.map((m, i) => newPart(-1 - i, m));
-  if (lockGap(near, { x, y }) > BOT_RANGE) return { ok: false, code: 'outOfRange' };
+  if (lockGap(near, { x, y }, state) > BOT_RANGE) return { ok: false, code: 'outOfRange' };
   if (blockedAt(state, probe, shapeOf(probe))) return { ok: false, code: 'obstructed' };
   // Room for the other plans of this company as well.
   for (const other of state.hulls)

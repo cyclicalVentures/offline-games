@@ -24,6 +24,7 @@ import { batchShort, Materials } from './materials';
 import { inPieces } from './floor';
 import { inReach, sent } from './claiming';
 import { calm, carriedIn, gets, lockGap, salvageRoute, serviceOf } from './moves';
+import { portsOf } from './ports';
 import { rockOf } from './rocks';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
 import { braced, inFight } from './staff';
@@ -122,7 +123,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   const list: Need[] = [];
   const wreck = hull.claim === undefined ? null : rockOf(state, hull.claim);
   // The ship may still be on its way there.
-  if (hull.claim !== undefined && wreck && calm(hull) && !sent(corp, hull.claim) && inReach(hull, wreck))
+  if (hull.claim !== undefined && wreck && calm(hull) && !sent(corp, hull.claim) && inReach(hull, wreck, 'bot', state))
     list.push({ key: 'claim', task: 'claim', score: 1200, good: null, n: 0, from: null, to: { rock: hull.claim } });
   const plan = planOf(hull);
   const fight = inFight(state, hull),
@@ -392,7 +393,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   // Loose goods
   const loose: { pile: Pile; left: number }[] = [];
   const salvage = !replaying42(state) && !hull.foundation && hull.ghosts.some(g => !g.lost);
-  if ((hull.collect || salvage) && still && plan.airlocks.some(sound)) {
+  if ((hull.collect || salvage) && still && portsOf(hull, state).length) {
     const rooms = new Map<number, ReturnType<typeof bestStore>>();
     for (const pile of state.piles) {
       const x = pile.x - hull.x,
@@ -401,11 +402,11 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       if (Math.abs(x) > reach || Math.abs(y) > reach) continue;
       const left = pile.n - (claims.piles.get(pile.id) ?? 0);
       if (left <= 0) continue;
-      const gap = lockGap(hull, pile);
+      const gap = lockGap(hull, pile, state);
       if (gap > BOT_RANGE) continue;
       loose.push({ pile, left });
       if (!hull.collect) continue;
-      if (!rooms.has(pile.good)) rooms.set(pile.good, bestStore(hull, claims, pile.good, carriedIn(hull)));
+      if (!rooms.has(pile.good)) rooms.set(pile.good, bestStore(hull, claims, pile.good, carriedIn(hull, undefined, 'bot', state)));
       const room = rooms.get(pile.good);
       if (!room) continue;
       for (let i = 0; i * CARRY < Math.min(left, CARRY * 4); i++)
@@ -463,7 +464,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       : materials.spare(h, g, core);
     for (const site of sites) {
       const core = site.foundation;
-      const local = site !== hull && corp.bots.some((b) => b.home === site.id) && open(site);
+      const local = site !== hull && corp.bots.some((b) => b.home === site.id) && open(site, state);
       const depot = station !== null && (!local || stationBy(state, site) !== station) ? station : null;
       const inDepot = (g: number) =>
         depot === null ? 0 : legacy
@@ -481,7 +482,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       // withdrawal, without counting it as stored cargo or launch capital.
       const available = (ghost: Ghost, want: Bag) => salvage && site === hull && !ghost.lost && loose.length &&
         waitsFor(hull, ghost) === 'materials'
-        ? loose.filter(l => l.left && want[l.pile.good] && salvageRoute(hull, ghost, l.pile)) : [];
+        ? loose.filter(l => l.left && want[l.pile.good] && salvageRoute(hull, ghost, l.pile, state)) : [];
       const bring = (ghost: Ghost, want: Bag, piles: typeof loose) => {
         want.forEach((n, g) => {
           if (n <= 0) return;
@@ -578,7 +579,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       const reserved = claims.loads?.get(id);
       const part = transfer.pickup && target ? planOf(target).stores.find((p) => reserved?.get(p.id)?.[g]) : null;
       const room = transfer.pickup ? (part ? { part, room: reserved!.get(part.id)![g] } : null)
-        : target ? bestStore(target, claims, g, carriedIn(target)) : null;
+        : target ? bestStore(target, claims, g, carriedIn(target, undefined, 'bot', state)) : null;
       const space = transfer.unload ? want : Math.min(target ? (room?.room ?? 0) : (deal ?? freeSpaceAt(state, corp, claims)), deal ?? Infinity);
       if (space <= 0) continue;
       for (let i = 0; i < 6 && i * CARRY < Math.min(want, space); i++)

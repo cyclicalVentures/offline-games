@@ -1,11 +1,11 @@
-import { GOOD_INFO, MODULES, TICK_RATE, inspect, isShut, shutIn, units, type ShipId, type View } from '../shared';
+import { COMMAND_CYCLE, GOOD_INFO, MODULES, TICK_RATE, inspect, isShut, shutIn, units, type ShipId, type View } from '../shared';
 import { esc } from './icons';
 import { intended } from './plan';
 import { contents } from './presentation';
 
 export function stranded(v: View, id: ShipId) {
   const s = v.ships[id];
-  return !v.result && !v.practice && s?.own && !s.derelict && isShut(s);
+  return !v.result && !v.practice && s?.own && !s.derelict && s.activity !== 'foundation' && (!!s.emergency || isShut(s));
 }
 
 /** One quiet reminder per incident on the selected hull. Never replace another notice. */
@@ -23,11 +23,20 @@ export class AirlockHelp {
     if (!available || this.warned.has(id) || v.tick < this.next) return;
     this.warned.add(id);
     this.next = v.tick + 30 * TICK_RATE;
+    const ship = v.ships[id];
+    if (ship?.own && ship.emergency) return 'Command hatch active. One bot every 5s. See Systems.';
     return 'Airlock offline. Open Systems for repair options.';
   }
 
   /** Only inspect a damaged design while its panel is open, at most once per simulated second. */
   panel(v: View, id: ShipId) {
+    const ship = v.ships[id];
+    if (ship?.own && ship.emergency) {
+      const seconds = Math.ceil((ship.emergency.ready - v.tick) / TICK_RATE);
+      const next = seconds > 0 ? 'Next crossing in ' + seconds + 's.' : 'Ready.';
+      return '<div class="rule airlock-help"><b class="gold">Emergency Command hatch</b><p>One bot every ' +
+        COMMAND_CYCLE / TICK_RATE + 's, either direction. ' + next + ' Passengers need a normal airlock.</p></div>';
+    }
     if (!stranded(v, id)) return '';
     const { last } = this;
     if (last?.id === id && v.tick >= last.tick && v.tick - last.tick < TICK_RATE) return last.html;

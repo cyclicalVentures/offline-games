@@ -80,6 +80,26 @@ describe('a wreck', () => {
 });
 
 describe('taking over a wreck', () => {
+  it('sends a bot out of Command to a wreck airlock and brings its cargo home the same way', () => {
+    const s = lost();
+    const { scene, state, near } = s;
+    shoot(state, near, 'airlock');
+    scene.ok({ type: 'cancelRefit', ship: near.id });
+    expect(claim(s)).toMatchObject({ ok: true });
+    scene.until(() => taken(s), 500);
+    const ship = taken(s)!;
+    // Leave the wreck's original wire available instead of rebuilding its lost rooms.
+    scene.ok({ type: 'cancelRefit', ship: ship.id });
+    const left = near.commandReady!;
+    expect(left).toBeGreaterThan(0);
+    scene.ok({ type: 'transfer', from: ship.id, to: near.id, goods: { wire: 5 } });
+    scene.until(() => !state.corps[0].transfers.length, 800);
+    expect(near.commandReady!).toBeGreaterThanOrEqual(left + 50);
+    expect(scene.stock(near, 'wire')).toBe(25);
+    expect(scene.stock(ship, 'wire')).toBe(20);
+    expect(tallyProblems(state)).toEqual([]);
+  });
+
   it('takes one real bot, and gives a ship that does nothing yet', () => {
     const s = lost();
     const { scene, state, near } = s;

@@ -237,6 +237,8 @@ export interface Body {
 }
 
 export interface Hull extends Body {
+  /** Match tick at which another bot can cross the emergency hatch, either way. */
+  commandReady?: Tick;
   owner: number;
   name: string;
   /** The hull point at `x`, `y`. Fixed for good. */

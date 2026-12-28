@@ -65,6 +65,7 @@ import { freightersOf, loadsOf } from './freight';
 import { defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf, insideOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
+import { portsOf, replaying44 } from './ports';
 import { factoriesOf } from './firms';
 import { depth, depthOf, MAX_OPEN, ordersOf } from './market';
 import { holdings } from './tally';
@@ -86,7 +87,7 @@ import { BATCHES_KEPT, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
 import { discoveredRegions } from './starting-map';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
-import { health, looksBusy, statusOf } from './status';
+import { health, looksBusy, reachable, statusOf } from './status';
 import { readMeter } from './throughput';
 import { publicVolume } from './volume';
 import { reportOf } from './tally';
@@ -395,8 +396,8 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
           ? sources(source).some((p) => forJob(claims, p, g, id) > 0)
           : !!colony || state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
       const fits = (g: number) => transfer.pickup ? !!claims.loads?.get(id)?.size :
-        (target ? !!bestStore(target, claims, g, carriedIn(target)) : true);
-      if (![source, target].some((h) => h && planOf(h).airlocks.some(sound))) how = 'noAirlock';
+        (target ? !!bestStore(target, claims, g, carriedIn(target, undefined, 'bot', state)) : true);
+      if (![source, target].some((h) => h && portsOf(h, state).length)) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
       else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
       else if (!goods.some(has)) how = 'noStock';
@@ -579,15 +580,20 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   if (set) set.forEach((n, g) => (held[g] = Math.min(stock[g], held[g] + n)));
   const corp = state.corps[hull.owner];
   if (corp.human && (corp.transfers.length || plan.stores.some((p) => p.leaving || !sound(p) || modules[p.id].storage?.blocked))) {
-    availableCargo(corp, hull, claims, saved).forEach((n, g) => { held[g] = stock[g] - n; });
+    // The crew can still use local stock for repairs on a sealed ship.
+    const local = !replaying44() && !portsOf(hull, state).length
+      ? plan.stores.filter(p => !p.leaving && sound(p) && reachable(hull, p)) : undefined;
+    availableCargo(corp, hull, claims, saved, local).forEach((n, g) => { held[g] = stock[g] - n; });
   }
   const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
   const ghosts = ghostViews(state, hull, claims, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
   const life = lifeOf(state, hull);
-  const wrecks = state.rocks.flatMap((r) => (r.ship && inReach(hull, r) ? [r.id] : []));
+  const hatch = portsOf(hull, state).find(p => p.part.type === 'command');
+  const wrecks = state.rocks.flatMap((r) => (r.ship && inReach(hull, r, 'bot', state) ? [r.id] : []));
   return {
     own: true,
+    ...(hatch && { emergency: { module: hatch.part.id, ready: hull.commandReady ?? 0 } }),
     ...base(hull, 1),
     route: route(hull),
     activity: activity(state, hull),
@@ -759,7 +765,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
   if (part.store) {
     const lift = lineAt(state, state.corps[hull.owner], part);
     view.storage = {
-      ...((!opens(part) || !carriedIn(hull)(part)) && { blocked: true }),
+      ...((!opens(part) || !carriedIn(hull, undefined, 'bot', state)(part)) && { blocked: true }),
       stacks: part.store.map((s) => (s ? [GOODS[s[0]], s[1]] : null)),
       size: def.storage!.size,
       ...(part.first && { first: true }),

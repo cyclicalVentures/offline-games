@@ -235,7 +235,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       if (!crewOf(state, hull).length) return no('noBots');
       if (hullsOf(state, seat).length >= MAX_SHIPS) return no('tooManyShips');
       // Bots leave a ship that stands still. It flies there first, or stops there on its way past.
-      if (!inReach(hull, rock) || (hull.route.length && !calm(hull))) {
+      if (!inReach(hull, rock, 'bot', state) || (hull.route.length && !calm(hull))) {
         const problem = grounded(hull);
         if (problem) return no(problem);
         const { x, y } = besideOf(state, hull, rock);

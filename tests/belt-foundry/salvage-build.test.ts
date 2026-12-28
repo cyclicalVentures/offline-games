@@ -3,7 +3,8 @@ import { CARRY, parseCommand, payloadHash, type Command, type DesignPart, type G
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { STEEL } from '../../src/games/belt-foundry/core/bag';
 import { claimsFor } from '../../src/games/belt-foundry/core/claims';
-import { asPlaced, planOf } from '../../src/games/belt-foundry/core/hull';
+import { hurt } from '../../src/games/belt-foundry/core/damage';
+import { asPlaced, partCentre, planOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
@@ -128,6 +129,37 @@ describe.each(['warp', 'colony'] as const)('%s floating construction supply', mo
     expect(ship(s).ghosts).toHaveLength(0);
     expect(floating(s)).toBe(78);
     expect(stores(s).map(usedSlots)).toEqual([0]);
+    check(s);
+  });
+
+  it.each([true, false])('loses its last normal door during loaded flight, usable Command %s', available => {
+    const s = start(mode), h = ship(s);
+    send(s, { type: 'setCollect', ship: h.id, on: false });
+    removeAll(s);
+    run(s, 40);
+    send(s, apply(s, [...design(s), large]));
+    run(s, 160, () => builds(s).some(b => b.n && b.at.on === 'space'));
+    const bot = builds(s).find(b => b.n && b.at.on === 'space')!;
+    expect(bot).toBeDefined();
+    const { airlocks: [door], commands: [command] } = planOf(h);
+    hurt(s, h, door, 1000, partCentre(h, door));
+    if (!available) hurt(s, h, command, 170, partCentre(h, command));
+    const loose = floating(s) + hands(s);
+    let returned = false;
+    for (let i = 0; i < 750; i++) {
+      step(s);
+      returned ||= bot.at.on === 'hull' && !!bot.n;
+      if (available && stores(s).length) break;
+    }
+    expect(returned).toBe(available);
+    expect(stores(s).length).toBe(+available);
+    if (!available) {
+      expect(bot.at.on).toBe('space');
+      expect(h.commandReady).toBeUndefined();
+      expect(hands(s)).toBe(0);
+      expect(floating(s)).toBe(loose);
+    }
+    expect(h.collect).toBe(false);
     check(s);
   });
 

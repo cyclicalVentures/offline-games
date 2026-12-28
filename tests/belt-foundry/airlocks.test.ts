@@ -16,6 +16,8 @@ import { SHIP, column, hallAt, row, shoot, side } from './two-halves';
 vi.setConfig({ testTimeout: 30_000 });
 
 const WEST = 0, EAST = 2;
+// Cover Command in tests that require the west side to have no other exit.
+const SEALED = [...SHIP, at('plating', -4, -3), at('plating', -3, -3)];
 const nth = (hull: Hull, type: Part['type'], n = 0) => hull.parts.filter((p) => p.type === type)[n];
 /** Everything wrong with a design. These ships have storage rooms of 3 by 2, which saved ships keep and nobody builds any more. */
 const faults = (modules: readonly Placed[]) => inspect(modules).issues.filter((i) => !(i.code === 'oldRoom' && modules[i.at!].type === 'storage'));
@@ -206,7 +208,7 @@ describe('no way across', () => {
   });
   it('through an airlock that is broken, on either side, until it is mended', () => {
     for (const which of ['west', 'east'] as const) {
-      const all = cut();
+      const all = cut([], SEALED);
       const lock = lockOf(all.hull, which);
       lock.hp = 20;
       all.hull.revision++;
@@ -269,8 +271,8 @@ describe('no way across', () => {
 
 describe('when something happens on the way', () => {
   /** A bot outside with copper for the other half. */
-  function halfway() {
-    const all = cut([[WEST, 'copper', 60]]);
+  function halfway(modules = SHIP) {
+    const all = cut([[WEST, 'copper', 60]], modules);
     const { s, state, hull } = all;
     nth(hull, 'radar').on = false;
     clear(hull, WEST);
@@ -289,7 +291,7 @@ describe('when something happens on the way', () => {
     s.check();
   });
   it('gets in on the other side when the airlock it came from is shot, and home when that is back', () => {
-    const { s, state, hull, bot } = halfway();
+    const { s, state, hull, bot } = halfway(SEALED);
     shoot(state, hull, lockOf(hull, 'west'));
     s.until(() => bot.at.on === 'hull' && !bot.n, 600);
     expect(side(bot, hull)).toBe('east');
