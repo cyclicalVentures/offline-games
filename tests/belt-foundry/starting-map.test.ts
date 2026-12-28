@@ -4,7 +4,6 @@ import { toStock } from '../../src/games/belt-foundry/core/bag';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { cut, oreIn, rockCell } from '../../src/games/belt-foundry/core/rocks';
-import { FOG_TILE } from '../../src/games/belt-foundry/core/rules';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { nameFields } from '../../src/games/belt-foundry/core/starting-map';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -130,22 +129,32 @@ it('an older checkpoint stays playable without inventing a map or field names', 
   expect(viewFor(back, 0).report!.startingMap).toBeUndefined();
 });
 
-it('reveals only broad names in personally explored tiles and remembers them when the rocks go', async () => {
-  const state = start('colony');
+it.each(['warp', 'colony'] as const)('shows public %s names through fog without revealing survey or live intel', async (mode) => {
+  const state = start(mode);
   const map = state.startingMap!;
-  const region = map.regions[0];
-  for (const corp of state.corps) corp.fog = corp.fog.map((s) => '0'.repeat(s.length));
-  expect(viewFor(state, 0).map.regions).toBeUndefined();
-  const tile = (n: number) => Math.floor((n + map.radius) / FOG_TILE);
-  const fog = state.corps[0].fog,
-    row = tile(region.y),
-    col = tile(region.x);
-  fog[row] = fog[row].slice(0, col) + '1' + fog[row].slice(col + 1);
-  expect(viewFor(state, 0).map.regions).toEqual([region]);
-  expect(Object.keys(region).sort()).toEqual(['name', 'x', 'y']);
-  expect(viewFor(state, 1).map.regions).toBeUndefined();
+  expect(map.regions.length).toBeGreaterThan(0);
+  for (const corp of state.corps) {
+    corp.fog = corp.fog.map((s) => '0'.repeat(s.length));
+    corp.finds = [];
+    corp.contacts = [];
+  }
+  // Compare complete live projections, including shipment, rock and contact lists.
+  const before = players.map((_, seat) => viewFor({ ...state, startingMap: undefined }, seat));
+  const host = viewFor(state, 0);
+  const guest = receive(before[1], viewFor(state, 1));
+  for (const [seat, view] of [host, guest].entries()) {
+    const { regions, ...rest } = view.map;
+    expect(regions).toEqual(map.regions);
+    for (const place of regions!) expect(Object.keys(place).sort()).toEqual(['name', 'x', 'y']);
+    expect({ ...view, map: rest }).toEqual(before[seat]);
+    expect(view.map.fog.seen.every((row) => !row.includes('1'))).toBe(true);
+    expect(view.rocks).toEqual({});
+    expect(Object.values(view.ships).every((s) => s.own)).toBe(true);
+    expect(view.report).toBeUndefined();
+  }
   state.rocks = [];
-  expect(viewFor(await reopen(state), 0).map.regions).toEqual([region]);
+  const back = await reopen(state);
+  for (const seat of [0, 1]) expect(viewFor(back, seat).map.regions).toEqual(map.regions);
 });
 
 it('uses local specialization, not raw volume, and skips unremarkable fields and isolated finds', () => {
