@@ -23,8 +23,12 @@ import { EXPRESS, park, serve, shipAt, waiting } from './colony/people-ships';
 const send = (s: State, command: Command) => expect(perform(s, 0, parseCommand(command)!)).toMatchObject({ ok: true });
 const check = (s: State) => expect([...problems(s), ...tallyProblems(s)]).toEqual([]);
 const own = (s: State, h: Hull) => viewFor(s, 0).ships[h.id] as OwnShipView;
-const dock = (mode: GameMode) => {
+const dock = (mode: GameMode, legacy = false) => {
   const s = newMatch({ mode, match: 'hatch', seed: 7, minutes: 50, players: [{ name: 'Player', human: true }] });
+  if (legacy) {
+    s.project.prices = mode === 'warp' ? 6 : 7;
+    s.project.recipes = 1;
+  }
   const h = s.hulls[0];
   park(s, h, 0);
   send(s, { type: 'setCollect', ship: h.id, on: false });
@@ -41,7 +45,7 @@ async function restore(s: State, rules = RULES, ticks = 0) {
   const store = new MemoryStore();
   await store.commit(match, {
     slot: { match, tick, mode: 'solo', phase: 'playing', title: '', names: ['Player'], devices: [], updated: 0 },
-    checkpoint: { rules, tick, state: JSON.stringify(s), after: 0, seats: [{ last: 0, receipts: [] }] },
+    checkpoint: { rules, tick, state: JSON.stringify(rules === '21.44' ? { ...s, schema: 21 } : s), after: 0, seats: [{ last: 0, receipts: [] }] },
     journal: ticks ? [{ n: 1, action: null, tick: tick + ticks }] : [],
   });
   expect(goesBack((await store.load(match))!)).toBe(0);
@@ -111,7 +115,7 @@ describe.each(['warp', 'colony'] as const)('%s Command hatch', mode => {
   });
 
   it('replays the last .19 ticks with the old doors then admits new bot jobs', async () => {
-    const { s, h } = dock(mode);
+    const { s, h } = dock(mode, true);
     breakLock(s, h);
     send(s, { type: 'setCollect', ship: h.id, on: true });
     const host = await restore(s, '21.44', 110);

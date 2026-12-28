@@ -74,7 +74,10 @@ describe.each(['warp', 'colony'] as const)('%s dense storage', mode => {
   it.each([false, true])('buys only the shortage and completes a partly delivered save (legacy %s)', async legacy => {
     const s = newMatch({ mode, match: 'storage', seed: 7, players: ['A', 'B', 'C'].map(name => ({ name, human: true })) });
     expect(s.project.prices).toBe(prices);
-    if (legacy) s.project.prices = previous;
+    if (legacy) {
+      s.project.prices = previous;
+      s.project.recipes = 1;
+    }
     const expected = legacy ? original : current;
     const ship = s.hulls[0];
     park(s, ship, 0);

@@ -39,7 +39,10 @@ it('bounds rival manufacturing time by the capacity of eligible machines', () =>
 // Use the changeover test's working shop. Its own bots fetch the ingredients, staff the machine and put away the output.
 function workshop(mode: GameMode, legacy: boolean) {
   const scene = new Scene({ mode });
-  if (legacy) scene.state.project.recipes = 1;
+  if (legacy) {
+    scene.state.project.recipes = 1;
+    scene.state.project.prices = mode === 'warp' ? 6 : 7;
+  }
   goBy(scene.state);
   const ship = scene.ship([
     ...UNARMED.modules, at('quarters', -4, -4), ...[3, 4, 5].map(y => at('corridor', -5, y)),
@@ -88,7 +91,7 @@ describe.each(['warp', 'colony'] as const)('%s fabricator', mode => {
     expect(view.batch!.pace).toBeCloseTo(1 / (legacy ? 70 : 17));
     expect(view.bestRate).toBeCloseTo(360 / (legacy ? 7 : 1.75));
     const checkpoint = {
-      state: JSON.stringify(state), tick: state.tick, after: 0, seats: [{ last: 0, receipts: [] }],
+      state: JSON.stringify(legacy ? { ...state, schema: 21 } : state), tick: state.tick, after: 0, seats: [{ last: 0, receipts: [] }],
       rules: legacy ? '21.44' : RULES,
     };
     scene.run(96);
@@ -107,6 +110,7 @@ describe.each(['warp', 'colony'] as const)('%s fabricator', mode => {
     expect(hashOf(host.state)).toEqual(hashOf(state));
     expect(problems(host.state)).toEqual([]);
     // The same fixture run on signed 0.22.19 (9781a287), including all bot jobs and production records.
-    if (legacy) expect(hashOf(host.state)).toBe(mode === 'warp' ? '5a250e3980e60f70' : 'da50fa08bb47f522');
+    // Compare using the schema number the old host actually hashed.
+    if (legacy) expect(hashOf({ ...host.state, schema: 21 })).toBe(mode === 'warp' ? '5a250e3980e60f70' : 'da50fa08bb47f522');
   });
 });
