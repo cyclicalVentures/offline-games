@@ -1,5 +1,5 @@
-import { CARRY, CELL, TICK_RATE, distance, isProject, toWorld } from '../shared';
-import { BATCHES, bag, pour, total, type Bag } from './bag';
+import { CARRY, CELL, TICK_RATE, distance, isProject, tieredFabs, toWorld } from '../shared';
+import { BATCHES, bag, batchTicks, cycleTicks, pour, total, type Bag } from './bag';
 import { firstOnLine } from './cover';
 import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
@@ -77,18 +77,22 @@ function runFab(state: State, hull: Hull, part: Part) {
   const batch = BATCHES[fab.good ?? -1];
   if (!batch) return;
   if (!fab.left) {
-    if ((state.tick + part.id) % 3 || !hasInputs(part) || !hasSpace(part) || !underLimit(state, hull, part))
-      return;
+    // Keep idle polling staggered. An operating room with more inputs can start the very next tick.
+    if ((state.tick + part.id) % 3 && (!tieredFabs() || !operating(state, part))) return;
+    if (!hasInputs(part) || !hasSpace(part) || !underLimit(state, hull, part)) return;
     // Worth having operators for, even before they are there.
     part.busy = state.tick + LINGER;
     if (!operating(state, part)) return;
-    fab.left = batch.ticks;
+    fab.left = cycleTicks(batchTicks(batch, defOf(part).fab!.tier), fab.half);
     batch.inputs.forEach((n, g) => (part.input![g] -= n));
   }
   if (!operating(state, part)) return;
   part.busy = state.tick + LINGER;
   sip(state, hull, part, defOf(part).energy!.use);
   if (--fab.left) return;
+  // Polymer on III takes 17.5 ticks. A completed pair takes exactly 35, even across a save.
+  if (fab.half) delete fab.half;
+  else if (!Number.isInteger(batchTicks(batch, defOf(part).fab!.tier))) fab.half = true;
   const made = fab.yields ?? batch.output;
   if (fab.queue && !fab.queue.waiting) fab.queue.made++;
   part.output![batch.good] += made;

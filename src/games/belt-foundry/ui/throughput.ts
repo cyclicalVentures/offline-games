@@ -1,5 +1,5 @@
 import {
-  GOOD_INFO, MODULES, RATE_TICKS, RECIPES, TICK_RATE, explain, goodsIn, reasonsOf,
+  GOOD_INFO, MODULES, RATE_TICKS, RECIPES, TICK_RATE, batchSeconds, explain, goodsIn, reasonsOf,
   type FabGood, type Good, type MaterialFlow, type OwnModuleView, type OwnShipView, type Stock, type View,
 } from '../shared';
 import { badge, stockKinds } from './atlas';
@@ -19,8 +19,8 @@ function goods(stock: Stock, scale: number) {
 }
 
 /** Same nominal recipe in the picker and in the selected machine. */
-export function nominal(g: FabGood) {
-  const r = RECIPES[g], per = 60 / r.seconds;
+export function nominal(g: FabGood, tier = RECIPES[g].tier) {
+  const r = RECIPES[g], per = 60 / batchSeconds(r, tier);
   return `Max per min · ${fmt(r.output * per)} ${GOOD_INFO[g].name.toLowerCase()} from ${goods(r.inputs, per)}`;
 }
 

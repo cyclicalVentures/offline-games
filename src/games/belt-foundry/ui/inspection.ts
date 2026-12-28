@@ -6,6 +6,7 @@ import {
   PACKET,
   RECIPES,
   TICK_RATE,
+  batchSeconds,
   botAt,
   explain,
   progressAt,
@@ -159,11 +160,12 @@ export function status(m: OwnModuleView, ship?: OwnShipView) {
 }
 
 /** What a recipe takes and gives. Goods the ship has too little of stand out. */
-export function recipeOption(k: FabGood, stock: Stock = {}, change = 0): Option {
-  const { inputs, output, seconds } = RECIPES[k];
+export function recipeOption(k: FabGood, stock: Stock = {}, change = 0, tier = RECIPES[k].tier): Option {
+  const { inputs, output } = RECIPES[k];
+  const seconds = batchSeconds(RECIPES[k], tier);
   const name = GOOD_INFO[k].name;
   const needs = stockKinds(inputs);
-  const max = nominal(k);
+  const max = nominal(k, tier);
   return {
     value: k,
     label: name,
@@ -182,13 +184,15 @@ function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode
   const loaded = addStock(addStock({ ...free }, m.input?.stock ?? {}), m.input?.incoming ?? {});
   const choices = recipesIn(mode).filter((r) => r.tier <= tier).map((r) => r.good);
   const g = f.good;
+  const duration = g ? batchSeconds(RECIPES[g], tier) : 0;
+  const average = !Number.isInteger(duration * TICK_RATE);
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
-  return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
+  return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k), tier))], g ?? '')}</div>
     ${actual(f.flow)}
     ${
       g
-        ? `<p>Per batch · ${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
-    <small>${f.have} in stock or committed · ${esc(nominal(g))}</small>
+        ? `<p>Per batch · ${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${duration}s · ${batchEnergy(m.type, g)} energy${average ? ' on average' : ''}</p>
+    <small>${f.have} in stock or committed · ${esc(nominal(g, tier))}</small>
     <small>${longest ? `Getting ready for another recipe takes ${longest} seconds. It makes nothing meanwhile. ` : ''}Changing returns the ingredients. Time and energy spent are lost.</small>`
         : '<small>A recipe runs for as long as there are ingredients and room in storage. You can set a limit under Advanced.</small>'
     }`;

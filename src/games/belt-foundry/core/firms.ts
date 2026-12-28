@@ -1,5 +1,5 @@
-import { BOT_RANGE, CELL, CREDIT, GOODS, TURN, cosine, distance, exchanges, headingTo, sine, wrapHeading, type FactoryView, type MadeGood, type Stock } from '../shared';
-import { BATCHES, KINDS, REFERENCE, bag, indexOf, pour, type Bag } from './bag';
+import { BOT_RANGE, CELL, CREDIT, GOODS, TURN, cosine, distance, exchanges, headingTo, sine, wrapHeading, type Tier, type FactoryView, type MadeGood, type Stock } from '../shared';
+import { BATCHES, KINDS, REFERENCE, bag, batchTicks, indexOf, pour, type Bag } from './bag';
 import { claimsOf } from './claims';
 import { runCrew } from './crew';
 import { underWay } from './freight';
@@ -152,8 +152,11 @@ function manage(state: State, firm: Firm, yard: State) {
   const wants = bag();
   /** How much of the going price for its ingredients the best use of them pays for. */
   const pays = bag();
-  for (const { fab } of fabs) {
-    const { inputs, output, ticks } = BATCHES[fab!.good!]!;
+  for (const part of fabs) {
+    const { fab } = part;
+    const batch = BATCHES[fab!.good!]!;
+    const { inputs, output } = batch;
+    const ticks = batchTicks(batch, defOf(part).fab!.tier);
     const worth = output * gets[fab!.good!] * (1 - MARGIN);
     const going = inputs.reduce((n, k, i) => n + k * prices[i].value, 0);
     // Whole sets only. A lot of one ingredient is no use as long as another one cannot be had.
@@ -236,8 +239,10 @@ function retool(state: State, firm: Firm, yard: State, { prices, gets, due }: { 
   const makers = (good: number, but: number) => fabs.filter((p) => p.id !== but && p.fab!.good === good).length;
   /** Units for sale that are not its own. */
   const offered = (good: number) => state.books[good].asks.reduce((n, o) => (o.owner === owner ? n : n + o.qty - o.filled), 0);
-  const earns = (good: number, but: number) => {
-    const { inputs, output, ticks } = BATCHES[good]!;
+  const earns = (good: number, but: number, tier: Tier) => {
+    const batch = BATCHES[good]!;
+    const { inputs, output } = batch;
+    const ticks = batchTicks(batch, tier);
     if (due[good] >= GLUT) return -Infinity;
     const { bid, value } = prices[good];
     const price = (gets[good] || Math.min(value, bid === null ? value * 0.8 : bid * AT_FIRST)) * (1 - MARGIN - SAME * makers(good, but));
@@ -254,10 +259,10 @@ function retool(state: State, firm: Firm, yard: State, { prices, gets, due }: { 
   for (const { id, fab } of fabs) {
     if (fab!.left || fab!.until || state.tick - (firm.chose[id] ?? 0) < SETTLED) continue;
     const { tier } = defOf(hull.parts.find((p) => p.id === id)!).fab!;
-    const now = earns(fab!.good!, id);
+    const now = earns(fab!.good!, id, tier);
     const [best] = firm.makes
       .filter((g) => g !== fab!.good && BATCHES[g]!.tier <= tier)
-      .map((good) => ({ good, worth: earns(good, id) }))
+      .map((good) => ({ good, worth: earns(good, id, tier) }))
       .sort((a, b) => b.worth - a.worth || a.good - b.good);
     if (!best || best.worth <= Math.max(0, now * BETTER)) continue;
     if (!perform(yard, 0, { type: 'setRecipe', ship: hull.id, module: id, good: GOODS[best.good] as MadeGood, limit: null }).ok) continue;

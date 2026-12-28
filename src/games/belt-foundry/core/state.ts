@@ -381,6 +381,8 @@ export interface Fab {
   until?: Tick;
   /** Ticks left on the running batch, or 0. Its ingredients are inside. */
   left: number;
+  /** A completed half-tick cycle paid half of the next tick. Only for the same recipe. */
+  half?: true;
   /** Those ingredients, when the batch began in an earlier version with another recipe. */
   inside?: Bag;
   /** Units that batch makes, if a batch of today makes another number. */

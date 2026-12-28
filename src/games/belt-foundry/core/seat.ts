@@ -43,7 +43,7 @@ import {
   type View,
   type WaypointView,
 } from '../shared';
-import { BATCHES, BINS, KINDS, bag, goBy, pour, toStock, total, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, bag, batchTicks, cycleTicks, goBy, pour, toStock, total, type Bag } from './bag';
 import {
   bestStore,
   claimsFor,
@@ -736,6 +736,8 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
   if (part.fab) {
     const { good, limit, left, set, until } = part.fab;
     const batch = BATCHES[good ?? -1] ?? null;
+    const duration = batch ? batchTicks(batch, def.fab!.tier) : 0;
+    const cycle = cycleTicks(duration, part.fab.half);
     view.fab = {
       ...(part.fab.queue && { queue: {
         site: part.fab.queue.site, paused: !!part.fab.queue.paused,
@@ -748,10 +750,10 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
       changing: until && until > state.tick ? { until } : null,
       limit,
       have: good === null ? 0 : haveOf(state, hull, good),
-      batch: batch && left ? progress(state, Math.max(0, batch.ticks - left), batch.ticks, +operating(state, part)) : null,
+      batch: batch && left ? progress(state, Math.max(0, cycle - left), cycle, +operating(state, part)) : null,
       flow,
       rate: good !== null && flow?.ticks ? ((flow.made[GOODS[good]] ?? 0) * RATE_TICKS) / flow.ticks : 0,
-      bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
+      bestRate: batch ? (batch.output * 60 * TICK_RATE) / duration : 0,
     };
   }
   if (part.store) {

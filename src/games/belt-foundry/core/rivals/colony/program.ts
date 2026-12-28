@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, MADE, RECIPES, addStock, expand, perRecipes, type Good, type MadeGood, type Stock, type Tier } from '../../../shared';
+import { GOODS, GOOD_INFO, MADE, RECIPES, addStock, baseSeconds, expand, fabSpeed, perRecipes, tieredFabs, type Expansion, type Good, type MadeGood, type Stock, type Tier } from '../../../shared';
 import type { Facts, Ladder } from './facts';
 import { paysSoon } from './forecast';
 import { proceeds } from './prices';
@@ -34,7 +34,27 @@ export function demand(facts: Facts, good: Good): Ladder {
   return [...facts.bids[good], ...soon.map((p) => [p.price, p.qty] as const)].sort((a, b) => b[0] - a[0]);
 }
 
+/** Parallel processing time before setup and hauling. Only eligible machines can share advanced work.
+ * The tightest tier sets a lower bound even when all machines can help with the intermediates. */
+export function productionSeconds(batches: Expansion['batches'], fabs: readonly Tier[]): number {
+  const work = [0, 0, 0, 0];
+  const capacity = [0, 0, 0, 0];
+  for (const good of Object.keys(batches) as MadeGood[]) {
+    const r = RECIPES[good];
+    work[r.tier] += batches[good]! * baseSeconds(r);
+  }
+  for (const t of fabs) capacity[t] += fabSpeed(t);
+  let seconds = 0, required = 0, available = 0;
+  for (let t = 3; t > 0; t--) {
+    required += work[t];
+    available += capacity[t];
+    if (required) seconds = Math.max(seconds, required / available);
+  }
+  return seconds;
+}
+
 interface Making {
+  batches: Expansion['batches'];
   /** Ore for some batches, and the seconds that those take. */
   raw: [Good, number][];
   seconds: number;
@@ -47,7 +67,7 @@ const making = perRecipes(() => Object.fromEntries(
   MADE.map((good): [MadeGood, Making] => {
     const { raw, batches, machineSeconds } = expand({ [good]: RECIPES[good].output * BATCHES });
     const tiers = [good, ...(Object.keys(batches) as MadeGood[])].map((g) => RECIPES[g].tier);
-    return [good, { raw: Object.entries(raw) as [Good, number][], seconds: machineSeconds / BATCHES, tier: Math.max(...tiers) as Tier }];
+    return [good, { batches, raw: Object.entries(raw) as [Good, number][], seconds: machineSeconds / BATCHES, tier: Math.max(...tiers) as Tier }];
   }),
 ) as Record<MadeGood, Making>);
 
@@ -68,7 +88,9 @@ export function program(facts: Facts): Program {
   const ores = new Map<Good, number>();
   const oreCosts = (g: Good) => ores.get(g) ?? (ores.set(g, Math.max(price(g, 10), GOOD_INFO[g].reference * 0.3)), ores.get(g)!);
   const can = MADE.filter((good) => all[good].tier <= top).map((good) => {
-    const { raw, seconds } = all[good];
+    const { raw, batches } = all[good];
+    // The budget above is in machine-seconds, so convert parallel time back to that unit.
+    const seconds = tieredFabs() ? productionSeconds(batches, facts.ship.fabs) * facts.ship.fabs.length / BATCHES : all[good].seconds;
     const inputs = raw.reduce((sum, [g, n]) => sum + (n / BATCHES) * oreCosts(g), 0);
     return { good, seconds, inputs, each: gain({ good, inputs, seconds }) };
   });

@@ -1,11 +1,11 @@
-import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, isShut, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock } from '../../../shared';
+import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, isShut, quote, stockInReach, tieredFabs, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock, type Tier } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
 import { CHOICES, OPTIONS, billOf, bundle, optionBy, planOf, shipOf } from './design';
 import { WIND_DOWN, type Facts } from './facts';
 import { apply, closing as homeFrom, earns, goOn, model, options, outlook, trip } from './plan';
 import { proceeds } from './prices';
-import type { Program } from './program';
+import { productionSeconds, type Program } from './program';
 import { craftOf } from './read';
 import type { ColonySurvey } from './survey';
 
@@ -74,7 +74,7 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     apart = 0,
     price = 0;
   const { cuts, carries } = facts.ship;
-  const fabs = firstFab ? [...facts.ship.fabs, 1] : facts.ship.fabs;
+  const fabs: readonly Tier[] = firstFab ? [...facts.ship.fabs, 1] : facts.ship.fabs;
   const site = nearest(facts);
   const make: Stock = {};
   for (const good of GOODS) {
@@ -102,7 +102,11 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     digs += lacks;
   }
   const freight = apart ? (freightDue(view, site, apart) - view.tick) / 10 : 0;
-  const making = machineSeconds ? Math.max(machineSeconds / (fabs.length * RUNS), digs / Math.max(0.1, Math.min(cuts, carries))) : 0;
+  let making = 0;
+  if (machineSeconds) {
+    const processing = tieredFabs() ? productionSeconds(batches, fabs) / RUNS : machineSeconds / (fabs.length * RUNS);
+    making = Math.max(processing, digs / Math.max(0.1, Math.min(cuts, carries)));
+  }
   return { cash, price: price + cash, ore, wait: Math.max(making, freight) };
 }
 

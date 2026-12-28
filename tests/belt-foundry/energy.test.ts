@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOODS, MODULES, PACKET, RECIPES, type MadeGood, type ModuleDef, type ModuleType, type Placed } from '../../src/games/belt-foundry/shared';
+import { GOODS, MODULES, PACKET, RECIPES, TICK_RATE, type FabGood, type ModuleDef, type ModuleType, type Placed } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { BATCHES } from '../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
@@ -20,12 +20,12 @@ const fill = (state: State, part: Part, goods: (n: number, g: number) => number)
   }
 };
 /** One fabricator with everything a batch needs. Only machines run, so every unit of energy is its own. */
-function bench(type: ModuleType, good: MadeGood | null, bots = defOf(type).posts.length) {
-  const scene = new Scene();
+function bench(type: ModuleType, good: FabGood | null, bots = defOf(type).posts.length) {
+  const scene = new Scene({ mode: good === 'water' ? 'colony' : 'warp' });
   const { h } = defOf(type);
   const hull = scene.ship([at(type, 0, 0), ...Array.from({ length: h }, (_, y) => at('corridor', -1, y)), at('command', -3, 0)]);
   const part = scene.part(hull, type);
-  Object.assign(part.fab!, { good: good === null ? null : g(good), limit: null });
+  scene.ok({ type: 'setRecipe', ship: hull.id, module: part.id, good, limit: null });
   const recipe = good && BATCHES[g(good)]!;
   if (recipe) fill(scene.state, part, (k) => recipe.inputs[k]);
   scene.state.corps[0].bots.forEach((bot, post) => {
@@ -50,19 +50,34 @@ function bench(type: ModuleType, good: MadeGood | null, bots = defOf(type).posts
 }
 
 describe('the energy of a fabricator', () => {
-  it.each(FABS.flatMap((type) => (Object.keys(RECIPES) as MadeGood[]).filter((good) => RECIPES[good].tier <= defOf(type).fab!.tier).map((good) => [type, good] as const)))(
-    'is what the screen says for one batch: %s, %s',
+  it.each(FABS.flatMap((type) => (Object.keys(RECIPES) as FabGood[]).filter((good) => RECIPES[good].tier <= defOf(type).fab!.tier).map((good) => [type, good] as const)))(
+    'uses the rated energy and time over two continuous batches: %s, %s',
     (type, good) => {
-      const { part, run } = bench(type, good);
-      const used = run(1000, () => part.output![g(good)] > 0);
-      expect(part.output![g(good)]).toBe(RECIPES[good].output);
+      const { scene, hull, part, run } = bench(type, good);
+      const { state } = scene;
+      const { tier, output, seconds } = RECIPES[good];
+      const duration = seconds / 2 ** (defOf(type).fab!.tier - tier);
+      const start = state.tick;
+      const ingredients = BATCHES[g(good)]!.inputs;
+      fill(state, part, (k) => ingredients[k]);
+      const first = run(1000, () => part.output![g(good)] > 0);
+      expect(part.output![g(good)]).toBe(output);
+      expect(state.tick - start).toBe(Math.ceil(duration * TICK_RATE));
+      const second = run(1000, () => part.output![g(good)] > output);
+      expect(state.tick - start).toBe(2 * duration * TICK_RATE);
+      expect(part.output![g(good)]).toBe(2 * output);
+      expect(state.ledger.consumed).toEqual(ingredients.map(n => 2 * n));
+      expect(scene.module(hull, part).fab!.bestRate).toBeCloseTo(60 * output / duration);
       const says = Number(batchEnergy(type, good).replace(/[^\d.]/g, ''));
-      expect(Math.abs(used - says)).toBeLessThanOrEqual(1);
+      expect(says).toBe(defOf(type).energy.use * duration);
+      if (type === 'fab3' && good === 'polymer') expect([first, second]).toEqual([144, 136]);
+      else expect(Math.abs(first - says)).toBeLessThanOrEqual(1);
+      expect(Math.abs(first + second - 2 * says)).toBeLessThanOrEqual(1);
       expect(needsLine(type)).toContain(`${defOf(type).energy.use}/s`);
       expect(statRows(type).find(([name]) => name === 'Power')![1]).toContain(`${defOf(type).energy.use} energy/s while it works`);
     },
   );
-  const none = (what: string, set: (b: ReturnType<typeof bench>) => void, good: MadeGood | null = 'steel', bots?: number) =>
+  const none = (what: string, set: (b: ReturnType<typeof bench>) => void, good: FabGood | null = 'steel', bots?: number) =>
     it.each(FABS)(`is not drawn while it has no batch to work on, ${what}: %s`, (type) => {
       const b = bench(type, good, bots);
       set(b);

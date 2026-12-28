@@ -100,7 +100,8 @@ describe('what a card says about a room', () => {
     expect(row('cannon', 'Ammunition')).toBe('1 steel a shot · holds 20');
     expect(row('beam', 'Ammunition')).toBe('None, only energy');
     expect(batchEnergy('fab1', 'steel')).toBe('72');
-    expect(batchEnergy('fab3', 'steel')).toBe('480');
+    expect(batchEnergy('fab2', 'steel')).toBe('54');
+    expect(batchEnergy('fab3', 'steel')).toBe('120');
   });
 });
 

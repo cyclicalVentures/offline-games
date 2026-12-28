@@ -3,6 +3,8 @@ import {
   GOOD_INFO,
   MODULES,
   COLONY_RECIPES,
+  batchSeconds,
+  tieredFabs,
   buildableIn,
   goodsIn,
   type ModuleDef,
@@ -72,6 +74,13 @@ const MAKERS = buildableIn('warp').flatMap((type) => {
   const { name, fab } = MODULES[type] as ModuleDef;
   return fab ? [{ name, tier: fab.tier }] : [];
 }).sort((a, b) => a.tier - b.tier);
+/** The basic time belongs to the first machine that can run the recipe. */
+function higherTimes(r: Recipe) {
+  if (!tieredFabs() || r.tier === 3) return '';
+  const names = ['', 'I', 'II', 'III'];
+  return ' on ' + names[r.tier] + ([2, 3] as const).filter(t => t > r.tier)
+    .map(t => ` · ${names[t]} ${batchSeconds(r, t)} s`).join('');
+}
 /** The simplest room that can make something of this tier. */
 export const makerOf = (tier: Tier) => MAKERS.find((m) => m.tier >= tier)!.name;
 export const fabFor = (tier: Tier) => makerOf(tier) + (tier < MAKERS.at(-1)!.tier ? ' or higher' : '');
@@ -298,7 +307,7 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
               (i) =>
                 `<button type="button" data-do="resource:${i}">${badge(i)}<b>${recipe.inputs[i]}</b> ${esc(GOOD_INFO[i].name)}</button>`,
             )
-            .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small><b class="maker">${esc(fabFor(recipe.tier))}</b> · ${recipe.seconds} seconds for one batch</small>
+            .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small><b class="maker">${esc(fabFor(recipe.tier))}</b> · ${recipe.seconds} seconds for one batch${higherTimes(recipe)}</small>
       <p>${about(v, g)}</p>${v.practice ? '' : deal(v, recipe)}`
         : !isRaw(g)
           ? `<p>${about(v, g)}</p>${origin(g)}`

@@ -1,4 +1,4 @@
-import { CARGO_MASS, GOODS, RECIPES, STACK, distance, flightTime, perRecipes, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
+import { CARGO_MASS, GOODS, RECIPES, STACK, baseSeconds, batchSeconds, distance, fabSpeed, flightTime, perRecipes, stackSize, tieredFabs, topSpeed, type Good, type Handling, type Stock, type Tier } from '../../../shared';
 import { ladderAt, later, wantsAt } from './forecast';
 import { WIND_DOWN, type ColonyFacts, type Facts, type Ladder, type Lode, type Party, type Place } from './facts';
 import { FRESH, NOBODY, after, joined, quality, rations, type Supplies } from './people';
@@ -85,7 +85,7 @@ const SIZES = GOODS.map(stackSize);
 /** Recipes by the number of the good, with the numbers of what goes into it. Null for ore. */
 const recipesNow = perRecipes(() => GOODS.map((g) => {
   const recipe = RECIPES[g as keyof typeof RECIPES] as (typeof RECIPES)[keyof typeof RECIPES] | undefined;
-  return recipe ? { output: recipe.output, seconds: recipe.seconds, inputs: (Object.entries(recipe.inputs) as [Good, number][]).map(([h, k]) => [index[h], k] as const) } : null;
+  return recipe ? { output: recipe.output, tier: recipe.tier, seconds: baseSeconds(recipe), inputs: (Object.entries(recipe.inputs) as [Good, number][]).map(([h, k]) => [index[h], k] as const) } : null;
 }));
 
 /** How far it has come in its head. */
@@ -240,23 +240,45 @@ function timeFor({ facts: { ship }, trips }: Model, heap: number, step: number, 
 }
 /** Its machines work while it does something else, as long as they have what they need. */
 function work({ facts, program: { makes } }: Model, n: Node, seconds: number) {
+  if (!makes.length || !facts.ship.fabs.length) return;
   let time = facts.ship.fabs.length * seconds * RUNS;
+  // Budget work by machine tier so a Fab I cannot contribute to a Fab II batch.
+  const pool = tieredFabs() ? [0, 0, 0, 0] : undefined;
+  if (pool) {
+    for (const tier of facts.ship.fabs) pool[tier] += seconds * RUNS * fabSpeed(tier);
+    time = pool[1] + pool[2] + pool[3];
+  }
   for (const { good } of makes) {
     if (time <= 0) return;
-    time -= run(n, index[good], time, 0);
+    time -= run(n, index[good], time, 0, pool);
   }
 }
 /** Makes as much of a good as time and ingredients allow, and says how long that took. */
-function run(n: Node, good: number, time: number, deep: number): number {
+function run(n: Node, good: number, time: number, deep: number, pool?: number[]): number {
   const makes = recipesNow();
-  const { inputs, output, seconds } = makes[good]!;
+  const { inputs, output, seconds, tier } = makes[good]!;
   const { have } = n;
   let used = 0;
   // What is missing is made first, where that is possible.
-  if (deep < 2) for (const [i, k] of inputs) if (have[i] < k * 2 && makes[i] && used < time) used += run(n, i, (time - used) / 2, deep + 1);
-  let batches = Math.floor((time - used) / seconds);
+  if (deep < 2) for (const [i, k] of inputs) if (have[i] < k * 2 && makes[i] && used < time) used += run(n, i, (time - used) / 2, deep + 1, pool);
+  let available = time - used;
+  if (pool) {
+    let eligible = 0;
+    for (let t = tier; t <= 3; t++) eligible += pool[t];
+    available = Math.min(available, eligible);
+  }
+  let batches = Math.floor(available / seconds);
   for (const [i, k] of inputs) batches = Math.min(batches, Math.floor(have[i] / k));
   if (batches <= 0) return used;
+  if (pool) {
+    // Use the least capable eligible machines first, leaving room for advanced work.
+    let remaining = batches * seconds;
+    for (let t = tier; remaining > 0 && t <= 3; t++) {
+      const usedHere = Math.min(remaining, pool[t]);
+      pool[t] -= usedHere;
+      remaining -= usedHere;
+    }
+  }
   for (const [i, k] of inputs) have[i] -= k * batches;
   have[good] += output * batches;
   return used + batches * seconds;
@@ -608,7 +630,8 @@ function brewOn(m: Model, n: Node, seconds: number) {
   const need = needFor(colony!, WATER);
   const ice = Math.floor(n.have[ICE] - m.keeps[ICE]);
   if (need < 0 || ice < 1) return;
-  const { output, seconds: each } = RECIPES.water;
+  const { output } = RECIPES.water;
+  const each = batchSeconds(RECIPES.water, Math.min(...ship.fabs) as Tier);
   const room = Math.max(0, ship.size - slotsOf(n) + Math.floor(ice / SIZES[ICE])) * SIZES[WATER];
   const wants = wantsAt(paysThen(m, n, need, 0), 0) - n.have[WATER];
   const batches = Math.max(0, Math.floor(Math.min(ice, (seconds * RUNS) / each, room / output, wants / output)));

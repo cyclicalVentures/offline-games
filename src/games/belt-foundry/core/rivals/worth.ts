@@ -1,4 +1,4 @@
-import { CELL, GOODS, MODULES, PROJECT, RECIPES, expand, flightTime, isProtected, perRecipes, units, type Good, type MadeGood, type ModuleDef, type ModuleType, type OwnShipView, type RivalShipView } from '../../shared';
+import { CELL, GOODS, MODULES, PROJECT, RECIPES, batchSeconds, expand, flightTime, isProtected, perRecipes, units, type Good, type MadeGood, type ModuleDef, type ModuleType, type OwnShipView, type RivalShipView } from '../../shared';
 import { oreIn, oreOf } from './design';
 import { frontOf } from './goals';
 import { FEUD, firepower, inFeud, progress, type Outlook } from './war';
@@ -95,8 +95,8 @@ const AGAIN = 25;
 const makes = ({ ship }: Survey) =>
   Object.values(ship.modules).reduce((n, { fab }) => {
     if (!fab?.batch || !fab.good) return n;
-    const { output, seconds } = RECIPES[fab.good as MadeGood];
-    return n + (output * oreOfGood(fab.good)) / seconds;
+    const recipe = RECIPES[fab.good as MadeGood];
+    return n + (recipe.output * oreOfGood(fab.good)) / batchSeconds(recipe, fab.tier);
   }, 0);
 
 /** Armed ships of a third company this close to the target may join in, as long as it saw them not longer ago than this. */

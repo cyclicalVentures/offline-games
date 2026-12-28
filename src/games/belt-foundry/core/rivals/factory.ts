@@ -5,6 +5,7 @@ import {
   RAW,
   RECIPES,
   addStock,
+  batchSeconds,
   bomOf,
   changeTime,
   expand,
@@ -89,13 +90,13 @@ export function recipes({ ship, id, stock, steps }: Pick<Survey, 'ship' | 'id' |
     const wait = (good: FabGood) => changeTime(fab, good);
     for (const { before, batches } of plans) {
       const useful: FabGood[] = MADE.filter((good) => {
-        const { tier: least, inputs, seconds } = RECIPES[good];
+        const { tier: least, inputs } = RECIPES[good];
         const left = (batches[good] ?? 0) - (working[good] ?? 0);
         if (least > tier || left <= 0) return false;
         const ready = Math.min(...(Object.entries(inputs) as [Good, number][]).map(([g, n]) => Math.floor((free[g] - (before[g] ?? 0)) / n)));
         if (ready <= 0) return false;
         const others = fabs.some((o) => o.module !== module && o.tier >= least && changeTime(o.fab, good) < wait(good));
-        return !others || Math.min(left, ready) * ticks(seconds) >= wait(good);
+        return !others || ticks(Math.min(left, ready) * batchSeconds(RECIPES[good], tier)) >= wait(good);
       }).reverse();
       if (!useful.length) continue;
       const [first] = useful;

@@ -1,4 +1,4 @@
-import { CELL, MADE, MODULES, RECIPES, TICK_RATE, TURN, isBeam, isProject, type FabGood, type ModuleDef, type ModuleType } from '../shared';
+import { CELL, MADE, MODULES, RECIPES, TICK_RATE, TURN, batchSeconds, fabSpeed, isBeam, isProject, type FabGood, type ModuleDef, type ModuleType } from '../shared';
 import { badge } from './atlas';
 import { fmt, icon } from './icons';
 
@@ -62,8 +62,8 @@ export function power(t: ModuleType, short = false): string {
   const when = thrust ? ' at full push' : def(t).gyro ? ' while switched on' : sight || isProject(t) ? ' all the time' : ' while it works';
   return `${drill ? 'Up to ' : ''}${energy.use} energy/s${when}`;
 }
-/** What one batch draws from start to end. A bigger fabricator draws more for the same part. */
-export const batchEnergy = (t: ModuleType, good: FabGood) => fmt((def(t).energy?.use ?? 0) * RECIPES[good].seconds);
+/** Average energy per batch at this tier. Half-tick cycles alternate between adjacent tick counts. */
+export const batchEnergy = (t: ModuleType, good: FabGood) => fmt((def(t).energy?.use ?? 0) * batchSeconds(RECIPES[good], def(t).fab!.tier));
 export const holds = (t: ModuleType) => def(t).energy?.store ?? def(t).reactor?.store ?? def(t).battery?.store ?? 0;
 /** Places for bots that work it. Bots that only bring and fetch things are not counted. */
 export const operators = (t: ModuleType) => def(t).posts?.length ?? 0;
@@ -93,6 +93,7 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
   const rows: [string, string | false | undefined][] = [
     ['Power', power(t) + (store ? ` · holds ${fmt(store)}` : '')],
     ['Crew', crew(t)],
+    ['Production', d.fab && fabSpeed(d.fab.tier) > 1 && `${fabSpeed(d.fab.tier)}× Fab I speed on shared recipes`],
     ['Cuts', d.drill && `${one(TICK_RATE / d.drill.rock)} cells of bare rock or ${one(TICK_RATE / d.drill.ore)} of ore each second with all its operators`],
     ['Range', d.weapon && `${d.weapon.range / CELL} cells · turns ${wide(d.weapon.arc)}`],
     ['Front edge', d.shield && `${wide(d.shield.arc)}, ${d.shield.radius / CELL} cells out. Open at the sides and behind`],
