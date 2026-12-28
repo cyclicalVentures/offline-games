@@ -25,13 +25,13 @@ export function freeBeds(state: State, hull: Hull): { part: number; bed: number 
   if (!cabins.length) return [];
   const taken = new Set<string>();
   for (const { berth } of state.colony!.people.list) if (berth?.hull === hull.id) taken.add(`${berth.part}.${berth.bed}`);
-  const reach = carriedIn(hull);
+  const reach = carriedIn(hull, undefined, 'passenger');
   return cabins.flatMap((part) =>
     sound(part) && !part.leaving && reach(part) ? BED_SPOTS.flatMap((_, bed) => (taken.has(`${part.id}.${bed}`) ? [] : [{ part: part.id, bed }])) : [],
   );
 }
 /** The station that people of a ship can cross to right now. Whoever is told to while it still moves waits at the door for that. */
-export const berthedAt = (state: State, hull: Hull) => (calm(hull) ? stationBy(state, hull) : null);
+export const berthedAt = (state: State, hull: Hull) => (calm(hull) ? stationBy(state, hull, 'passenger') : null);
 
 /** Those who have been called aboard and stand in the station still. */
 const called = (state: State, hull: Hull) =>
@@ -52,7 +52,7 @@ export function board(state: State, seat: number, { ship, count }: Extract<Comma
     for (const p of back) recall(state, p);
     return done;
   }
-  const station = stationBy(state, hull);
+  const station = stationBy(state, hull, 'passenger');
   if (station === null || state.world.stations[station].colony) return no('outOfRange');
   for (const p of back) recall(state, p);
   const beds = freeBeds(state, hull);
@@ -89,7 +89,7 @@ export function disembark(state: State, seat: number, { ship, people, least }: E
     for (const p of going) drop(state, p);
     return done;
   }
-  if (stationBy(state, hull) !== state.colony!.station) return no('notAtColony');
+  if (stationBy(state, hull, 'passenger') !== state.colony!.station) return no('notAtColony');
   const chosen = aboard.filter((p) => p.errand?.do !== 'board' && (!people || people.includes(p.id)));
   if (!chosen.length) return no('nobodyThere');
   // Those who are on their way already only hear of the new price.
@@ -125,11 +125,11 @@ export function rescue(state: State, seat: number, { ship, rock }: Extract<Comma
       if (wait !== null) found.push({ p, wait });
     }
   } else
-    for (const p of state.colony!.people.list) if (stranded(p) && p.at.on === 'space' && lockGap(hull, p.at) <= BOT_RANGE) found.push({ p, wait: 0 });
+    for (const p of state.colony!.people.list) if (stranded(p) && p.at.on === 'space' && lockGap(hull, p.at, state, 'passenger') <= BOT_RANGE) found.push({ p, wait: 0 });
   if (!found.length) return no('nobodyThere');
   const beds = freeBeds(state, hull);
   if (!beds.length) return no('noBerth');
-  if (wreck && !(calm(hull) && inReach(hull, wreck))) {
+  if (wreck && !(calm(hull) && inReach(hull, wreck, 'passenger', state))) {
     // It flies there first. `runRescues` does the rest.
     const problem = grounded(hull);
     if (problem) return no(problem);
@@ -155,7 +155,7 @@ export function runRescues(state: State) {
     if (hull.rescue === undefined) continue;
     const wreck = rockOf(state, hull.rescue);
     const under = hull.route.some((w) => w.kind === 'move' && w.target === hull.rescue);
-    const near = !!wreck?.ship && inReach(hull, wreck);
+    const near = !!wreck?.ship && inReach(hull, wreck, 'passenger', state);
     if (near && (under || !hull.route.length)) {
       if (!calm(hull)) continue;
       rescue(state, hull.owner, { type: 'rescue', ship: hull.id, rock: hull.rescue });

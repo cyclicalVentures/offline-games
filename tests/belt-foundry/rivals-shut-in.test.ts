@@ -45,7 +45,10 @@ function rival({ mode = 'colony', chosen = [], cargo = {}, gone = ['airlock'], l
   }
   state.hulls = state.hulls.filter((h) => h !== old);
   state.corps[0].bots = [];
-  const hull = assemble(state, 0, 'Rival', [...COLONY_STARTER.modules, ...roomsOf(...chosen)], cargo);
+  // Keep this recovery fixture sealed. Offer the extra bunks first so
+  // taking them apart doesn't open a new Command edge by the original bunk.
+  const roof: Placed[] = [-1, 0].map(x => ({ type: 'plating', x, y: -3, rot: 0 }));
+  const hull = assemble(state, 0, 'Rival', [...roomsOf(...chosen), ...COLONY_STARTER.modules, ...roof], cargo);
   for (const part of hull.parts) pour(state.ledger.start, part.made);
   pour(state.ledger.start, bag(cargo));
   const [depot] = state.world.stations;
@@ -104,9 +107,14 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
     // The pilot can accept a trip between the ten-tick decision samples.
     // Check the resulting route on the real ship, within the same interval.
     expect(game.hull.route).toHaveLength(0);
+    // This roof changes the hull. Warp can start mining straight from
+    // the exchange, with no second depot order needed to get there.
+    expect(own(game.state).near.station).toBe(0);
     const { routes } = play(game, 900);
-    expect(routes).toContain('depot');
-    if (mode === 'warp') expect(routes).toContain('mine');
+    if (mode === 'warp') {
+      expect(routes).toContain('mine');
+      expect(own(game.state).cargo.stock.copper).toBeGreaterThan(0);
+    } else expect(routes).toContain('depot');
     expect(isShut(own(game.state))).toBe(false);
   }, 60_000);
 

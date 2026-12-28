@@ -10,12 +10,15 @@
 // Each nozzle carries its paid fraction of full thrust and its individual angle. Views can contain a reaction wheel.
 // Views also select the recipes and room prices the match began with.
 // The end report can show materials stowed again after editing a ship.
-export const CONTRACT = 26;
+// The owner can see when a bot may next pass through Command.
+export const CONTRACT = 27;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 44;
+export const RULES_VERSION = 45;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
+/** One bot at a time, sharing a cycle in both directions. */
+export const COMMAND_CYCLE = 5 * TICK_RATE;
 /** Production and power use the last minute of simulated time. */
 export const RATE_TICKS = 60 * TICK_RATE;
 /** World units to one hull cell. World positions, distances and ranges use world units. */

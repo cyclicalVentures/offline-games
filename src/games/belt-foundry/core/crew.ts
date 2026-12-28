@@ -99,7 +99,7 @@ function act(state: State, corp: Corp, bot: Bot) {
     // An order, the airlock or the pile may disappear during a walk or
     // even during pickup. Leave uncollected units in the world.
     const source = find(state, job.from!);
-    if (!source || !('pile' in source) || !salvageRoute(site.hull, site.ghost, source.pile) || !requested(state, job)) {
+    if (!source || !('pile' in source) || !salvageRoute(site.hull, site.ghost, source.pile, state) || !requested(state, job)) {
       delete bot.act;
       return quit(state, bot);
     }
@@ -499,7 +499,7 @@ export function letGo(state: State, bot: Bot) {
   let out = at;
   if (bot.at.on === 'hull') {
     const hull = hullOf(state, bot.at.hull);
-    const door = hull && waysIn(hull)[0];
+    const door = hull && waysIn(hull, state)[0];
     if (door) out = door.at;
   }
   drop(state, bot.good!, bot.n, at, {

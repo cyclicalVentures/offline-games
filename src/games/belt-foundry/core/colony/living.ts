@@ -41,7 +41,7 @@ const here = (hull: Hull, part: Part): Spot => ({ hull: hull.id, part: part.id }
 export function cabinOf(state: State, hull: Hull, p: Walker): Part | null {
   if (p.berth?.hull !== hull.id) return null;
   const part = partOf(hull, p.berth.part);
-  return part && timeTo(state, p.at, here(hull, part)) < ACROSS ? part : null;
+  return part && timeTo(state, p.at, here(hull, part), 'passenger') < ACROSS ? part : null;
 }
 const points = (n: number) => n * POINT;
 const wants = (p: Person, need: Exclude<PersonNeed, 'oxygen'>) => p.needs[need] < points(LIFE.seek[need]);
@@ -84,7 +84,7 @@ function decide(state: State, hull: Hull, p: Walker, people: readonly Walker[], 
       if (room) return go(state, hull, p, people, room.part);
       // With a cafeteria aboard they wait for a turn there, unless they are really hungry.
       const urgent = wants(p, 'hunger') || wants(p, 'thirst');
-      const table = !urgent && planOf(hull).services.some((part) => serviceOf(part).kind === 'meal' && working(part) && timeTo(state, p.at, here(hull, part)) < ACROSS);
+      const table = !urgent && planOf(hull).services.some((part) => serviceOf(part).kind === 'meal' && working(part) && timeTo(state, p.at, here(hull, part), 'passenger') < ACROSS);
       const food = p.needs.hunger <= p.needs.thirst || mealtime;
       // Water alone still helps who is thirsty, and food who is hungry.
       const from = table
@@ -189,7 +189,7 @@ function larder(state: State, hull: Hull, p: Walker, good: number): { part: numb
     least: number = ACROSS;
   for (const part of planOf(hull).stores) {
     if (!sound(part) || freeIn(claims, part, good) <= 0) continue;
-    const time = timeTo(state, p.at, here(hull, part));
+    const time = timeTo(state, p.at, here(hull, part), 'passenger');
     if (time < least) {
       least = time;
       best = part;

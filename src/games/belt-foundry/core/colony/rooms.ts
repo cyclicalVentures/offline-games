@@ -61,7 +61,7 @@ export function choose(state: State, hull: Hull, p: Walker, kind: Service['kind'
     const { users, queue } = part.room!;
     const there = users.filter((id) => id !== null).length + queue.length + underWay(people, part);
     if (there >= service.places.length + service.queue.length) continue;
-    const way = timeTo(state, p.at, { hull: hull.id, part: part.id });
+    const way = timeTo(state, p.at, { hull: hull.id, part: part.id }, 'passenger');
     if (way >= ACROSS) continue;
     // An empty counter may be filled again before long.
     const time = way + waitAt(state, part, people) + (stocked(part, service.uses) ? 0 : ticks(5));

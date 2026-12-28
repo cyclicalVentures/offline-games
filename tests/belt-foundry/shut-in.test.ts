@@ -15,7 +15,8 @@ import { AirlockHelp } from '../../src/games/belt-foundry/ui/airlock';
  * a player, and where there is none. What waits at the exchange is paid for and stays there.
  */
 
-const START = COLONY_STARTER.modules;
+// A truly sealed hull. Without this roof the starter has an emergency hatch.
+const START = [...COLONY_STARTER.modules, at('plating', -1, -3), at('plating', 0, -3)];
 const MORE_BEDS = [at('corridor', -3, -3), at('quarters', -4, -5)];
 const FAB = [at('corridor', -5, 3), at('corridor', -5, 4), at('fab1', -4, 3)];
 const PAID: Stock = { steel: 20, polymer: 14 };

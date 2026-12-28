@@ -3,6 +3,7 @@ import { bag } from './bag';
 import { neighbours, sources, stationBy, takeable } from './claims';
 import { planOf, sound, steerable } from './hull';
 import { lockGap } from './moves';
+import { portsOf } from './ports';
 import { crewOf, piloted } from './staff';
 import { linked, reachable } from './status';
 import type { Hull, Part, State } from './state';
@@ -23,11 +24,11 @@ export function goesOn(state: State, hull: Hull): boolean {
   sources(hull).filter((part) => reachable(hull, part)).forEach(add);
   for (const { good, n } of crew) if (good !== null) goods[good] += n;
   const has = (type: ModuleType) => bag(bomOf(type, state.project)).every((n, g) => n <= goods[g]);
-  if (plan.airlocks.some(usable)) {
+  if (portsOf(hull, state).some(({ part }) => usable(part))) {
     // At a station it can buy what is missing.
     if (stationBy(state, hull) !== null) return true;
     neighbours(state, hull).flatMap(sources).forEach(add);
-    for (const pile of state.piles) if (lockGap(hull, pile) <= BOT_RANGE) goods[pile.good] += pile.n;
+    for (const pile of state.piles) if (lockGap(hull, pile, state) <= BOT_RANGE) goods[pile.good] += pile.n;
   } else if (has('airlock')) return true;
   const helms = plan.commands.filter(usable);
   const power = [...plan.reactors, ...plan.batteries.filter((p) => p.energy >= PACKET)].filter(sound);

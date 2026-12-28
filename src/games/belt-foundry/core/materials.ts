@@ -2,9 +2,10 @@ import { BOT_RANGE, CARRY, distance } from '../shared';
 import { BATCHES, STEEL, type Bag } from './bag';
 import { atStation, freeAtDepot, reservedFor, type Reserved } from './building';
 import { claimsFor, freeIn, lacks, queued, sources, wanting, type Claims } from './claims';
-import { defOf, doorstep, hullOf, planOf, sound, working } from './hull';
+import { defOf, hullOf, sound, working } from './hull';
 import { underLimit } from './industry';
-import { calm, find, serviceOf, walks } from './moves';
+import { calm, find, ghostAt, serviceOf, walks } from './moves';
+import { portsOf, replaying44 } from './ports';
 import { inFight } from './staff';
 import type { Corp, Hull, Job, Part, Spot, State } from './state';
 
@@ -40,24 +41,24 @@ function demand(state: State, hull: Hull, claims: Claims): Bag {
   return keep;
 }
 
-/** Real airlocks, including the corridor from each room to the door on its side. */
-export function doors(hull: Hull, part?: Part) {
+/** Usable bot entrances, including the corridor from each room to the door on its side. */
+export function doors(hull: Hull, part?: Part, state?: State) {
   if (!calm(hull)) return [];
   const goals = part && serviceOf(hull, part);
-  return planOf(hull).airlocks.flatMap((door) =>
-    !door.leaving && sound(door) && (!goals || walks(hull, door, goals)) ? [doorstep(hull, door)] : []);
+  return portsOf(hull, state).flatMap(({ part: door, at }) =>
+    !door.leaving && (!goals || walks(hull, door, goals)) ? [at] : []);
 }
-export function linkedShips(a: Hull, b: Hull, source?: Part, target?: Part) {
+export function linkedShips(a: Hull, b: Hull, source?: Part, target?: Part, state?: State) {
   if (a.owner !== b.owner || a.privateStock) return false;
-  const ends = doors(b, target);
-  return doors(a, source).some((x) => ends.some((y) => distance(x.x, x.y, y.x, y.y) <= BOT_RANGE));
+  const ends = doors(b, target, state);
+  return doors(a, source, state).some((x) => ends.some((y) => distance(x.x, x.y, y.x, y.y) <= BOT_RANGE));
 }
 export function atExchange(state: State, hull: Hull, station: number, part?: Part) {
   const s = state.world.stations[station];
-  return s && !s.colony && doors(hull, part).some((p) => distance(p.x, p.y, s.x, s.y) - s.radius <= BOT_RANGE);
+  return s && !s.colony && doors(hull, part, state).some((p) => distance(p.x, p.y, s.x, s.y) - s.radius <= BOT_RANGE);
 }
-export function exportable(hull: Hull, part: Part) {
-  return !part.leaving && sound(part) && doors(hull, part).length > 0;
+export function exportable(hull: Hull, part: Part, state?: State) {
+  return !part.leaving && sound(part) && doors(hull, part, state).length > 0;
 }
 
 type Route = Pick<Job, 'task' | 'to'>;
@@ -72,18 +73,22 @@ export function connected(state: State, home: Hull, from: Spot, route: Route) {
   const to = find(state, route.to);
   if (!to || !('hull' in to) || home.owner !== to.hull.owner || !calm(home) || !calm(to.hull)) return false;
   const site = to.hull;
-  const outside = to.ghost && !to.ghost.lost && (site.foundation || site.launching);
+  // A helper can fit a missing exterior airlock from outside, just as it
+  // starts a new hull. This never admits it to a sealed storage room.
+  const repair = !replaying44() && to.ghost?.type === 'airlock' && home !== site && !portsOf(site, state).length;
+  const outside = repair || (to.ghost && !to.ghost.lost && (site.foundation || site.launching));
+  const face = repair ? ghostAt(site, to.ghost!) : site;
   if (to.part && (to.part.leaving || (route.task === 'supply' && !working(to.part)))) return false;
   if ('station' in from) {
     if (atExchange(state, site, from.station, to.part)) return true;
     return !!outside && atExchange(state, home, from.station) &&
-      doors(home).some((d) => distance(d.x, d.y, site.x, site.y) <= BOT_RANGE);
+      doors(home, undefined, state).some((d) => distance(d.x, d.y, face.x, face.y) <= BOT_RANGE);
   }
   const source = find(state, from);
   if (!source || !('hull' in source) || !source.part || source.hull.owner !== site.owner ||
     source.hull.privateStock || source.part.leaving || !sound(source.part)) return false;
-  if (outside && doors(source.hull, source.part).some((d) => distance(d.x, d.y, site.x, site.y) <= BOT_RANGE)) return true;
-  return linkedShips(source.hull, site, source.part, to.part);
+  if (outside && doors(source.hull, source.part, state).some((d) => distance(d.x, d.y, face.x, face.y) <= BOT_RANGE)) return true;
+  return linkedShips(source.hull, site, source.part, to.part, state);
 }
 
 /** A short-lived view over the same claims that assignment updates. Only the
@@ -108,7 +113,7 @@ export class Materials {
     let n = 0;
     for (const p of sources(hull)) {
       const free = freeIn(this.claims, p, g);
-      if (free && exportable(hull, p)) n += free;
+      if (free && exportable(hull, p, this.state)) n += free;
     }
     // The player has already committed a launch core. Its own reservation
     // precedes ordinary construction and must not be subtracted twice.

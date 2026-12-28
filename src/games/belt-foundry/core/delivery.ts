@@ -10,10 +10,9 @@ import { MAX_TRANSFERS } from './rules';
 import type { Corp, Hull, State, Transfer } from './state';
 
 /** Only accessible storage. Leave gun magazines, machine inputs, meals and unfinished work alone. */
-export function availableCargo(corp: Corp, hull: Hull, claims: Claims, saved: Reserved) {
+export function availableCargo(corp: Corp, hull: Hull, claims: Claims, saved: Reserved, stores = unloadStores(hull)) {
   const waiting = queued(corp, claims, hull.id);
   const held = saved.get(hull.id);
-  const stores = unloadStores(hull);
   return waiting.map((n, g) => Math.max(0,
     stores.reduce((sum, part) => sum + freeIn(claims, part, g), 0) - n - (held?.[g] ?? 0)));
 }

@@ -1,13 +1,14 @@
 import { coreOf, isHall, type Placed } from '../shared';
 import { KINDS, bag, type Bag } from './bag';
 import { freeAboard, neighbours, stationBy, wanting, type Claims } from './claims';
-import { cellNumbers, defOf, hullsOf, planOf, sound } from './hull';
+import { cellNumbers, defOf, hullsOf } from './hull';
 import { calm } from './moves';
+import { portsOf } from './ports';
 import { reachable } from './status';
 import type { Corp, Ghost, Hull, State } from './state';
 
 /** Whether anyone who lives on a hull can leave it. On a new one, corridors may still be missing between the quarters and the airlock. */
-export const open = (hull: Hull) => planOf(hull).airlocks.some((a) => sound(a) && reachable(hull, a));
+export const open = (hull: Hull, state?: State) => portsOf(hull, state).some(({ part }) => reachable(hull, part));
 
 /**
  * What the core of a new ship still lacks, in the order in which it is built. Null when there is nothing that counts

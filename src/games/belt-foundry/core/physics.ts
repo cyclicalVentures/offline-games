@@ -8,8 +8,10 @@ import {
   TURN,
   cellNumber,
   cosine,
+  distance,
   dragAt,
   sine,
+  toHull,
   toWorld,
   turnBetween,
   wrapHeading,
@@ -474,4 +476,17 @@ export function shove(body: Body, ax: number, ay: number, turn: number) {
   body.vx += ax * 0.1;
   body.vy += ay * 0.1;
   body.spin += turn * 0.1;
+}
+
+/** The same clearance check for a proposed room and an emergency hatch. */
+export function blockedCell(state: State, hull: Hull, at: Cell): boolean {
+  if (wallsOf(state.world).some((s) => distance(at.x, at.y, s.x, s.y) < s.radius + CELL / 2)) return true;
+  for (const other of [...state.hulls, ...state.rocks]) {
+    if (other === hull || (!isRock(other) && !(other as Hull).parts.length)) continue;
+    const shape = shapeOf(other);
+    if (distance(at.x, at.y, other.x, other.y) > shape.radius + CELL) continue;
+    const point = toHull(other, shape.pivot, at);
+    if (shape.solid(Math.floor(point.x / CELL), Math.floor(point.y / CELL))) return true;
+  }
+  return false;
 }

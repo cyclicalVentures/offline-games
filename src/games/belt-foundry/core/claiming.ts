@@ -9,15 +9,16 @@ import { notify } from './notices';
 import { newGhost, newHull } from './refit';
 import { gather, locksOf } from './relics';
 import { rockShape } from './physics';
+import type { Traveller } from './ports';
 import { rockOf, spill } from './rocks';
 import { MAX_SHIPS, UNATTENDED } from './rules';
 import { countIn } from './tally';
 import type { Bot, Corp, Hull, Rock, State } from './state';
 
 /** How far bots of a ship have to fly to get into a wreck. Infinite when there is no way out or in. */
-export const claimGap = (hull: Hull, rock: Rock) => Math.min(...locksOf(rock).map(({ at }) => lockGap(hull, at)), Infinity);
+export const claimGap = (hull: Hull, rock: Rock, who: Traveller = 'bot', state?: State) => Math.min(...locksOf(rock).map(({ at }) => lockGap(hull, at, state, who)), Infinity);
 /** Whether a ship can send a bot to a wreck now. */
-export const inReach = (hull: Hull, rock: Rock) => claimGap(hull, rock) <= BOT_RANGE;
+export const inReach = (hull: Hull, rock: Rock, who: Traveller = 'bot', state?: State) => claimGap(hull, rock, who, state) <= BOT_RANGE;
 /** A place to stop beside a wreck from where bots reach its airlock: on the side the ship comes from if that will do. */
 export function besideOf(state: State, hull: Hull, rock: Rock): Cell {
   const { radius } = planOf(hull);
@@ -90,14 +91,14 @@ export function runClaims(state: State) {
     if (hull.claim !== undefined) {
       const rock = rockOf(state, hull.claim);
       const gone = !rock || !locksOf(rock).length;
-      if (gone || (!inReach(hull, rock) && !sent(corp, hull.claim) && !under(hull))) {
+      if (gone || (!inReach(hull, rock, 'bot', state) && !sent(corp, hull.claim) && !under(hull))) {
         // Whoever sends the ship somewhere else has called it off.
         if (gone || !hull.route.length) notify(state, corp.seat, { code: 'claimFailed', urgent: false, ship: hull.id, rock: hull.claim });
         delete hull.claim;
       }
     }
     if (hull.claimed === undefined || !hull.foundation) continue;
-    if (corp.bots.some((b) => b.home === hull.id || state.hulls.some((h) => h.id === b.home && hullsReach(h, hull)))) hull.claimed = state.tick;
+    if (corp.bots.some((b) => b.home === hull.id || state.hulls.some((h) => h.id === b.home && hullsReach(h, hull, state)))) hull.claimed = state.tick;
     else if (state.tick - hull.claimed >= UNATTENDED) abandon(state, hull);
   }
 }

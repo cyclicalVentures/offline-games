@@ -2,6 +2,7 @@ import { BOT_RANGE, PACKET, bomOf } from '../shared';
 import { BATCHES, BINS, KINDS, STEEL, bag, type Bag } from './bag';
 import { defOf, hullOf, hullsOf, planOf, sound } from './hull';
 import { carriedIn, depotGap, gets, hullsReach, walks } from './moves';
+import type { Traveller } from './ports';
 import { accepts, opens, roomFor, stored } from './store';
 import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
 
@@ -233,10 +234,10 @@ export function freeAboard(hull: Hull, claims: Claims): Bag {
 
 /** Own hulls whose bots or goods can cross to this one now. */
 export const neighbours = (state: State, hull: Hull) =>
-  hullsOf(state, hull.owner).filter((h) => h !== hull && (hullsReach(hull, h) || hullsReach(h, hull)));
+  hullsOf(state, hull.owner).filter((h) => h !== hull && (hullsReach(hull, h, state) || hullsReach(h, hull, state)));
 /** The station that bots of a hull can cross to now, or null. */
-export function stationBy(state: State, hull: Hull): number | null {
-  const { gap, station } = depotGap(state, hull);
+export function stationBy(state: State, hull: Hull, who: Traveller = 'bot'): number | null {
+  const { gap, station } = depotGap(state, hull, who);
   return gap <= BOT_RANGE ? station : null;
 }
 
