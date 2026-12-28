@@ -67,7 +67,9 @@ A match begun by an earlier state of this branch, with the new motor alone, woul
 - **Correction:** `RULES_VERSION` does not keep an older app away from a new match, as an earlier version of these notes said. Tried with `8117f61`: marked 15.33 or 15.35 it opens a new match, goes on with the old recipes, and its count of steel is wrong after two minutes. Marked with another `SCHEMA` it refuses with "That match was saved by another version of the game." This matters only when a phone goes back to an older version. Raising `SCHEMA` and adding 15 to `OLDER` shuts that door.
 - These recipes alone do not need a higher `RULES_VERSION` for old matches. With the same number a match ended in the middle of play comes back to the last tick. With a higher one it goes back to its last full copy, at most 15 seconds.
 - Phones with different recipes refuse each other already. The version that they compare has the recipes in it.
-- A trial merge with 0.22.5 (`55fa08f`) has one conflict, the first import in `core/rivals/colony/plan.ts`: keep `perRecipes` and the new import of `./forecast`. With that it passes the type check and the recipe tests. 0.22.5 has no new code that keeps values out of the two recipes.
+- **Trial merge with 0.22.8** (`492d611`, `SCHEMA` 16, `RULES_VERSION` 36). Two conflicts, both only imports. `core/match.ts`: take the side of 0.22.8 and add `goBy` to the import from `./bag`. `core/rivals/colony/plan.ts`: keep `perRecipes` and the import of `./forecast`. The door for older versions is then `SCHEMA` 17 with 16 in `OLDER`.
+- With that it passes the type check. Four matches begun by the real 0.22.8, both modes with two and three companies, go on for 6 minutes and are the same to the bit. 194 of 195 tests in 17 files pass: recipes, goods pages, freight, old saves, production queue, supply, settlers, plans and strategy. The new code of 0.22.8 keeps no values out of recipes at the top of a file.
+- **The one that fails there** is `strategy.test.ts`, "is laid out beside the first after somebody shot at it". 0.22.8 alone fails it too, where the gun of the second ship gets 16 of 20 steel. With these recipes it stops earlier: the second ship takes 285 seconds in place of 166, and its cannon waits for 4 motors. The rival has no wafers left for them and 20 to 32 control assemblies lying about. On this branch, without the changes of 0.22.8, it takes 196 seconds and passes. It is one scene, and whole matches here got no slower. But rivals could keep some wafers for motors, now that motors need them.
 
 ## Matches between rivals
 
@@ -126,4 +128,4 @@ Share of looks at which a machine of a neutral factory waited for it, two compan
 
 - People playing it. In all matches above only rivals did.
 - WebKit, which cannot start on the computer used here, and real phones.
-- The full suite and matches on top of 0.22.5 or later. The trial merge had only the type check and the recipe tests.
+- The full suite and whole matches on top of 0.22.8. The trial merge had only what is listed above.
