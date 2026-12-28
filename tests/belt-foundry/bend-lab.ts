@@ -65,6 +65,7 @@ export function bend(route: string, design: Design, { trace = false, reload = -1
   };
   const speed = () => Math.hypot(h.vx, h.vy) / CELL;
   let flightMs = 0;
+  let waitingAt: number | undefined;
   const advance = () => {
     state.tick++;
     if (design === 'patchy' && state.tick % 40 === 0) {
@@ -87,6 +88,7 @@ export function bend(route: string, design: Design, { trace = false, reload = -1
   while (state.tick < queueAt) advance();
   for (let i = 1; i < goals.length; i++) order(i);
   while (state.tick < 6000 && h.route.length) {
+    if (h.route[0].course?.waiting !== undefined) waitingAt ??= state.tick;
     if (state.tick === reload) {
       state = JSON.parse(JSON.stringify(state)) as State;
       h = state.hulls[0];
@@ -138,7 +140,7 @@ export function bend(route: string, design: Design, { trace = false, reload = -1
     route, design, passes, mins: mins.slice(0, -1).map(round), closest: closest.slice(0, -1).map(round), mostTurn: round(mostTurn),
     ...arrival, later: round(off()), laterSpeed: round(speed()), arrived: state.corps[0].notices.some(n => n.code === 'arrived'),
     swings, wentBack: round(wentBack), gap: route === 'station' ? round(gap) : undefined, touched: h.touched, flown: round(distanceFlown),
-    flightMs: round(flightMs), ticks: state.tick, peak: round(peak), reroutes,
+    flightMs: round(flightMs), ticks: state.tick, peak: round(peak), reroutes, waitingAt,
   };
 }
 

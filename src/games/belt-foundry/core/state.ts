@@ -261,7 +261,11 @@ export interface Waypoint {
    * What it has made up its mind to do on the way to a place: the speed that it wants, and which way it pushes for that. After that
    * it drifts until it brakes. `go` and `end` are how far beside its nose it pushes for the one and for the other, in heading units.
    */
-  course?: { x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean };
+  course?: {
+    x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean;
+    /** First tick spent holding the brake heading for a known incoming packet. */
+    waiting?: Tick;
+  };
   /** Nobody said how it should lie there. The autopilot settles that once nothing lies in between any more. */
   free?: true;
   /** The pilot chose the heading before another point was queued. */

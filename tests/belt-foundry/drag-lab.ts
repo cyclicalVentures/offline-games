@@ -50,7 +50,7 @@ function lane(ship: Ship) {
 // Same tick order as step, omitting unrelated systems only for the isolated lanes.
 // Restart switches off reactors for 30 s via normal commands. The other two
 // controls provide continuous energy or repeat flight-lab's low-energy stress.
-function tick(state: State, hull: Hull, supply: Supply) {
+function tick(state: State, hull: Hull, supply: Supply, period = 40, offset = 0) {
   if (supply === 'restart' && (state.tick === 0 || state.tick === 30 * TICK_RATE)) {
     for (const p of planOf(hull).reactors)
       assert(perform(state, 0, { type: 'setActive', ship: hull.id, module: p.id, on: state.tick > 0 }).ok);
@@ -61,7 +61,7 @@ function tick(state: State, hull: Hull, supply: Supply) {
       const def = defOf(p);
       if (def.thrust || p.type === 'command') p.energy = def.energy!.store;
     }
-  } else if (supply === 'patchy' && state.tick % 40 === 0) {
+  } else if (supply === 'patchy' && (state.tick + offset) % period === 0) {
     for (const p of planOf(hull).thrusters) p.energy = Math.min(p.energy, 6);
   }
   countPosts(state);
@@ -90,7 +90,7 @@ function estimates(state: State, hull: Hull, station?: number) {
 }
 
 type Route = 'tap' | 'pose' | 'corner' | 'station' | 'warp' | 'colony';
-export function fly(ship: Ship, cells: number, supply: Supply = 'bots', route: Route = 'tap') {
+export function fly(ship: Ship, cells: number, supply: Supply = 'bots', route: Route = 'tap', { period = 40, offset = 0 } = {}) {
   const world = route === 'warp' || route === 'colony' ? fresh(route) : undefined;
   const { state, hull } = world ? { state: world, hull: world.hulls[0] } : lane(ship);
   const station = route === 'colony' ? 2 : route === 'warp' ? 0 : undefined;
@@ -106,7 +106,7 @@ export function fly(ship: Ship, cells: number, supply: Supply = 'bots', route: R
   const eta = estimates(state, hull, station);
   const end = hull.route.at(-1)!;
   const { thrusters } = planOf(hull);
-  const advance = () => world ? step(world) : tick(state, hull, supply);
+  const advance = () => world ? step(world) : tick(state, hull, supply, period, offset);
   const off = () => {
     const goal = middle(hull, { ...end, heading: end.heading ?? hull.heading });
     const here = middle(hull);
@@ -190,7 +190,16 @@ function stop(ship: Ship, initial: number, supply: Supply) {
   return { ship, supply, initial, far, rest, still: speed(hull) === 0 && hull.spin === 0 };
 }
 
-if (process.argv[1]?.endsWith('drag-lab.ts')) {
+if (process.argv[1]?.endsWith('drag-lab.ts') && process.argv.includes('--interruptions')) {
+  for (const [period, offset] of [[40, 0], [40, 10], [40, 20], [40, 30], [30, 0], [50, 0]]) {
+    for (const ship of ['starter', 'full'] as const) {
+      for (const cells of [1000, 2000]) {
+        const f = fly(ship, cells, 'patchy', 'tap', { period, offset });
+        console.log(JSON.stringify({ period, offset, ...f }));
+      }
+    }
+  }
+} else if (process.argv[1]?.endsWith('drag-lab.ts')) {
   const ships: Ship[] = ['starter', 'full', 'shuttle'];
   assert.equal(SPIN_DRAG, 20);
   const handling = ships.map(ship => {

@@ -3,6 +3,7 @@ import {
   BOT_RANGE,
   CELL,
   DRAG,
+  PACKET,
   SPIN_DRAG,
   STEPS,
   TICK_RATE,
@@ -38,11 +39,12 @@ import {
 import { firstOnLine, inViewOf, spares } from './cover';
 import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working } from './hull';
 import { digging } from './industry';
+import { timeTo } from './moves';
 import { notify } from './notices';
 import { rockShape, shove, wallsOf } from './physics';
 import { goodIn } from './rocks';
 import { bendSpeed, lengthOf, wayAround, type Round } from './route';
-import { ARRIVE, HELD, PASS, REST } from './rules';
+import { ARRIVE, HANDLE, HELD, PASS, REST } from './rules';
 import { knownRock } from './sight';
 import { operating, piloted } from './staff';
 import type { Hull, Part, Rock, State, Waypoint } from './state';
@@ -50,6 +52,9 @@ import type { Hull, Part, Rock, State, Waypoint } from './state';
 const PI = 3.141592653589793;
 /** Pilots brake a little earlier than they have to. */
 const CARE = 0.7;
+// Budget the same reduced duty cycle on launch and on sustained braking
+// after a supply gap. The jets themselves still burn whatever they receive.
+const INTERMITTENT = 0.4;
 /** Space left beside anything on the way, and what will do when there is no such way. */
 const MARGINS = [5 * CELL, 1.5 * CELL];
 /** Ticks between two looks for the best way. */
@@ -476,11 +481,31 @@ function drive(
 const middleOf = (hull: Hull, pose: Pose, { centre }: Handling) =>
   toWorld(pose, hull.pivot, { x: centre.x * CELL, y: centre.y * CELL });
 
+/** A visible rock can cross the drill gap while the ship is turning.
+ * Allow for its advance during braking and one mining target update.
+ * Only intervene on a direct approach, leaving tangential passes alone. */
+function approachingRock(hull: Hull, rock: Rock, handling: Handling): Wish | null {
+  const x = rock.x - hull.x, y = rock.y - hull.y;
+  const far = Math.max(1, distance(rock.x, rock.y, hull.x, hull.y));
+  const vx = hull.vx - rock.vx, vy = hull.vy - rock.vy;
+  const speed = distance(vx, vy, 0, 0);
+  const closing = -(rock.vx * x + rock.vy * y) / far;
+  if (speed <= CELL || closing <= 0 || vx * x + vy * y <= speed * far * 0.9) return null;
+  const room = far - planOf(hull).radius - rockShape(rock).radius;
+  const back = soonest(halts(hull, handling), h => h.far + h.seconds * closing);
+  if (back.way.push < 1 || room > back.far + (back.seconds + MINE_LOOK) * closing) return null;
+  return { ax: -vx / MOMENT, ay: -vy / MOMENT, heading: wrapHeading(headingTo(-vx, -vy) - back.way.off) };
+}
+
 function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): Wish | null {
   if (point.kind === 'mine') {
     // Only what its company can see leads it, never where the rock really is.
     const rock = knownRock(state, hull.owner, point.target);
     if (!rock) return next(state, hull);
+    if (rock.vx || rock.vy) {
+      const brake = approachingRock(hull, rock, handling);
+      if (brake) return brake;
+    }
     // While cutting, stay alongside the visible rock even if it is drifting.
     if (digging(hull) && closeTo(hull, point)) {
       delete point.held;
@@ -912,6 +937,28 @@ function turnSpeed(far: number, seconds: number, half: number): number {
   for (let i = 0; i < 5; i++) v = Math.sqrt((v * v * far) / Math.max(1, glide(v, seconds).far + v * v * half));
   return v;
 }
+/** When the chosen braking jets go dark, a bot already loading or carrying
+ * their packet can be faster than a half-turn. Only coast for a delivery
+ * on this hull, and recheck its destination and remaining time every tick. */
+function refillingBrake(state: State, hull: Hull, end: number, ticks: number, urgent: boolean): boolean {
+  return state.corps[hull.owner].bots.some(({ packet, job, due, at }) => {
+    if (job?.task !== 'energy' || job.noWay !== undefined || at.on !== 'hull' || at.hull !== hull.id ||
+        !('part' in job.to) || job.to.hull !== hull.id) return false;
+    const target = job.to.part;
+    const t = planOf(hull).thrusters.find(p => p.id === target);
+    if (!t || !working(t) || t.energy || ((t.rot + 2) % 4) * TURN / 4 !== end) return false;
+    let left = due - state.tick;
+    if (job.step === 'loading') {
+      // Crew run after flight. Count a pickup due this tick only when even
+      // the other nozzle's burn alone would take longer than turning for it.
+      if (!urgent || due > state.tick || !job.from || !('part' in job.from) || job.from.hull !== hull.id ||
+          (partOf(hull, job.from.part)?.energy ?? 0) < PACKET) return false;
+      left += timeTo(state, at, job.to);
+    } else if (!packet) return false;
+    if (job.step !== 'working') left += HANDLE;
+    return left <= ticks;
+  });
+}
 /** After a supply interruption, allow three seconds for a packet if coasting
  * that long would carry the ship beyond even the widest waypoint tolerance. */
 function deliveryDelay(hull: Hull) {
@@ -932,8 +979,14 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
     beside = aim.y * ux - aim.x * uy;
   const speed = Math.max(1, vx * ux + vy * uy),
     aside = vy * ux - vx * uy;
-  const gap = Math.min(deliveryDelay(hull), speed / Math.max(1, back.push));
-  const push = back.push * CARE;
+  const delay = deliveryDelay(hull);
+  const burn = speed / Math.max(1, back.push);
+  const gap = Math.min(delay, burn);
+  // Budget for repeated interruptions at speed or when comparing opposed
+  // jets. At low speed with only one direction of thrust, the turn already
+  // gives bots time to refill. A second penalty can start another turn.
+  const sustained = delay > 0 && burn > delay && (flip === 0 || speed > NIMBLE);
+  const push = back.push * (sustained ? INTERMITTENT : CARE);
   // A sideways correction during the flip changed the velocity. Keep the
   // original line for measuring the miss, but brake against the new velocity.
   const end = wrapHeading(headingTo(-vx, -vy) - back.off);
@@ -1080,7 +1133,7 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
     // After running dry, plan the approach on intermittent thrust until a
     // full ten-second supply window has passed. The actuator still uses all
     // available power when needed, especially for braking.
-    const launch = point.dry !== undefined && !on && far > PASS.missed ? ways.map((w) => ({ ...w, push: w.push * 0.4 })) : ways;
+    const launch = point.dry !== undefined && !on && far > PASS.missed ? ways.map((w) => ({ ...w, push: w.push * INTERMITTENT })) : ways;
     return soonest(launch.flatMap((way) => brakes.map((back) => setOut(hull, turn, aim, way, back, brakes))), time);
   };
   if (point.free && !on) {
@@ -1096,6 +1149,22 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
   let { course } = point;
   if (course && (distance(goal.x, goal.y, course.x, course.y) > CELL + far * 0.05 || ((!course.braking || point.kind !== 'depot') && distance(course.vx, course.vy, 0, 0) > aim.most * 1.2))) course = undefined;
   const back = course && brakes.find((w) => w.off === course!.end);
+  // Preserve the braking line only while a real delivery can beat the turn.
+  // Changing the delivery job cannot restart the three-second allowance.
+  if (!back && course?.braking && !on && closingOn(aim, hull) > far * speed * 0.9) {
+    const gap = deliveryDelay(hull);
+    const { end, waiting = state.tick } = course;
+    const left = gap * TICK_RATE - (state.tick - waiting);
+    const heading = wrapHeading(against - end);
+    if (left > 0 && Math.abs(turnBetween(hull.heading, heading)) < LINED) {
+      const flipTime = turnTo(hull, wrapHeading(against - main.off), turn);
+      if (flipTime > gap && refillingBrake(state, hull, end, left, slowDown(speed, 0, main.push).seconds > flipTime)) {
+        course.waiting = waiting;
+        return { ax: 0, ay: 0, heading };
+      }
+    }
+  }
+  if (course?.waiting !== undefined) delete course.waiting;
   if (!back) course = undefined;
   let last: Course | null = null,
     ready = false;

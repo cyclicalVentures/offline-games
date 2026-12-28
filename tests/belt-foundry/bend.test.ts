@@ -42,6 +42,13 @@ describe('powered waypoint changes', () => {
     expect({ ...after, flightMs: 0 }).toEqual({ ...before, flightMs: 0 });
   });
 
+  it('keeps the original waiting deadline across a save while a braking jet is being refilled', () => {
+    const before = bend('reverse', 'patchy');
+    expect(before.waitingAt).toBeDefined();
+    const after = bend('reverse', 'patchy', { reload: before.waitingAt! });
+    expect({ ...after, flightMs: 0 }).toEqual({ ...before, flightMs: 0 });
+  });
+
   it('recognises a free point when the player queues the next tap after launch', () => {
     const f = bend('right', 'starter', { queueAt: 50, reload: 60 });
     expect(f.arrived).toBe(true);
@@ -58,6 +65,18 @@ describe('powered waypoint changes', () => {
     expect(f.reroutes).toBe(0);
     expect(f.growth).toBeLessThan(10);
     expect(f.off).toBeLessThan(0.35);
+  });
+
+  it.each([
+    ['full', 40, 30],
+    ['starter', 50, 0],
+  ] as const)('avoids a long return trip when the %s loses braking power', (ship, period, offset) => {
+    const f = fly(ship, 2000, 'patchy', 'tap', { period, offset });
+    expect(f.arrived).toBe(true);
+    expect(f.touched).toBeNull();
+    expect(f.backtrack).toBeLessThan(25);
+    expect(f.later).toBeLessThan(0.45);
+    expect(f.laterSpeed).toBeLessThan(0.035);
   });
 
   it('uses the powered helm to line up braking while the sole engine waits for power', () => {

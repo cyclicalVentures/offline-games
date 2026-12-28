@@ -1,5 +1,8 @@
 # Lower drag and waypoint steering
 
+This is the original comparison at `20f2a029`. See the [follow-up review](flight-review.md)
+for the pirate fixes, interrupted-power and drifting-rock retests, and match results.
+
 **Review the two changes together.** With the signed pilot, reduced drag caused
 two contacts and three failures in the existing flight tests. With the revised
 pilot, all 32 queued routes finished without contact. Long flights benefit most.

@@ -11,8 +11,8 @@ import { Scene } from './scene';
 vi.setConfig({ testTimeout: 60_000 });
 
 /** An empty belt into which one rock drifts now. */
-function arriving(players = 1) {
-  const scene = new Scene({ players });
+function arriving(players = 1, seed = 3) {
+  const scene = new Scene({ players, seed });
   const { state } = scene;
   state.arrivals = [{ tick: state.tick + 1, good: GOODS.indexOf('iron') }];
   scene.run(1);
@@ -32,6 +32,20 @@ const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => dist
 const hidden = (state: State, rock: Rock) => state.corps.every((c) => eyesOf(state, c).every((e) => distance(e.x, e.y, rock.x, rock.y) > e.range + 40 * CELL));
 
 describe('a rock that drifts in', () => {
+  it.each([12, 13, 15, 16, 18])('brakes and mines before the approaching rock settles, seed %i', seed => {
+    const { scene, state, rock, mark } = arriving(3, seed);
+    state.corps[2].human = false;
+    const first = mark()!;
+    let drilling = false;
+    while (state.tick < first.due!) {
+      scene.run(10);
+      drilling ||= scene.hull(2).parts.some(p => !!p.dig);
+    }
+    expect(drilling).toBe(true);
+    expect(scene.hull(2).touched).toBeNull();
+    expect(apart(first, rock)).toBeLessThan(1);
+  });
+
   it('is announced to all, rivals too, with the place where it should come to rest, and rests there', () => {
     const { scene, state, rock, mark } = arriving(3);
     state.corps[2].human = false;
