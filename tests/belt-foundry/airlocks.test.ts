@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BOT_RANGE, CELL, PACE, PACKET, inspect, type Good, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { cellNumbers, defOf, doorstep, hullOf, sound } from '../../src/games/belt-foundry/core/hull';
-import { stand, timeTo, worldOf } from '../../src/games/belt-foundry/core/moves';
+import { calm, stand, timeTo, worldOf } from '../../src/games/belt-foundry/core/moves';
 import { hallwaysOf } from '../../src/games/belt-foundry/shared/layout';
 import { stepsBetween, walkTo } from '../../src/games/belt-foundry/core/floor';
 import { FLIGHT } from '../../src/games/belt-foundry/core/rules';
@@ -249,7 +249,17 @@ describe('no way across', () => {
     s.run(10);
     expect(piloted(state, hull)).toBe(false);
     expect(outside(state, hull)).toEqual([]);
-    expect(s.until(() => piloted(state, hull), 900)).toBeLessThan(600);
+    // With 0.22.9 drag, coasting from 12 to 2.5 cells/s takes about 103 seconds.
+    // Nobody may go out early. Bound crew response separately from the coast.
+    const coast = s.until(() => {
+      if (calm(hull)) return true;
+      expect(outside(state, hull)).toEqual([]);
+      expect(piloted(state, hull)).toBe(false);
+      return false;
+    }, 1100);
+    expect(10 + coast).toBeGreaterThan(1000);
+    expect(10 + coast).toBeLessThan(1070);
+    expect(s.until(() => piloted(state, hull), 300)).toBeLessThan(250);
   });
   it('from a ship that flies, but once it is slow again', () => {
     const all = cut();

@@ -3,7 +3,7 @@ import { announceDelivery } from '../../../src/games/belt-foundry/core/notices';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { step } from '../../../src/games/belt-foundry/core/step';
-import { handlingOf, ticks, wantedBy } from '../../../src/games/belt-foundry/shared';
+import { distance, flightTime, handlingOf, ticks, wantedBy } from '../../../src/games/belt-foundry/shared';
 import { guide } from '../../../src/games/belt-foundry/ui/expedition/guide';
 import { outcome } from '../../../src/games/belt-foundry/ui/outcome';
 import { Exchange } from '../../../src/games/belt-foundry/ui/exchange';
@@ -66,7 +66,14 @@ describe('What is public at the colony', () => {
     ship.handling = handlingOf(modules, 0);
     const empty = directTrip(v, ship, target);
     expect(empty).toContain('Direct flight ≈');
+    const at = v.map.stations[target];
+    const gap = distance(ship.x, ship.y, at.x, at.y) - ship.radius - at.radius;
+    const seconds = flightTime(ship.handling, gap)!;
     ship.handling = handlingOf(modules, 100);
+    expect(flightTime(ship.handling, gap)).toBeGreaterThan(seconds);
+    // At this distance the empty and 100-unit trips now round to the same five seconds.
+    // Use 200 units (ten of sixteen stacks) to check the displayed change too.
+    ship.handling = handlingOf(modules, 200);
     const loaded = directTrip(v, ship, target);
     expect(loaded).toContain('Current load');
     expect(loaded).not.toEqual(empty);
