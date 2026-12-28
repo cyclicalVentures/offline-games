@@ -146,6 +146,8 @@ export interface Corp {
   relief: Tick | null;
   nextTransfer: number;
   transfers: Transfer[];
+  /** Independent of the bounded market history and the lifetime of a ship. */
+  purchases?: Purchase[];
   bots: Bot[];
   /** Fabricators it took apart a moment ago, see `takenApart`. */
   apart?: { tier: Tier; set: number; until?: Tick; gone: Tick }[];
@@ -422,6 +424,25 @@ export interface Arrival {
   good: number;
 }
 
+/** A fill may span several freighters. Trip zero is a local execution. */
+export interface Parcel {
+  order: number;
+  fill: number;
+  trip: number;
+  qty: number;
+}
+export interface Purchase {
+  order: number;
+  good: number;
+  station: number;
+  ship: number | null;
+  lost?: true;
+  open: boolean;
+  paid: number;
+  delivered: number;
+  /** Only unassigned units, with a due tick until the actual landing. */
+  parcels: (Parcel & { due?: Tick })[];
+}
 /** Moves goods between two of a corporation's hulls, or one and its account. */
 export interface Transfer {
   id: number;
@@ -435,6 +456,10 @@ export interface Transfer {
   unload?: true;
   /** A pickup of existing depot stock holds the goods and compatible spaces aboard. */
   pickup?: true;
+  /** Paid units assigned here but still at the exchange. */
+  parcels?: Parcel[];
+  /** Orders explicitly assigned to a ship can resume if range or space changes. */
+  automatic?: number;
   /** This delivery and any stock already staged at the depot form one future sell order. */
   sale?: { good: number; qty: number; ready: number; limit: number | null; stop: number | null };
   /** With the colony: its bots trade each load as they hand it over. `cash` is what that came to so far, in cents. */
@@ -479,6 +504,8 @@ export interface Act {
   end: Tick | null;
 }
 export interface Job {
+  /** Paid units already in hand, including after a pickup was stopped. */
+  parcels?: Parcel[];
   task: Task;
   /** An automatic pickup outside the ship. Recheck the link before loading. */
   shared?: true;

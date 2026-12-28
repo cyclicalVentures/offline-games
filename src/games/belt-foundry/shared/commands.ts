@@ -60,6 +60,9 @@ export type Command =
   | { type: 'unload'; station: number; loads: { ship: ShipId; goods: Stock }[] }
   /** Manually fetch existing stock. Never buy anything or fly the ship. */
   | { type: 'pickup'; station: number; ship: ShipId; good: Good; qty: number }
+  /** Route uncollected and future paid fills. Null stops pickup alone. */
+  | { type: 'routePurchase'; order: OrderId; ship: ShipId | null }
+  | { type: 'collectPurchases'; station: number; ship: ShipId; lines: { order: OrderId; fill: number; trip: number; qty: number }[] }
   /** Sell qty units together on delivery. The other qty - aboard units must already be at this depot. */
   | { type: 'sellCargo'; station: number; ship: ShipId; good: Good; qty: number; aboard: number; limit: number | null; stop: number | null }
   | { type: 'cancelTransfer'; transfer: number }
@@ -99,6 +102,9 @@ export type Command =
   | { type: 'attack'; ship: ShipId; target: ShipId; module: ModuleId }
   | {
       type: 'placeOrder';
+      /** Ordinary buy tickets pin a ship or explicitly choose depot storage.
+       * Older commands and procurement orders omit this field. */
+      destination?: ShipId | null;
       kind: OrderKind;
       side: Side;
       good: Good;
@@ -201,7 +207,7 @@ const load = (v: unknown) => record(v) && Object.keys(v).length === 2 && id(v.sh
 
 type Checks = {
   [T in CommandType]: {
-    [K in Exclude<keyof Extract<Command, { type: T }>, 'type'>]: (v: unknown) => boolean;
+    [K in Exclude<keyof Extract<Command, { type: T }>, 'type' | (T extends 'placeOrder' ? 'destination' : never)>]: (v: unknown) => boolean;
   };
 };
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
@@ -232,6 +238,12 @@ const checks: Checks = {
   transfer: { from: end, to: end, goods: stock },
   unload: { station, loads: (v) => list(v, 12, load) },
   pickup: { station, ship: id, good: oneOf(GOODS), qty: (v) => whole(v, 1, MAX_QTY) },
+  routePurchase: { order: id, ship: (v) => orNull(v, id) },
+  collectPurchases: {
+    station, ship: id,
+    lines: (v) => list(v, 8, (l) => record(l) && Object.keys(l).length === 4 &&
+      id(l.order) && id(l.fill) && id(l.trip) && whole(l.qty, 1, MAX_QTY)),
+  },
   sellCargo: { station, ship: id, good: oneOf(GOODS), qty: (v) => whole(v, 1, MAX_QTY), aboard: (v) => whole(v, 1, MAX_QTY), limit: price, stop: price },
   cancelTransfer: { transfer: id },
   jettison: { ship: id, goods: stock },
@@ -270,11 +282,14 @@ const checks: Checks = {
 export function parseCommand(value: unknown): Command | null {
   if (!record(value) || typeof value.type !== 'string' || !Object.hasOwn(checks, value.type)) return null;
   const fields = Object.entries(checks[value.type as CommandType]) as [string, (v: unknown) => boolean][];
-  if (Object.keys(value).length !== fields.length + 1) return null;
+  const routed = value.type === 'placeOrder' && Object.hasOwn(value, 'destination');
+  if (routed && (value.side !== 'buy' || !orNull(value.destination, id))) return null;
+  if (Object.keys(value).length !== fields.length + (routed ? 2 : 1)) return null;
   if (!fields.every(([field, check]) => Object.hasOwn(value, field) && check(value[field]))) return null;
   const c = value as Command;
   if (c.type === 'transfer' && (c.from === c.to || !Object.keys(c.goods).length)) return null;
   if (c.type === 'unload' && !unique(c.loads.map((l) => l.ship))) return null;
+  if (c.type === 'collectPurchases' && !unique(c.lines.map((l) => l.fill + '/' + l.trip))) return null;
   if (c.type === 'sellCargo' && c.aboard > c.qty) return null;
   if (c.type === 'jettison' && !Object.keys(c.goods).length) return null;
   if (c.type === 'placeOrder') {

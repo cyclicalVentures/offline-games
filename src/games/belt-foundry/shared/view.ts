@@ -160,6 +160,8 @@ export interface OwnCorpView {
   };
   /** Open orders, and the last 20 that closed. */
   orders: Record<OrderId, OrderView>;
+  /** Paid deliveries belong only to this seat, including after an order scrolls out of history. */
+  purchases?: Record<OrderId, PurchaseView>;
   /**
    * What you bought at the other station and a freighter brings to the one you chose. It is yours and paid for, and in none
    * of the other lists until it is there. From then on it lies in the depot, and stays here for a minute as `ready`.
@@ -432,6 +434,7 @@ export interface GhostView {
 }
 
 export interface TransferView {
+  automatic?: OrderId;
   /** The station that is one of its ends. */
   station?: number;
   from: ShipId | 'depot';
@@ -643,6 +646,20 @@ export type Unfilled =
   /** You cancelled it. */
   | 'cancelled';
 
+export interface PurchaseView {
+  good: Good;
+  station: number;
+  ship: ShipId | null;
+  lost?: true;
+  paid: number;
+  delivered: number;
+  loading: number;
+  transit: number;
+  due?: Tick;
+  status: 'Waiting for fill' | 'In transit' | 'Ready for pickup' | 'Waiting for range' | 'Waiting for space' |
+    'Waiting for bots' | 'Waiting for transfer slot' | 'Loading' | 'Complete' | 'Ship lost' | 'Released';
+  available: { fill: number; trip: number; qty: number }[];
+}
 export interface OrderView {
   kind: OrderKind;
   side: Side;

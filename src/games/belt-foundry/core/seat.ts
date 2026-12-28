@@ -72,6 +72,7 @@ import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { Materials } from './materials';
 import { productionView } from './production';
+import { purchasesView } from './purchases';
 import { inReach } from './claiming';
 import { constructionView, waitsFor } from './construction';
 import { ENGAGED } from './rules';
@@ -345,6 +346,7 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
       expansion: null,
     },
     orders,
+    ...(corp.purchases?.length && { purchases: purchasesView(state, corp, claims) }),
     ...(loads.length && { freight: Object.fromEntries(loads) }),
     fills: Object.fromEntries(
       mine.fills.map((f) => [
@@ -396,6 +398,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       else if (!goods.some(fits)) how = 'noRoom';
     }
     list[id] = {
+      ...(transfer.automatic !== undefined && { automatic: transfer.automatic }),
       ...(station === undefined ? {} : { station }),
       from,
       to,

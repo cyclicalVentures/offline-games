@@ -101,6 +101,10 @@ export function onOrder(v: View) {
   // Manual depot transfers reserve existing parts. On the final pickup load
   // the bot holds them as owned again. Ship-to-ship moves stay owned throughout.
   const reserved: Stock = {};
+  // Landed orders waiting for a ship have already been paid for. A lot
+  // leaves this list as soon as a checked transfer takes its place.
+  for (const p of Object.values(v.me.purchases ?? {})) if (p.ship !== null)
+    for (const lot of p.available) addStock(reserved, { [p.good]: lot.qty });
   for (const t of Object.values(v.me.transfers ?? {})) {
     if (t.sale) {
       addStock(sales, { [t.sale.good]: t.sale.qty });

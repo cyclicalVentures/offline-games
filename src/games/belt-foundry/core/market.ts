@@ -5,6 +5,7 @@ import { send, underWay } from './freight';
 import { hear } from './hearsay';
 import { notify } from './notices';
 import { recordVolume } from './volume';
+import { useDepotParcels } from './parcels';
 import { countTrade } from './tally';
 import type { Account, Book, Order, State } from './state';
 
@@ -16,6 +17,7 @@ const KEEP_CANDLES = 60;
 const CANDLE = 60 * TICK_RATE;
 
 export interface Ticket {
+  destination?: number | null;
   kind: OrderKind;
   side: Side;
   good: number;
@@ -93,6 +95,9 @@ export function placeOrder(
 ): { ok: true; order: Order } | { ok: false; code: RejectCode } {
   const account = state.accounts[owner];
   const { kind, side, good, station, qty, limit, stop, maxSpend } = ticket;
+  if (ticket.destination !== undefined && (side !== 'buy' || !state.corps[owner] ||
+    (ticket.destination !== null && !state.hulls.some((h) => h.id === ticket.destination && h.owner === owner))))
+    return { ok: false, code: 'noShip' };
   if (account.kind === 'corp' && [...ordersOf(state, owner)].length >= MAX_OPEN)
     return { ok: false, code: 'tooManyOrders' };
   let hold = 0;
@@ -128,6 +133,11 @@ export function placeOrder(
     state: stop === null ? 'open' : 'waiting',
     why: null,
   };
+  // Register before matching. Both incoming and resting orders may fill
+  // synchronously, including stops woken by the same trade.
+  if (ticket.destination !== undefined) (state.corps[owner].purchases ??= []).push({
+    order: order.id, station, good, ship: ticket.destination, paid: 0, delivered: 0, open: true, parcels: [],
+  });
   if (stop !== null) state.books[good].stops.push(order);
   else settle(state, [order]);
   return { ok: true, order };
@@ -256,11 +266,15 @@ function fill(state: State, order: Order, other: Order, n: number, price: number
     order.hold -= release;
     account.cashHeld -= release;
     account.cash -= cash;
+    const purchase = state.corps[order.owner]?.purchases?.find((p) => p.order === order.id);
+    if (purchase) purchase.paid += n;
     if (from === to) {
       account.incoming -= n;
       account.stock[to][order.good] += n;
-    } else send(state, order.owner, order.good, n, from, to);
+      purchase?.parcels.push({ order: order.id, fill: account.nextFill, trip: 0, qty: n });
+    } else send(state, order.owner, order.good, n, from, to, purchase);
   } else {
+    useDepotParcels(state.corps[order.owner], from, order.good, n);
     account.held[from][order.good] -= n;
     account.stock[from][order.good] -= n;
     account.cash += cash;
@@ -304,6 +318,8 @@ function record(state: State, book: Book, side: Side, station: number, qty: numb
 function close(state: State, order: Order, end: 'filled' | 'cancelled', why: Unfilled | null = null) {
   const account = state.accounts[order.owner];
   if (order.side === 'buy') {
+    const purchase = state.corps[order.owner]?.purchases?.find((p) => p.order === order.id);
+    if (purchase) purchase.open = false;
     account.cashHeld -= order.hold;
     account.incoming -= open(order);
     order.hold = 0;
