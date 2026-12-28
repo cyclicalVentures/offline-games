@@ -11,7 +11,7 @@
 // Views also select the recipes and room prices the match began with.
 export const CONTRACT = 24;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 40;
+export const RULES_VERSION = 41;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

@@ -28,23 +28,27 @@ import { runWorld } from './world';
 
 /** Moves the whole match on by one tick. */
 export function step(state: State) {
-  advance(state, false, false);
+  advance(state, false, false, false);
 }
 
 /** Only for finishing a saved journal under the previous Colony planner. */
 export function replayStep35(state: State) {
-  withFlight39(() => advance(state, true, true));
+  withFlight39(() => advance(state, true, true, true));
 }
 /** Replay saved orders with the original mining and airlock decisions. */
 export function replayStep38(state: State) {
-  withFlight39(() => advance(state, false, true));
+  withFlight39(() => advance(state, false, true, true));
 }
 /** The last signed pilot used the original drag, fixed nozzles and command torque. */
 export function replayStep39(state: State) {
-  withFlight39(() => advance(state, false, false));
+  withFlight39(() => advance(state, false, false, true));
+}
+/** The flight of today, and rivals that knew less about ships without an airlock. */
+export function replayStep40(state: State) {
+  advance(state, false, false, true);
 }
 
-function advance(state: State, replay35: boolean, replay38: boolean) {
+function advance(state: State, replay35: boolean, replay38: boolean, replay40: boolean) {
   if (state.result) return;
   goBy(state);
   state.tick++;
@@ -69,7 +73,7 @@ function advance(state: State, replay35: boolean, replay38: boolean) {
   if (state.colony) runColony(state, state.colony);
   if (!state.practice) {
     runTraders(state);
-    runRivals(state, replay35, replay38);
+    runRivals(state, replay35, replay38, replay40);
   }
   forsake(state);
   runRelief(state);

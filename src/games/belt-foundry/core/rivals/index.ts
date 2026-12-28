@@ -8,6 +8,7 @@ import { escort, layOut } from './guard';
 import { decisionDue, give, isLate, refill } from './purse';
 import { runColonyRivals } from './colony';
 import { unlock } from './shut';
+import { unlock40 } from './shut40';
 import { newMind, survey, type Mind } from './survey';
 import { travel } from './travel';
 import { healthOf, stations, war } from './war';
@@ -22,13 +23,13 @@ export { newMind, type Mind };
 /** Matches from before there was a second kind have rivals without the mark. They go on as they began. */
 const isNew = (mind: Mind | first.Mind): mind is Mind => 'brain' in mind;
 
-export function runRivals(state: State, replay35 = false, replay38 = false) {
-  if (state.colony) return runColonyRivals(state, replay35, replay38);
+export function runRivals(state: State, replay35 = false, replay38 = false, replay40 = replay38) {
+  if (state.colony) return runColonyRivals(state, replay35, replay38, replay40);
   for (const corp of state.corps) {
     if (corp.human || corp.conceded || !decisionDue(state.tick, corp.seat, corp.difficulty)) continue;
     const mind = (corp.mind ??= newMind()) as Mind | first.Mind;
     const view = viewFor(state, corp.seat);
-    for (const command of isNew(mind) ? decide(view, mind, corp.difficulty, replay38) : first.decide(view, mind)) {
+    for (const command of isNew(mind) ? decide(view, mind, corp.difficulty, replay38, replay40) : first.decide(view, mind)) {
       const answer = perform(state, corp.seat, command);
       if (command.type === 'refit' && !answer.ok && answer.code === 'obstructed') mind.blocked++;
       if (command.type === 'refit' && answer.ok) mind.blocked = 0;
@@ -40,14 +41,15 @@ export function runRivals(state: State, replay35 = false, replay38 = false) {
 }
 
 /** All of a rival's judgement: its own view, its own memory, and nothing else. */
-export function decide(view: View, mind: Mind, difficulty: RivalDifficulty = 'standard', replay38 = false): Command[] {
+export function decide(view: View, mind: Mind, difficulty: RivalDifficulty = 'standard', replay38 = false, replay40 = replay38): Command[] {
   refill(mind, view.tick);
   const s = survey(view, mind, difficulty);
   if (!s) return [];
   if (replay38) s.replay38 = true;
+  if (replay40) s.replay40 = true;
   // The most urgent comes first. What there is no order left for is worked out again at the next look.
   let off: Command[] | null = null;
-  const apart = give(mind, () => (off = scrap(s) ?? strip(s) ?? (replay38 ? null : unlock(s))) ?? []);
+  const apart = give(mind, () => (off = scrap(s) ?? strip(s) ?? (replay38 ? null : replay40 ? unlock40(s) : unlock(s))) ?? []);
   const fight = give(mind, () => war(s));
   // The main ship goes on with its work unless it is the one that fights.
   const busy = mind.war?.ship === s.id;

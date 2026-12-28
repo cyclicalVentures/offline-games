@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, COLONY_STARTER, inspect, isShut, shutIn, units, type Command, type ModuleType, type OwnShipView, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, COLONY_STARTER, GOODS, RAW, inspect, isShut, shutIn, units, type Command, type Good, type ModuleType, type OwnShipView, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
@@ -14,7 +14,7 @@ import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals/sur
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
-import { replayStep38, step } from '../../src/games/belt-foundry/core/step';
+import { replayStep38, replayStep39, replayStep40, step } from '../../src/games/belt-foundry/core/step';
 import { startTallies } from '../../src/games/belt-foundry/core/tally';
 import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
@@ -99,8 +99,10 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
     const { after } = play(game, 1500, { until: true });
     expect(works(game.hull)).toBe(true);
     expect(after).toBeLessThan(600);
+    const had = cargoOf(game.hull);
     const { orders } = play(game, 900);
-    expect(goes(orders)).toBeGreaterThan(0);
+    // Beside the exchange it may just as well trade first. Whatever has come aboard came through the airlock.
+    expect(goes(orders) > 0 || cargoOf(game.hull).some((n, g) => n > had[g] && RAW.includes(GOODS[g] as (typeof RAW)[number]))).toBe(true);
     expect(isShut(own(game.state))).toBe(false);
   }, 60_000);
 
@@ -119,8 +121,10 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
   it('makes room in full holds first, and loses nothing that the airlock takes', () => {
     const game = rival({ mode, chosen: ['more bunks'], later: { iron: 200, copper: 120 } });
     expect(own(game.state).cargo.used).toBe(own(game.state).cargo.slots);
-    const { orders } = play(game, 1500, { until: true });
-    expect(orders.jettison).toBeGreaterThan(0);
+    play(game, 1500, { until: true });
+    const outside = (good: Good) => game.state.piles.reduce((n, p) => n + (GOODS[p.good] === good ? p.n : 0), 0);
+    expect(outside('iron')).toBeGreaterThan(0);
+    expect(outside('polymer')).toBe(0);
     expect(works(game.hull)).toBe(true);
   }, 60_000);
 
@@ -253,6 +257,30 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
     state.schema = SCHEMA;
     expect(hashOf(back.state)).toBe(hashOf(state));
     expect(works(back.state.hulls.find((h) => h.owner === 0)!)).toBe(false);
+    for (let i = 0; i < 1500; i++) back.tick();
+    await back.flush();
+    expect(works(back.state.hulls.find((h) => h.owner === 0)!)).toBe(true);
+    expect(await store.load(match)).toMatchObject({ checkpoint: { rules: RULES }, journal: [] });
+  }, 60_000);
+
+  it.each([['19.39', replayStep39], ['20.40', replayStep40]] as const)('finishes a journal of rules %s, whose rivals gave up over a plan that hangs on nothing', async (rules, by) => {
+    const { state, hull } = rival({ mode, chosen: ['more bunks'] });
+    hull.ghosts.push({ ...structuredClone(hull.ghosts.find((g) => g.type === 'airlock')!), id: 9001, type: 'corridor', x: -5, y: 5, rot: 0 });
+    state.schema = Number(rules.split('.')[0]);
+    const { match, tick } = state;
+    const store = new MemoryStore();
+    await store.commit(match, {
+      slot: { match, title: '', mode: 'solo', names: [], updated: 0, tick, phase: 'playing', devices: [] },
+      checkpoint: { state: JSON.stringify(state), tick, rules, after: 0, seats: state.corps.map(() => ({ last: 0, receipts: [] })) },
+      journal: [{ n: 1, tick: tick + 140, action: null }],
+    });
+    const now = JSON.parse(JSON.stringify(state)) as State;
+    expect(goesBack((await store.load(match))!)).toBe(0);
+    const back = await Authority.restore(store, match);
+    for (let i = 0; i < 140; i++) [() => by(state), () => step(now)].forEach((go) => go());
+    state.schema = now.schema = SCHEMA;
+    expect(hashOf(back.state)).toBe(hashOf(state));
+    expect(hashOf(now)).not.toBe(hashOf(state));
     for (let i = 0; i < 1500; i++) back.tick();
     await back.flush();
     expect(works(back.state.hulls.find((h) => h.owner === 0)!)).toBe(true);

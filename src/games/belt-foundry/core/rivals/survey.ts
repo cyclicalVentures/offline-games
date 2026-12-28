@@ -136,6 +136,8 @@ export interface Survey {
   difficulty?: RivalDifficulty;
   /** Only while replaying saved orders. Never part of a view or a saved mind. */
   replay38?: boolean;
+  /** Only while replaying orders from before `shut.ts` knew about corridors that are gone and plans that hang on nothing. */
+  replay40?: boolean;
   view: View;
   mind: Mind;
   id: number;

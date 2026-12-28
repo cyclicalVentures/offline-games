@@ -1,5 +1,6 @@
 import { BOT_RANGE, RAW, bomOf, isShut, linksFor, shutIn, units, type Command, type DesignPart, type Good, type Stock } from '../../shared';
 import { designOf } from './growth';
+import { shutIn40 } from './shut40';
 import { far, homeward, isSafe, station, type Survey } from './survey';
 import { dangers } from './war';
 
@@ -28,7 +29,7 @@ export function shelter(s: Survey): Command[] | null {
   // Its view names no exchange beside it, for that takes an airlock.
   const stop = station(view, ship);
   const calm = far(ship, stop) <= stop.radius + ship.radius + BOT_RANGE || isSafe(s, ship);
-  if (hunted || (!calm && units(shutIn(view, id)!.beyond))) {
+  if (hunted || (!calm && units((s.replay40 ? shutIn40 : shutIn)(view, id)!.beyond))) {
     const { kind, since } = mind.errand;
     if (kind === 'home' && (moves || view.tick - since < AGAIN)) return [];
     mind.errand = { kind: 'home', target: 0, since: view.tick };
