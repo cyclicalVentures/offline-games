@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, COLONY_STARTER, GOODS, isShut, shutIn, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { toStock } from '../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre, sound } from '../../src/games/belt-foundry/core/hull';
 import { RELIEF } from '../../src/games/belt-foundry/core/rules';
@@ -78,13 +79,16 @@ describe('a ship without a working airlock', () => {
   it('takes a room apart that it can do without, and its bots build the airlock from that', () => {
     const { scene, ship, works, way, trades } = shut({ rooms: MORE_BEDS });
     const [apart] = way()!.ways;
-    expect(apart).toMatchObject({ kind: 'apart', type: 'quarters', gives: { polymer: 12, steel: 16 } });
+    expect(apart).toMatchObject({ kind: 'apart', type: 'quarters', gives: { steel: 24, polymer: 6, wire: 6, motor: 4, control: 6 } });
     if (apart.kind !== 'apart') throw Error();
     expect(works()).toBe(false);
     expect(scene.refit(ship, (d) => d.filter((m) => m.id !== apart.module))).toMatchObject({ ok: true });
     trades();
     // All that was in the room is still there, but for the airlock.
-    expect(scene.stock(ship, 'polymer')).toBe(10);
+    expect(scene.stock(ship, 'polymer')).toBe(4);
+    expect(scene.stock(ship, 'wire')).toBe(6);
+    expect(scene.stock(ship, 'motor')).toBe(4);
+    expect(scene.stock(ship, 'control')).toBe(6);
   });
 
   it('needs a free place for that first, or the parts float away', () => {
@@ -104,6 +108,50 @@ describe('a ship without a working airlock', () => {
     expect(wise.way()).toMatchObject({ full: false });
     without(wise);
     wise.trades();
+  });
+
+  it('saves one stack each for steel and polymer with two slots, and spills only the excess', () => {
+    const { scene, ship, way, works, state } = shut({ rooms: MORE_BEDS, cargo: { iron: 280 } });
+    const apart = way()!.ways.find((w) => w.kind === 'apart')!;
+    if (apart.kind !== 'apart') throw Error();
+    expect(scene.refit(ship, (d) => d.filter((m) => m.id !== apart.module))).toMatchObject({ ok: true });
+    scene.run(1);
+    const outside = (good: Good) => state.piles.filter((p) => GOODS[p.good] === good).reduce((n, p) => n + p.n, 0);
+    expect(outside('steel')).toBe(4);
+    expect(outside('polymer')).toBe(0);
+    expect(outside('wire')).toBe(6);
+    expect(outside('motor')).toBe(4);
+    expect(outside('control')).toBe(6);
+    scene.until(works, 1500);
+  });
+
+  it('respects filters even if the airlock needs the material outside', () => {
+    const { scene, ship, state, works, way } = shut({ rooms: MORE_BEDS });
+    for (const p of ship.parts) if (p.store) p.allow = [GOODS.indexOf('steel')];
+    const apart = way()!.ways.find((w) => w.kind === 'apart')!;
+    if (apart.kind !== 'apart') throw Error();
+    expect(scene.refit(ship, (d) => d.filter((m) => m.id !== apart.module))).toMatchObject({ ok: true });
+    scene.run(100);
+    expect(works()).toBe(false);
+    expect(scene.stock(ship, 'polymer')).toBe(0);
+    expect(state.piles.filter((p) => GOODS[p.good] === 'polymer').reduce((n, p) => n + p.n, 0)).toBe(6);
+  });
+
+  it('reports exactly the surviving parts of damaged Quarters and never refunds shed plates twice', () => {
+    const { scene, ship, way, state } = shut({ rooms: MORE_BEDS });
+    const first = way()!.ways.find((w) => w.kind === 'apart' && w.type === 'quarters');
+    if (first?.kind !== 'apart') throw Error();
+    const room = ship.parts.find((p) => p.id === first.module)!;
+    hurt(state, ship, room, room.hp / 2, partCentre(ship, room));
+    const left = toStock(room.made);
+    expect(left.steel).toBe(13);
+    expect(left.polymer).toBe(6);
+    expect(way()!.ways.find((w) => w.kind === 'apart' && w.module === room.id)).toMatchObject({ gives: left });
+    expect(scene.refit(ship, (d) => d.filter((m) => m.id !== room.id))).toMatchObject({ ok: true });
+    scene.run(1);
+    const outside = state.piles.filter((p) => GOODS[p.good] === 'steel').reduce((n, p) => n + p.n, 0);
+    expect(outside).toBe(11);
+    expect(state.corps[0].tally?.returned[GOODS.indexOf('steel')]).toBe(13);
   });
 
   it('makes the part with a fabricator, if what that takes is aboard', () => {

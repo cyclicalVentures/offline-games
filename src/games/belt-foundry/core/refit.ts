@@ -3,6 +3,7 @@ import {
   CELL,
   GRID_MIN,
   MAX_NAME,
+  PRICES,
   bomOf,
   coreBill,
   coreOf,
@@ -23,7 +24,7 @@ import {
 import { KINDS, bag, pour, total, type Bag } from './bag';
 import { chain, coreLeft, inReach, queueOf, reservedFor } from './building';
 import { begin, takenApart } from './changeover';
-import { claimsFor, freeAboard, freeIn, sources, wanting } from './claims';
+import { bestStore, claimsFor, freeAboard, freeIn, lacks, sources, wanting } from './claims';
 import { letGo, takeFrom } from './crew';
 import { record } from './events';
 import {
@@ -337,6 +338,7 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
   changed(hull);
   regroup(state, hull, ground);
   for (const { part, over } of done) greet(state, hull, part, over);
+  if (loose.length) keepAirlockParts(state, hull, loose);
   for (const { stock, at } of loose) giveBack(state, hull, stock, at);
   return true;
 }
@@ -379,6 +381,36 @@ export function takeApart(state: State, hull: Hull, part: Part): Bag {
   if (defOf(part).bots) moveOut(state, hull, part);
   return stock;
 }
+/** A stranded ship cannot retrieve overflow. Store the missing parts of its exit
+ * before surplus steel or unrelated goods take the last slots. Bots still have to
+ * deliver them. The old catalog keeps its original order for saved matches. */
+function keepAirlockParts(state: State, hull: Hull, loose: { stock: Bag }[]) {
+  if (hull.foundation || (state.project.prices ?? 0) < PRICES) return;
+  const locks = planOf(hull).airlocks.filter((p) => !p.leaving);
+  if (locks.some(sound)) return;
+  const broken = locks.sort((a, b) => b.hp - a.hp)[0];
+  const site = hull.ghosts.find((g) => g.type === 'airlock');
+  if (!broken && !site) return;
+  const claims = claimsFor(state, state.corps[hull.owner]);
+  const free = freeAboard(hull, claims);
+  const need = broken ? lacks(state, broken) : wanting(state, site!);
+  const incoming = broken ? claims.repairs.get(broken.id) : claims.into.get(site!.id);
+  for (let g = 0; g < KINDS; g++) {
+    let missing = need[g] - free[g] - (incoming?.[g] ?? 0);
+    if (missing <= 0) continue;
+    for (const { stock } of loose) {
+      while (missing > 0 && stock[g]) {
+        const store = bestStore(hull, claims, g, (p) => !p.leaving);
+        if (!store) break;
+        const n = put(store.part, g, Math.min(stock[g], missing, store.room));
+        if (!n) break;
+        stock[g] -= n;
+        missing -= n;
+      }
+    }
+  }
+}
+
 /** Into the storage rooms as far as they take it. The rest floats beside the ship. */
 export function giveBack(state: State, hull: Hull, stock: Bag, at: Cell) {
   const left = [...stock];
