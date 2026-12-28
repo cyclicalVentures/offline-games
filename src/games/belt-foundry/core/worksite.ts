@@ -2,6 +2,19 @@ import { CELL, TURN, distance, toRadians, toWorld, type Cell } from '../shared';
 import { planOf } from './hull';
 import type { Hull } from './state';
 
+// Old journals finish with per-crew construction and batch allocation.
+let oldBuilds = false;
+export const replaying47 = () => oldBuilds;
+export function withBuild47<T>(play: () => T): T {
+  const before = oldBuilds;
+  oldBuilds = true;
+  try {
+    return play();
+  } finally {
+    oldBuilds = before;
+  }
+}
+
 // Only during synchronous playback. The next live tick uses the new rules.
 let previous = false;
 export const replaying46 = () => previous;

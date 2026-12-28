@@ -5,7 +5,7 @@ import { underWay } from './freight';
 import { defOf, hullsOf } from './hull';
 import { goodsOf } from './firms';
 import { insideOf } from './industry';
-import type { Corp, Hull, State } from './state';
+import type { Corp, Hull, State, Trip } from './state';
 
 /** Units that came in together: how many, and what each cost in cents. Null for what the company mined or made itself. */
 export type Lot = [units: number, cost: number | null];
@@ -184,7 +184,8 @@ export function countTrade(state: State, owner: number, other: number, buys: boo
   if (buys) {
     tally.bought[g] += n;
     tally.paid[g] += cash;
-    add((from === to ? tally.depots : tally.way)[to][g], n, price);
+    // Remote lots enter the queue when allocated to a specific sailing.
+    if (from === to) add(tally.depots[to][g], n, price);
     return;
   }
   tally.sold[g] += n;
@@ -218,7 +219,25 @@ export function countDeal(state: State, owner: number, buys: boolean, g: number,
       }
   }
 }
-/** Before a freighter unloads. They arrive in the order in which they were bought. */
+/** Keep the existing per-destination lots in physical landing order. A later buy
+ * on an idle route can overtake one in a queue at a different origin. For equal
+ * arrival times runFreight visits trips in creation order. Lots on one trip
+ * keep the order of purchases, including a second fill joining that trip. */
+export function countLoading(state: State, trip: Trip, owner: number, g: number, n: number, price: number) {
+  const lots = state.corps[owner]?.tally?.way[trip.to][g];
+  if (!lots) return;
+  let behind = 0;
+  for (const other of state.freight.trips) {
+    if (other.landed || other.to !== trip.to || other.due < trip.due || (other.due === trip.due && other.id <= trip.id)) continue;
+    for (const load of other.loads) if (load.owner === owner && load.good === g) behind += load.n;
+  }
+  if (!behind) return add(lots, n, price);
+  const head = [...oldest(lots, inLots(lots) - behind)];
+  add(head, n, price);
+  for (const [units, cost] of lots) add(head, units, cost);
+  lots.splice(0, lots.length, ...head);
+}
+/** Before a freighter unloads, consume just the arriving lots. */
 export function countLanding(state: State, owner: number, station: number, g: number, n: number) {
   const corp = state.corps[owner];
   if (!corp?.tally) return;

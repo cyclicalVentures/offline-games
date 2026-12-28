@@ -1,12 +1,14 @@
 import { allows, onRole } from '../../../lobby/role';
 import type { BeltSession } from '../shared';
 import { KEEP_LOGS, MAX_BYTES, validHeader } from '../debug/format';
-import { enabled, failed, listLogs, removeLog, setEnabled, settled, type LogInfo } from '../debug/store';
+import { choice, enabled, failed, listLogs, removeLog, setEnabled, settled, type LogInfo } from '../debug/store';
 import { bundle, destination, upload } from '../debug/send';
 import { button, esc, fmt, tool } from './icons';
 import './debug.css';
 
-export const disclosure = 'Host recording includes game names, map, fleet, actions, combat, visible match IPs or hostnames and host device details. The host can export or upload manually.';
+export const disclosure = 'Local recording includes game names, map, fleet, actions, combat, visible match IPs or hostnames and host device details. Only the host can export or upload manually.';
+export const defaultNotice = () => choice() === null
+  ? 'Recording is now on by default. Older versions didn’t save Off. Turn it off in Debug to keep it off. ' : '';
 const size = (n: number) => n < 1000 ? n + ' B' : n < 1e6 ? (n / 1000).toFixed(1) + ' kB' : (n / 1e6).toFixed(1) + ' MB';
 const date = (n: number) => new Date(n).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const allowed = (session?: BeltSession) => session?.mode !== 'guest' && allows(true);
@@ -67,7 +69,7 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
       ${tool('close', 'Close debug', 'close')}</header>
       <div class="scroll debug-body">
       <div class="debug-pref"><div><strong>Record host &amp; solo games</strong>
-        <small>${disclosure}</small></div>
+        <small>${defaultNotice()}${disclosure}</small></div>
         <button data-do="record" role="switch" aria-checked="${on}" aria-label="Record host and solo games">${on ? 'On' : 'Off'}</button></div>
       ${problem ? '<p class="coral" role="alert">Log storage failed. Play can continue. Free space and switch recording off and on to retry.</p>' : ''}
       <div class="debug-columns"><section><div class="row"><h3>Saved logs</h3><small>${logs.length}/${KEEP_LOGS} · ${size(logs.reduce((s, l) => s + l.bytes, 0))}</small></div>
@@ -119,8 +121,14 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
     try {
       if (key === 'record') {
         const on = !enabled();
-        setEnabled(on);
-        session?.recordDebug?.(on);
+        if (!on) session?.recordDebug?.(false);
+        try { setEnabled(on); }
+        catch {
+          note = on ? 'Couldn’t save this setting. Recording stays off.'
+            : 'Recording stopped for this session. Couldn’t save Off on this device.';
+          return;
+        }
+        if (on) session?.recordDebug?.(true);
         note = on ? !session ? 'Ready for the next host or solo game.' : session.debugStatus === 'off'
           ? 'Recording needs all guests to have the recording notice.' : session.debugStatus === 'recording' ? 'Recording this game.' : 'Check recording status.'
           : 'Recording is off.';

@@ -1,4 +1,4 @@
-/** The market page with two stations: one list of offers for both, where to fetch the goods, what lies where, and what to make or buy. */
+/** The market page with three stations: one list of offers for all, where to fetch the goods, what lies where, and what to make or buy. */
 import { describe, expect, it } from 'vitest';
 import { CREDIT, MADE, RECIPES, goodsIn, type Level, type View } from '../src/games/belt-foundry/shared';
 import { newMatch } from '../src/games/belt-foundry/core/match';
@@ -14,7 +14,7 @@ import { inventory, makeOrBuy } from '../src/games/belt-foundry/ui/goods';
 import { instruments, oneBook } from '../src/games/belt-foundry/ui/presentation';
 import { stationNear, stops } from '../src/games/belt-foundry/ui/station';
 
-/** Four companies have two stations between them. Somebody bought at one of them, so the offers there are not the same as at the other. */
+/** Four companies have three stations between them. Somebody bought at one of them, so the offers there are not the same as at the other. */
 function match(plan?: MapPlan): View {
   const state = newMatch({ match: 'm', seed: 5, practice: false, players: Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, human: true })) }, plan);
   for (let i = 0; i < 60; i++) step(state);
@@ -28,7 +28,7 @@ const v = match();
 const one = match(ONE_STATION);
 const ship = +Object.entries(v.ships).find(([, s]) => s.own)![0];
 const near = stationNear(v, ship),
-  far = 1 - near;
+  far = (near + 1) % 3;
 const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const page = (view: View, set: (m: Exchange) => void = () => {}) => {
   const m = new Exchange();
@@ -51,9 +51,9 @@ const holding = (a: object, b: object): View => {
   return own;
 };
 
-describe('one market for two stations', () => {
-  it('shows every offer of both in one list, and nothing to choose a station by', () => {
-    expect(v.map.stations).toHaveLength(2);
+describe('one market for three stations', () => {
+  it('shows every offer from all depots in one list, and nothing to choose a station by', () => {
+    expect(v.map.stations).toHaveLength(3);
     for (const good of goodsIn('warp')) {
       const book = v.market[good],
         all = oneBook(book);
@@ -89,7 +89,7 @@ describe('one market for two stations', () => {
   it('says before the order what a freighter has to bring, and how long that takes', () => {
     const own = structuredClone(v);
     own.market.steel.asks = [[1000, 3, near], [1100, 50, far]];
-    own.market.steel.depth.asks = near ? [50, 3] : [3, 50];
+    own.market.steel.depth.asks = [0, 1, 2].map(i => i === near ? 3 : i === far ? 50 : 0);
     delete own.freighters;
     const { m, html } = ticket(own, true);
     const [here, there] = [near, far].map((i) => `Depot ${i + 1}`);
@@ -115,7 +115,7 @@ describe('one market for two stations', () => {
     m.review = false;
     m.kind = 'limit';
     m.price = 1;
-    expect(text(html())).toContain('A freighter brings what lies at the other depot.');
+    expect(text(html())).toContain('Freighters bring stock from other depots.');
     // Sold goods are none of the seller's business any more.
     expect(text(ticket(holding({ steel: 5 }, {}), false).html())).not.toMatch(/freighter/i);
   });

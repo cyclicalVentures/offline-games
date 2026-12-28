@@ -12,15 +12,19 @@ import { startTown } from './town';
 export const COLONY_STREAMS = ['people', 'moods', 'town', 'raiders'] as const;
 
 /**
- * From the middle of the belt to the colony, and how far out ships can fly. That is 3,012 cells from each exchange, half of what it
- * was in 0.22.2. How long that takes depends on the ship. It is in `docs/belt-foundry/colony-settlers.md`, measured in the game.
+ * Distance from the middle of the belt to the colony, and the limit for flight.
+ * The three exchange routes differ in length. Older pairs were each 3,012 cells from the colony.
  * A match keeps both numbers in its world, so a match that began with the longer way goes on with that.
  */
 export const OUT = { colony: 3000 * CELL, reach: 3800 * CELL };
 
-/** Straight out from the middle between the two exchanges, so that it is as far from one as from the other. */
-export function colonyPlace([a, b]: readonly Station[], streams: Streams): Station {
-  const out = wrapHeading(headingTo(b.x - a.x, b.y - a.y) + TURN / 4 + (below(streams, 'town', 2) * TURN) / 2);
+/** Align the colony with one seeded vertex. The other routes then skirt
+ * the central hazard at 120 degrees. Keep the bisector for older pairs. */
+export function colonyPlace(stations: readonly Station[], streams: Streams): Station {
+  const [a, b] = stations;
+  const vertex = stations.length === 3 && stations[below(streams, 'town', 3)];
+  const out = vertex ? headingTo(vertex.x, vertex.y) :
+    wrapHeading(headingTo(b.x - a.x, b.y - a.y) + TURN / 4 + (below(streams, 'town', 2) * TURN) / 2);
   return { x: Math.round(cosine(out) * OUT.colony), y: Math.round(sine(out) * OUT.colony), radius: DEPOT.radius, safe: 80 * CELL, colony: true };
 }
 

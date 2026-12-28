@@ -15,11 +15,13 @@ import { former } from './former';
 import { Scene } from './scene';
 import { credits, endow, limit, quiet, settledDeal } from './settled';
 
+// These fixtures also exercise pre-unification saves with two physical locations.
+const PAIR = { ...MAP, stations: { ...MAP.stations!, three: false } };
 const WAY = FREIGHT.load + FREIGHT.trip;
 const clean = (state: State) => expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
 /** Two companies and nobody else who trades. Company 1 has goods at the first station, company 0 has money. */
 function pair(good: Good = 'wire', n = 100) {
-  const s = new Scene({ players: 2, plan: MAP });
+  const s = new Scene({ players: 2, plan: PAIR });
   quiet(s.state);
   endow(s.state, 1, good, n);
   s.state.accounts[0].cash += credits(5000);
@@ -36,7 +38,7 @@ describe('goods that are fetched at the other station', () => {
         s.strip(s.hull());
         s.state.corps[0].tally!.aboard[indexOf.steel] = [];
         // Two freighters of 40. Until they are there the goods are counted once and nobody can use them.
-        expect(stock(s, 'steel')).toEqual([0, 0]);
+        expect(stock(s, 'steel')).toEqual([0, 0, 0]);
         expect(comingTo(s.view(), 1)).toEqual({ steel: 80 });
         s.run(150);
         s.state.result = { tick: s.state.tick, winners: [0], reason: 'project' };
@@ -49,7 +51,7 @@ describe('goods that are fetched at the other station', () => {
         again.run(FREIGHT.load + WAY);
         s.run(FREIGHT.load + WAY);
         expect(hashOf(again.state)).toBe(hashOf(s.state));
-        expect(stock(again, 'steel')).toEqual([0, 80]);
+        expect(stock(again, 'steel')).toEqual([0, 80, 0]);
         return again;
       },
       1,
@@ -180,10 +182,10 @@ describe('goods that are fetched at the other station', () => {
     clean(s.state);
   });
 
-  it('adds up with 1,500 random orders of four companies at both stations, among the traders', () => {
+  it('adds up with 1,500 random orders of four companies at all three stations, among the traders', () => {
     const state = newMatch({ match: 'm', seed: 8, practice: false, players: [0, 1, 2, 3].map((i) => ({ name: 'P' + i, human: true })) });
     const s = Object.assign(Object.create(Scene.prototype) as Scene, { state });
-    for (const seat of [0, 1, 2, 3]) for (const good of ['iron', 'steel', 'wire'] as const) for (const station of [0, 1]) endow(state, seat, good, 30, station);
+    for (const seat of [0, 1, 2, 3]) for (const good of ['iron', 'steel', 'wire'] as const) for (const station of [0, 1, 2]) endow(state, seat, good, 20, station);
     const streams = { dice: streamSeed(8, 'dice') };
     const dice = (n: number) => below(streams, 'dice', n);
     let apart = 0;
@@ -196,7 +198,7 @@ describe('goods that are fetched at the other station', () => {
         const last = state.books[indexOf[good]].last?.price ?? 1000;
         const price = Math.max(5, Math.round((last * (80 + dice(41))) / 500) * 5);
         const market = !dice(4);
-        s.do({ type: 'placeOrder', kind: market ? 'market' : 'limit', side: dice(2) ? 'buy' : 'sell', good, station: dice(2), qty: 1 + dice(12), limit: market ? null : price, stop: null, maxSpend: null }, seat);
+        s.do({ type: 'placeOrder', kind: market ? 'market' : 'limit', side: dice(2) ? 'buy' : 'sell', good, station: dice(3), qty: 1 + dice(12), limit: market ? null : price, stop: null, maxSpend: null }, seat);
       }
       s.run(1 + dice(4));
       apart = Math.max(apart, state.freight.trips.length);
@@ -267,7 +269,7 @@ describe('a match from before, with a book for each station', () => {
     expect(JSON.stringify(state)).toBe(now);
   });
   it('traders offer everything again within seconds', () => {
-    const state = former(newMatch({ match: 'm', seed: 5, practice: false, players: [0, 1].map((i) => ({ name: 'P' + i, human: true })) }));
+    const state = former(newMatch({ match: 'm', seed: 5, practice: false, players: [0, 1].map((i) => ({ name: 'P' + i, human: true })) }, PAIR));
     for (let i = 0; i < 300; i++) step(state);
     // Of the traders. What a factory wants changes from one minute to the next.
     const some = (list: readonly { owner: number }[]) => list.some((o) => state.accounts[o.owner].kind !== 'firm');

@@ -1,3 +1,4 @@
+import { buildAllocations } from './build-order';
 import { addStock, type BuildSupply, type GhostView, type OwnShipView, type View } from '../shared';
 import { bag, pour, toStock, type Bag } from './bag';
 import { atStation, open, queueOf, type Place } from './building';
@@ -71,6 +72,28 @@ function divide(materials: Materials) {
     previews.set(site.id, { build: pool(site, here), shortfall: unpaid.map((n, g) => Math.max(0, n - free.get(site.id)![g])), used: new Map() });
   }
 
+  const order = buildAllocations(materials);
+  if (order) {
+    // Use the exact same debits as crew dispatch and instant installation.
+    // Core holds and inbound carriers have already left the free pool.
+    for (const job of jobs) {
+      const stage = order.stages.get(job.id);
+      if (!stage) continue;
+      const { used } = previews.get(job.site.id)!;
+      for (const { lot: { place }, n, good, core } of stage.loads) {
+        if (core || place === undefined) continue;
+        free.get(place)![good] -= n;
+        const share = offered.get(place);
+        if (share && place !== job.site.id) share[good] = Math.max(0, share[good] - n);
+        if (!used.has(place)) used.set(place, bag());
+        used.get(place)![good] += n;
+        job.need[good] -= n;
+        job.available[good] += n;
+      }
+    }
+    jobs.sort((a, b) => (order.stages.get(a.id)?.rank ?? Infinity) - (order.stages.get(b.id)?.rank ?? Infinity));
+  }
+
   // Prefer connected rooms that can finish, then partially supplied ones.
   // No depot, stack or unit owned elsewhere can back two rooms at once.
   const allocate = ({ site, need, sources, available, repair }: typeof jobs[number]) => {
@@ -93,6 +116,7 @@ function divide(materials: Materials) {
   };
   const waiting = [];
   for (const job of jobs) {
+    if (order && !job.repair) continue;
     const total = pool(job.site, job.sources);
     if (job.joined && job.need.every((n, g) => n <= total[g])) allocate(job);
     else waiting.push(job);
@@ -121,6 +145,7 @@ export function construction(materials: Materials) {
 
 export function constructionView(materials: Materials, ships: View['ships'], me: View['me']) {
   const { hulls, jobs, previews, pool, places } = construction(materials);
+  const order = buildAllocations(materials);
   const owned = bag(me.owned);
   for (const job of jobs) pour(owned, job.available, -1);
   for (const { site, id, need, repair, available } of jobs) {
@@ -129,7 +154,12 @@ export function constructionView(materials: Materials, ships: View['ships'], me:
     pour(owned, share, -1);
     const supply: BuildSupply = { available: toStock(available), owned: toStock(pour(share, available)) };
     if (repair) ship.modules[id].repairSupply = supply;
-    else ship.ghosts[id].supply = supply;
+    else {
+      const ghost = ship.ghosts[id];
+      ghost.supply = supply;
+      const stage = order?.stages.get(id);
+      if (stage) ghost.build = { rank: stage.rank, priority: stage.ghost.priority, status: stage.status };
+    }
   }
   for (const hull of hulls) {
     const ship = ships[hull.id] as OwnShipView;

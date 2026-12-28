@@ -27,8 +27,6 @@ try {
         for (const issue of await flaws(p, area, primary)) errors.push([name, scene, w, issue].join(' '));
       }
     };
-    const awaitStock = async (n: number) => p.waitForFunction((n) =>
-      window.watchBelt.view.me.depot.stations[0].stock.steel === n, n, { timeout: 45000 });
     const ship = () => p.evaluate(() => window.watchBelt.ship!);
     const me = () => p.evaluate(() => window.watchBelt.view.me);
     const amount = p.locator(colony ? '[name=transferQty]' : '[name=amount]');
@@ -67,7 +65,7 @@ try {
         await look('value-detail', 'exchange:steel', true);
         assert.deepEqual((await me()).orders, {});
         assert.deepEqual((await me()).transfers, {});
-        assert.equal((await me()).cash, 60000);
+        assert.equal((await me()).cash, 100000);
         console.log(name, 'liquidation overview 1 tap, individual resource 2 taps, no command');
         await key('floor:market');
         const ask = p.locator('[data-do^="level:buy:"]').first();
@@ -89,18 +87,20 @@ try {
       }
       await key('transfer');
       await key('approach');
-      await p.waitForFunction(() => window.watchBelt.ship!.near.station === 0 && window.watchBelt.ship!.still, undefined, { timeout: 165000 });
+      await p.waitForFunction(() => window.watchBelt.ship!.near.station !== null && window.watchBelt.ship!.still, undefined, { timeout: 165000 });
+      const depot = (await ship()).near.station!;
+      assert.equal(await p.evaluate(i => !!window.watchBelt.view.map.stations[i].colony, depot), false);
       taps = 0;
       if (before) {
         await key('transfer');
         await key(colony ? 'inc:transferQty' : 'inc:amount');
         await key('sendTransfer');
-        await awaitStock(2);
+        await p.waitForFunction(i => window.watchBelt.view.me.depot.stations[i].stock.steel === 2, depot, { timeout: 45000 });
         if (!colony) { await key('close'); await key('resources'); }
         for (const k of ['floor:market', 'side:sell', 'inc:qty']) await key(k);
       } else {
         for (const k of ['resources', 'trade:sell:steel', 'inc:qty']) await key(k);
-        assert(await action(p, 'quantity:80').isVisible());
+        assert(await action(p, 'quantity:68').isVisible());
         assert.match(await p.locator('.ticket-body').innerText(), /avg .* cr/);
       }
       await look('sell', before ? 'review' : 'sellCargo', true);
@@ -118,8 +118,8 @@ try {
       await p.waitForFunction(() => !!window.watchBelt.view.me.orders[1], undefined, { timeout: 45000 });
       const sold = await me();
       assert.equal(sold.orders[1].filled, 2);
-      assert.equal(sold.cash, 60000 + sold.orders[1].cash);
-      assert.equal((await ship()).cargo.stock.steel, 78);
+      assert.equal(sold.cash, (before ? 60000 : 100000) + sold.orders[1].cash);
+      assert.equal((await ship()).cargo.stock.steel, before ? 78 : 66);
       console.log(name, 'sell', taps, 'taps, received', sold.orders[1].cash, 'cents');
       assert.equal(taps, before ? (colony ? 8 : 10) : 4);
       if (!before) await p.locator('.toast').filter({ hasText: 'Sold 2 Steel' }).waitFor();
@@ -142,9 +142,9 @@ try {
           await p.waitForTimeout(350);
         }
       } else {
-        assert.equal(await amount.inputValue(), '78');
+        assert.equal(await amount.inputValue(), '66');
         await look('transfer', 'sendTransfer', true);
-        await key('bulk:0');
+        await key('bulk:' + depot);
         assert(await action(p, 'sendLoads').isDisabled());
         assert.match(await p.locator('.unload-action').innerText(), /2,000 spaces left of 2,000/);
         const id = await p.evaluate(() => Object.entries(window.watchBelt.view.ships).find(([, s]) => s.own)![0]);
@@ -155,33 +155,33 @@ try {
       }
       console.log(name, 'three goods', taps, 'taps');
       assert.equal(taps, before ? (colony ? 13 : 10) : 6);
-      await p.waitForFunction(() => {
-        const stock = window.watchBelt.view.me.depot.stations[0].stock;
-        return stock.wire === 20 && stock.wafer === 8 && stock.polymer === 10;
-      }, undefined, { timeout: 75000 });
+      await p.waitForFunction(({ depot, legacy }) => {
+        const stock = window.watchBelt.view.me.depot.stations[depot].stock;
+        return stock.wire === (legacy ? 20 : 14) && stock.wafer === 8 && stock.polymer === 10;
+      }, { depot, legacy: before }, { timeout: 75000 });
       if (before) continue;
       await key('leaveMarket');
       await key('direction:receive');
-      assert.equal(await amount.inputValue(), '20');
+      assert.equal(await amount.inputValue(), '14');
       const select = async (g: string) => colony ? choose(p, 'transferGood', g) : key('cargoItem:' + g);
       await key(colony ? 'dec:transferQty' : 'dec:amount');
       await select('wafer');
       assert.equal(await amount.inputValue(), '8');
       await select('wire');
-      assert.equal(await amount.inputValue(), '19');
+      assert.equal(await amount.inputValue(), '13');
       await look('receive', 'sendTransfer');
       await key(colony ? 'leaveMarket' : 'close');
       await key('resources');
       await key('floor:market');
       await key('portfolio');
-      assert.match(await p.locator('.sheet').innerText(), /38\/2,000 stored at both depots together/);
+      assert.match(await p.locator('.sheet').innerText(), /32\/2,000 stored across all depots/);
       assert.equal(await action(p, 'expandDepot').count(), 0);
       await key('close');
       await key('market:orders');
-      await key('pickup:wire:0');
-      assert.equal(await amount.inputValue(), '20');
+      await key('pickup:wire:' + depot);
+      assert.equal(await amount.inputValue(), '14');
       await key('sendTransfer');
-      await p.waitForFunction(() => window.watchBelt.ship!.cargo.stock.wire === 20, undefined, { timeout: 45000 });
+      await p.waitForFunction(() => window.watchBelt.ship!.cargo.stock.wire === 14, undefined, { timeout: 45000 });
       assert.equal((await me()).cash, sold.cash);
       await key(colony ? 'leaveMarket' : 'close');
       taps = 0;
@@ -214,7 +214,7 @@ try {
       await key('submit');
       assert.equal(taps, 6);
       console.log(name, 'buy two wire to depot', taps, 'taps');
-      await p.waitForFunction(() => window.watchBelt.view.me.depot.stations[0].stock.wire === 2, undefined, { timeout: 90000 });
+      await p.waitForFunction(i => window.watchBelt.view.me.depot.stations[i].stock.wire === 2, depot, { timeout: 90000 });
       const bought = await me();
       assert.equal(bought.orders[3].filled, 2);
       assert.equal(bought.cash, previous - bought.orders[3].cash);
@@ -222,22 +222,22 @@ try {
       assert.equal(paid.length, 1);
       assert.equal(paid[0].order?.cash, bought.orders[3].cash);
       assert.equal(paid[0].order?.side, 'buy');
-      assert.equal((await ship()).cargo.stock.wire, 20);
+      assert.equal((await ship()).cargo.stock.wire, 14);
       await key('showOrders');
-      await key('pickup:wire:0');
+      await key('pickup:wire:' + depot);
       assert.equal(await amount.inputValue(), '2');
       await key('sendTransfer');
       // A delivered load can appear in the hold before finishTransfers retires the job.
       // Start testing the presets with no prior transfer, then require that it stays empty.
-      await p.waitForFunction(() => window.watchBelt.ship!.cargo.stock.wire === 22 &&
+      await p.waitForFunction(() => window.watchBelt.ship!.cargo.stock.wire === 16 &&
         !Object.keys(window.watchBelt.view.me.transfers).length, undefined, { timeout: 45000 });
       assert.equal((await me()).cash, bought.cash);
       console.log(name, 'bought two wire, fetched both with one explicit transfer');
       await key(colony ? 'leaveMarket' : 'close');
       for (const k of ['resources', 'trade:sell:steel', 'digits:qty', 'digit:5', 'acceptDigits']) await key(k);
       assert.equal(await p.locator('[name=qty]').inputValue(), '5');
-      await key('quantity:78');
-      assert.equal(await p.locator('[name=qty]').inputValue(), '78');
+      await key('quantity:66');
+      assert.equal(await p.locator('[name=qty]').inputValue(), '66');
       assert.deepEqual((await me()).transfers, {});
       assert.equal(Object.keys((await me()).orders).length, 3);
       await key('leaveMarket');
@@ -245,7 +245,7 @@ try {
       for (const k of ['resources', 'trade:sell:steel', 'sellCargo']) await key(k);
       assert.equal(taps, 3);
       await p.waitForFunction(() => window.watchBelt.view.me.orders[4]?.qty === 1, undefined, { timeout: 45000 });
-      assert.equal((await ship()).cargo.stock.steel, 77);
+      assert.equal((await ship()).cargo.stock.steel, 65);
       console.log(name, 'quantity presets sent nothing, one ship sale', taps, 'taps');
     } catch (e) {
       errors.push(name + ' ' + String(e) + ' ' + (await p.locator('.bf').innerText()).slice(-700));

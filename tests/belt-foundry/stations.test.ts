@@ -30,17 +30,17 @@ const run = (state: State, ticks: number) => {
 describe('goods at several stations', () => {
   it('traders split what they have, and have as much together as with one station', () => {
     const one = newMatch(setup, ONE_STATION),
-      two = start();
-    expect(two.world.stations).toHaveLength(2);
+      three = start();
+    expect(three.world.stations).toHaveLength(3);
     // Not the factories, which come only with the map of today.
-    const [here, there] = [one, two].map(({ accounts }) => accounts.filter((a) => a.kind !== 'firm'));
+    const [here, there] = [one, three].map(({ accounts }) => accounts.filter((a) => a.kind !== 'firm'));
     expect(there).toHaveLength(here.length);
     there.forEach((account, i) => {
-      expect(account.stock).toHaveLength(2);
+      expect(account.stock).toHaveLength(3);
       expect(account.cash).toBe(here[i].cash);
       GOODS.forEach((_, k) => expect(account.stock.reduce((n, lies) => n + lies[k], 0)).toBe(here[i].stock[0][k]));
     });
-    expect(problems(two)).toEqual([]);
+    expect(problems(three)).toEqual([]);
   });
 
   it('a buy takes the cheapest wherever it lies, and a freighter brings it to where it is fetched', () => {
@@ -56,12 +56,12 @@ describe('goods at several stations', () => {
     const [before, cash] = [buyer.cash, seller.cash];
     ok(state, buy('iron', 0, 5));
     expect([before - buyer.cash, seller.cash - cash]).toEqual([5, 5]);
-    expect(buyer.stock.map((here) => here[g('iron')])).toEqual([0, 0]);
+    expect(buyer.stock.map((here) => here[g('iron')])).toEqual([0, 0, 0]);
     expect(buyer.incoming).toBe(5);
     expect(problems(state)).toEqual([]);
     // The next freighter may be full of what the factories bought. Then it is the one after that.
     run(state, 2 * FREIGHT.load + FREIGHT.trip);
-    expect(buyer.stock.map((here) => here[g('iron')])).toEqual([5, 0]);
+    expect(buyer.stock.map((here) => here[g('iron')])).toEqual([5, 0, 0]);
     expect(buyer.incoming).toBe(0);
     expect(problems(state)).toEqual([]);
   });
@@ -94,7 +94,7 @@ describe('goods at several stations', () => {
     ok(state, { type: 'transfer', from: 'depot', to: hull.id, goods: { iron: 6 } });
     bring(state, 1);
     run(state, 600);
-    expect(state.accounts[0].stock.map((here) => here[g('iron')])).toEqual([6, 6]);
+    expect(state.accounts[0].stock.map((here) => here[g('iron')])).toEqual([6, 6, 0]);
     expect(Object.values(viewFor(state, 0).me.transfers)).toMatchObject([{ station: 0, state: 'outOfRange' }]);
   });
 
@@ -106,11 +106,12 @@ describe('goods at several stations', () => {
       state.ledger.start[g('iron')] += 180;
       state.ledger.stations[i].start[g('iron')] += 180;
     });
-    expect(storedBy(account)).toBe(360);
-    expect(freeSpace(state, 0)).toBe(account.capacity - 360);
-    const more = { type: 'placeOrder', kind: 'limit', side: 'buy', good: 'iron', qty: account.capacity - 359, limit: 1, stop: null, maxSpend: null } as const;
-    for (let station = 0; station < 2; station++) expect(perform(state, 0, { ...more, station })).toEqual({ ok: false, code: 'depotFull' });
-    ok(state, { ...more, station: 1, qty: account.capacity - 360 });
+    expect(account.capacity).toBe(2000);
+    expect(storedBy(account)).toBe(540);
+    expect(freeSpace(state, 0)).toBe(account.capacity - 540);
+    const more = { type: 'placeOrder', kind: 'limit', side: 'buy', good: 'iron', qty: account.capacity - 539, limit: 1, stop: null, maxSpend: null } as const;
+    for (let station = 0; station < 3; station++) expect(perform(state, 0, { ...more, station })).toEqual({ ok: false, code: 'depotFull' });
+    ok(state, { ...more, station: 1, qty: account.capacity - 540 });
     expect(problems(state)).toEqual([]);
   });
 
@@ -126,10 +127,10 @@ describe('goods at several stations', () => {
   it('refuses a station that is not there', () => {
     const state = start();
     const [hull] = state.hulls;
-    expect(perform(state, 0, buy('iron', 2, 1))).toEqual({ ok: false, code: 'noTarget' });
-    expect(perform(state, 0, { type: 'visitDepot', ship: hull.id, station: 2, queue: false })).toEqual({ ok: false, code: 'noTarget' });
-    ok(state, { type: 'visitDepot', ship: hull.id, station: 1, queue: false });
-    const s = state.world.stations[1];
+    expect(perform(state, 0, buy('iron', 3, 1))).toEqual({ ok: false, code: 'noTarget' });
+    expect(perform(state, 0, { type: 'visitDepot', ship: hull.id, station: 3, queue: false })).toEqual({ ok: false, code: 'noTarget' });
+    ok(state, { type: 'visitDepot', ship: hull.id, station: 2, queue: false });
+    const s = state.world.stations[2];
     expect(Math.hypot(hull.route[0].x - s.x, hull.route[0].y - s.y)).toBeLessThan(s.safe);
   });
 
@@ -138,10 +139,10 @@ describe('goods at several stations', () => {
     run(state, 200);
     const { asks, depth } = viewFor(state, 0).market.iron;
     expect(asks.map(([p]) => p)).toEqual([...asks.map(([p]) => p)].sort((a, b) => a - b));
-    expect([...new Set(asks.map(([, , s]) => s))].sort()).toEqual([0, 1]);
-    expect(depth.asks).toHaveLength(2);
+    expect([...new Set(asks.map(([, , s]) => s))].sort()).toEqual([0, 1, 2]);
+    expect(depth.asks).toHaveLength(3);
     const all = quote({ ...viewFor(state, 0).market.iron }, 'buy', 1, 1e4);
-    expect(all).toMatchObject({ filled: depth.asks[0] + depth.asks[1], apart: depth.asks[0] });
+    expect(all).toMatchObject({ filled: depth.asks[0] + depth.asks[1] + depth.asks[2], apart: depth.asks[0] + depth.asks[2] });
   });
 
   it('a match with stations is not changed by what brings older ones into shape', () => {

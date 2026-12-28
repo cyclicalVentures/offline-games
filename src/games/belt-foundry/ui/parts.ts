@@ -250,7 +250,7 @@ export function siteBill(view: View, ship: number, s: OwnShipView) {
   for (const m of repairs) addStock(later, repairBill(m));
   const progress = deliveries(rest, repairs.map((m) => m.repairing ?? {}));
   const details = bill(view, ship, later, funds);
-  const note = rooms.length ? '<small>Bots finish connected rooms automatically. Needed excludes deliveries and parts set aside.</small>' : '';
+  const note = rooms.length ? '<small>Fleet order follows priority, then age. Bots reserve parts for rooms they can finish first.</small>' : '';
   if (!core.length) return details + progress + note;
   const short = billFor(core);
   return `<h3 class="row" data-part="core"><span>Core</span><span class="gold">${core.length} room${core.length === 1 ? '' : 's'} to go</span></h3>

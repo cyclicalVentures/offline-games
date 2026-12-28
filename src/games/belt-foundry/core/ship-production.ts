@@ -1,5 +1,7 @@
 import { GOODS, type Command, type FabGood, type ProductionView, type RejectCode } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, kindsIn, pour, toStock, total, type Bag } from './bag';
+import { buildAllocations } from './build-order';
+import { replaying47 } from './worksite';
 import type { Place } from './building';
 import { claimsFor, freeIn, sources, stationBy, storeFrom, type Claims } from './claims';
 import { construction } from './construction';
@@ -65,6 +67,7 @@ export function productionCommand(state: State, corp: Corp, hull: Hull, c: Instr
 function supplies(materials: Materials) {
   const { state, claims } = materials;
   const { pool, places } = construction(materials);
+  const allocation = buildAllocations(materials);
   const spent = new Map<Place, Bag>();
   return (hull: Hull, eligible: Part[]) => {
     const locations = places(hull).map(place => {
@@ -75,8 +78,8 @@ function supplies(materials: Materials) {
       if (source) {
         const accessible = bag();
         for (const p of sources(source)) {
-          if (p.leaving || !eligible.some(t => source === hull ? p === t || linked(hull, p, t) : linkedShips(source, hull, p, t))) continue;
-          for (let g = 0; g < KINDS; g++) accessible[g] += freeIn(claims, p, g);
+          if (p.leaving || !eligible.some(t => source === hull ? p === t || linked(hull, p, t) : linkedShips(source, hull, p, t, replaying47() ? undefined : state))) continue;
+          for (let g = 0; g < KINDS; g++) accessible[g] += allocation ? allocation.remaining(p, g) : freeIn(claims, p, g);
         }
         for (let g = 0; g < KINDS; g++) cap[g] = Math.min(cap[g], accessible[g]);
       } else {
@@ -103,7 +106,15 @@ function supplies(materials: Materials) {
         if (n) take(g, n);
       }
     }
-    return take;
+    // Only a runnable plan may tie up a shared ingredient. Restore its
+    // tentative debits if no batch can use any of them.
+    const save = () => {
+      const before = locations.map(({ used }) => used.slice());
+      return () => locations.forEach(({ used }, i) => {
+        for (let g = 0; g < KINDS; g++) used[g] = before[i][g];
+      });
+    };
+    return Object.assign(take, { save });
   };
 }
 
@@ -279,9 +290,16 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       const running = active.reduce((n, p) => n + (p.fab!.left && p.fab!.good === good ? p.fab!.yields ?? BATCHES[good]!.output : 0), 0);
       const goal = Math.max(0, qty - (kind === 'make' ? made + running : haveOf(state, hull, good)));
       const canPlan = !busy && !order.paused && goal && crew && eligible.some(p => tier(p) >= BATCHES[good]!.tier);
+      const restore = canPlan && !replaying47() ? take.save() : undefined;
+      const pending = restore && future.slice();
+      const count = assignments.size;
       const bill = canPlan ? forecast(order, goal, take, future, eligible, claims) :
         { batches: bag(), missing: bag(), available: bag() };
-      if (!views && canPlan) schedule(hull, order, bill, eligible, claims, assignments);
+      if (canPlan && (!views || restore)) schedule(hull, order, bill, eligible, claims, assignments);
+      if (restore && pending && count === assignments.size && total(bill.missing)) {
+        restore();
+        for (let g = 0; g < KINDS; g++) future[g] = pending[g];
+      }
       if (views) {
         const aboard = haveOf(state, hull, good) - fabs.reduce((n, p) =>
           n + (p.fab!.left && p.fab!.good === good ? p.fab!.yields ?? BATCHES[good]!.output : 0), 0);

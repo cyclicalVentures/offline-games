@@ -2,18 +2,19 @@ import { FREIGHT } from '../shared';
 import { KINDS } from './bag';
 import { notify } from './notices';
 import type { Purchase, State, Trip } from './state';
-import { countLanding } from './tally';
+import { countLanding, countLoading } from './tally';
 
 /**
  * Somebody bought goods that lie at one station and wants to fetch them at another. The next freighter there takes them,
  * and what does not fit goes on the one after that. Room at the other end was set aside with the order. Until they are
  * there they are at no station and aboard no ship, only in `freight`.
  */
-export function send(state: State, owner: number, good: number, qty: number, from: number, to: number, purchase?: Purchase) {
+export function send(state: State, owner: number, good: number, qty: number, from: number, to: number, price: number, purchase?: Purchase) {
   state.ledger.stations[from].taken[good] += qty;
   while (qty > 0) {
     const trip = nextTrip(state, from, to);
     const n = Math.min(qty, FREIGHT.hold - loaded(trip));
+    countLoading(state, trip, owner, good, n, price);
     const load = trip.loads.find((l) => l.owner === owner && l.good === good);
     if (load) load.n += n;
     else trip.loads.push({ owner, good, n });
@@ -22,7 +23,7 @@ export function send(state: State, owner: number, good: number, qty: number, fro
   }
 }
 const loaded = (trip: Trip) => trip.loads.reduce((sum, { n }) => sum + n, 0);
-/** They leave a station one after the other, never two at once. */
+/** Each directed route loads one freighter at a time. */
 function nextTrip({ freight, tick }: State, from: number, to: number): Trip {
   const same = freight.trips.filter((t) => t.from === from && t.to === to);
   const waiting = same.find((t) => t.left > tick && loaded(t) < FREIGHT.hold);

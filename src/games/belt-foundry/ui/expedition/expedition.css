@@ -216,6 +216,10 @@
   padding: 10px 12px 10px 6px;
   background: #0b1930;
 }
+.bf .journey [data-do='approach'] {
+  position: sticky;
+  top: 0;
+}
 .bf .journey label {
   display: grid;
   gap: 4px;
@@ -254,12 +258,33 @@
 }
 .bf .town-book :is(.stockhead, .town-offer) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px 70px;
+  grid-template-columns: minmax(0, 1fr) clamp(60px, 25%, 112px) 62px;
   align-items: center;
   text-align: right;
   font-variant-numeric: tabular-nums;
   gap: 5px;
   padding: 4px 7px;
+}
+.bf .town-book.with-cargo :is(.stockhead, .town-offer) {
+  grid-template-columns: minmax(0, 1fr) minmax(49px, 19%) minmax(50px, 19%) 58px;
+}
+.bf .town-book .stockhead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--deep);
+  line-height: 1.15;
+}
+.bf .manifest-pane > .scroll:has(.town-book) {
+  scroll-padding-top: 40px;
+  padding-block-start: 0;
+}
+.bf .town-line.expanded .town-offer {
+  row-gap: 1px;
+}
+.bf .town-offer .deal-volume {
+  grid-column: 1 / -1;
+  text-align: left;
 }
 .bf .town-book h3,
 .bf .town-offer > .line {
@@ -286,14 +311,26 @@
   background: #1c4578;
 }
 .bf .town-trade {
-  gap: 5px;
-  padding: 5px 7px 7px;
+  gap: 4px;
+  padding: 4px 7px 6px;
+}
+.bf .trade-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
 }
 .bf .town-actions {
   display: flex;
   gap: 5px;
 }
 .bf .town-actions > button {
+  flex: 1;
+}
+.bf .town-actions > small {
+  align-self: center;
+  text-align: center;
   flex: 1;
 }
 .bf .town-actions .go {
@@ -344,7 +381,7 @@
 @media (max-height: 355px) {
   .bf .manifest-pane > .scroll:has(.deal-volume) {
     gap: 3px;
-    padding-block: 2px;
+    padding-block-end: 2px;
   }
 }
 @media (max-width: 620px) {
@@ -373,4 +410,32 @@
 }
 .bf .console .manifest-pane .packet {
   margin-inline-end: 4px;
+}
+
+/* A quote already open when the phone turns can use the tall screen. */
+@media (orientation: portrait) {
+  .bf .trading-floor:has(.town-book) header {
+    flex-wrap: wrap;
+  }
+  .bf .trading-floor:has(.town-book) header .tabs {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .bf .console .trading-floor:has(.town-book) header .tabs button {
+    flex: auto;
+    font-size: var(--size-meta);
+    padding-inline: 2px;
+  }
+  .bf .transfer-floor:has(.town-book) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, max-content) minmax(0, 1fr);
+  }
+  .bf .transfer-floor:has(.town-book) .journey {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 35dvh;
+  }
+  .bf .transfer-floor:has(.town-book) .journey > :not(label) {
+    grid-column: 1 / -1;
+  }
 }

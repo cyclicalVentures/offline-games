@@ -313,13 +313,18 @@ export class Exchange {
     return { p, problem, summary, reserve, stopsAtOwn };
   }
   /** Where the goods get to, what a freighter has to bring first, and how long that takes. */
-  private delivery({ apart, size }: { apart: number; size: number }, where: string, place: Stop | undefined, many: boolean) {
+  private delivery({ apart, size }: { apart: number; size: number }, where: string, place: Stop | undefined, many: boolean, item: Instrument) {
     if (!this.buy) return `Sold from ${where}.`;
     const fetch = this.destination === null ? `Goods stay at ${where}.` : `Your bots fetch them at ${where}.`;
     if (!place || !many) return fetch;
-    if (this.stop || !size) return `${fetch} A freighter brings what lies at the other depot.`;
+    if (this.stop || !size) return `${fetch} Freighters bring stock from other depots.`;
     if (!apart) return fetch;
-    return `${apart === size ? (size === 1 ? 'A freighter brings it' : 'A freighter brings all ' + size) : `${size - apart} ${size - apart === 1 ? 'is' : 'are'} there. A freighter brings the other ${apart === 1 ? 'one' : apart}`} to ${where} in about ${clock(place.wait(apart))}.`;
+    const freight = new Map<number, number>();
+    quote(offers(item, true, place.station), 'buy', place.station, size, { freight });
+    const eta = clock(place.wait(apart, freight));
+    if (freight.size > 1)
+      return `${size - apart} local. Freighters from ${freight.size} depots bring ${apart} to ${where} in about ${eta}.`;
+    return `${apart === size ? (size === 1 ? 'A freighter brings it' : 'A freighter brings all ' + size) : `${size - apart} ${size - apart === 1 ? 'is' : 'are'} there. A freighter brings the other ${apart === 1 ? 'one' : apart}`} to ${where} in about ${eta}.`;
   }
   private destinationField(item: Instrument, station: number) {
     const target = item.receivers.find((r) => r.id === this.destination)?.ship;
@@ -393,7 +398,7 @@ export class Exchange {
       <strong>${reserve}</strong>
       ${problem ? '<div role="alert">' + problem + '</div>' : '<span>' + summary + '</span>'}
       ${!this.buy && item.orderLimit ? '<small>Order limit reached.</small>' : ''}
-      <small>${this.resting && stopsAtOwn && p.size < this.qty ? (this.buy ? 'Your ask stops the purchase.' : 'Your bid stops the sale.') + ' Unfilled units cancel.' : this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small class="delivery">${this.delivery(p, where, place, stops.length > 1)}</small>
+      <small>${this.resting && stopsAtOwn && p.size < this.qty ? (this.buy ? 'Your ask stops the purchase.' : 'Your bid stops the sale.') + ' Unfilled units cancel.' : this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small class="delivery">${this.delivery(p, where, place, stops.length > 1, item)}</small>
     </div></div>`;
   }
   private ticketOptions() {

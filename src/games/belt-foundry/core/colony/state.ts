@@ -32,8 +32,10 @@ export interface People {
   next: number;
   /** Everybody who ever came, by rising number, also the dead and those who live in the colony. */
   list: Person[];
-  /** By exchange: when the next group comes. */
+  /** Next group by arrival stream. Three exchanges share two streams. */
   groups: Tick[];
+  /** New three-exchange maps rotate cohorts between berths. Old maps keep a line per station. */
+  nextExchange?: number;
   tallies: PeopleTally[];
   /** When somebody on a hull last quarrelled, by hull. */
   quarrels: Record<number, Tick>;

@@ -14,9 +14,10 @@
 // A private ship view distinguishes the issued freighter from a later build.
 // Ship production orders and machine assignments are private to the owner.
 // Owners also see when a new hull would be moving too fast to start.
-export const CONTRACT = 29;
+// Owners see the material priority and build order of their planned rooms.
+export const CONTRACT = 30;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 47;
+export const RULES_VERSION = 48;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

@@ -1,4 +1,4 @@
-import { GOODS, TICK_RATE, type Level, type OrderKind, type RejectCode, type Side, type Unfilled } from '../shared';
+import { GOODS, TICK_RATE, exchanges, type Level, type OrderKind, type RejectCode, type Side, type Unfilled } from '../shared';
 import { bag, total, type Bag } from './bag';
 import { claimsOf } from './claims';
 import { send, underWay } from './freight';
@@ -272,7 +272,7 @@ function fill(state: State, order: Order, other: Order, n: number, price: number
       account.incoming -= n;
       account.stock[to][order.good] += n;
       purchase?.parcels.push({ order: order.id, fill: account.nextFill, trip: 0, qty: n });
-    } else send(state, order.owner, order.good, n, from, to, purchase);
+    } else send(state, order.owner, order.good, n, from, to, price, purchase);
   } else {
     useDepotParcels(state.corps[order.owner], from, order.good, n);
     account.held[from][order.good] -= n;
@@ -289,7 +289,9 @@ function fill(state: State, order: Order, other: Order, n: number, price: number
     order: order.id,
     side: order.side,
     good: order.good,
-    station: order.station,
+    // Maker bids use a placeholder station on the shared book. They take
+    // possession where the seller is. Preserve historical two-depot journals.
+    station: order.side === 'buy' && to !== order.station && exchanges(state.world) > 2 ? to : order.station,
     qty: n,
     price,
   });

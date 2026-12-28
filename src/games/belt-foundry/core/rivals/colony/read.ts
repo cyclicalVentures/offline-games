@@ -1,4 +1,4 @@
-import { CELL, GOODS, MODULES, NEEDS, RECRUITS, ROOM_PRICES, distance, exchanges, freeAt, handlingOf, isProtected, topSpeed, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
+import { CELL, GOODS, MODULES, NEEDS, RECRUITS, ROOM_PRICES, arrivalsPerExchange, distance, exchanges, freeAt, handlingOf, isProtected, topSpeed, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
 import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
 import { believes } from '../../colony/economy/offers';
 import { ESSENTIAL, SUPPLY } from '../../colony/economy/supply';
@@ -129,6 +129,7 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, k
   // Not how it flies at this moment, for its engines may just be waiting for energy.
   const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship, undefined, replay35);
   const book = (side: 'bids' | 'asks') => Object.fromEntries(GOODS.map((g) => [g, market[g][side].map(([price, qty]) => [price, qty] as const)])) as unknown as Record<Good, Ladder>;
+  const flow = arrivalsPerExchange(exchanges(map));
   const racing = Object.values(view.corps).filter((c) => !c.conceded).length || 1;
   const deals = Object.values(view.news).flatMap((n): Deal[] =>
     n.state === 'announced' ? [{ good: n.good, qty: n.qty - n.filled, price: n.price, opens: (n.opens - tick) / 10, closes: (n.closes - tick) / 10 }] : [],
@@ -143,7 +144,7 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, k
       // After nobody came aboard it does without them for a while.
       const open = view.colony && mind.colony.shy <= view.tick;
       const waiting = open ? view.colony!.waiting[i].count : 0;
-      return { x: s.x, y: s.y, reach: BESIDE, lying: freeAt(view, i), waiting, comes: open && waiting < RECRUITS.most ? COMES / racing : 0 };
+      return { x: s.x, y: s.y, reach: BESIDE, lying: freeAt(view, i), waiting, comes: open && waiting < RECRUITS.most * flow ? COMES * flow / racing : 0 };
     }),
     lodes: lodes(view, mind, ship),
     bids: book('bids'),

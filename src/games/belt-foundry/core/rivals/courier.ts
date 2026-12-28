@@ -1,11 +1,11 @@
 import {
-  CARRY, CELL, GOOD_INFO, MADE, MODULES, RAW, RECIPES, STACK, TICK_RATE, addStock, bomOf, flightTime, inspect, isShut, quote, remaining, slotsFor,
+  CARRY, CELL, GOOD_INFO, MADE, MODULES, RAW, RECIPES, STACK, TICK_RATE, addStock, bomOf, flightTime, inspect, isShut, nearestStation, quote, remaining, slotsFor,
   units, usedDepot, type Command, type DesignPart, type Good, type ModuleDef, type OwnShipView, type Stock,
 } from '../../shared';
 import { designOf } from './growth';
 import { around } from './guard';
 import { left, marketCheck } from './purse';
-import { far, station, type Survey } from './survey';
+import { far, type Survey } from './survey';
 
 const free = (h: OwnShipView, g: Good) => Math.max(0, (h.cargo.stock[g] ?? 0) - (h.cargo.held[g] ?? 0));
 const space = (h: OwnShipView) => Math.max(0, h.cargo.slots - h.cargo.used - slotsFor(h.cargo.incoming));
@@ -54,7 +54,10 @@ export function ferry(s: Survey, keeps?: Stock): Command[] {
   if (Object.values(view.me.purchases ?? {}).some(p => p.ship === me && p.paid > p.delivered && p.status !== 'Released')) return [];
 
   const port = boat.near.station;
-  const depot = port !== null && port < view.map.stations.length ? port : view.map.stations.indexOf(station(view, boat));
+  // The fourth stop accepts Colony deliveries, never exchange sales.
+  // Keep legacy routes intact when continuing a two-depot game.
+  const stations = view.colony && view.colony.station > 2 ? view.map.stations.slice(0, view.colony.station) : view.map.stations;
+  const depot = port !== null && port < stations.length ? port : stations.indexOf(nearestStation({ stations }, boat));
   const here = port === depot;
   const beside = boat.near.ships.includes(id);
   const send = (order: Command, delay = 4): Command[] => {

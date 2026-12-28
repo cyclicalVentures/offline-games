@@ -74,7 +74,12 @@ export function estimateTime(v: View, remote: boolean) {
   return (remote ? 'Remote estimate' : 'Estimate') + ' · ' + clock(v.tick / TICK_RATE) + ' elapsed';
 }
 
-function offers(v: View, side: 'bids' | 'asks', interactive: boolean, open?: OpenOffer) {
+/** Stock already set aside for another job cannot be sold again. */
+export function freeAboard(s: OwnShipView, good: Good) {
+  return Math.max(0, (s.cargo.stock[good] ?? 0) - (s.cargo.held[good] ?? 0));
+}
+
+function offers(v: View, side: 'bids' | 'asks', interactive: boolean, open?: OpenOffer, ship?: OwnShipView) {
   const rows = v.colony!.town.quotes[side];
   const buys = side === 'bids';
   const settled = buys ? v.volumes?.colonyBuys : v.volumes?.colonySells;
@@ -85,17 +90,22 @@ function offers(v: View, side: 'bids' | 'asks', interactive: boolean, open?: Ope
     // A bid can disappear under an open order. Show zero and leave it
     // selected, so neither a later tap nor a reprice can pick another good.
     if (!tiers.length && !settled?.[good] && !active) return '';
-    const available = tiers.reduce((n, [, qty]) => n + qty, 0);
+    const offered = tiers.reduce((n, [, qty]) => n + qty, 0);
     const [price, count] = tiers[0] ?? [];
-    const content = `<span class="line">${badge(good)}<span>${esc(GOOD_INFO[good].name)}<small class="${active ? 'deal-volume' : 'sky'}">${active ? title + ' · ' : ''}${colonyVolume(v, buys, good)}</small></span></span>
-      <span>${fmt(available)}</span>
-      ${tiers.length ? `<b class="${buys ? 'mint' : 'coral'}">${fmt(price / CREDIT)}${active ? '<small>cr/unit</small>' : tiers.length > 1 ? `<small>first ${fmt(count)}</small>` : ''}</b>` : '<small>No current offer</small>'}`;
-    const row = interactive && (available || active)
+    const free = ship ? fmt(freeAboard(ship, good)) : '';
+    const volume = colonyVolume(v, buys, good);
+    const content = `<span class="line">${badge(good)}<span>${esc(GOOD_INFO[good].name)}${active ? '' : `<small>${volume}</small>`}</span></span>
+      ${ship ? `<span class="town-aboard sky" aria-label="${free} free aboard ${esc(ship.name)}">${free}</span>` : ''}
+      <span>${fmt(offered)}</span>
+      ${tiers.length ? `<b class="${buys ? 'mint' : 'coral'}">${fmt(price / CREDIT)}${tiers.length > 1 ? `<small>first ${fmt(count)}</small>` : ''}</b>` : '<small>No current offer</small>'}
+      ${active ? `<small class="deal-volume">${title} · ${volume}</small>` : ''}`;
+    const row = interactive && (offered || active)
       ? `<button type="button" data-do="offer:${good}:${side}" aria-expanded="${active}" class="instrument town-offer">${content}</button>`
       : `<div class="instrument town-offer">${content}</div>`;
     return `<div data-key="${good}-${side}" class="town-line${active ? ' expanded' : ''}">${row}${active ? open.body : !interactive && tiers.length > 1 ? `<small>${levels(tiers)}</small>` : ''}</div>`;
   }).join('');
-  return `<section class="town-book"><div class="stockhead"><h3>${title}</h3><span>Available</span><span>cr/unit</span></div>
+  return `<section class="town-book${ship ? ' with-cargo' : ''}"><div class="stockhead"><h3>${title}</h3>
+    ${ship ? '<span class="sky">Free aboard</span>' : ''}<span>${buys ? 'Wants (units)' : 'For sale (units)'}</span><span>cr/unit</span></div>
     ${list || '<small>No offers right now.</small>'}</section>`;
 }
 
@@ -113,11 +123,11 @@ function deliveries(v: View) {
     ${rows.map(([seat, count]) => `<div class="row"><span>${esc(v.corps[+seat].name)}</span><b>${fmt(count)}</b></div>`).join('')}</details>`;
 }
 
-export function settlement(v: View, interactive = true, open?: OpenOffer) {
+export function settlement(v: View, interactive = true, open?: OpenOffer, ship?: OwnShipView) {
   const town = v.colony!.town;
   const { farms, healthy, homes, short, wanted, population, works } = town;
   const waiting = exchangesOf(v).map((_, i) => stationName(v, i) + ' · ' + fmt(v.colony!.waiting[i].count) + ' waiting');
-  return `${offers(v, 'bids', interactive, open)}${offers(v, 'asks', interactive, open)}
+  return `${offers(v, 'bids', interactive, open, interactive ? ship : undefined)}${offers(v, 'asks', interactive, open)}
     <small>${quoteTime(v)} · Prices and quantities can change until each handover.</small>
     <div class="row"><strong>${fmt(population)} ${population === 1 ? 'settler' : 'settlers'}</strong><span>Colony funds · ${credits(town.cash)}</span></div>
     <div class="row"><span>Target ${fmt(wanted)}</span><b>${wanted > population ? fmt(wanted - population) + ' short' : 'No shortfall'}</b></div>

@@ -2,19 +2,11 @@
   padding: 14px 18px;
   width: min(94vw, 430px);
 }
-.ll-pair[data-peer-update] .peer-version {
-  margin: 6px 0 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #365476;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-}
 .ll-pair[data-peer-update] .update-options {
   display: grid;
   gap: 12px;
 }
-.ll-pair[data-peer-update] app-update { display: grid; }
-.ll-pair[data-peer-update] app-update [role=status] { font-size: 15px; }
+.ll-pair[data-peer-update] [data-online] { display: grid; gap: 8px; margin-bottom: 10px; }
 .ll-pair[data-peer-update] :is([data-controls], fieldset) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

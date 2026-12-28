@@ -1,6 +1,6 @@
-/** Belt Foundry is played sideways. An upright phone gets one clear request to turn it.
+/** Belt Foundry is played sideways. Only an open Colony order book fits upright too.
  *
- * The game below keeps the shape it has on a turned phone, so nothing in it moves while the phone is
+ * The game below the turn prompt keeps the shape it has on a turned phone, so nothing in it moves while the phone is
  * upright: not the camera, not a draft, not an open panel. It also keeps running. Whether a match
  * waits is not decided here. */
 const isField = (e: Element | null) => e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement;
@@ -15,12 +15,22 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
   const [stage, sign] = shell.children as unknown as [HTMLElement, HTMLElement];
   let width = 0;
   let left: Element | null = null;
+  // Only the Colony order book has an upright layout. Restore the landscape
+  // guard as soon as it closes, including when a phase change hides the floor.
+  let book: Element | null = null;
+  const closed = new MutationObserver(() => {
+    if (!book?.isConnected || book.closest('[hidden]')) look();
+  });
+  signal.addEventListener('abort', () => closed.disconnect(), { once: true });
   const look = () => {
     const [w, h] = [innerWidth, innerHeight];
     // A keyboard takes height only. A phone that was turned has another width.
     if (w === width && isField(document.activeElement)) return;
     width = w;
-    const upright = h > w;
+    closed.disconnect();
+    book = h > w ? stage.querySelector('.trading-floor:not([hidden]) .town-book') : null;
+    if (book) closed.observe(stage, { childList: true, subtree: true, attributeFilter: ['hidden'] });
+    const upright = h > w && !book;
     // The shell can be higher than the window, see base.css.
     Object.assign(stage.style, upright ? { width: shell.offsetHeight + 'px', height: w + 'px' } : { width: '', height: '' });
     if (sign.hidden === !upright) return;

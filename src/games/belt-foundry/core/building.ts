@@ -2,7 +2,7 @@ import { BOT_RANGE, coreOf, isHall, type Placed } from '../shared';
 import { KINDS, bag, type Bag } from './bag';
 import { freeAboard, neighbours, stationBy, wanting, type Claims } from './claims';
 import { cellNumbers, defOf, hullsOf } from './hull';
-import { calm, replaying46, together } from './worksite';
+import { calm, replaying46, replaying47, together } from './worksite';
 import { lockGap } from './moves';
 import { portsOf } from './ports';
 import { reachable } from './status';
@@ -83,7 +83,7 @@ function sequence(hull: Hull): Ghost[] {
           }
     return [];
   };
-  const goals = [...hull.ghosts].map((g, i) => ({ g, i })).sort((a, b) => ORDER[a.g.priority] - ORDER[b.g.priority] || a.i - b.i);
+  const goals = [...hull.ghosts].map((g, i) => ({ g, i })).sort((a, b) => ORDER[a.g.priority] - ORDER[b.g.priority] || (replaying47() ? a.i - b.i : a.g.id - b.g.id));
   for (const { g } of goals) {
     if (!left.has(g)) continue;
     const { floor, energy } = defOf(g);
@@ -102,7 +102,7 @@ const known = new WeakMap<Hull, { key: string; ghosts: Ghost[]; list: Ghost[] }>
 /** What is planned on a hull, in the order in which bots finish it. Of a new ship only the core, for as long as that lacks something. */
 export function queueOf(hull: Hull): Ghost[] {
   if (!hull.ghosts.length) return [];
-  const key = [hull.foundation, ...[...hull.parts, ...hull.ghosts].map((m) => `${m.id}.${m.x}.${m.y}.${m.rot}.${m.priority}`), hull.parts.length].join();
+  const key = [replaying47(), hull.foundation, ...[...hull.parts, ...hull.ghosts].map((m) => `${m.id}.${m.x}.${m.y}.${m.rot}.${m.priority}`), hull.parts.length].join();
   const old = known.get(hull);
   if (old?.key === key && old.ghosts.every((g, i) => g === hull.ghosts[i])) return old.list;
   const core = coreLeft(hull);
@@ -168,10 +168,18 @@ export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved 
     for (const station of stations)
       if (station !== null) take(atStation(station), (g) => freeAtDepot(state, corp, claims, station, g));
     const got = all.map((n, g) => n - need[g]);
-    core.forEach((ghost, i) => {
+    // Keep the same total launch reserve. A damaged or old, underfunded
+    // core must still be able to finish its affordable connecting rooms.
+    const reserve = (ghost: Ghost, i: number) => {
       const mine = wants[i].map((n, g) => Math.min(n, got[g]));
       mine.forEach((n, g) => (got[g] -= n));
       rooms.set(ghost.id, mine);
+    };
+    if (!replaying47()) core.forEach((ghost, i) => {
+      if (wants[i].every((n, g) => n <= got[g])) reserve(ghost, i);
+    });
+    core.forEach((ghost, i) => {
+      if (!rooms.has(ghost.id)) reserve(ghost, i);
     });
   }
   return held ? Object.assign(held, { rooms }) : NONE;

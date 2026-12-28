@@ -35,6 +35,14 @@ export function makeWorld(streams: Streams, seats: number, people = 0, plan: Map
       best = layout;
     }
   }
+  if (plan.stations?.three) {
+    const layout = best!;
+    const sites = exchangesFor(layout, plan);
+    // A densely obstructed ring must still have three exchanges. In that
+    // case reserve the full triangle first and generate the field around it.
+    if (sites) layout.stations = sites;
+    else best = draft(streams, seats, people, plan, true);
+  }
   best!.rocks.forEach((rock, i) => (rock.id = i + 1));
   return best!;
 }
@@ -83,7 +91,54 @@ export function placed(order: readonly number[], people: number): number[] {
   return order.map((_, i) => (theirs.has(i) ? friends : others).shift()!);
 }
 
-function draft(streams: Streams, seats: number, people: number, plan: MapPlan): Layout {
+/**
+ * Fit the exchanges to the winning field without consuming another random
+ * number or displacing any ore. One orientation per degree, always a third
+ * of a turn between neighbours. Vary the radius slightly to even out access
+ * when four or more starts cannot all line up with three exchange bearings.
+ */
+function exchangesFor({ homes, rocks, stations }: Layout, plan: MapPlan): Layout['stations'] | null {
+  const { safe, ring } = plan.stations!;
+  const phase = headingTo(stations[0].x, stations[0].y);
+  const avoid = rocks.map(r => ({ x: r.x, y: r.y, d2: (shapeOf(r).radius + safe + (plan.off ?? 0)) ** 2 }));
+  // With four starts one depot must serve two neighbours, at least 45°
+  // from its bearing. Set its radius for the shorter of those shared trips
+  // and pull the other two towards the centre to reduce the advantage.
+  const target = (homes.length === 4 ? 390 : 340) * CELL;
+  const sites = Array.from({ length: 360 }, (_, i) => {
+    const angle = wrapHeading(phase + Math.round(i * TURN / 360));
+    const c = cosine(angle), s = sine(angle);
+    let site: Layout['stations'][number] | null = null, least = Infinity;
+    for (let off = -50; off <= 50; off += 5) {
+      const r = ring + off * CELL;
+      const x = Math.round(r * c), y = Math.round(r * s);
+      const near = Math.min(...homes.map(h => distance(x, y, h.x, h.y)));
+      if (near <= plan.zone + safe + 140 * CELL || r - safe <= (plan.quasar?.reach ?? 0)) continue;
+      const cost = Math.abs(near - target) + Math.abs(r - ring) / 10;
+      if (cost >= least || avoid.some(o => (o.x - x) ** 2 + (o.y - y) ** 2 <= o.d2)) continue;
+      site = { x, y, radius: DEPOT.radius, safe };
+      least = cost;
+    }
+    return site;
+  });
+  let best: Layout['stations'] | null = null, least = Infinity;
+  for (let i = 0; i < 120; i++) {
+    const a = sites[i], b = sites[i + 120], c = sites[i + 240];
+    if (!a || !b || !c) continue;
+    const triangle = [a, b, c];
+    const trips = homes.map(h => Math.min(...triangle.map(p => distance(h.x, h.y, p.x, p.y))));
+    const far = Math.max(...trips), spread = far - Math.min(...trips);
+    const shift = triangle.reduce((n, p) => n + Math.abs(distance(p.x, p.y, 0, 0) - ring), 0);
+    const cost = far + 2 * spread + shift / 4;
+    if (cost < least) {
+      best = triangle;
+      least = cost;
+    }
+  }
+  return best;
+}
+
+function draft(streams: Streams, seats: number, people: number, plan: MapPlan, reserveThree = false): Layout {
   const S = 'map';
   const start = below(streams, S, TURN);
   const order = shuffle(
@@ -101,8 +156,12 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
   const stations: World['stations'] = [];
   if (plan.stations) {
     const { ring, safe, turn } = plan.stations;
-    for (const side of [0, TURN / 2]) {
-      const angle = wrapHeading(start + Math.round(turn[seats] * TURN) + side);
+    // Keep the seeded clearings used for placing the fields in earlier
+    // games. Only the final exchange sites become stations in a new match.
+    const count = reserveThree ? 3 : 2;
+    const offset = reserveThree ? (seats === 4 ? 1 / 8 : 1 / 12) : turn[seats];
+    for (let i = 0; i < count; i++) {
+      const angle = wrapHeading(start + Math.round((offset + i / count) * TURN));
       stations.push({ x: Math.round(cosine(angle) * ring), y: Math.round(sine(angle) * ring), radius: DEPOT.radius, safe });
     }
   } else stations.push({ ...DEPOT });

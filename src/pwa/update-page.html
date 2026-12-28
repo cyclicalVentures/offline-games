@@ -4,22 +4,16 @@
     <meta charset="utf-8">
     <base href="./">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#133e43">
-    <title>Update Offline Games</title>
-    <style>
-      html { color-scheme:dark; background:#133e43; color:#fff0cf; font:16px/1.4 system-ui,sans-serif }
-      body { margin:0; min-height:100vh; min-height:100svh; box-sizing:border-box; display:grid; place-items:center; padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left)) }
-      main { width:min(100%,25rem); border-top:3px double #dbb76e; padding:18px 0 }
-      h1 { margin:0 0 1rem; font-size:clamp(1.7rem,8vw,2.6rem); line-height:1.1 }
-      small { display:block; margin-top:1rem; color:#d5d9c2; overflow-wrap:anywhere }
-    </style>
+    <meta name="theme-color" content="#071a26">
+    <title>Offline Games updates</title>
   </head>
   <body data-update-page>
-    <main>
-      <h1>Offline Games updates</h1>
+    <main aria-labelledby="update-title">
+      <h1 id="update-title">Offline Games updates</h1>
+      <p class="peer-version">Update · <strong>__BUILD_LABEL__</strong></p>
       <app-update>Checking installed games…</app-update>
       <button type="button" data-play-offline hidden>Play offline</button>
-      <small>__BUILD_LABEL__</small>
+      <p class="update-note">Only verified files are installed. Your saves and paired phones stay on this device.</p>
     </main>
   </body>
 </html>

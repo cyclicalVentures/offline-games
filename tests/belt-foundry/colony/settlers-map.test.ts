@@ -9,17 +9,16 @@ import { colonyMatch } from './fixture';
 const MAPS = Array.from({ length: Number(process.env.MAPS ?? 12) }, (_, i) => colonyMatch({ seed: i + 1 }));
 
 describe('the place of the colony', () => {
-  it('is 3,012 cells from both exchanges on every map, half of what it was', () => {
+  it('stays on the 3,000-cell ring with one outward and two oblique routes', () => {
     for (const { world } of MAPS) {
       const { stations } = world;
       const colony = stations.at(-1)!;
-      for (const s of stations.slice(0, 2)) {
-        const cells = distance(s.x, s.y, colony.x, colony.y) / CELL;
-        expect(cells).toBeGreaterThan(3011);
-        expect(cells).toBeLessThan(3013);
-        // The way that ships really fly, from berth to berth, was 6,006 cells less the same berths.
-        expect(cells / Math.hypot(6000, 270)).toBeCloseTo(0.5, 2);
-      }
+      expect(stations).toHaveLength(4);
+      expect(distance(0, 0, colony.x, colony.y) / CELL).toBeCloseTo(3000, 0);
+      const paths = stations.slice(0, -1).map(s => distance(s.x, s.y, colony.x, colony.y) / CELL);
+      expect(Math.min(...paths)).toBeGreaterThan(2679);
+      expect(Math.max(...paths)).toBeLessThan(3174);
+      expect(paths.filter(d => d < 3000)).toHaveLength(1);
     }
   });
   it('is clear of the belt, the quasar and every rock, and ships can fly all around it', () => {
@@ -30,8 +29,8 @@ describe('the place of the colony', () => {
       expect(out - colony.safe).toBeGreaterThan(world.quasar!.reach);
       expect(out + colony.safe).toBeLessThan(world.reach! - 500 * CELL);
       for (const r of rocks) expect(distance(r.x, r.y, colony.x, colony.y)).toBeGreaterThan(colony.safe + 1000 * CELL);
-      // The straight way from an exchange goes away from the quasar and never through its reach.
-      for (const s of world.stations.slice(0, 2)) {
+      // The straight way from an exchange stays outside the quasar.
+      for (const s of world.stations.slice(0, -1)) {
         for (let k = 0; k <= 100; k++) {
           const at = { x: s.x + ((colony.x - s.x) * k) / 100, y: s.y + ((colony.y - s.y) * k) / 100 };
           expect(distance(at.x, at.y, 0, 0)).toBeGreaterThan(world.quasar!.reach);
@@ -50,7 +49,7 @@ describe('the place of the colony', () => {
   });
   it('is nowhere in Warp', () => {
     const { world, colony } = newMatch({ match: 'w', seed: 5, players: [{ name: 'A', human: true }, { name: 'B', human: false }] });
-    expect(world.stations.length).toBeLessThan(3);
+    expect(world.stations.length).toBe(3);
     expect(world.reach).toBeUndefined();
     expect(colony).toBeUndefined();
   });

@@ -144,7 +144,8 @@ try {
   await snap('crew');
   await key('close');
   await key('transfer');
-  await choose(p, 'peer', 1);
+  const shipIndex = await p.evaluate(() => window.watchBelt.view.map.stations.filter(s => !s.colony).length);
+  await choose(p, 'peer', shipIndex);
   await key('direction:receive');
   await key('cargoItem:wafer');
   await enterAmount(p, 'amount', '2');

@@ -1,3 +1,4 @@
+import { buildAllocations } from './build-order';
 import {
   BOT_RANGE,
   CELL,
@@ -44,11 +45,12 @@ import {
   sound,
 } from './hull';
 import { insideOf } from './industry';
+import { Materials } from './materials';
 import { newMeter } from './throughput';
 import { groundOf, lockGap, regroup } from './moves';
 import { notify } from './notices';
 import { blockedAt, blockedCell, blockedRoom, shapeOf } from './physics';
-import { atSite, launchSlow, replaying46, together } from './worksite';
+import { atSite, launchSlow, replaying46, replaying47, together } from './worksite';
 import { spill } from './rocks';
 import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
@@ -327,7 +329,8 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
       seen.add(cell);
     }
   // If the hull would come apart, whatever is planned for the gaps has to go in at the same moment.
-  const fill = pieces(after).length === 1 ? [] : fillers(state, hull, going, moving, seen);
+  const spendable = new Map<Part, Bag>();
+  const fill = pieces(after).length === 1 ? [] : fillers(state, hull, going, moving, seen, spendable);
   if (fill.length && pieces([...after, ...fill]).length !== 1) return false;
   if (!fill.length && pieces(after).length !== 1) return false;
   if ((moving.size || fill.length) && !fitsNow(state, hull,
@@ -356,7 +359,7 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
         need[g] -= n;
         ghost.made[g] += n;
       }
-    pay(state, hull, ghost, need, going);
+    pay(state, hull, ghost, need, going, spendable);
   }
   hull.parts = rest;
   for (const part of moving) {
@@ -376,12 +379,19 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
   return true;
 }
 /** Planned modules for the cells that become free, as far as there are materials for them. */
-function fillers(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, taken: Set<number>): Ghost[] {
+function fillers(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, taken: Set<number>, spendable: Map<Part, Bag>): Ghost[] {
   const empty = new Set([...going, ...moving].flatMap(cellNumbers).filter((c) => !taken.has(c)));
   const claims = claimsFor(state, state.corps[hull.owner]);
   const have = bag();
-  for (const part of sources(hull))
-    if (!going.has(part)) for (let g = 0; g < KINDS; g++) have[g] += freeIn(claims, part, g);
+  // Replacing a connecting room is atomic. The old parts pay first,
+  // then only the surplus in the individual stores that survive the edit.
+  const plan = !replaying47() && buildAllocations(new Materials(state, state.corps[hull.owner], claims));
+  for (const part of sources(hull)) {
+    if (going.has(part)) continue;
+    const free = bag().map((_, g) => plan ? plan.remaining(part, g) : freeIn(claims, part, g));
+    if (plan) spendable.set(part, free);
+    pour(have, free);
+  }
   for (const part of going) {
     pour(have, part.made);
     pour(have, insideOf(part));
@@ -396,12 +406,15 @@ function fillers(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, 
   });
 }
 /** Takes what a planned module still needs out of the storage rooms. */
-function pay(state: State, hull: Hull, ghost: Ghost, need: Bag, except?: Set<Part>) {
+function pay(state: State, hull: Hull, ghost: Ghost, need: Bag, except?: Set<Part>, spendable?: Map<Part, Bag>) {
   for (let g = 0; g < KINDS; g++)
     for (const part of sources(hull)) {
       if (!need[g]) break;
       if (except?.has(part)) continue;
-      const got = takeFrom(part, g, Math.min(need[g], freeIn(claimsFor(state, state.corps[hull.owner]), part, g)));
+      const left = spendable?.get(part);
+      const free = left ? left[g] : freeIn(claimsFor(state, state.corps[hull.owner]), part, g);
+      const got = takeFrom(part, g, Math.min(need[g], free));
+      if (left) left[g] -= got;
       need[g] -= got;
       ghost.made[g] += got;
     }
@@ -473,6 +486,8 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
   if (!hull.ghosts.length) return null;
   const { at } = planOf(hull);
   let free: Bag | null = null;
+  let allocation: ReturnType<typeof buildAllocations>;
+  let materials: Materials | undefined;
   for (const ghost of queueOf(hull)) {
     if (!ghost.lost && !steady) continue;
     const cells = cellNumbers(ghost);
@@ -482,6 +497,21 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
     if (total(need)) {
       // Goods aboard count at once, except for a module that was shot away.
       if (ghost.lost) continue;
+      if (!replaying47()) {
+        const corp = state.corps[hull.owner];
+        materials ??= new Materials(state, corp, claimsFor(state, corp));
+        free ??= freeAboard(hull, materials.claims);
+        if (need.some((n, g) => n > free![g])) continue;
+        allocation ??= buildAllocations(materials);
+        const room = allocation?.stages.get(ghost.id);
+        // An incoming load is not a local unit. Install only when every
+        // outstanding unit is physically aboard and assigned to this room.
+        if (!room || room.status !== 'ready' || !fitsNow(state, hull, hull.parts, [ghost])) continue;
+        for (const { lot, good, n } of room.loads) ghost.made[good] += takeFrom(lot.part!, good, n);
+        if (total(wanting(state, ghost))) return null;
+        finish(state, hull, ghost);
+        return ghost.id;
+      }
       free ??= unheld(state, hull);
       if (need.some((n, g) => n > free![g])) continue;
     }

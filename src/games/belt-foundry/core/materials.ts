@@ -4,7 +4,7 @@ import { atStation, freeAtDepot, reservedFor, type Reserved } from './building';
 import { claimsFor, freeIn, lacks, queued, sources, wanting, type Claims } from './claims';
 import { defOf, hullOf, sound, working } from './hull';
 import { underLimit } from './industry';
-import { together } from './worksite';
+import { replaying47, together } from './worksite';
 import { calm, find, ghostAt, serviceOf, walks } from './moves';
 import { portsOf, replaying44 } from './ports';
 import { inFight } from './staff';
@@ -139,6 +139,14 @@ export function stillFree(state: State, corp: Corp, home: Hull, job: Job) {
   const held = 'station' in from ? claims.depotOut.get(from.station) : 'part' in from ? claims.out.get(from.part) : undefined;
   if (!held) return 0;
   held[g] -= job.n;
+  // The physical claim already replaced its exact source allocation. Recheck
+  // that source and route, without debiting the room against its own job.
+  if (!replaying47() && job.task === 'build') {
+    if (!connected(state, home, from, job)) return 0;
+    if ('station' in from) return Math.max(0, freeAtDepot(state, corp, claims, from.station, g));
+    const source = find(state, from);
+    return source && 'part' in source && source.part ? freeIn(claims, source.part, g) : 0;
+  }
   if ('ghost' in job.to) claims.into.get(job.to.ghost)![g] -= job.n;
   return new Materials(state, corp, claims).available(home, from, job, g);
 }

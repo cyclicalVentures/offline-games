@@ -468,3 +468,17 @@ export function groundOf(hull: Hull) {
   return ground;
 }
 export const restSpot = (part: Part, bot: Bot) => bunkSpot(part, bot.bunk);
+
+/** Rough time to carry something from one spot to another. */
+export function between(state: State, from: Spot, to: Spot): number {
+  const at = find(state, from);
+  if (!at) return FAR;
+  if ('station' in at) return timeTo(state, { on: 'depot', station: at.station }, to);
+  if (!('hull' in at) || !at.part) return 0;
+  // Goods and energy only ever come from rooms and machines, which all have floor.
+  return timeTo(
+    state,
+    { on: 'hull', hull: at.hull.id, path: [[at.part.x + 0.5, at.part.y + 0.5]], start: state.tick },
+    to,
+  );
+}

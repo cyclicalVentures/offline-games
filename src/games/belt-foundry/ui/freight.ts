@@ -8,7 +8,7 @@ import type { Works } from './neutral';
 import { exchangesOf, stationName } from './station';
 
 /** A freighter on its way. Everybody sees it, and nobody can touch it. */
-export type Trip = NonNullable<View['freighters']>[number];
+export type Trip = NonNullable<View['freighters']>[number] & { id?: number };
 export const tripsOf = (v: View) => Object.entries(v.freighters ?? {}).map(([id, trip]) => ({ id: +id, ...trip }));
 /** Goods the player bought, on the way to a station or waiting there. */
 export type Load = NonNullable<View['me']['freight']>[number];
@@ -24,6 +24,23 @@ export const countdown = (until: Tick, tick: number) => clock(Math.max(0, Math.c
 export function placeOf({ from, to, left, due }: Trip, { stations }: View['map'], tick: number) {
   const a = stations[from],
     b = stations[to];
+  if (stations.filter(p => !p.colony).length === 3) {
+    // On an oblique chord the old half ellipse goes through the quasar in
+    // one direction. Follow the short arc, offset for the opposite lane.
+    const first = Math.atan2(a.y, a.x);
+    const arc = Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+    const r0 = Math.hypot(a.x, a.y), r1 = Math.hypot(b.x, b.y);
+    const point = (t: number) => {
+      const angle = first + arc * t;
+      const radius = r0 + (r1 - r0) * t + Math.sign(arc) * 10 * CELL * Math.sin(Math.PI * t);
+      return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+    };
+    const start = (a.radius + 7 * CELL) / (r0 * Math.abs(arc));
+    const end = (b.radius + 7 * CELL) / (r1 * Math.abs(arc));
+    const t = start + (1 - start - end) * Math.max(0, Math.min(1, (tick - left) / Math.max(1, due - left)));
+    const p = point(t - 0.002), q = point(t + 0.002);
+    return { ...point(t), angle: Math.atan2(q.y - p.y, q.x - p.x) };
+  }
   const way = (t: number) => {
     const turn = Math.PI * t,
       side = 0.62 * Math.sin(turn),
@@ -42,7 +59,12 @@ export function placeOf({ from, to, left, due }: Trip, { stations }: View['map']
 
 /** One line for each load: what, how many, where to and how long it still takes. Then that it is ready there. */
 export function onTheWay(v: View, to?: number, trip?: Trip) {
-  const loads = loadsOf(v).filter((l) => (to === undefined || l.to === to) && (!trip || l.due === trip.due));
+  // The existing private freight keys are trip * goods count + good. Two
+  // separate routes can deliver different cargo to this station on one tick.
+  const id = trip?.id;
+  const loads = Object.entries(v.me.freight ?? {})
+    .filter(([key, l]) => (to === undefined || l.to === to) && (!trip || (id !== undefined ? Math.floor(+key / GOODS.length) === id : l.due === trip.due && exchangesOf(v).length === 2)))
+    .map(([, l]) => l).sort((a, b) => a.due - b.due);
   if (!loads.length) return '';
   return `<h3>${trip ? 'Yours on board' : 'On the way'}</h3>${loads
     .map(({ good, qty, to, due, ready }) => {
@@ -59,7 +81,7 @@ export function freighterInfo(v: View, trip: Trip) {
   const loads = left > v.tick;
   return `<div class="row"><b>${stationName(v, from)} to ${stationName(v, to)}</b><b class="gold">${countdown(due, v.tick)}</b></div>
     ${loads ? `<p>It is still loading. It leaves in ${countdown(left, v.tick)}.</p>` : ''}${onTheWay(v, to, trip)}
-    <p>It carries what somebody bought at one depot and wants to fetch at the other.</p>${NOBODY}`;
+    <p>It carries what somebody bought at one depot and wants to fetch at another.</p>${NOBODY}`;
 }
 const away = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Who they are, what they make at the moment and what they need for it, with what buyers pay now. Each good opens its page. */

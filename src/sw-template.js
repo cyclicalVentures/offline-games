@@ -10,6 +10,8 @@ const UPDATE_PAGE = __UPDATE_PAGE__;
 const SCOPE = self.registration.scope;
 const PREFIX = 'last-light:' + SCOPE + ':';
 const CACHE = PREFIX + VERSION;
+const partialName = CACHE + '-parts';
+const pausedURL = new URL('.offline-paused', SCOPE).href;
 const marker = new URL('.offline-complete', SCOPE).href;
 const index = new URL('index.html', SCOPE).href;
 const updateURL = new URL('update.html', SCOPE);
@@ -17,7 +19,9 @@ const releaseURL = new URL('version.json', SCOPE);
 let previous;
 let readyCache;
 let peerRelease;
-let running;
+let running, transfer;
+const totalBytes = PLAN.reduce((sum, file) => sum + file.size, 0);
+let savedBytes = 0;
 let status = { phase: 'available', done: 0, total: PLAN.length };
 
 async function installedCaches() {
@@ -36,27 +40,60 @@ async function installedCaches() {
 }
 function lastComplete() {
   if (readyCache) return Promise.resolve(readyCache);
-  return previous ??= installedCaches().then(found => {
+  return previous ??= installedCaches().then(async found => {
     const newest = found[0];
     // A stale online worker must never replace a newer complete cache.
     peerRelease = newest?.version && newest.version !== VERSION &&
       (newest.built >= BUILT || compareVersion(newest.version, VERSION) >= 0) ? newest : undefined;
     const name = peerRelease?.name ?? (found.some(c => c.name === CACHE) ? CACHE : found[0]?.name);
-    fallbackAvailable = Boolean(name && name !== CACHE);
+    fallbackAvailable = Boolean(name && name !== CACHE && !peerRelease);
+    previousVersion = fallbackAvailable ? newest.version : undefined;
     if (name === CACHE || peerRelease) readyCache = name;
+    else if (fallbackAvailable) {
+      // A stopped worker must remember an explicit cancellation. This hint
+      // lives with the partial files and is never an installation marker.
+      const saved = await caches.match(pausedURL, {cacheName:partialName})
+        .then(response => response?.json()).catch(() => undefined);
+      if (Number.isSafeInteger(saved?.done) && saved.done >= 0 && saved.done <= PLAN.length &&
+          Number.isSafeInteger(saved.savedBytes) && saved.savedBytes >= 0 && saved.savedBytes <= totalBytes) {
+        savedBytes = saved.savedBytes;
+        status = {phase:'paused', done:saved.done, total:PLAN.length};
+      }
+    }
     return name;
   });
 }
-let fallbackAvailable = false;
-const summary = () => ({fallback:fallbackAvailable, type:'last-light-update', version:VERSION, ...status, ...(peerRelease ? {version:peerRelease.version,peer:true,phase:'ready'} : {})});
+let fallbackAvailable = false, previousVersion;
+const summary = () => ({
+  type:'last-light-update', version:VERSION, protocol:2, fallback:fallbackAvailable, previousVersion,
+  ...status, savedBytes, totalBytes,
+  ...(peerRelease ? {version:peerRelease.version,peer:true,phase:'ready'} : {})
+});
 async function windows() {
   return (await self.clients.matchAll({type:'window',includeUncontrolled:true}))
     .filter(client => client.url.startsWith(SCOPE));
 }
+// Older inline pages have Retry, but no Continue or pause protocol.
+const legacyPages = new Set(), toldPaused = new Set();
+function notify(client) {
+  const data = summary();
+  if (data.phase === 'paused' && legacyPages.has(client.id)) {
+    data.phase = 'failed';
+    data.file = 'the update (paused)';
+  }
+  client.postMessage(data);
+}
 async function report(phase, done, file = '') {
   status = {phase, done, total:PLAN.length, file};
   const clients = await windows();
-  for (const client of clients) client.postMessage(summary());
+  for (const client of clients) notify(client);
+}
+async function paused(done) {
+  try {
+    const partial = await caches.open(partialName);
+    await partial.put(pausedURL, new Response(JSON.stringify({done, savedBytes})));
+  } catch { /* Even at the storage limit, let the user play the complete copy. */ }
+  await report('paused',done);
 }
 const packagePath = (path) => path.startsWith('packages/');
 function responseFor(file, bytes) {
@@ -66,11 +103,14 @@ function responseFor(file, bytes) {
   return new Response(bytes, {headers:{'Content-Type':mime[file.path.split('.').pop()] || 'application/octet-stream',
     'X-Content-Type-Options':'nosniff'}});
 }
-async function fetchBytes(file, range) {
+async function fetchBytes(file, signal, range) {
+  if (signal.aborted) throw signal.reason;
   const url = new URL(file.source || file.path, SCOPE);
   if (!file.source) url.searchParams.set('build', VERSION);
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 30000);
+  const stop = () => abort.abort();
+  signal.addEventListener('abort', stop);
+  const timer = setTimeout(stop, 30000);
   try {
     const response = await fetch(url, {
       cache:'no-store', signal:abort.signal, redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
@@ -85,9 +125,12 @@ async function fetchBytes(file, range) {
     const expected = range ?? file;
     if (bytes.length !== expected.size || await hashBytes(bytes) !== expected.hash) throw Error(file.path);
     return bytes;
-  } finally {clearTimeout(timer);}
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
 }
-async function saveFile(cache, file, inventory, partial, once, fresh) {
+async function saveFile(cache, file, inventory, partial, once, fresh, signal) {
   const key = new URL(file.path,SCOPE).href;
   const staged = await cache.match(key);
   if (staged && await hashBytes(await staged.arrayBuffer()) === file.hash) return;
@@ -97,13 +140,13 @@ async function saveFile(cache, file, inventory, partial, once, fresh) {
     // cheaper than a range request per part. Edits use only missing ranges.
     if (fresh || !file.parts.some(([,hash]) => inventory.parts.has(hash) || inventory.files.has(hash))) {
       bytes = await once(file.hash,async ()=>{
-        const data = await fetchBytes(file);
+        const data = await fetchBytes(file,signal);
         await inventory.add(data);
         return data;
       });
     } else {
       bytes = await assemble(file, file.parts, inventory, (start,size,hash) => once(hash,async ()=>{
-        const data = await fetchBytes(file,{start,size,hash});
+        const data = await fetchBytes(file,signal,{start,size,hash});
         await partial.put(new URL('.parts/'+hash,SCOPE), new Response(data));
         return data;
       }));
@@ -113,7 +156,7 @@ async function saveFile(cache, file, inventory, partial, once, fresh) {
       !new TextDecoder().decode(bytes).includes('name="last-light-build" content="' + VERSION + '"')) throw Error(file.path);
   await cache.put(key,responseFor(file,bytes));
 }
-async function download() {
+async function download(signal) {
   await lastComplete();
   if (peerRelease) { await report('ready', PLAN.length); return; }
   const cache = await caches.open(CACHE);
@@ -123,9 +166,11 @@ async function download() {
     return;
   }
   let next = 0, done = 0, failed = '';
+  savedBytes = 0;
   await report('downloading', 0);
-  const partialName = CACHE+'-parts';
   const partial = await caches.open(partialName);
+  await partial.delete(pausedURL);
+  toldPaused.clear();
   const prior = (await installedCaches()).map(c=>c.name);
   const extra = (await caches.keys()).filter(name=>name.startsWith('installed-web-app:') ||
     (name.startsWith(PREFIX) && ![CACHE,partialName].includes(name) && !prior.includes(name)));
@@ -138,16 +183,23 @@ async function download() {
     return pending.get(hash);
   }
   await Promise.all(Array.from({length:4}, async () => {
-    while (!failed && next < PLAN.length) {
+    while (!failed && !signal.aborted && next < PLAN.length) {
       const file = PLAN[next++];
       try {
-        await saveFile(cache, file, inventory, partial, once, fresh);
+        await saveFile(cache, file, inventory, partial, once, fresh, signal);
+        // Include verified files reused from the previous install, never
+        // count unverified network bytes or partially assembled files.
+        savedBytes += file.size;
         await report('downloading', ++done);
       } catch {
         failed ||= file.source ? 'Catan Web' : file.path;
       }
     }
   }));
+  if (signal.aborted) {
+    await paused(done);
+    return;
+  }
   if (failed) {
     await report('failed', done, failed.replace(/^\.\//, ''));
     return;
@@ -164,26 +216,56 @@ async function download() {
   await Promise.all(older.filter(c => c !== lastModern).map(c => caches.delete(c.name))).catch(() => {});
 }
 function prepare() {
-  return running ??= download().catch(() => report('failed', status.done, 'offline storage'))
-    .finally(() => { running = undefined; });
+  if (running) return running;
+  transfer = new AbortController();
+  return running = download(transfer.signal).catch(() => report('failed', status.done, 'offline storage'))
+    .finally(() => { running = transfer = undefined; });
+}
+
+// A stored plain sw.js registration can outlive the legacy app by years.
+// Probe each live client, never treating an unresponsive tab as legacy on
+// its own. The older inline shells also identify themselves on controllerchange.
+const probes = new Map();
+function hasUpdater(client) {
+  return new Promise(resolve => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = supported => {
+      probes.delete(client.id);
+      clearTimeout(timer);
+      port1.close();
+      resolve(supported);
+    };
+    const timer = setTimeout(() => finish(false), 900);
+    probes.set(client.id, () => finish(true));
+    port1.onmessage = event => {
+      if (event.data?.type === 'last-light-inline') finish(true);
+    };
+    try { client.postMessage({type:'last-light-capabilities'}, [port2]); }
+    catch { finish(true); } // The window went away during activation.
+  });
 }
 self.addEventListener('install', event => { event.waitUntil(self.skipWaiting()); });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    await lastComplete();
+    const prior = await lastComplete();
     await self.clients.claim();
-    if (!new URL(self.location.href).searchParams.has('build')) {
-      // These pages cannot display update messages. Open the embedded progress screen
-      // as soon as this tiny worker arrives, even if downloading the game later fails.
-      for (const client of await windows()) {
-        const old = new URL(client.url);
-        const url = new URL(updateURL);
-        if (old.searchParams.has('radio')) url.searchParams.set('view','audio');
-        if (old.pathname.endsWith('/docs/map-study.html')) url.searchParams.set('view','map');
-        // The navigation fetch runs after activation. Awaiting it here can block activation itself.
-        void client.navigate(url.href).catch(() => {});
-      }
-    }
+    // Versioned registrations explicitly use the in-page updater.
+    if (new URL(self.location.href).searchParams.has('build')) return;
+    await Promise.all((await windows()).map(async client => {
+      const old = new URL(client.url);
+      if (old.pathname === updateURL.pathname || client.frameType === 'nested') return;
+      if (await hasUpdater(client)) return;
+      // Only the pre-updater Sonar shell needs an unsolicited navigation.
+      // Do not move a hidden, replaced or newly navigated document.
+      if (!prior?.startsWith('sonar-link-')) return;
+      const live = await self.clients.get(client.id);
+      if (!live || live.url !== client.url || live.visibilityState === 'hidden') return;
+      const url = new URL(updateURL);
+      if (old.searchParams.has('radio')) url.searchParams.set('view','audio');
+      if (old.pathname.endsWith('/docs/map-study.html')) url.searchParams.set('view','map');
+      // Its fetch depends on activation finishing.
+      void live.navigate(url.href).catch(() => {});
+    }));
   })());
 });
 const assetPath = path => typeof path === 'string' && /^([\w-]+\/)*[\w-]+[\w.-]*$/.test(path) &&
@@ -270,16 +352,42 @@ self.addEventListener('message', event => {
     })().catch(error => event.ports[0]?.postMessage({error:error.message || 'Could not save the update.'})));
     return;
   }
-  if (event.data?.type !== 'last-light-status' && event.data?.type !== 'last-light-prepare') return;
   if (!event.source?.url?.startsWith(SCOPE)) return;
-  if (event.data.type === 'last-light-prepare') {
-    event.waitUntil(prepare());
-  } else {
+  const msg = event.data;
+  if (msg?.type === 'last-light-pause' && msg.version === VERSION) {
     event.waitUntil((async () => {
-      if (await lastComplete() === CACHE) status = {phase:'ready',done:PLAN.length,total:PLAN.length};
-      event.source.postMessage(summary());
+      await lastComplete();
+      if (fallbackAvailable && !peerRelease && status.phase !== 'ready') {
+        transfer?.abort();
+        await running;
+        if (status.phase !== 'ready' && status.phase !== 'paused') await paused(status.done);
+      }
+      event.ports[0]?.postMessage(summary());
     })());
+    return;
   }
+  if (msg?.type !== 'last-light-status' && msg?.type !== 'last-light-prepare') return;
+  probes.get(event.source.id)?.();
+  const client = event.source;
+  if (msg.protocol !== 2) legacyPages.add(client.id);
+  event.waitUntil((async () => {
+    const name = await lastComplete();
+    if (msg.type === 'last-light-prepare') {
+      if (status.phase === 'paused' && !msg.resume) {
+        // .21/.22 auto-prepare on boot. Suppress that attempt when the user
+        // picked Play offline. Their next check (Retry) can resume the job.
+        if (msg.protocol === 2 || !toldPaused.has(client.id)) {
+          toldPaused.add(client.id);
+          notify(client);
+          return;
+        }
+      }
+      await prepare();
+    } else {
+      if (name === CACHE) status = {phase:'ready',done:PLAN.length,total:PLAN.length};
+      notify(client);
+    }
+  })());
 });
 function recovery() {
   const html = UPDATE_PAGE
@@ -306,9 +414,12 @@ self.addEventListener('fetch', event => {
   }
   event.respondWith((async () => {
     const name = await lastComplete();
-    if (req.mode === 'navigate' && name !== CACHE && !peerRelease && !(name && (url.searchParams.has('installed') || self.navigator.onLine === false))) {
-      // Never boot an index whose scripts are only partly installed.
-      return recovery();
+    if (req.mode === 'navigate') {
+      // lastComplete selects only committed caches. Keep serving a prior
+      // launcher (including .21/.22) across reloads while a new cache fills.
+      if (!name) return recovery();
+      if (name.startsWith('sonar-link-') && !url.searchParams.has('installed') && self.navigator.onLine !== false)
+        return recovery();
     }
     if (name) {
       const cache = await caches.open(name);

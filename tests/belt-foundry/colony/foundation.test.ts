@@ -34,7 +34,7 @@ describe('two games', () => {
     const state = newMatch({ match: 'w', seed: 3, players });
     expect(state.mode).toBe('warp');
     expect(state.colony).toBeUndefined();
-    expect(state.world.stations).toHaveLength(2);
+    expect(state.world.stations).toHaveLength(3);
     expect(state.world.reach).toBeUndefined();
     expect(state.accounts.some((a) => a.kind === 'colony')).toBe(false);
     for (const good of ['water', 'food', 'cultures', 'lattice'] as const) {
@@ -73,7 +73,7 @@ describe('two games', () => {
     expect(strangersIn('colony', [{ type: 'corridor' }, { type: 'storage' }, { type: 'storage' }])).toEqual(['storage']);
     const state = colonyMatch();
     const [hull] = state.hulls;
-    const modules = [...hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot })), { id: null, type: 'corridor' as const, x: -5, y: 3, rot: 0 as const }, { id: null, type: 'storage' as const, x: -4, y: 3, rot: 0 as const }];
+    const modules = [...hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot })), { id: null, type: 'storage' as const, x: -3, y: -4, rot: 0 as const }];
     expect(perform(state, 0, { type: 'refit', ship: hull.id, modules })).toMatchObject({ ok: false, code: 'badLayout', layout: 'oldRoom' });
   });
 });
@@ -105,13 +105,13 @@ describe('the catalogue of a colony match', () => {
 });
 
 describe('a colony match', () => {
-  it('has a colony as far from one exchange as from the other', () => {
+  it('has a colony outside all three exchanges', () => {
     for (const seats of [1, 2, 3, 4]) {
       const { world } = colonyMatch({ seats });
-      expect(exchanges(world)).toBe(2);
-      const [a, b, colony] = world.stations;
+      expect(exchanges(world)).toBe(3);
+      const [a, b, c, colony] = world.stations;
       expect(colony.colony).toBe(true);
-      expect(Math.abs(distance(a.x, a.y, colony.x, colony.y) - distance(b.x, b.y, colony.x, colony.y))).toBeLessThan(10);
+      for (const site of [a, b, c]) expect(distance(site.x, site.y, colony.x, colony.y)).toBeGreaterThan(world.radius);
       expect(distance(0, 0, colony.x, colony.y)).toBeLessThan(world.reach!);
     }
   });

@@ -98,6 +98,22 @@ for (const engine of [webkit, chromium]) {
     await context.setOffline(true);
     await page.reload();
     await page.getByTestId('fleet-version').waitFor(wait);
+    // Two tabs can share an old registration. A tab with the inline
+    // protocol must not follow its pre-updater sibling into recovery.
+    const checkProbe = !before && !process.argv.includes('--via-link') &&
+      fixture.files.get('sw.js')?.includes('last-light-capabilities');
+    const sibling = checkProbe ? await context.newPage() : undefined;
+    if (sibling) {
+      await sibling.goto(url+'?inline=1');
+      await sibling.evaluate(() => {
+        navigator.serviceWorker.addEventListener('message', e => {
+          if (e.data?.type !== 'last-light-capabilities') return;
+          document.body.dataset.probed = 'yes';
+          e.ports[0].postMessage({type:'last-light-inline'});
+        });
+      });
+      await page.bringToFront();
+    }
     stage='current';
     // Going online itself launches an update check. Publish the fixture first
     // so its version file and worker both come from the intended release.
@@ -106,9 +122,14 @@ for (const engine of [webkit, chromium]) {
     else await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     const status = (s:string)=>page.locator('app-update[data-phase="'+s+'"]').first();
     assert.match(await status('downloading').innerText(wait),/\d+ of \d+ files/);
+    if (sibling) {
+      await sibling.locator('body[data-probed=yes]').waitFor(wait);
+      assert.equal(sibling.url(),url+'?inline=1');
+      await sibling.close();
+    }
     releaseFailure();
     await status('failed').waitFor(wait);
-    assert.match(await status('failed').innerText(),/update\.html/);
+    assert.match(await status('failed').innerText(),/update\.html|Couldn’t save a game file/);
     // A failed install must leave a usable offline copy and the downloaded
     // files. A second tab can resume the download while the first stays open.
     const mainRequests=requests.get('index.html')!;

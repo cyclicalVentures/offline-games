@@ -121,10 +121,11 @@ describe.each(['warp', 'colony'] as const)('%s liquidation', (mode) => {
     check();
   });
 
-  it('uses one sweep for both depots and matches real multi-tier partial proceeds in cents', () => {
+  it('uses one sweep for all three depots and matches real multi-tier partial proceeds in cents', () => {
     const { state, view, order, estimate, check } = setup(mode);
     endow(state, 0, 'steel', 3);
-    endow(state, 0, 'steel', 5, 1);
+    endow(state, 0, 'steel', 3, 1);
+    endow(state, 0, 'steel', 2, 2);
     order(1, 'buy', 2, 501, 1);
     order(2, 'buy', 4, 477);
     order(1, 'buy', 1, 375);
@@ -136,14 +137,15 @@ describe.each(['warp', 'colony'] as const)('%s liquidation', (mode) => {
     expect(steel).toMatchObject({ owned: 88, ready: 8, near: 0, away: 80, free: 88 });
     expect(steel.now).toMatchObject({ filled: 7, cash: 3285, left: 1 });
     expect(steel.all).toMatchObject({ filled: 7, cash: 3285, left: 81 });
-    expect([stats.immediate, stats.proceeds, stats.cash + stats.proceeds]).toEqual([3285, 3447, 63447]);
+    expect([stats.immediate, stats.proceeds, stats.cash + stats.proceeds]).toEqual([3285, 3447, 103447]);
     const html = inventory(v, 'steel', { craft: 1, opened: false, map: true });
-    expect(html).toContain('≈ 634.47 cr');
+    expect(html).toContain('≈ 1,034.47 cr');
     expect(html).toContain('81 unfilled');
     expect(html).toContain('7/8 · 32.85 cr');
     expect(hashOf(state)).toBe(before);
     order(0, 'sell', 3, null);
-    order(0, 'sell', 5, null, 1);
+    order(0, 'sell', 3, null, 1);
+    order(0, 'sell', 2, null, 2);
     expect(state.accounts[0].cash - stats.cash).toBe(stats.immediate);
     expect(estimate().rows.get('steel')!.all.cash).toBe(0);
     check();
@@ -208,7 +210,7 @@ describe.each(['warp', 'colony'] as const)('%s liquidation', (mode) => {
     order(1, 'buy', 10, 345);
     expect(estimate().rows.get('steel')!).toMatchObject({ owned: 85, free: 83, ready: 3, fits: 0, away: 80 });
     park(state, ship, 0);
-    expect(estimate().rows.get('steel')!).toMatchObject({ near: 80, fits: 3, now: { cash: 1035 }, delivered: { cash: 2070 } });
+    expect(estimate().rows.get('steel')!).toMatchObject({ near: 68, away: 12, fits: 3, now: { cash: 1035 }, delivered: { cash: 2070 } });
     const m = new Exchange(), v = view();
     const steel = m.item(instruments(v));
     m.open(steel, 'ticket', false, 8);

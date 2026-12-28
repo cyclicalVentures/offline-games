@@ -92,7 +92,7 @@ export function watchSettlers(state: State) {
           };
         }),
         /** People who wait at each exchange at the end, and how many ever came. */
-        waiting: people.groups.map((_, i) => people.list.filter((p) => p.at.on === 'exchange' && p.at.station === i).length),
+        waiting: state.world.stations.slice(0, state.colony!.station).map((_, i) => people.list.filter((p) => p.at.on === 'exchange' && p.at.station === i).length),
         came: people.next - 1,
         thoughts,
         full: FULL,

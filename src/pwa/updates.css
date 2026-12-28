@@ -2,15 +2,52 @@ app-update { display: flex; align-items: center; justify-content: space-between;
 app-update .pwa-detail { flex:1; min-width:0; }
 app-update [role=status] { display:block; font: 500 13px/1.25 system-ui,sans-serif; overflow-wrap: anywhere; }
 app-update progress { display:block; width:100%; height:4px; margin-top:5px; accent-color:#ecb969; }
-app-update progress[hidden] { display:none; }
+app-update [hidden], .ll-pair[data-peer-update] [hidden] { display:none !important; }
+app-update .pwa-detail .pwa-count { display:block; margin-top:5px; font:500 12px/1.3 system-ui,sans-serif; color:inherit; font-variant-numeric:tabular-nums; }
 app-update button { flex:none; min-height:38px; padding:3px 8px; border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; font:600 13px/1.1 system-ui,sans-serif; cursor:pointer; }
 app-update button:disabled { opacity:.7; cursor:default; }
 app-update button:focus-visible { outline:3px solid #eeac58; outline-offset:2px; }
 .fl-cover-bill app-update { border-top:1px solid #6e8275; margin-top:2px; padding-top:4px; color:#fff1cf; }
 .fl-sheet app-update { margin-block:8px; }
-body[data-update-page] app-update { display:grid; gap:1rem; }
-body[data-update-page] app-update [role=status] { font-size:16px; }
-body[data-update-page] app-update button { justify-self:start; min-height:44px; background:#f3c477; color:#193b3c; padding:8px 16px; }
+/* The worker inlines this sheet even when the rest of the library is unavailable. */
+body[data-update-page] {
+  color-scheme:dark; margin:0; display:grid; place-items:center; box-sizing:border-box;
+  min-height:100vh; min-height:100svh;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  background:radial-gradient(ellipse at top,#14354b,transparent 70%),#071a26;
+  color:#f4f8fb; font:500 15px/1.35 system-ui,sans-serif;
+}
+[data-update-page] main {
+  box-sizing:border-box; width:min(100%,430px); padding:20px 18px; background:#0d2230;
+  border:1px solid #ffcd51; border-radius:14px; box-shadow:0 16px 64px #020b1470;
+}
+[data-update-page] h1 { margin:0; font:700 20px/1.15 system-ui,sans-serif; color:#ffcd51; }
+:is([data-update-page],.ll-pair[data-peer-update]) .peer-version {
+  margin:6px 0 12px; padding-bottom:10px; border-bottom:1px solid #365476;
+  overflow-wrap:anywhere; font-size:14px; color:#c2d5e9;
+}
+:is([data-update-page],.ll-pair[data-peer-update]) app-update { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+:is([data-update-page],.ll-pair[data-peer-update]) app-update [role=status] { font-size:15px; }
+:is([data-update-page],.ll-pair[data-peer-update]) progress {
+  appearance:none; -webkit-appearance:none; width:100%; height:8px; margin-top:10px;
+  border:0; border-radius:5px; overflow:hidden; background:#284559;
+}
+:is([data-update-page],.ll-pair[data-peer-update]) progress::-webkit-progress-bar { background:transparent; }
+:is([data-update-page],.ll-pair[data-peer-update]) progress::-webkit-progress-value { background:#66f4c0; }
+:is([data-update-page],.ll-pair[data-peer-update]) progress::-moz-progress-bar { background:#66f4c0; }
+:is([data-update-page],.ll-pair[data-peer-update]) :is(.peer-version,[role=status]) { text-wrap:balance; }
+:is([data-update-page],.ll-pair[data-peer-update]) app-update .pwa-count { color:#c2d5e9; font-size:13px; }
+:is([data-update-page],.ll-pair[data-peer-update]) app-update[data-phase=failed] [role=status] { color:#ffd19c; }
+[data-update-page] button {
+  width:100%; min-height:44px; padding:8px 14px; border:1px solid #365476;
+  border-radius:9px; font:650 15px/1.2 system-ui,sans-serif; background:#66f4c0; color:#08241c;
+  touch-action:manipulation; cursor:pointer;
+}
+[data-update-page] [data-play-offline] { margin-top:8px; }
+[data-update-page] [data-play-offline], [data-update-page] app-update[data-phase=downloading] button,
+.ll-pair[data-peer-update] app-update[data-phase=downloading] button { color:#f4f8fb; background:#1d3950; }
+[data-update-page] button:focus-visible { outline:3px solid #71e3ff; outline-offset:2px; }
+[data-update-page] .update-note { color:#c2d5e9; margin:14px 0 0; font-size:14px; }
 @media(max-height:670px) and (orientation:portrait) {
   .fl-cover-bill app-update { margin:0; padding-top:2px; }
   .fl-cover-bill app-update button {min-height:32px}

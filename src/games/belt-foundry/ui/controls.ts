@@ -1,5 +1,5 @@
 import { visibleName } from './identity';
-import { depotAt, stationName, stationNear } from './station';
+import { depotAt, exchangesOf, stationName, stationNear } from './station';
 import {
   BOT_RANGE,
   GOOD_INFO,
@@ -266,7 +266,9 @@ export class Haul {
       'peer',
       'Transfer with',
       [
-        { value: 'depot', label: stationName(v, at), icon: icon('depot'), note: range(ship.near.station === at) },
+        ...exchangesOf(v).map((_, i) => ({
+          value: 'depot:' + i, label: stationName(v, i), icon: icon('depot'), note: range(ship.near.station === i),
+        })),
         ...owned(v)
           .filter((o) => o.id !== id)
           .map((o) => ({
@@ -276,7 +278,7 @@ export class Haul {
             note: range(ship.near.ships.includes(o.id)),
           })),
       ],
-      String(other),
+      other === 'depot' ? 'depot:' + at : String(other),
     );
     if (!b) return controls + '<p>Pick a destination.</p>';
     const max = this.maximum(v, id);

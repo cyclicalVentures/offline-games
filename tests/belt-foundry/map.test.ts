@@ -69,13 +69,16 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
     }
   });
 
-  it('has two stations opposite each other, and nobody has to go through the middle to get to one', () => {
+  it('has three stations spaced a third of a turn apart, and nobody has to go through the middle to get to one', () => {
     for (const { world } of matches) {
       const { stations, zones } = world;
-      expect(stations).toHaveLength(2);
-      expect(apart(stations[0], stations[1])).toBeCloseTo((2 * MAP.stations!.ring) / CELL, 0);
-      expect(apart({ x: stations[0].x + stations[1].x, y: stations[0].y + stations[1].y }, MIDDLE)).toBeLessThan(0.01);
-      expect(MAP.stations!.ring - MAP.stations!.safe).toBeGreaterThan(MAP.middle!.reach + 50 * CELL);
+      expect(stations).toHaveLength(3);
+      for (const [i, a] of stations.entries()) {
+        const b = stations[(i + 1) % 3];
+        const gap = (360 + (Math.atan2(b.y, b.x) - Math.atan2(a.y, a.x)) * 180 / Math.PI) % 360;
+        expect(gap).toBeCloseTo(120, 1);
+        expect(apart(a, MIDDLE) - a.safe / CELL).toBeGreaterThan(MAP.quasar!.reach / CELL);
+      }
       for (const zone of zones) {
         const [near] = [...stations].sort((a, b) => apart(zone, a) - apart(zone, b));
         // Straight from the start to its nearest station, nothing comes near the bolts.
@@ -87,25 +90,17 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
     }
   });
 
-  it('has a station as near to one start as to the next, as far as two of them allow', () => {
-    // From the least to the most, in cells, by the number of companies.
-    const ways = [[], [468, 468], [604, 604], [270, 468], [398, 398], [270, 524], [270, 468], [270, 547], [308, 503]];
+  it('bounds the longest opening trip and the difference between companies', () => {
+    // Four and eight equidistant starts cannot all face the vertices of a triangle.
+    const spread = [0, 0, 10, 20, 95, 125, 20, 145, 165][seats];
     for (const { world } of matches) {
       const near = world.zones.map((zone) => Math.min(...world.stations.map((s) => apart(zone, s))));
-      expect([Math.min(...near), Math.max(...near)].map(Math.round)).toEqual(ways[seats]);
-      // Turned any other way, it would be more uneven, or for one or two companies no better.
-      const uneven = (turn: number) => {
-        const [first] = world.zones;
-        const base = Math.atan2(first.y, first.x) + turn;
-        const spots = [0, Math.PI].map((side) => ({ x: Math.cos(base + side) * MAP.stations!.ring, y: Math.sin(base + side) * MAP.stations!.ring }));
-        const far = world.zones.map((zone) => Math.min(...spots.map((s) => apart(zone, s))));
-        return Math.max(...far) - Math.min(...far);
-      };
-      for (let k = 0; k < 90; k++) expect(uneven((k * Math.PI) / 90)).toBeGreaterThan(Math.max(...near) - Math.min(...near) - 0.1);
+      expect(Math.max(...near)).toBeLessThan(460);
+      expect(Math.max(...near) - Math.min(...near)).toBeLessThanOrEqual(spread);
     }
   });
 
-  it('has the same with the traders as with a single station, half of it at each', () => {
+  it('has the same with the traders as with a single station, split evenly across three', () => {
     const one = newMatch(setup(20001, people, rivals), ONE_STATION);
     const contracts = (s: State) => s.contracts.map(({ good, qty, price, announced, opens, closes }) => [good, qty, price, announced, opens, closes]);
     expect(one.contracts.length).toBeGreaterThan(0);
@@ -115,9 +110,9 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
     now.forEach((account, i) => {
       expect(account.cash).toBe(then[i].cash);
       GOODS.forEach((_, k) => {
-        const [here, there] = account.stock.map((stock) => stock[k]);
-        expect(here + there).toBe(then[i].stock[0][k]);
-        expect(Math.abs(here - there)).toBeLessThanOrEqual(1);
+        const each = account.stock.map((stock) => stock[k]);
+        expect(each.reduce((a, b) => a + b, 0)).toBe(then[i].stock[0][k]);
+        expect(Math.max(...each) - Math.min(...each)).toBeLessThanOrEqual(1);
       });
     });
     expect(contracts(matches[0])).toEqual(contracts(one));

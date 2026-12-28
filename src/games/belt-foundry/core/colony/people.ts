@@ -1,4 +1,4 @@
-import { DAY, FULL, LIFE, NEEDS, POINT, RECRUITS, fareOf, ticks, type PersonNeed } from '../../shared';
+import { DAY, FULL, LIFE, NEEDS, POINT, RECRUITS, arrivalsPerExchange, fareOf, ticks, type PersonNeed } from '../../shared';
 import { stationBy } from '../claims';
 import { hullOf, partOf, planOf } from '../hull';
 import { BOT_RANGE } from '../../shared';
@@ -22,7 +22,8 @@ import type { Arrival, ColonyState, News, People, Person } from './state';
 export const newPeople = (state: Pick<State, 'corps' | 'streams'>, exchanges: number): People => ({
   next: 1,
   list: [],
-  groups: Array.from({ length: exchanges }, () => nextGroup(state)),
+  groups: Array.from({ length: Math.min(RECRUITS.streams, exchanges) }, () => nextGroup(state)),
+  ...(exchanges > RECRUITS.streams && { nextExchange: state.streams.people % exchanges }),
   tallies: state.corps.map(() => ({ boarded: 0, delivered: 0, dead: 0, rescued: 0, fares: 0, health: 0, happiness: 0 })),
   quarrels: {},
   news: {},
@@ -98,13 +99,18 @@ function add<T>(map: Map<number, T[]>, key: number, item: T) {
 
 /** New people come to the exchanges in groups. With too many waiting there, the next group waits until some have left. */
 function recruit(state: State, people: People) {
-  people.groups.forEach((tick, station) => {
+  // Keep the same two group clocks and aggregate waiting room. A group
+  // originates at just one exchange. Never move anyone already waiting.
+  const count = state.colony!.station;
+  people.groups.forEach((tick, line) => {
     if (state.tick < tick) return;
-    people.groups[station] = state.tick + nextGroup(state);
+    const station = people.nextExchange ?? line;
+    if (people.nextExchange !== undefined) people.nextExchange = (station + 1) % count;
+    people.groups[line] = state.tick + nextGroup(state);
     let waiting = 0;
     for (const { at } of people.list) if (at.on === 'exchange' && at.station === station) waiting++;
     const [least, most] = RECRUITS.size;
-    const n = Math.min(least + below(state.streams, 'people', most - least + 1), RECRUITS.most - waiting);
+    const n = Math.min(least + below(state.streams, 'people', most - least + 1), Math.floor(RECRUITS.most * arrivalsPerExchange(count)) - waiting);
     for (let i = 0; i < n; i++) people.list.push(newPerson(state, people.next++, station));
   });
 }

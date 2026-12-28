@@ -60,6 +60,8 @@ try {
     await key('good:' + g);
     await key('side:buy');
     await enterAmount(p, 'qty', '2');
+    await key('fetch:0');
+    await choose(p, 'buyTo', 'depot');
     await key('submit');
     await p.waitForFunction((g) => window.watchBelt.view.me.depot.stations[0].stock[g] === 2, g, { timeout: 90000 });
     await key('market:book');
@@ -168,7 +170,7 @@ try {
     await key('exchange:control');
     assert.equal(await title(), GOOD_INFO.control.name);
     const book = await p.evaluate(() => window.watchBelt.view.market.control);
-    // Of both depots together.
+    // Shared depth at all depots.
     const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
     assert.match(await text('.book-title + .depth'), new RegExp(`Bids ${total(book.depth.bids)} units.*Asks ${total(book.depth.asks)} units`));
     await look('book', 'side:buy');
@@ -206,6 +208,8 @@ try {
     await key('exchange:iron');
     await key('side:buy');
     await enterAmount(p, 'qty', '2');
+    await key('fetch:0');
+    await choose(p, 'buyTo', 'depot');
     await key('submit');
     await p.waitForFunction((n) => (window.watchBelt.view.me.depot.stations[0].stock.iron ?? 0) === n, (before.depot.stations[0].stock.iron ?? 0) + 2, { timeout: 90000 });
     await key('floor:inventory');

@@ -22,7 +22,8 @@ export function shareUpdate() {
   d.setAttribute('aria-labelledby', 'll-update-title');
   d.innerHTML = `<div class="dialog-heading"><h2 id="ll-update-title">Offline Games updates</h2><button data-close>Close</button></div>
     <p class="peer-version">This phone · <strong data-build></strong></p>
-    <div class="update-options"><section><div data-online></div>
+    <div class="update-options"><section><div data-online><strong>Internet</strong>
+    <button type="button" data-play-offline hidden>Play offline</button></div>
     <p class="peer-scope" data-automatic role="status"></p></section>
     <section><strong>Share manually</strong>
     <fieldset aria-label="Transfer method">
@@ -42,7 +43,7 @@ export function shareUpdate() {
   const slot = document.createComment('update status');
   const updater = document.querySelector<HTMLElement>('app-update') ?? document.createElement('app-update');
   updater.replaceWith(slot);
-  el('[data-online]').append(updater);
+  el('[data-play-offline]').before(updater);
   document.body.append(d);
   d.showModal();
   let medium: 'wifi' | 'sound' = 'wifi',
@@ -109,7 +110,7 @@ export function shareUpdate() {
       show({ text: 'Finishing the current transfer. Try again when it completes.' });
       return;
     }
-    updater.hidden = true;
+    el('[data-online]').hidden = true;
     el('[data-automatic]').hidden = true;
     const abort = (active = new AbortController());
     let cleanup: () => void | Promise<void> = () => {};
@@ -175,7 +176,7 @@ export function shareUpdate() {
       active = undefined;
       const ready = !el('[data-restart]').hidden;
       updates.pauseForManual(false);
-      updater.hidden = ready;
+      el('[data-online]').hidden = ready;
       el('[data-automatic]').hidden = ready;
       d.querySelector('fieldset')!.disabled = ready;
       el('[data-controls]').hidden = ready;

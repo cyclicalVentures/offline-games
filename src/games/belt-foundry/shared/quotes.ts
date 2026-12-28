@@ -21,6 +21,8 @@ export interface QuoteRules {
   limit?: number | null;
   /** The most it may cost in total. Only for buying. */
   maxSpend?: number | null;
+  /** Optional accumulator for the remote share of this exact sweep, by departure depot. */
+  freight?: Map<number, number>;
 }
 
 /**
@@ -44,7 +46,10 @@ export function quote(book: BookView, side: Side, station: number, qty: number, 
       result.filled += n;
       result.left -= n;
       result.cash += n * price;
-      if (where !== station) result.apart += n;
+      if (where !== station) {
+        result.apart += n;
+        rules.freight?.set(where, (rules.freight.get(where) ?? 0) + n);
+      }
       result.worst = price;
     }
     if (n < available && result.left) {
@@ -86,9 +91,16 @@ export const FREIGHT = { hold: 40, load: 10 * TICK_RATE, trip: 30 * TICK_RATE, s
  * About when the last of these units would be at a station if they were bought now and lay at the other one. They leave
  * one after the other. One that is loading already may have room left, then it is up to ten seconds sooner.
  */
-export function freightDue({ tick, freighters = {} }: Pick<View, 'tick' | 'freighters'>, to: number, qty: number): Tick {
-  const last = Math.max(tick, ...Object.values(freighters).filter((f) => f.to === to).map((f) => f.left));
+export function freightDue({ tick, freighters = {} }: Pick<View, 'tick' | 'freighters'>, to: number, qty: number, from?: number): Tick {
+  const last = Math.max(tick, ...Object.values(freighters).filter((f) => f.to === to && (from === undefined || f.from === from)).map((f) => f.left));
   return last + Math.ceil(qty / FREIGHT.hold) * FREIGHT.load + FREIGHT.trip;
+}
+
+// Each origin has a separate queue. The last of the parallel shipments sets the ETA.
+export function lastFreight(view: Pick<View, 'tick' | 'freighters'>, to: number, loads: Map<number, number>) {
+  let last = view.tick;
+  for (const [from, qty] of loads) last = Math.max(last, freightDue(view, to, qty, from));
+  return last;
 }
 
 /** Units at all stations, and the space kept for more. */

@@ -328,18 +328,24 @@ function waitReason(g: GhostView) {
   if (g.waits === 'space') return 'Waiting for clear space';
   if (g.waits === 'stop') return 'Stop the ship to finish';
   if (!units(g.wanting)) return 'All parts on site';
+  if (g.build?.status === 'hauling') return 'Bots delivering parts';
+  if (g.build?.status === 'waiting') return 'Reserved · Waiting for a bot';
+  if (g.build?.status === 'ready') return 'Ready to install';
   if (units(ghostBill(g))) return 'Waiting for parts';
   return units(g.incoming) ? 'Bots delivering parts' : 'Parts set aside';
 }
 export function plannedRoom(g: GhostView) {
   const { missing, bring } = breakdown(ghostBill(g), g.supply);
   const detail = units(missing) ? 'Missing ' + contents(missing) : units(bring) ? 'Bring ' + contents(bring) : '';
-  return MODULES[g.type].name + ' · ' + (detail || waitReason(g));
+  const order = g.build ? '#' + g.build.rank + ' ' : '';
+  const priority = g.build && g.build.priority !== 'medium' ? ' · ' + words(g.build.priority) : '';
+  return order + MODULES[g.type].name + priority + ' · ' + (detail || waitReason(g));
 }
 export function ghostInfo(g: GhostView, mode: GameMode = 'warp') {
   const { missing, bring } = breakdown(ghostBill(g), g.supply);
   const ready = addStock({ ...g.core }, g.supply?.available ?? {});
-  return `<b class="gold">${waitReason(g)}</b>
+  return `<b class="gold">${g.build ? '#' + g.build.rank + ' · ' : ''}${waitReason(g)}</b>
+    ${g.build ? '<h3>Build priority</h3>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, g.build.priority) : ''}
     <h3>Still needed</h3>${stocks(missing, 'Nothing to buy or make')}
     ${units(bring) ? '<p>Bring into range · ' + contents(bring) + '</p>' : ''}
     <p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}${units(ready) ? '<br>Available · ' + contents(ready) : ''}</p>

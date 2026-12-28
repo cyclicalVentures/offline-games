@@ -51,7 +51,7 @@ async function screens() {
     const narrow = width <= 765;
     const start = await view(p, (v) => ({ mode: v.mode, tick: v.tick, clock: v.colony?.clock, stations: v.map.stations.map((s) => !!s.colony), people: Object.keys(v.colony?.people ?? {}).length }));
     assert.equal(start.mode, 'colony');
-    assert.deepEqual(start.stations, [false, false, true], 'two exchanges, and the colony last');
+    assert.deepEqual(start.stations, [false, false, false, true], 'three exchanges, and the colony last');
     assert(start.clock!.ends > start.tick, 'a clock that runs');
     await look('map');
 

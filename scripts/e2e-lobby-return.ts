@@ -232,9 +232,10 @@ async function run(label: string, old: string, online: number) {
         await pages[online].locator('app-update button').tap();
       }
     }
+    const target = JSON.parse(await readFile(join(old === legacy ? first : second, 'version.json'), 'utf8'));
     await both((p) =>
       p
-        .locator('meta[name=last-light-build][content^="0.23.' + (old === legacy ? '0' : '1') + '-"]')
+        .locator('meta[name=last-light-build][content="' + target.version + '"]')
         .waitFor({ state: 'attached', timeout: 90000 }),
     );
     console.log(label, 'updated', await boots());

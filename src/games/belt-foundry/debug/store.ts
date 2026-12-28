@@ -4,12 +4,23 @@ export const pending = new Set<Promise<void>>();
 export const settled = () => Promise.all([...pending]);
 const preference = 'belt-foundry.debug.enabled.v2';
 const warning = 'belt-foundry.debug.failed';
+// Earlier releases removed the key on Off. Only an absent key gets the
+// new default. Unreadable storage and unknown values must stay off.
+let muted = false;
+export function choice() {
+  if (muted) return 'no';
+  try { return localStorage.getItem(preference); } catch { return 'no'; }
+}
 export function enabled() {
-  try { return localStorage.getItem(preference) === 'yes'; } catch { return false; }
+  const value = choice();
+  return value === null || value === 'yes';
 }
 export function setEnabled(on: boolean) {
-  if (on) localStorage.setItem(preference, 'yes');
-  else localStorage.removeItem(preference);
+  // If writing fails, keep an explicit Off for the rest of this session.
+  if (!on) muted = true;
+  localStorage.setItem(preference, on ? 'yes' : 'no');
+  muted = false;
+  if (on) noteFailure(false);
 }
 let memoryWarning = false;
 export function failed() {

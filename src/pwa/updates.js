@@ -26,6 +26,7 @@
   }
   function offline() {
     didCheck = false;
+    if (received?.phase === 'paused') return showPaused(received);
     if (!received && sw?.controller) {
       set('checking','Offline. Checking saved files…','Checking…',true);
       watchdog();
@@ -71,20 +72,30 @@
           document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"],dialog[open]'))) openGame(version);
     },900);
   }
-  function send(type) {
+  function send(type, resume = false) {
     const worker = sw?.controller ?? registration?.active;
-    worker?.postMessage({type});
+    worker?.postMessage({type, protocol:2, resume});
   }
-  function requestFiles(version) {
+  function requestFiles(version, resume = false) {
     if (!navigator.onLine) { offline(); return; }
     if (preparing === version) return;
     preparing = version;
     watchdog();
-    send('last-light-prepare');
+    send('last-light-prepare', resume);
+  }
+  function showPaused(m) {
+    preparing = '';
+    const text = navigator.onLine ? 'Update paused. Verified files are saved.' : 'Update paused. Connect to continue.';
+    set('paused', text, 'Continue', !navigator.onLine, m.done, m.total);
   }
   function message(event) {
     const m = event.data;
-    if (m?.type !== 'last-light-update' || !event.source?.scriptURL?.startsWith(scope.href)) return;
+    if (!event.source?.scriptURL?.startsWith(scope.href)) return;
+    if (m?.type === 'last-light-capabilities') {
+      event.ports[0]?.postMessage({type:'last-light-inline'});
+      return;
+    }
+    if (m?.type !== 'last-light-update') return;
     if (!m.peer && latest && latest !== m.version) {
       if (new URL(event.source.scriptURL).searchParams.get('build') === latest) {
         staleWorker = true;
@@ -95,6 +106,8 @@
     }
     received = m;
     offlineFallback = Boolean(m.fallback);
+    if (m.previousVersion === build) offlineCopy = true;
+    if (m.phase === 'paused') return showPaused(m);
     if (m.phase !== 'ready' && !navigator.onLine) {
       preparing = '';
       offline();
@@ -108,11 +121,16 @@
     } else if (m.phase === 'downloading') {
       preparing = m.version;
       watchdog();
-      set('downloading', 'Downloading ' + versionLabel(m.version) + ' · ' + m.done + ' of ' + m.total + ' files.', 'Downloading…', true, m.done, m.total);
+      const canPause = m.protocol === 2 && offlineFallback;
+      set('downloading', 'Downloading ' + versionLabel(m.version), canPause ? 'Cancel' : 'Downloading…', !canPause, m.done, m.total);
     } else if (m.phase === 'failed') {
       preparing = '';
       if (!navigator.onLine) offline();
-      else set('failed', 'Couldn’t save ' + (m.file.startsWith('assets/') ? 'a game file' : m.file.split('/').pop()) + '. ' + m.done + ' of ' + m.total + ' files saved.', 'Retry');
+      else {
+        const reason = m.file === 'offline storage' ? 'Couldn’t save the update. Check available storage.' :
+          'Couldn’t save ' + (m.file === 'Catan Web' ? 'Catan Web' : 'a game file') + '. Check your connection and retry.';
+        set('failed', reason, 'Retry', false, m.done, m.total);
+      }
     } else if (m.phase === 'available' && !checking && !serverFailed) requestFiles(m.version);
   }
   function watch(reg) {
@@ -135,6 +153,7 @@
   }
   async function check() {
     if (checking) return checking;
+    if (status.phase === 'paused') return showPaused(received);
     const run = async () => {
       clearTimeout(restartTimer);
       preparing = '';
@@ -199,11 +218,44 @@
     return checking;
   }
 
+  function playOffline() {
+    if (recovery()) openGame('', true);
+    else document.querySelector('[data-peer-update] [data-close]')?.click();
+  }
+  function pause(play = false) {
+    if (!offlineFallback || !received) return;
+    if (received.protocol !== 2 || received.phase === 'paused') {
+      if (play) playOffline();
+      return;
+    }
+    const worker = sw?.controller ?? registration?.active;
+    if (!worker) return cannotCheck();
+    const {port1,port2} = new MessageChannel();
+    const timeout = setTimeout(() => {
+      port1.close();
+      set('failed','Couldn’t pause the update. Try again.', 'Retry');
+    }, 6000);
+    port1.onmessage = ({data}) => {
+      clearTimeout(timeout);
+      port1.close();
+      if (play && data.phase === 'paused' && data.fallback) playOffline();
+    };
+    worker.postMessage({type:'last-light-pause',version:received.version},[port2]);
+  }
+  function action() {
+    if (status.phase === 'ready') openGame(received.version);
+    else if (status.phase === 'downloading') pause();
+    else if (status.phase === 'paused') requestFiles(received.version,true);
+    else void check();
+  }
+  function bytes(n) {
+    return n >= 1048576 ? (n/1048576).toFixed(2)+' MiB' : Math.floor(n/1024)+' KiB';
+  }
   class AppUpdate extends HTMLElement {
     connectedCallback() {
       if (!this.hasChildNodes() || !this.querySelector('button')) {
-        this.innerHTML = '<div class="pwa-detail"><span role="status" aria-live="polite" aria-atomic="true"></span><progress hidden aria-label="Offline files downloaded"></progress></div><button type="button"></button>';
-        this.querySelector('button').addEventListener('click', () => status.phase === 'ready' ? openGame(received.version) : check());
+        this.innerHTML = '<div class="pwa-detail"><span role="status" aria-live="polite" aria-atomic="true"></span><progress hidden aria-label="Verified update files"></progress><small class="pwa-count" hidden></small></div><button type="button"></button>';
+        this.querySelector('button').addEventListener('click', action);
       }
       this.paint();
     }
@@ -219,17 +271,23 @@
       if (label.textContent !== message) label.textContent = message;
       button.textContent = status.action;
       button.disabled = status.busy || !!away;
-      bar.hidden = status.phase !== 'downloading';
-      if (!bar.hidden) { bar.max = status.total; bar.value = status.done; }
-      if (recovery()) {
-        const fallback = document.querySelector('[data-play-offline]');
-        if (fallback) fallback.hidden = !(offlineFallback && (status.phase === 'failed' || status.phase === 'offline'));
+      const count = this.querySelector('.pwa-count');
+      count.hidden = bar.hidden = !status.total;
+      if (!bar.hidden) {
+        bar.max = status.total;
+        bar.value = status.done;
+        const sizes = received?.totalBytes ? ' · ' + bytes(received.savedBytes) + ' of ' + bytes(received.totalBytes) : '';
+        count.textContent = status.done + ' of ' + status.total + ' files' + sizes;
+        bar.setAttribute('aria-valuetext',count.textContent);
       }
+      const fallback = document.querySelector('[data-play-offline]');
+      if (fallback) fallback.hidden = !offlineFallback || status.phase === 'ready' ||
+          (!recovery() && received?.previousVersion !== build);
     }
   }
   customElements.define('app-update',AppUpdate);
   document.addEventListener('click', e => {
-    if (e.target.closest?.('[data-play-offline]')) openGame('',true);
+    if (e.target.closest?.('[data-play-offline]')) pause(true);
   });
   if (build === 'development') { set('development','Development build.','Local build',true); return; }
   try { sw = navigator.serviceWorker; } catch { /* Restricted browser. */ }

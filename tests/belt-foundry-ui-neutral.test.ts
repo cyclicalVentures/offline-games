@@ -9,7 +9,10 @@ import { roomInfo } from '../src/games/belt-foundry/ui/inspection';
 import type { Works } from '../src/games/belt-foundry/ui/neutral';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
 
-const v = viewFor(newMatch({ match: 'm', seed: 5, practice: false, players: Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, human: true })) }), 0);
+import { MAP } from '../src/games/belt-foundry/core/rules';
+
+// Preserve the original opposing routes for saved games. Three-way paths are covered in three-depots.test.ts.
+const v = viewFor(newMatch({ match: 'm', seed: 5, practice: false, players: Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, human: true })) }, { ...MAP, stations: { ...MAP.stations!, three: false } }), 0);
 v.tick = 1000;
 const [a, b] = v.map.stations;
 const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();

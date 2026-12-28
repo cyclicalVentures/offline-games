@@ -104,7 +104,7 @@ async function browser() {
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--disable-component-update',
     '--disable-session-crashed-bubble','--hide-crash-restore-bubble','--disable-extensions',
     '--ignore-certificate-errors-spki-list=' + pin, '--user-data-dir=' + profile, '--remote-debugging-port=0','about:blank'],
-  { stdio: ['ignore','ignore','pipe'], detached: true, env: { ...process.env, TMPDIR: '/tmp' } });
+  { stdio: ['ignore','ignore','pipe'], detached: true, env: { ...process.env, TMPDIR: tmpdir() } });
   child = proc;
   let output = '';
   proc.stderr.on('data', data => output += data.toString());
@@ -212,13 +212,79 @@ try {
   const url = server.resolvedUrls!.local[0];
   intake = receiver({ directory: vault, origin: new URL(url).origin, tokenHash: createHash('sha256').update(token).digest('hex'), signingKey: privateKey });
   console.log('Local synthetic PWA ready');
-  if (process.argv.includes('--webkit')) {
+  if (process.argv.includes('--preferences')) {
+    const key = 'belt-foundry.debug.enabled.v2';
+    const switchIs = (p: Page, on: boolean) =>
+      p.locator('.bf-debug [role=switch][aria-checked="' + on + '"]:enabled').waitFor();
+    const reopen = async (page: Page, expected: string) => {
+      assert.equal(await page.evaluate(k => localStorage.getItem(k), key), expected);
+      // Reopen the installed app normally. The separate crash fixture below
+      // kills Chromium in the middle of a match without lifecycle callbacks.
+      const stopped = new Promise<void>(resolve => child!.once('exit', () => resolve()));
+      const tools = await page.context().browser()!.newBrowserCDPSession();
+      await tools.send('Browser.close');
+      await stopped;
+      child = undefined;
+      const next = await phone(await browser(), url, false);
+      assert.equal(await next.evaluate(k => localStorage.getItem(k), key), expected);
+      return next;
+    };
+    let page = await phone(await browser(), url, false);
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null);
+    await openDebug(page);
+    await switchIs(page, true);
+    await page.locator('.debug-pref').getByText(/on by default/).waitFor();
+    await shot(page, 'record-default');
+    await debugTap(page, 'close');
+    await solo(page, 7, 0);
+    await delay(1300);
+    await tap(page, 'menu');
+    await page.getByText('Debug · Recording', { exact: true }).waitFor();
+    await openDebug(page);
+    await page.locator('.debug-info').getByText('Recording', { exact: true }).waitFor();
+    await debugTap(page, 'record');
+    await switchIs(page, false);
+    await debugTap(page, 'close');
+    await tap(page, 'exit');
+    await page.locator('.bf .home').waitFor();
+    const before = await stored(page);
+    assert(before.bytes > 0);
+    page = await reopen(page, 'no');
+    await openDebug(page);
+    await switchIs(page, false);
+    await page.locator('.debug-info').waitFor();
+    await shot(page, 'record-off');
+    await debugTap(page, 'close');
+    await tap(page, 'slots');
+    await tap(page, 'slot:0');
+    await tap(page, 'resume');
+    await delay(1300);
+    await tap(page, 'menu');
+    await openDebug(page);
+    await switchIs(page, false);
+    const disabled = await stored(page);
+    assert.equal(disabled.count, before.count);
+    assert.equal(disabled.bytes, before.bytes);
+    assert.equal(disabled.log, before.log);
+    await debugTap(page, 'record');
+    await switchIs(page, true);
+    await debugTap(page, 'close');
+    await tap(page, 'exit');
+    await page.locator('.bf .home').waitFor();
+    page = await reopen(page, 'yes');
+    await openDebug(page);
+    await switchIs(page, true);
+    assert((await stored(page)).bytes > before.bytes);
+    assert.equal(ids.length, 0);
+    assert.deepEqual(errors, []);
+    console.log('Default solo recording, persisted Off through cold reopen and resume, retained saved bytes, explicit On after second reopen, no uploads');
+  } else if (process.argv.includes('--webkit')) {
     const wk = await webkit.launch({ headless: true });
     try {
       const context = await wk.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: 'allow' });
       const p = await phone(context, url, false, true);
       await openDebug(p);
-      await debugTap(p, 'record');
+      assert.equal(await p.locator('.bf-debug [role=switch]').getAttribute('aria-checked'), 'true');
       await debugTap(p, 'close');
       await solo(p, 11, 0);
       await delay(1300);
@@ -253,8 +319,7 @@ try {
     let ctx = await browser();
     let page = await phone(ctx, url, false);
     await openDebug(page);
-    assert.equal(await page.locator('.bf-debug [role=switch]').getAttribute('aria-checked'), 'false');
-    await debugTap(page, 'record');
+    assert.equal(await page.locator('.bf-debug [role=switch]').getAttribute('aria-checked'), 'true');
     await debugTap(page, 'close');
     await solo(page, 7, 1);
     await tap(page, 'center');

@@ -8,7 +8,7 @@ import { button, esc, fmt, icon } from '../icons';
 import { pick } from '../picker';
 import { depotAt, stationName, stationNear } from '../station';
 import { stepper, tabs } from '../widgets';
-import { colonyVolume, credits, directTrip, estimate, estimateTime, fares, levels, passengerEstimate, quoteTime, settlement, type OpenOffer } from './offers';
+import { colonyVolume, credits, directTrip, estimate, estimateTime, fares, freeAboard, levels, passengerEstimate, quoteTime, settlement, type OpenOffer } from './offers';
 import { passengers, quality } from './passengers';
 
 type Tab = 'goods' | 'passengers' | 'colony';
@@ -28,7 +28,7 @@ const total = (tiers: PriceTier[]) => tiers.reduce((n, [, qty]) => n + qty, 0);
 export function colonyTrade(v: View, s: OwnShipView, good: Good, receive: boolean, n: number, limit: number | null) {
   const { station, town } = v.colony!;
   const tiers = (receive ? town.quotes.asks : town.quotes.bids)[good] ?? [];
-  const capacity = receive ? spaceFor(s, good) : Math.max(0, (s.cargo.stock[good] ?? 0) - (s.cargo.held[good] ?? 0));
+  const capacity = receive ? spaceFor(s, good) : freeAboard(s, good);
   let budget = receive ? Math.max(0, v.me.cash - v.me.cashHeld) : Infinity;
   const atLimit = (rows: PriceTier[], bound: number | null) => {
     if (bound === null) return rows;
@@ -61,7 +61,7 @@ export function colonyTrade(v: View, s: OwnShipView, good: Good, receive: boolea
     !capacity ? (receive ? 'No room aboard' : 'None free aboard') :
     allowed[0][0] > budget ? `Need ${credits(allowed[0][0] - budget)} more` : '';
   const max = blocked ? 0 : estimate(allowed, Math.min(100000, capacity), budget).units;
-  return { tiers, capacity, ahead, max, blocked, price: estimate(allowed, Math.min(n, max), budget) };
+  return { tiers, capacity, budget, ahead, max, blocked, price: estimate(allowed, Math.min(n, max), budget) };
 }
 
 /**
@@ -200,7 +200,7 @@ export class TransferPlan {
       : this.cargo.command(ship, v);
   }
 
-  private journey(v: View, s: OwnShipView) {
+  private journey(v: View, s: OwnShipView, busy: boolean) {
     const near = this.near(s);
     const withShip = this.station === undefined;
     const others = owned(v);
@@ -219,7 +219,7 @@ export class TransferPlan {
       <label>Ship${pick('transferShip', 'Ship', others.map(({ id, s }) => ({ value: String(id), label: s.name, icon: icon('ship') })), String(this.ship))}</label>
       <label>With${pick('transferWith', 'Destination', options, peer)}</label>
       ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
-        ? this.expanded ? '<b>Out of range</b>' : button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', !ready(s))
+        ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', busy || !ready(s))
         : '<p>Bring the ships within airlock range.</p>'}
       ${withShip ? '' : here ? `<small>${this.tab === 'passengers' ? quoteTime(v) : estimateTime(v, !near)} · Prices can change. Paid per load at handover.</small>`
         : this.tab === 'passengers' ? '' : `<small>${v.colony!.waiting[station!]?.count ?? 0} waiting · Depot cargo belongs to you. Buy or sell on the Market.</small>`}
@@ -238,20 +238,23 @@ export class TransferPlan {
   /** Both ways into a trade use one quantity, limit, estimate and command. */
   private trade(v: View, s: OwnShipView) {
     const { good, n, receive } = this.cargo;
-    const { price, tiers, capacity, ahead, max, blocked } = this.selection(v, s);
-    const available = total(tiers);
+    const { price, tiers, capacity, budget, ahead, max, blocked } = this.selection(v, s);
+    const offered = total(tiers);
     const rest = receive ? 0 : capacity - max;
     const label = receive ? 'Buy' : 'Sell';
-    const stock = receive ? `Room for ${fmt(capacity)}` : `Free aboard ${fmt(capacity)} · Owned ${fmt(v.me.owned[good] ?? 0)}`;
+    const stock = receive ? `Room for ${fmt(capacity)} · ${credits(budget)} free${ahead ? ' after pending buys' : ''}`
+      : (this.expanded ? '' : `Free aboard ${fmt(capacity)} · `) + `Company owns ${fmt(v.me.owned[good] ?? 0)}`;
     const partial = !rest ? '' : max && n < max ? `Up to ${fmt(max)} now` :
       `<span class="gold">${max ? 'Partial · ' : ''}${fmt(rest)} unfilled</span>`;
     const action = max && valid(n, max) ? `${label} ${fmt(n)} ${GOOD_INFO[good].name}` : `${label} 0 units`;
     const value = price.units ? `${credits(price.cash)} for ${fmt(price.units)} ${price.units === 1 ? 'unit' : 'units'}` : '0 cr';
     const body = `${this.expanded ? '' : `<small class="deal-volume">Colony ${receive ? 'sells' : 'buys'} · ${colonyVolume(v, !receive, good)}</small>`}
-      <b class="${receive ? 'gold' : 'mint'}">Est. ${receive ? 'cost' : 'payout'} · ${value}</b>
-      <small>${stock}${partial ? ' · ' + partial : ''}${ahead ? ` · ${fmt(ahead)} in earlier trades` : ''}</small>
+      <div class="trade-total">
+        <b class="${receive ? 'gold' : 'mint'}">Est. ${receive ? 'cost' : 'payout'} · ${value}</b>
+        <small>${stock}${partial ? ' · ' + partial : ''}${ahead ? ` · ${fmt(ahead)} in earlier trades` : ''}</small>
+      </div>
       ${blocked ? `<small class="gold">${blocked}</small>` : ''}
-      ${tiers.length > (this.expanded ? 1 : 0) ? `<small>${this.expanded ? '' : fmt(available) + ' available · '}${levels(tiers)}</small>` : ''}
+      ${tiers.length > (this.expanded ? 1 : 0) ? `<small>${this.expanded ? '' : (receive ? 'For sale ' : 'Wants ') + fmt(offered) + ' units · '}${levels(tiers)}</small>` : ''}
       ${max ? amount(n, max) : ''}
       ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}`;
     return { body, action, protect: this.protection(price.last) };
@@ -263,7 +266,7 @@ export class TransferPlan {
     this.cargo.sync(this.ship, [{ good, max: this.maximum(v, s) }]);
     const { body, action, protect } = this.trade(v, s);
     const press = this.near(s) ? button('sendTransfer', action, 'trade', 'go', busy || !this.command(v, s))
-      : button('approach', 'Fly to Colony', 'move', 'go', busy || !ready(s));
+      : '<small>Out of range</small>';
     return { good, side: receive ? 'asks' : 'bids', body: `<div class="stack town-trade">${body}<div class="town-actions">${protect}${press}</div></div>` };
   }
 
@@ -276,11 +279,12 @@ export class TransferPlan {
     const action = receive ? 'Receive' : 'Send';
     const way = `<div class="line haul-way">${tabs('direction', town ? { send: 'Sell', receive: 'Buy' } : { send: 'Send', receive: 'Receive' }, receive ? 'receive' : 'send')}
       ${!town && !receive && this.station !== undefined ? button('bulk:' + this.station, 'Bulk', 'cargo') : ''}</div>`;
+    const quantity = (max: number) => town ? (receive ? 'Buy up to ' : 'Sell up to ') + fmt(max) : fmt(max) + ' available';
     const options = choices.map(({ good: g, max }) => ({
-      value: g, label: GOOD_INFO[g].name + ' · ' + fmt(max) + ' available', icon: badge(g),
+      value: g, label: GOOD_INFO[g].name + ' · ' + quantity(max), icon: badge(g),
     }));
     if (town) {
-      if (!options.some(o => o.value === good)) options.push({ value: good, label: GOOD_INFO[good].name + ' · 0 available', icon: badge(good) });
+      if (!options.some(o => o.value === good)) options.push({ value: good, label: GOOD_INFO[good].name + ' · ' + quantity(0), icon: badge(good) });
       const { body, action, protect } = this.trade(v, s);
       return { action, body: way + pick('transferGood', 'Goods', options, good) + body + protect };
     }
@@ -345,9 +349,9 @@ export class TransferPlan {
   html(v: View, s: OwnShipView, busy: boolean) {
     const town = this.station === v.colony!.station;
     const menu = this.station === undefined || this.tab === 'colony' ? '' : tabs('manifest', peopleTabs, this.tab);
-    const { body, action } = town && this.tab === 'colony' ? { body: settlement(v, true, this.openOffer(v, s, busy)), action: '' } :
+    const { body, action } = town && this.tab === 'colony' ? { body: settlement(v, true, this.openOffer(v, s, busy), s), action: '' } :
       this.tab === 'passengers' ? this.people(v, s, town) : this.goods(v, s, town);
-    return `<div class="transfer-floor">${this.journey(v, s)}
+    return `<div class="transfer-floor">${this.journey(v, s, busy)}
       <section class="manifest-pane">${menu}
         <div class="scroll stack" data-key="${this.tab}-${this.ship}-${this.station ?? 'ship'}">${body}</div>
         ${action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade', 'go', busy || !this.command(v, s)) : ''}

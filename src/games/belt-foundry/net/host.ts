@@ -28,7 +28,7 @@ import {
 import { newMatch } from '../core/match';
 import { posesFor, viewFor } from '../core/seat';
 import type { State } from '../core/state';
-import { enabled } from '../debug/store';
+import { enabled, failed } from '../debug/store';
 import { Authority, readEnvelope } from './authority';
 import type { Device, Line, Partner } from './device';
 import { Holds } from './holds';
@@ -78,7 +78,7 @@ export class HostSession implements BeltSession {
   view: View | null = null;
   pending: readonly Envelope[] = [];
   private options: MatchOptions = DEFAULT_OPTIONS;
-  private wantsRecording = enabled();
+  private wantsRecording = enabled() && !failed();
   private authority: Authority | null = null;
   private listeners = new Set<(change: SessionChange) => void>();
   private stops: (() => void)[] = [];
@@ -178,7 +178,8 @@ export class HostSession implements BeltSession {
 
   private adopt(authority: Authority) {
     this.authority = authority;
-    this.recordDebug(enabled());
+    // After a storage failure only an explicit switch back on may retry.
+    this.recordDebug(enabled() && !failed());
     authority.committed = () => {
       if (this.phase === 'over' && !authority.state.result) this.goOn();
       this.refresh();
@@ -292,7 +293,8 @@ export class HostSession implements BeltSession {
         presence: 'gone',
       });
     set('lobby', {
-      ...(this.mode === 'host' && (this.phase === 'lobby' ? this.wantsRecording && !this.chairs.some(c => c.debugNotice === false) : this.debugStatus === 'recording') && { recording: true }),
+      ...((this.phase === 'lobby' ? this.wantsRecording && !this.chairs.some(c => c.debugNotice === false)
+        : this.debugStatus === 'recording') && { recording: true }),
       seats,
       options: this.options,
       canStart: this.phase === 'lobby' && (mode === 'solo' || seats.every((s) => s.connected && s.ready)),

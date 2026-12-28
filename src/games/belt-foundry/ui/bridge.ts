@@ -4,6 +4,7 @@ import { depotAt, stationName, stationNear, stops } from './station';
 import {
   CELL,
   CREDIT,
+  MAX_NAME,
   PROJECT,
   MODULES,
   hasBotBay,
@@ -161,6 +162,7 @@ export class Bridge {
   private sending = false;
   private dismiss = 0;
   private rename = '';
+  private renameFor?: number;
   private alerts: Alerts;
   private airlock = new AirlockHelp();
   private lastSave = 0;
@@ -626,7 +628,13 @@ export class Bridge {
       this.under = '';
       this.transfer.switchShip(this.view, this.id);
     } else if (this.floor === 'transfer') this.transfer?.choose(name, value);
-    if (name === 'peer') this.haul.peer = value === 'depot' ? 'depot' : +value;
+    if (name === 'peer') {
+      this.haul.pinned = false;
+      if (value.startsWith('depot:')) {
+        this.haul.peer = 'depot';
+        this.haul.station = Number(value.slice(6));
+      } else this.haul.peer = +value;
+    }
     this.render();
     if (name === 'transferShip') this.showOffer();
   }
@@ -1734,12 +1742,15 @@ export class Bridge {
           this.pick({ kind: 'ship', id: ship, module: +arg });
           break;
         case 'rename':
+          this.renameFor = ship;
           this.rename = s.name;
           this.panel = 'rename';
           break;
-        case 'nameShip':
-          send({ type: 'rename', ship, name: this.rename.trim() }, done);
+        case 'nameShip': {
+          const order = this.renameOrder();
+          if (order) send(order, done);
           break;
+        }
         case 'jettison': {
           const [good] = stockKinds(stockAboard(v, ship));
           if (good) {
@@ -1803,12 +1814,13 @@ export class Bridge {
         case 'construction':
           this.panel = key;
           break;
+        case 'priority':
+          if (module !== undefined && (room || s.ghosts[module]))
+            send({ type: 'setPriority', ship, module, priority: arg as Priority });
+          break;
         default:
           if (module === undefined || !room) break;
           switch (key) {
-            case 'priority':
-              send({ type: 'setPriority', ship, module, priority: arg as Priority });
-              break;
             case 'power':
               send({ type: 'setActive', ship, module, on: !room.on });
               break;
@@ -1867,6 +1879,10 @@ export class Bridge {
   private showOffer() {
     this.query('.trading-floor').querySelector('.town-line.expanded')?.scrollIntoView({ block: 'nearest' });
   }
+  private renameOrder() {
+    if (this.panel !== 'rename' || this.id !== this.renameFor) return null;
+    return parseCommand({ type: 'rename', ship: this.id, name: this.rename.trim() });
+  }
   private panels(): SheetData | undefined {
     const { view: v, ship: s, id, session } = this;
     const { station } = this,
@@ -1924,8 +1940,8 @@ export class Bridge {
         title: 'Depot account',
         body: `
       <b>${fmt(this.cash)} cr free · ${fmt(v.me.cashHeld / CREDIT)} reserved</b>
-      <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} stored${many ? ' at both depots together' : ''} · ${fmt(d.incoming)} incoming</p>${
-        many ? depots.map((one, i) => `<h3>${stationName(v, i)}</h3>${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
+      <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} stored${many ? ' across all depots' : ''} · ${fmt(d.incoming)} incoming</p>${
+        many ? depots.map((one, i) => `${button('depot:' + i, stationName(v, i), 'depot', 'plain')}${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
       }
       ${button('market:orders', 'My orders', 'trade')}
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
@@ -1967,24 +1983,24 @@ export class Bridge {
       case 'ships':
         return {
           title: 'Your ships',
-          body: this.shipList()
-            .map((o) =>
-              button(
-                'choose:' + o.id,
-                o.label + ' · ' + words(o.s.activity),
-                'focus',
-                o.id === id ? 'active' : '',
-              ),
-            )
-            .join(''),
+          body: this.shipList().map(o => {
+            const selected = o.id === id;
+            const choose = button('choose:' + o.id, o.label + ' · ' + words(o.s.activity), 'focus', selected ? 'active grow' : '');
+            return selected ? `<div class="line ship-choice">${choose}${button('rename', 'Rename')}</div>` : choose;
+          }).join(''),
           foot: button('newShip', 'New Ship', 'plus', 'go') + button('newStation', 'New Station', 'plus'),
         };
-      case 'rename':
+      case 'rename': {
+        const valid = !!this.renameOrder();
+        const hint = this.renameFor !== id ? 'Ship no longer selected.' : !this.rename.trim() ? 'Enter a name.'
+          : !valid ? 'Use a name without angle brackets or control characters.' : '';
         return {
-          title: 'Rename',
-          body: `<input aria-label="Name" maxlength="24" name="name" value="${esc(this.rename)}">`,
-          foot: button('nameShip', 'Save name', 'check', 'go'),
+          title: 'Rename ship',
+          body: `<input aria-label="Name" maxlength="${MAX_NAME}" name="name" autocomplete="off" aria-invalid="${!valid}" value="${esc(this.rename)}">
+            ${hint ? `<small role="alert" class="gold">${hint}</small>` : ''}`,
+          foot: button('nameShip', 'Save name', 'check', 'go', this.busy || !valid),
         };
+      }
       case 'person':
       case 'passengers':
         return passengerSheet(v, id, s, this.panel === 'person' ? this.person : undefined);
@@ -2015,6 +2031,7 @@ export class Bridge {
         ${productionControls(v, s)}
         ${siteBill(v, id, s)}
         ${Object.entries(s.ghosts)
+          .sort(([, a], [, b]) => (a.build?.rank ?? Infinity) - (b.build?.rank ?? Infinity))
           .map(([k, m]) => button('module:' + k, plannedRoom(m)))
           .join('')}
         ${Object.values(s.modules)
@@ -2129,7 +2146,7 @@ export class Bridge {
           title: stationName(v, station),
           body: `<div class="row"><b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>
         ${directTrip(v, s, station)}${v.colony ? button('transfer:passengers', 'Passengers · ' + (v.colony.waiting[station]?.count ?? 0) + ' waiting', 'people') : ''}
-        <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} units${many ? ' at both depots together' : ''} · ${fmt(d.incoming)} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
+        <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} units${many ? ' across all depots' : ''} · ${fmt(d.incoming)} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
             button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
@@ -2323,7 +2340,10 @@ export class Bridge {
       this.query('.holding'),
       this.session.pause && !this.peeking && !this.view.result ? holdCard(this.session, this.view, editing || !!open || !!data) : '',
     );
-    if (data && this.scrollKey !== key) panel.querySelector('.scroll')!.scrollTop = 0;
+    if (data && this.scrollKey !== key) {
+      panel.querySelector('.scroll')!.scrollTop = 0;
+      if (this.panel === 'ships') panel.querySelector('.ship-choice')?.scrollIntoView({ block: 'nearest' });
+    }
     this.scrollKey = key;
     this.restoreScroll?.();
     this.restoreScroll = undefined;

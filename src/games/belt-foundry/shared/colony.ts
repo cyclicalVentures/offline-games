@@ -65,13 +65,16 @@ export const LIFE = {
   reserve: 30,
 } as const;
 
-/** People who come to each of the two stations: groups of `size` people, all sizes alike, on average every `every` seconds. */
+/** Two arrival streams across the belt, regardless of the number of exchanges. */
 export const RECRUITS = {
   every: 70,
+  streams: 2,
   size: [1, 6] as const,
   /** With this many waiting there, nobody new comes until some have left. Nobody who waits ever goes away. */
   most: 60,
 } as const;
+/** Fraction of one arrival stream served by each waiting room. */
+export const arrivalsPerExchange = (count: number) => Math.min(1, RECRUITS.streams / count);
 
 // --- The colony ---
 

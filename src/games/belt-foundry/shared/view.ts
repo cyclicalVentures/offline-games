@@ -475,6 +475,8 @@ export interface GhostView {
   core?: Stock;
   /** Share of uncommitted goods in the construction queue. */
   supply?: BuildSupply;
+  /** The owner's current construction order. Recomputed from physical stock and jobs. */
+  build?: { rank: number; priority: Priority; status: 'ready' | 'hauling' | 'waiting' | 'short' | 'blocked' };
   /** What holds it up. `support` waits for the module that will connect it. */
   waits: 'materials' | 'support' | 'space' | 'stop';
 }

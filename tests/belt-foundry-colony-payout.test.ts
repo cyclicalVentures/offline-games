@@ -7,6 +7,7 @@ import { MAX_TRANSFERS } from '../src/games/belt-foundry/core/rules';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { step } from '../src/games/belt-foundry/core/step';
 import type { View } from '../src/games/belt-foundry/shared';
+import { settlement } from '../src/games/belt-foundry/ui/expedition/offers';
 import { TransferPlan, colonyTrade } from '../src/games/belt-foundry/ui/expedition/transfer';
 import { sell } from './belt-foundry/colony/economy-hands';
 import { payoutMatch } from './belt-foundry/colony/payout-ships';
@@ -29,6 +30,10 @@ describe('Colony prices in the ship controls', () => {
     plan.edit('offer', 'wafer', 'bids', v, s);
     const list = plan.html(v, s, false);
     expect(plan.tab).toBe('colony');
+    expect(list).toContain('Wants (units)');
+    expect(list).toContain('For sale (units)');
+    expect(list).toContain('first 11');
+    expect(list).toContain('Free aboard');
     expect(list).toContain('Est. payout · 137 cr for 12 units');
     expect(list).toContain('Partial · 8 unfilled');
     expect(list).toContain('11 × 11.5 cr · 1 × 10.5 cr');
@@ -72,6 +77,8 @@ describe('Colony prices in the ship controls', () => {
       const paid = v.volumes!.colonyBuys.wafer ?? 0;
       const quote = colonyTrade(v, own(v, host), 'wafer', false, 20, null);
       expect(quote.capacity).toBe(12);
+      expect(new TransferPlan(v, host, state.colony!.station, 'colony').html(v, own(v, host), false))
+        .toContain('12 free aboard Prospector');
       expect(quote.ahead).toBe(8 - paid);
       expect(quote.price).toMatchObject({ units: 4, cash: 4500 });
       if (!active) break;
@@ -133,12 +140,18 @@ describe('Colony prices in the ship controls', () => {
     const plan = new TransferPlan(v, empty, station, 'colony');
     const s = own(v, empty);
     plan.edit('offer', 'wafer', 'bids', v, s);
-    expect(plan.html(v, s, false)).toContain('Free aboard 0 · Owned 20');
+    const remote = plan.html(v, s, false);
+    expect(remote).toContain('0 free aboard Empty');
+    expect(remote).toContain('Company owns 20');
+    expect(remote.match(/data-do="approach"/g)).toHaveLength(1);
+    expect(remote).not.toContain('data-do="sendTransfer"');
+    expect(remote).toContain('Out of range');
     expect(plan.html(v, s, false)).toContain('Remote estimate · 0:00 elapsed');
     expect(plan.command(v, s)).toBeUndefined();
     const docked = own(v, host);
     plan.switchShip(v, host);
     expect(plan.html(v, docked, false)).toContain('137 cr for 12 units');
+    expect(plan.html(v, docked, false)).not.toContain('data-do="approach"');
     expect(plan.command(v, docked)).toEqual(order(host, 12));
     docked.crew.bots = 0;
     expect(plan.command(v, docked)).toBeUndefined();
@@ -148,5 +161,33 @@ describe('Colony prices in the ship controls', () => {
     };
     expect(plan.command(v, docked)).toBeUndefined();
     expect(plan.html(v, docked, false)).toContain('Wait for a transfer');
+  });
+
+  it('leaves builder quotes read-only without assuming a ship or exposing a flight button', () => {
+    const { state } = payoutMatch();
+    const v = viewFor(state, 1);
+    const html = settlement(v, false);
+    expect(html).toContain('Wants (units)');
+    expect(html).toContain('For sale (units)');
+    expect(html).toContain('11 × 11.5 cr · 1 × 10.5 cr');
+    expect(html).not.toMatch(/data-do=|Free aboard|Fly to|Available/);
+  });
+
+  it('shows purchasable room and uncommitted cash with the actual cost of the entered quantity', () => {
+    const { state, host, station } = payoutMatch();
+    const v = viewFor(state, 0), s = own(v, host);
+    v.me.cash = 50000;
+    v.me.cashHeld = 15000;
+    const t = new TransferPlan(v, host, station, 'colony');
+    t.edit('offer', 'cultures', 'asks', v, s);
+    const initial = t.html(v, s, false);
+    expect(initial).toMatch(/Room for [0-9,]+ · 350 cr free/);
+    expect(initial).toContain('240 cr for 2 units');
+    expect(t.command(v, s)).toMatchObject({ type: 'deal', side: 'buy', ship: host, qty: 2 });
+    t.cargo.edit(1);
+    expect(t.html(v, s, false)).toContain('120 cr for 1 unit');
+    v.me.cashHeld = 49000;
+    expect(t.command(v, s)).toBeUndefined();
+    expect(t.html(v, s, false)).toContain('Need 110 cr more');
   });
 });

@@ -1,3 +1,4 @@
+import { buildAllocations } from './build-order';
 import { CARRY, CELL, PACKET, distance } from '../shared';
 import { BATCHES, BINS, bag, type Bag } from './bag';
 import {
@@ -18,7 +19,7 @@ import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
-import { ACROSS, TOUCH, cellUnder, find, ghostAt, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
+import { ACROSS, TOUCH, between, cellUnder, find, ghostAt, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs, underLimit } from './industry';
 import { connected, Materials, sharedTrip, stillFree } from './materials';
 import { freeSpaceAt, needsOf, type Need } from './needs';
@@ -586,6 +587,7 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
           ...(!replaying34(state) && from && sharedTrip(need, from) && { shared: true as const }),
           ...(need.transfer === undefined ? {} : { transfer: need.transfer }),
         });
+        if (need.task === 'build' && from) buildAllocations(materials)?.assigned(from, need.good!, need.n);
         claim(claims, bot);
         continue;
       }
@@ -635,10 +637,20 @@ function match(
     if (room <= 0) return null;
     need.n = Math.min(need.n, room);
   }
+  const allocation = need.good === null ? undefined : buildAllocations(materials);
+  const protectedStock = (from: Spot) => {
+    if (!allocation || need.good === null || need.task === 'build' || need.task === 'transfer' || need.task === 'repair') return 0;
+    if (need.task === 'supply' && 'part' in need.to) {
+      const target = find(state, need.to);
+      // Keep emergency ammunition and life support at their normal priorities.
+      if (target && 'part' in target && target.part && !target.part.fab) return 0;
+    }
+    return allocation.held(from, need.good);
+  };
   if (need.from) {
     // The same goes for goods that two needs were after.
     if (need.good !== null) {
-      need.n = Math.min(need.n, freeAt(state, corp, claims, need.from, need.good));
+      need.n = Math.min(need.n, freeAt(state, corp, claims, need.from, need.good) - protectedStock(need.from));
       if (need.n <= 0) return null;
     }
     const found = quickest(need.from);
@@ -663,7 +675,8 @@ function match(
     if (gap && !sameHull(from, need.to)) continue;
     const pickup = 'station' in from && need.transfer !== undefined && claims.loads?.has(need.transfer);
     let n = need.good === null ? PACKET : pickup ? need.n : freeAt(state, corp, claims, from, need.good, need.transfer);
-    if (!replaying34(state) && n > 0 && need.good !== null && sharedTrip(need, from))
+    n -= protectedStock(from);
+    if (!(allocation && need.task === 'build') && !replaying34(state) && n > 0 && need.good !== null && sharedTrip(need, from))
       n = Math.min(n, materials.available(home, from, need, need.good));
     if (n <= 0) continue;
     if (need.good === null && energyFree(state, claims, from) < PACKET) continue;
@@ -702,19 +715,6 @@ function energyFree(state: State, claims: Claims, spot: Spot): number {
   const at = find(state, spot);
   if (!at || !('part' in at) || !at.part) return 0;
   return at.part.energy - (claims.packetsOut.get(at.part.id) ?? 0);
-}
-/** Rough time to carry something from one spot to another. */
-function between(state: State, from: Spot, to: Spot): number {
-  const at = find(state, from);
-  if (!at) return FAR;
-  if ('station' in at) return timeTo(state, { on: 'depot', station: at.station }, to);
-  if (!('hull' in at) || !at.part) return 0;
-  // Goods and energy only ever come from rooms and machines, which all have floor.
-  return timeTo(
-    state,
-    { on: 'hull', hull: at.hull.id, path: [[at.part.x + 0.5, at.part.y + 0.5]], start: state.tick },
-    to,
-  );
 }
 
 /**

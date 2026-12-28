@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, isShut, quote, stockInReach, tieredFabs, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock, type Tier } from '../../../shared';
+import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, lastFreight, inspect, isShut, quote, stockInReach, tieredFabs, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock, type Tier } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
 import { CHOICES, OPTIONS, billOf, bundle, optionBy, planOf, shipOf } from './design';
@@ -76,6 +76,7 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
   const { cuts, carries } = facts.ship;
   const fabs: readonly Tier[] = firstFab ? [...facts.ship.fabs, 1] : facts.ship.fabs;
   const site = nearest(facts);
+  const loads = facts.stations.length > 2 ? new Map<number, number>() : undefined;
   const make: Stock = {};
   for (const good of GOODS) {
     const n = bill[good] ?? 0;
@@ -84,7 +85,7 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     const has = Math.min(n, stock[good] + lying);
     price += brings(facts, good, has);
     if (has === n) continue;
-    const q = quote(view.market[good], 'buy', site, n - has, { limit: limitOf(good, n - has, fabs) });
+    const q = quote(view.market[good], 'buy', site, n - has, { limit: limitOf(good, n - has, fabs), freight: loads });
     cash += q.cash;
     apart += q.apart;
     if (!q.left) continue;
@@ -101,7 +102,7 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     if (lacks) ore += brings(facts, g, lacks);
     digs += lacks;
   }
-  const freight = apart ? (freightDue(view, site, apart) - view.tick) / 10 : 0;
+  const freight = apart ? ((loads ? lastFreight(view, site, loads) : freightDue(view, site, apart)) - view.tick) / 10 : 0;
   let making = 0;
   if (machineSeconds) {
     const processing = tieredFabs() ? productionSeconds(batches, fabs) / RUNS : machineSeconds / (fabs.length * RUNS);

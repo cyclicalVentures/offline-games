@@ -1,5 +1,5 @@
 import { fmt } from './icons';
-import { CELL, TICK_RATE, distance, exchanges, freightDue, type Cell, type ShipId, type Stock, type View } from '../shared';
+import { CELL, TICK_RATE, distance, exchanges, freightDue, lastFreight, type Cell, type ShipId, type Stock, type View } from '../shared';
 
 /** Every station where the player has an account. The colony is none of them. */
 export const exchangesOf = (v: Pick<View, 'map'>) => v.map.stations.slice(0, exchanges(v.map));
@@ -24,8 +24,8 @@ export interface Stop {
   far: string;
   /** The one that is closest to the ship. */
   near: boolean;
-  /** Seconds until the last of `n` units is here that lie at the other station and are bought now. */
-  wait(n: number): number;
+  /** Seconds until all remote cargo arrives. */
+  wait(n: number, loads?: Map<number, number>): number;
 }
 export const stops = (v: View, ship?: ShipId): Stop[] => {
   const s = ship === undefined ? undefined : v.ships[ship];
@@ -35,7 +35,7 @@ export const stops = (v: View, ship?: ShipId): Stop[] => {
     station,
     name: stationName(v, station),
     near: station === near,
-    wait: (n) => Math.ceil((freightDue(v, station, n) - v.tick) / TICK_RATE),
+    wait: (n, loads) => Math.ceil(((loads ? lastFreight(v, station, loads) : freightDue(v, station, n)) - v.tick) / TICK_RATE),
     far: here === station ? 'in reach' : s ? fmt(Math.round(distance(s.x, s.y, at.x, at.y) / CELL)) + ' cells' : '',
   }));
 };

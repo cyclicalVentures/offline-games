@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { park } from './colony/people-ships';
 import { decode as message, encode } from '../../src/games/belt-foundry/net/wire';
-import { openTable } from '../../src/games/belt-foundry/net/fixture';
+import { openFixture, openTable } from '../../src/games/belt-foundry/net/fixture';
 import { Authority, RULES } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
@@ -14,6 +14,17 @@ import { replayLog } from '../../scripts/belt-debug-replay';
 
 vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+const preference = 'belt-foundry.debug.enabled.v2';
+function preferences() {
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  });
+  storage.noteFailure(false);
+  return values;
+}
 const privateText = 'PRIVATE_10.0.0.1';
 const batchText = (b: storage.Batch) => (b.first ? JSON.stringify(b.header) + '\n' +
   JSON.stringify([b.header.start,b.header.time,'start',...b.previous]) + '\n' + (b.opening ?? '') : '') + b.text;
@@ -170,9 +181,76 @@ describe('host-only debug recording', () => {
       ['timing', 3, 1, 2, 4, privateText], ['console', privateText]]) expect(validEvent([1,2,...fields])).toBe(false);
   });
 
+  it('defaults only an absent preference to On and persists both choices across match sessions', async () => {
+    const values = preferences();
+    const read = capture();
+    const solo = await openFixture({ rivals: 0 });
+    expect(solo.session.debugStatus).toBe('recording');
+    expect(solo.session.lobby.recording).toBe(true);
+    await solo.advance(12);
+    await solo.session.close();
+    await storage.settled();
+    const original = read();
+    expect(decode(original).header).toMatchObject({ role: 'solo', start: 0 });
+    expect(values.has(preference)).toBe(false);
+    storage.setEnabled(false);
+    expect(values.get(preference)).toBe('no');
+    const table = openTable();
+    await table.start({ mode: 'colony', rivals: 0 });
+    expect(table.host.debugStatus).toBe('off');
+    await table.host.close();
+    await table.advance(3);
+    await table.reopenHost();
+    await table.pair();
+    await table.advance(5);
+    expect(table.host.debugStatus).toBe('off');
+    expect(table.guest.lobby.recording).toBeUndefined();
+    await storage.settled();
+    expect(read()).toBe(original);
+    storage.setEnabled(true);
+    expect(values.get(preference)).toBe('yes');
+    expect(storage.enabled()).toBe(true);
+    table.host.recordDebug(true);
+    await table.advance(15);
+    expect(table.host.debugStatus).toBe('recording');
+    await table.guest.close();
+    await table.host.close();
+    await storage.settled();
+    expect(read().startsWith(original)).toBe(true);
+    expect(read().length).toBeGreaterThan(original.length);
+  });
+
+  it('does not retry on unreadable storage, unknown preference or a prior failed write', async () => {
+    const values = preferences();
+    const read = capture();
+    values.set(preference, 'unknown');
+    expect(storage.enabled()).toBe(false);
+    values.delete(preference);
+    storage.noteFailure(true);
+    const solo = await openFixture({ rivals: 0 });
+    expect(solo.session.debugStatus).toBe('off');
+    await solo.session.close();
+    await storage.settled();
+    expect(read()).toBe('');
+    storage.setEnabled(false);
+    storage.setEnabled(true);
+    expect(storage.failed()).toBe(false);
+    const supported = localStorage;
+    vi.stubGlobal('localStorage', {
+      getItem() { throw Error('storage disabled'); },
+      setItem() { throw Error('storage disabled'); },
+    });
+    expect(storage.enabled()).toBe(false);
+    expect(() => storage.setEnabled(false)).toThrow();
+    vi.stubGlobal('localStorage', supported);
+    expect(storage.enabled()).toBe(false);
+    storage.setEnabled(true);
+    expect(storage.enabled()).toBe(true);
+  });
+
   it('records connection loss and reconnection only on the host', async () => {
     const read = capture();
-    vi.spyOn(storage, 'enabled').mockReturnValue(true);
+    preferences();
     const table = openTable({ host: 'Solar', guest: 'Lunar' });
     await table.start({ rivals: 0 });
     expect(table.host.debugStatus).toBe('recording');
@@ -182,6 +260,7 @@ describe('host-only debug recording', () => {
     table.road.mend();
     await table.advance(35);
     await storage.settled();
+    expect(decode(read()).header).toMatchObject({ role: 'host', start: 0 });
     const rows = decode(read()).events;
     expect(rows.filter(e => e[2] === 'network').map(e => e[3])).toContain('reconnecting');
     expect(rows.filter(e => e[2] === 'network').at(-1)?.[3]).toBe('connected');
@@ -263,7 +342,7 @@ it('records a physical transfer through completion and the actual end of play', 
 });
 
 it('leaves old guests playable without recording undisclosed data',async () => {
-  vi.spyOn(storage,'enabled').mockReturnValue(true);
+  preferences();
   const read = capture(), table = openTable({host:'Test Host',guest:'Test Guest'});
   table.road.watch = (from,bytes,fast) => {
     if (fast || from !== 'guest') return true;

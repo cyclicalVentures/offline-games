@@ -1,3 +1,4 @@
+import { buildAllocations } from './build-order';
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
 import { BATCHES, BINS, KINDS, SHELF, STEEL, bag, total, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, type Place } from './building';
@@ -456,7 +457,23 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   // A new crew can take over the routes it can actually reach. Keep the builder
   // fetching from its own depot or suppliers beyond the new airlock's range.
   const sites = [hull, ...near].filter((h) => h.ghosts.length && together(hull, h));
-  if (sites.length) {
+  const order = buildAllocations(materials);
+  if (order) {
+    for (const { ghost, site, rank, loads } of order.stages.values()) {
+      let serial = 0;
+      for (const { lot, good, n, home } of loads) {
+        if (home !== hull) continue;
+        for (let i = 0; i < 4 && i * CARRY < n; i++) {
+          list.push({
+            key: `g${ghost.id}.${good}.${serial++}`, task: 'build', good,
+            n: Math.min(CARRY, n - i * CARRY), from: null, sources: [lot.from],
+            to: { hull: site.id, ghost: ghost.id },
+            score: 450 + RANK[ghost.priority] - Math.min(120, (rank - 1) * 30) - i * 15 + (site.parts.length ? 0 : 60),
+          });
+        }
+      }
+    }
+  } else if (sites.length) {
     /** What may be fetched from outside a site. The core of a new ship may also take what is held for it. */
     const freeOf = new Map(near.map((h) => [h.id, freeAboard(h, claims)]));
     const spare = (key: Place, free: number, g: number, core: boolean) => Math.max(0, free - (core ? 0 : (saved.get(key)?.[g] ?? 0)));
