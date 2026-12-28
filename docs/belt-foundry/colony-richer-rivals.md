@@ -108,6 +108,20 @@ Yes, as far as these matches can say. All four rivals were made to buy the rooms
 ## The matches
 
 <!-- matches -->
+Four standard rivals and nobody else. Seeds 1 to 6 were used while working on this, seeds 7 to 12 were not.
+
+| Version | Matches | Profit of a rival | Difference | People a match | Rivals with a third Drill I | Drill II | Fab II, III | Drills at the end | Fabricators I at the end | Rooms without corridor | Without enough energy, % of the time |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Passenger branch, 30 min | 12 | 2,943 | – | 17.2 | 0 of 48 | 0 | 0 | 1.8 | 1.2 | 23 | 6 |
+| **This branch, 30 min** | 12 | 2,913 | −30 ± 407 | 16.2 | 3 of 48 | 0 | 0 | 1.8 | 0.9 | 22 | 5 |
+| of those, seeds 7 to 12: passenger branch | 6 | 2,745 | – | 14.7 | 0 of 24 | 0 | 0 | 1.8 | 1.2 | 23 | 5 |
+| of those, seeds 7 to 12: **this branch** | 6 | 2,784 | +40 ± 647 | 13.7 | 3 of 24 | 0 | 0 | 1.8 | 0.8 | 22 | 4 |
+| Passenger branch, 50 min | 4 | 4,919 | – | 51.0 | 0 of 16 | 0 | 0 | 1.8 | 1.0 | 26 | 10 |
+| **This branch, 50 min** | 4 | 5,045 | +126 | 49.5 | 0 of 16 | 0 | 0 | 1.6 | 1.1 | 25 | 9 |
+
+Bots are at work 39 % of the time in both. No unit and no cent was ever wrong. The matches of 50 minutes are seeds 1, 2, 7 and 8.
+
+A match of 30 minutes takes 94 seconds of a processor here instead of 92. One decision takes 6.7 ms instead of 5.3 in minutes 5 to 8, the slowest 34 ms instead of 45, and 2.6 instead of 3.4 in minutes 12 to 14. Both were measured side by side on a busy computer. No phone was measured.
 <!-- /matches -->
 
 ## What did not work
