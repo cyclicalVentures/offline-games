@@ -170,6 +170,9 @@ export class GuestSession implements BeltSession {
     }
     // Only optional details on owned ships were added to the view in 20.
     if (ended?.contract === 19 && ended.result) ended = { ...ended, contract: 20 };
+    // Contract 21 adds optional owner-only pickup details. A completed table
+    // from 20 has no such orders. Keep the original stored record untouched.
+    if (ended?.contract === 20 && ended.result) ended = { ...ended, contract: 21 };
     if (ended?.contract === CONTRACT) {
       this.view = ended;
       this.seat = ended.seat;

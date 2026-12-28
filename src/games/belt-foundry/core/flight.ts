@@ -3,6 +3,7 @@ import {
   BOT_RANGE,
   CELL,
   DRAG,
+  previousFlight,
   PACKET,
   SPIN_DRAG,
   STEPS,
@@ -76,7 +77,7 @@ export const running = (part: Part) => working(part) && part.energy > 0;
 const known = new WeakMap<Hull, { key: string; value: Handling }>();
 export function handlingNow(hull: Hull): Handling {
   const { thrusters, commands } = planOf(hull);
-  let key = hull.revision + ':' + loadOf(hull) + ':';
+  let key = DRAG.still + ':' + hull.revision + ':' + loadOf(hull) + ':';
   for (const t of thrusters) key += running(t) ? 1 : 0;
   for (const c of commands) key += running(c) ? 1 : 0;
   const old = known.get(hull);
@@ -245,7 +246,7 @@ export function runFlight(state: State) {
       continue;
     }
     const point = hull.route[0];
-    if (point?.kind === 'move' && thrusters.some(t => working(t) && t.energy <= 0)) point.dry = state.tick;
+    if (!previousFlight() && point?.kind === 'move' && thrusters.some(t => working(t) && t.energy <= 0)) point.dry = state.tick;
     if (point?.dry !== undefined && state.tick - point.dry > 10 * TICK_RATE) delete point.dry;
     steer(state, hull, thrusters);
   }
@@ -302,7 +303,9 @@ const SLOW = 45;
 const REST_SPEED = 25;
 /** Seconds at the present velocity equivalent to the last drift. Physics cuts
  * off the sum of the absolute components, even on a diagonal approach. */
-const lastBit = ({ vx, vy }: Hull) => Math.max(0, 1 - REST_SPEED / Math.max(1, Math.abs(vx) + Math.abs(vy))) / DRAG.still;
+const lastBit = ({ vx, vy }: Hull, speed: number) => previousFlight()
+  ? Math.max(0, speed - REST_SPEED) / DRAG.still / Math.max(1, speed)
+  : Math.max(0, 1 - REST_SPEED / Math.max(1, Math.abs(vx) + Math.abs(vy))) / DRAG.still;
 /** With its nose no further off than this it already pushes while it still turns. */
 const LINED = TURN / 18;
 /** What it brakes with has to point straight back from the start. Whatever goes aside is still there when it should lie still. */
@@ -365,14 +368,14 @@ function halt(hull: Hull, handling: Handling, after: number | null, near = 0, le
   const rest = { ax: -hull.vx / 0.1, ay: -hull.vy / 0.1 };
   const clean = cleanOf(hull, handling);
   // What is left is gone in a moment, as long as nothing pushes.
-  if (Math.abs(hull.vx) + Math.abs(hull.vy) < REST_SPEED) return { ax: 0, ay: 0, heading: after ?? hull.heading };
+  if ((previousFlight() ? speed : Math.abs(hull.vx) + Math.abs(hull.vy)) < REST_SPEED) return { ax: 0, ay: 0, heading: after ?? hull.heading };
   // Near the end, keep steering to the requested heading while cancelling
   // any residual velocity with the available jets. A small dead band avoids
   // turning back for a marginal correction. Arrival still requires both
   // current and projected positions to be inside the original tolerance.
   if (speed < SLOW || (after !== null && left && speed < REST.slow)) {
-    const on = lastBit(hull);
-    if (!left || distance(left.x, left.y, hull.vx * on, hull.vy * on) < near * 1.2) return { ...rest, heading: after ?? hull.heading };
+    const on = lastBit(hull, speed);
+    if (!left || distance(left.x, left.y, hull.vx * on, hull.vy * on) < near * (previousFlight() ? 1 : 1.2)) return { ...rest, heading: after ?? hull.heading };
   }
   // Without a place to be at, it is in no hurry with what is left.
   if (clean.ways[0].push < 1 || (!left && speed < REST.slow)) return { ...rest, heading: after ?? hull.heading };
@@ -502,7 +505,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     // Only what its company can see leads it, never where the rock really is.
     const rock = knownRock(state, hull.owner, point.target);
     if (!rock) return next(state, hull);
-    if (rock.vx || rock.vy) {
+    if (!previousFlight() && (rock.vx || rock.vy)) {
       const brake = approachingRock(hull, rock, handling);
       if (brake) return brake;
     }
@@ -547,7 +550,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   const still = speed < REST.slow && Math.abs(hull.spin) < REST.spin;
   const waited = point.held ? state.tick - point.held.since : 0;
   // Where it comes to rest by itself counts as well as where it is.
-  const glides = lastBit(hull);
+  const glides = lastBit(hull, speed);
   const rests = distance(goal.x - now.x, goal.y - now.y, hull.vx * glides, hull.vy * glides);
   // Once it has been round for its brake and back, it does not begin again for the last half of a cell.
   const about = 10 * turnTime(TURN / 2, handling.turn);
@@ -627,7 +630,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   const aim = { x: here.x - now.x, y: here.y - now.y, after: to.heading ?? heading, most, near };
   if (way.length === 1 && past === hull.route.length - 1) return fly(state, hull, handling, to, here, { ...aim, on: null });
   const leg = distance(here.x, here.y, after.x, after.y);
-  const through = !!(to.free || to.autoHeading) && clear && !point.tight && most === Infinity && point.dry === undefined;
+  const through = !previousFlight() && !!(to.free || to.autoHeading) && clear && !point.tight && most === Infinity && point.dry === undefined;
   const on = leg < CELL ? { x: 0, y: 0, far: 0, speed: CELL } : {
     x: (after.x - here.x) / leg, y: (after.y - here.y) / leg, far: leg,
     speed: Math.max(CELL / 2, bendsAhead(hull, now, past ? [here] : way, past, handling)), through,
@@ -1032,7 +1035,7 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
     return course;
   }
   // No harder than what is left of its speed in one tick.
-  const hard = Math.min(speed / 0.1, along > 0 ? clamp((push * slowDown(speed, 0, push).far) / Math.max(1, along - speed * gap), 0, back.push) : back.push);
+  const hard = Math.min(speed / 0.1, along > 0 ? clamp((push * slowDown(speed, 0, push).far) / (previousFlight() ? along : Math.max(1, along - speed * gap)), 0, back.push) : back.push);
   const { seconds } = slowDown(speed, 0, Math.max(1, hard));
   // It does not mind to end a little beside its goal.
   const reach = !steers ? 0 : beside < 0 ? Math.min(0, beside + aim.near * 0.5) : Math.max(0, beside - aim.near * 0.5);
@@ -1139,7 +1142,7 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
   if (point.free && !on) {
     // Nobody asked how it should lie there. So it lies as it comes to rest, and does not turn back for nothing.
     delete point.free;
-    point.autoHeading = true;
+    if (!previousFlight()) point.autoHeading = true;
     delete point.course;
     aim = { ...aim, after: null };
     point.heading = wrapHeading(headingTo(-aim.x, -aim.y) - setOuts().back.off);
@@ -1184,7 +1187,7 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
     if (over || bend) {
       Object.assign(course, { vx: Math.round(hull.vx), vy: Math.round(hull.vy) });
       last = ending(bend ? brakes[0] : back!, true);
-      if (last) course.end = last.back.off;
+      if (last && !previousFlight()) course.end = last.back.off;
     }
     ready = done || !way;
   }
@@ -1229,7 +1232,7 @@ function brakeDue(hull: Hull, rate: number, aim: Aim, back: Way, flip: number): 
   const end = wrapHeading(headingTo(-hull.vx, -hull.vy) - back.off);
   let about = pointed(Math.abs(turnBetween(hull.heading, end)), rate);
   // A ship without a reverse jet may still be spinning away from the burn.
-  if (flip && speed > CELL && hull.route[0]?.dry === undefined && about > 0)
+  if (!previousFlight() && flip && speed > CELL && hull.route[0]?.dry === undefined && about > 0)
     about = Math.max(about, turnTo(hull, end, rate) + 0.3);
   return speed > SLOW && flipDown(speed, 0, back.push * CARE, about + deliveryDelay(hull)).far + speed * 0.05 >= closingOn(aim, hull) / speed;
 }
@@ -1282,7 +1285,8 @@ function hold(hull: Hull, point: Waypoint, handling: Handling, rock?: Rock): Wis
   const dx = goal.x - now.x,
     dy = goal.y - now.y;
   const far = rock ? 0 : Math.sqrt(dx * dx + dy * dy);
-  const vx = hull.vx - (rock?.vx ?? 0), vy = hull.vy - (rock?.vy ?? 0);
+  const drift = previousFlight() ? undefined : rock;
+  const vx = hull.vx - (drift?.vx ?? 0), vy = hull.vy - (drift?.vy ?? 0);
   const speed = Math.sqrt(vx * vx + vy * vy);
   const keeps = Math.abs(turnBetween(hull.heading, heading)) < ARRIVE.turned ? hull.heading : heading;
   delete point.course;
@@ -1356,7 +1360,7 @@ function findWay(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cel
   const long = (way: Cell[]) => lengthOf([now, ...way]);
   // Allow room to round the turn past a solid on a multi-leg route. Keep
   // the original fallback for passages too narrow for the wide path.
-  const room = point.kind === 'move' && hull.route.length > 1 ? CUT / 2 : 0;
+  const room = !previousFlight() && point.kind === 'move' && hull.route.length > 1 ? CUT / 2 : 0;
   const wide = find(MARGINS[0] + room, point.tight ? undefined : point.way);
   let way = wide;
   if (!wide || (wide.length > 1 && (point.tight || long(wide) > distance(now.x, now.y, goal.x, goal.y) * DETOUR.take))) {
@@ -1447,7 +1451,7 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
     dy /= long;
     const heading = wrapHeading(headingTo(-dx, -dy) - ((face?.rot ?? 0) * TURN) / 4);
     // Leave a further update of braking room for an approaching rim.
-    const gap = DRILL_GAP + clamp(MINE_LOOK * (rock.vx * dx + rock.vy * dy), 0, DRILL_GAP);
+    const gap = previousFlight() ? DRILL_GAP : DRILL_GAP + clamp(MINE_LOOK * (rock.vx * dx + rock.vy * dy), 0, DRILL_GAP);
     const front = { x: x + dx * gap, y: y + dy * gap };
     if (!face) return { x: Math.round(front.x + dx * radius), y: Math.round(front.y + dy * radius), heading };
     // The pivot belongs where the fronts of the drills come out at that point.
@@ -1479,7 +1483,7 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
   // Lead a visible rock by one update. Limiting both offsets to one gap
   // keeps the aim inside a standard drill's 14-cell reach. Unseen marks
   // carry zero velocity.
-  if (rock.vx || rock.vy) {
+  if (!previousFlight() && (rock.vx || rock.vy)) {
     const lead = Math.min(MINE_LOOK, DRILL_GAP / distance(0, 0, rock.vx, rock.vy));
     best.x += Math.round(rock.vx * lead);
     best.y += Math.round(rock.vy * lead);

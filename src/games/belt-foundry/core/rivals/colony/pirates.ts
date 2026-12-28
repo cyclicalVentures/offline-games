@@ -1,5 +1,6 @@
 import {
   MODULES,
+  previousFlight,
   TURN,
   aimProblem,
   cosine,
@@ -59,7 +60,10 @@ export const PIRATES: readonly Blueprint[] = [
   { name: 'Cutter', modules: [...BOW, put('plating', 3, -1), put('thruster', 3, 1)] },
   { name: 'Marauder', modules: [...BOW, put('shield', 3, -1), put('cannon', 3, 1), put('corridor', 2, 2), put('thruster', 3, 2)] },
 ];
-export const shipOfWave = (wave: number) => PIRATES[Math.min(wave, PIRATES.length - 1)];
+// A first wave created by a saved journal had a lighter aft corner.
+const previousSkiff: Blueprint = { name: 'Skiff', modules: [...HULL, ...wall(2, -2, -1), put('thruster', 1, 1), put('wedge', -5, -1, 2)] };
+export const shipOfWave = (wave: number) =>
+  wave === 0 && previousFlight() ? previousSkiff : PIRATES[Math.min(wave, PIRATES.length - 1)];
 
 /**
  * Where a wave comes in: on the edge of the belt, one ship for each company, all of them equally far round from its home.

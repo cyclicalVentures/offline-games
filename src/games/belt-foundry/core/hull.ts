@@ -1,5 +1,6 @@
 import {
   CELL,
+  DRAG,
   GRID_MAX,
   GRID_MIN,
   MODULES,
@@ -50,6 +51,7 @@ export const asPlaced = ({ type, x, y, rot }: Placed): Placed => ({ type, x, y, 
 
 /** Lookups worked out from a hull's parts. Rebuilt when `revision` moves. */
 export interface Plan {
+  drag: typeof DRAG;
   revision: number;
   parts: readonly Part[];
   byId: Map<number, Part>;
@@ -99,11 +101,12 @@ const plans = new WeakMap<Hull, Plan>();
 
 export function planOf(hull: Hull): Plan {
   const known = plans.get(hull);
-  if (known?.revision === hull.revision) return known;
+  if (known?.revision === hull.revision && known.drag === DRAG) return known;
   const { parts, pivot } = hull;
   const shut = choked(parts);
   const having = (test: (def: ModuleDef) => unknown) => parts.filter((p) => test(defOf(p)));
   const plan: Plan = {
+    drag: DRAG,
     revision: hull.revision,
     parts,
     byId: new Map(parts.map((p) => [p.id, p])),

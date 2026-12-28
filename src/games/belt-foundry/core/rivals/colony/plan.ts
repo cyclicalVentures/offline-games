@@ -1,4 +1,4 @@
-import { CARGO_MASS, GOODS, RECIPES, STACK, distance, flightTime, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
+import { CARGO_MASS, DRAG, GOODS, RECIPES, STACK, distance, flightTime, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
 import { ladderAt, later, wantsAt } from './forecast';
 import { WIND_DOWN, type ColonyFacts, type Facts, type Ladder, type Lode, type Party, type Place } from './facts';
 import { FRESH, NOBODY, after, joined, quality, rations, type Supplies } from './people';
@@ -227,7 +227,7 @@ function timeFor({ facts: { ship }, trips }: Model, heap: number, step: number, 
   let seconds = trips.get(key);
   if (seconds === undefined) {
     const h = loaded(laden ? ship.laden : ship.handling, heap * HEAP - ship.load);
-    const code = `${h.ahead},${h.astern},${h.left},${h.right},${h.turn},${step}`;
+    const code = `${DRAG.still},${h.ahead},${h.astern},${h.left},${h.right},${h.turn},${step}`;
     seconds = flights.get(code);
     if (seconds === undefined) {
       seconds = (flightTime(h, 2000 * STEPS ** step) ?? 1e6) * DETOURS;
