@@ -1,4 +1,4 @@
-import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, goodsIn, type FabGood, type GameMode, type Good, type ModuleDef, type ModuleType, type Stock } from '../shared';
+import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, goodsIn, perRecipes, playBy, type FabGood, type GameMode, type Good, type ModuleDef, type ModuleType, type ProjectSpec, type Stock } from '../shared';
 
 /** Whole units by position in `GOODS`. The simulation's own form of a `Stock`. */
 export type Bag = number[];
@@ -7,8 +7,6 @@ export const KINDS = GOODS.length;
 export const kindsIn = ({ mode }: { mode: GameMode }) => goodsIn(mode).length;
 export const indexOf = Object.fromEntries(GOODS.map((good, i) => [good, i])) as Record<Good, number>;
 export const STEEL = indexOf.steel;
-/** What each good is worth, in cents, before anyone has traded it. */
-export const REFERENCE = GOODS.map((good) => GOOD_INFO[good].reference);
 
 export const bag = (stock: Stock = {}): Bag => GOODS.map((good) => stock[good] ?? 0);
 const bagsOf = (key: 'bins' | 'shelf') =>
@@ -39,7 +37,7 @@ export interface Batch {
   ticks: number;
   tier: number;
 }
-export const BATCHES: readonly (Batch | null)[] = GOODS.map((good, i) => {
+const batches = perRecipes((): readonly (Batch | null)[] => GOODS.map((good, i) => {
   const recipe = (FABRICATED as readonly Good[]).includes(good) ? RECIPES[good as FabGood] : null;
   return (
     recipe && {
@@ -50,4 +48,14 @@ export const BATCHES: readonly (Batch | null)[] = GOODS.map((good, i) => {
       tier: recipe.tier,
     }
   );
-});
+}));
+const references = perRecipes(() => GOODS.map((good) => GOOD_INFO[good].reference));
+export let BATCHES = batches();
+/** What each good is worth, in cents, before anyone has traded it. */
+export let REFERENCE = references();
+/** From here on everything goes by the recipes of this match, see `playBy`. Whatever moves one on or looks at one begins with it. */
+export function goBy({ project }: { project: Pick<ProjectSpec, 'recipes'> }) {
+  playBy(project);
+  BATCHES = batches();
+  REFERENCE = references();
+}

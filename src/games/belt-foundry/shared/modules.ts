@@ -264,7 +264,7 @@ const catalogue = {
     group: 'bots',
     w: 3,
     h: 2,
-    bom: { steel: 16, polymer: 12, wire: 6 },
+    bom: { steel: 24, polymer: 6, wire: 6, motor: 4, control: 6 },
     mass: 16,
     integrity: 260,
     floor: 'room',

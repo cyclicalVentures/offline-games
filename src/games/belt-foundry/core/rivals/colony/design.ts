@@ -125,4 +125,5 @@ export const CHOICES: readonly (readonly string[])[] = [
   ['first fabricator', 'more storage'],
 ];
 const PRICES = { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: COLONY_PRICES };
-export const billOf = (modules: readonly { type: ModuleType }[]): Stock => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, PRICES)), {} as Stock);
+export const billOf = (modules: readonly { type: ModuleType }[], project: Parameters<typeof bomOf>[1] = PRICES): Stock =>
+  modules.reduce((sum, m) => addStock(sum, bomOf(m.type, project)), {} as Stock);

@@ -24,10 +24,11 @@ import {
   type MatchMinutes,
   type Placed,
   type Stock,
+  RECIPE_LIST,
 } from '../shared';
 import { COLONY_LESSON_SEED, GENERATOR, PROVISIONS, SHUTTLE } from '../shared/colony-practice';
 import { complete, goesOn } from './adrift';
-import { bag, pour, type Bag } from './bag';
+import { bag, goBy, pour, type Bag } from './bag';
 import { COLONY_STREAMS, OUT, colonyPlace, startColony, withColony } from './colony/setup';
 import { MARKET } from './colony/market';
 import { addFirms, belongings } from './firms';
@@ -66,6 +67,7 @@ import { makeWorld, nextArrival } from './world';
 // Hosts without paid pickups cannot safely release their depot holds.
 // Schema 17 belongs to a separate flight build with different physics.
 // Older hosts cannot advance saved production windows without losing samples.
+// A host using the previous catalog would reprice rooms and recipes from this match.
 export const SCHEMA = 20;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
@@ -151,6 +153,7 @@ function shuttleCourse(): ReturnType<typeof makeWorld> {
 export function newMatch({ match, seed, players, practice = false, mode = 'warp', minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
   const colony = mode === 'colony';
   const lesson = practice && colony;
+  goBy({ project: { recipes: RECIPE_LIST } });
   if (lesson) {
     seed = COLONY_LESSON_SEED;
     players = players.filter((p) => p.human).slice(0, 1);
@@ -205,7 +208,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     practice,
     mode: colony ? 'colony' : 'warp',
     streams,
-    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices: colony ? COLONY_PRICES : PRICES },
+    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices: colony ? COLONY_PRICES : PRICES, recipes: RECIPE_LIST },
     world,
     corps: sides.map(({ name, human }, seat) => ({
       seat,

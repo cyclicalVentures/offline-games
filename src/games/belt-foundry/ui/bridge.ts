@@ -30,6 +30,7 @@ import {
   type OrderKind,
   isGood,
   targetsOn,
+  playBy,
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
 import { TransferPlan } from './expedition/transfer';
@@ -230,6 +231,7 @@ export class Bridge {
     fresh = false,
   ) {
     this.view = session.view!;
+    playBy(this.view.project);
     this.alerts = new Alerts(this.view);
     const first = owned(this.view)[0];
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
@@ -460,6 +462,7 @@ export class Bridge {
   refresh() {
     const v = this.session.view;
     if (!v || this.signal.aborted) return;
+    playBy(v.project);
     const arrival = replacement(this.view, v);
     const attack = newAttack(this.view, v);
     const taken = arrived(this.view, v);

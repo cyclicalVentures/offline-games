@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  PRICES,
   CELL,
   COLONY_STARTER,
   MODULES,
@@ -204,7 +205,7 @@ describe('the ship that everybody starts with', () => {
   const count = (list: readonly Placed[], type: ModuleType) => list.filter((m) => m.type === type).length;
   const bill = (list: readonly Placed[]) => {
     const sum: Record<string, number> = {};
-    for (const m of list) for (const [good, n] of Object.entries(bomOf(m.type, { bom: {} as never, prices: 2 }))) sum[good] = (sum[good] ?? 0) + n!;
+    for (const m of list) for (const [good, n] of Object.entries(bomOf(m.type, { bom: {} as never, prices: PRICES }))) sum[good] = (sum[good] ?? 0) + n!;
     return sum;
   };
   it('is the same in both games, and nothing is wrong with it', () => {

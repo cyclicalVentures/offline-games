@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, GOODS, STARTER, addStock, bomOf, coreBill, coreOf, inspect, materialsFor, stockInReach, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { PRICES, CELL, GOODS, STARTER, addStock, bomOf, coreBill, coreOf, inspect, materialsFor, stockInReach, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { queueOf } from '../../src/games/belt-foundry/core/building';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
@@ -13,7 +13,7 @@ import { SHIPS } from './flight-lab';
 import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { Scene, UNARMED as FIRST, at, g } from './scene';
 
-const project = { bom: {} as never, prices: 2 };
+const project = { bom: {} as never, prices: PRICES };
 const billOf = (list: readonly Placed[]) => list.reduce((sum, m) => addStock(sum, bomOf(m.type, project)), {} as Stock);
 const names = (list: readonly Placed[], core = coreOf(list)) => core?.map((i) => list[i].type).filter((t) => t !== 'corridor');
 const halls = (cells: [number, number][]) => cells.map(([x, y]) => at('corridor', x, y));
@@ -63,8 +63,8 @@ describe('the core of a ship', () => {
     expect(names(UNARMED.modules.filter((m) => m.type !== 'thruster'))).toEqual(['command', 'airlock', 'quarters', 'reactor']);
   });
   it('costs less than the whole ship', () => {
-    expect(coreBill(STARTER.modules, project)).toMatchObject({ steel: 68, wire: 26, wafer: 4, polymer: 14, coolant: 6 });
-    expect(billOf(STARTER.modules)).toMatchObject({ steel: 138, wire: 44 });
+    expect(coreBill(STARTER.modules, project)).toMatchObject({ steel: 76, wire: 26, wafer: 4, polymer: 8, coolant: 6, motor: 4, control: 6 });
+    expect(billOf(STARTER.modules)).toMatchObject({ steel: 146, wire: 44 });
     for (const good of GOODS) expect(core[good] ?? 0).toBeLessThanOrEqual(full[good] ?? 0);
   });
   it('does not exist without corridors that join it', () => {

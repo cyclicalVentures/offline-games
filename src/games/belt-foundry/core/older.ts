@@ -1,5 +1,5 @@
 import type { MadeGood, Stock } from '../shared';
-import { KINDS, REFERENCE, bag, indexOf, type Bag } from './bag';
+import { KINDS, REFERENCE, bag, goBy, indexOf, type Bag } from './bag';
 import { newBooks } from './market';
 import type { Corp, Ghost, Part, State } from './state';
 
@@ -19,6 +19,7 @@ export const FORMER_BATCHES: { until: number; output: number; inputs: Partial<Re
  * before `upgrade`, while it still has one depot.
  */
 export function openOlder(state: State, rules: number) {
+  goBy(state);
   addGoods(state);
   if (rules > FORMER_BATCHES.until) return;
   // Changing a recipe took no time. Every fabricator is set up for the one it has.

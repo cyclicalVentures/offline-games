@@ -284,14 +284,14 @@ describe('a wreck that was taken over', () => {
     const plans = () => ship.ghosts.map((g) => g.type).sort();
     expect(plans()).toEqual(['command', 'quarters', 'reactor']);
     const move = () => scene.do({ type: 'move', ship: ship.id, x: ship.x + 30 * CELL, y: ship.y, heading: null, queue: false });
-    // What lies in the wreck is enough for the helm. A reactor takes coolant and quarters take polymer.
+    // What lies in the wreck is enough for the helm. A reactor takes coolant and quarters need motors and controls.
     scene.until(() => !plans().includes('command'), 3000);
     scene.run(900);
     expect(plans()).toEqual(['quarters', 'reactor']);
     expect(ship.foundation).toBe(true);
     expect(move()).toMatchObject({ ok: false, code: 'unfinished' });
     expect(state.corps[0].bots.some((b) => b.home === ship.id)).toBe(false);
-    scene.give(near, { coolant: 6, polymer: 12 });
+    scene.give(near, { coolant: 6, polymer: 6, steel: 8, motor: 4, control: 6 });
     scene.until(() => !ship.foundation, 6000);
     expect(ship.claimed).toBeUndefined();
     // New quarters bring new bots, the same as on any ship, and those have to sit down at the helm with energy.

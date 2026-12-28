@@ -1,4 +1,4 @@
-import { CELL, GOODS, MODULES, PROJECT, RECIPES, expand, flightTime, isProtected, units, type Good, type MadeGood, type ModuleDef, type ModuleType, type OwnShipView, type RivalShipView } from '../../shared';
+import { CELL, GOODS, MODULES, PROJECT, RECIPES, expand, flightTime, isProtected, perRecipes, units, type Good, type MadeGood, type ModuleDef, type ModuleType, type OwnShipView, type RivalShipView } from '../../shared';
 import { oreIn, oreOf } from './design';
 import { frontOf } from './goals';
 import { FEUD, firepower, inFeud, progress, type Outlook } from './war';
@@ -47,9 +47,10 @@ export interface Haul {
   left: number;
 }
 
-const ore = new Map<Good, number>();
+const ores = perRecipes(() => new Map<Good, number>());
 /** Ore it takes to make one unit. */
 export function oreOfGood(good: Good): number {
+  const ore = ores();
   if (!ore.has(good)) ore.set(good, units(expand({ [good]: 12 }).raw) / 12);
   return ore.get(good)!;
 }

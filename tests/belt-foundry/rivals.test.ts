@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BLUEPRINTS, CELL, GOODS, GOOD_INFO, MADE, RECIPES, STARTER, bomOf, distance, expand, inspect, projectWork, units, type Command, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
+import { PRICES, BLUEPRINTS, CELL, GOODS, GOOD_INFO, MADE, RECIPES, STARTER, bomOf, distance, expand, inspect, projectWork, units, type Command, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { cancelOrder } from '../../src/games/belt-foundry/core/market';
@@ -32,8 +32,9 @@ it('gives every version of the project about the same amount of work, much of it
     expect(Math.max(...all)).toBeLessThanOrEqual(most);
     expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.05);
   };
-  within(work.map((w) => units(w.raw)), 780, 820);
-  within(work.map((w) => w.machineSeconds / 60), 36, 39);
+  // With motors out of control assemblies it was 784 to 814 ore and 36.7 to 38.3 minutes.
+  within(work.map((w) => units(w.raw)), 750, 780);
+  within(work.map((w) => w.machineSeconds / 60), 35, 37);
   within(work.map((w) => minutes(w, 3)), 10, 12);
   // 24 cores and 2 more come out of seven batches of four, so four of the 76 are left over in two cores.
   for (const { raw } of work) expect(raw.stellium).toBe(76);
@@ -80,7 +81,7 @@ it('decides from its own view alone, and leaves that view as it was', () => {
 });
 
 it('plans a ship that bots can reach every room of at every step, whichever ship it begins with', () => {
-  const project = { variant: 0, bom: BLUEPRINTS[0], prices: 2 };
+  const project = { variant: 0, bom: BLUEPRINTS[0], prices: PRICES };
   // The second ship may have to go on as the main one, with its extra gun and shield.
   // Every front it can choose, built early, late or half and half.
   const plans = FRONTS.flatMap(({ steps }) => [planFor(steps), planFor(steps, 8, 3), planFor(steps, 5, steps.length)]);
@@ -230,7 +231,8 @@ it('stays at a rock as long as that gives ore, though its machines use up what c
   expect(processing).toBe(true);
   expect(stops).toBe(7);
   expect(Math.max(0, ...left)).toBeLessThan(100);
-});
+  // It stays longer at each since motors and batteries take only basic goods, so this is half an hour of play.
+}, 240_000);
 
 it('knows what every room costs in a match of today', () => {
   const { project } = race(1);

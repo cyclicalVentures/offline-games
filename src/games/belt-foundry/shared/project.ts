@@ -8,11 +8,16 @@ export interface ProjectSpec {
   bom: Record<ProjectModule, Stock>;
   /** Which price list for rooms the match began with. Matches from before 0.16 have none and keep their old prices. */
   prices?: number;
+  /** Which list of recipes. Earlier matches have none and keep theirs, see `playBy`. */
+  recipes?: number;
 }
 /** The price list of a new warp race: the one in the catalogue. */
-export const PRICES = 2;
+export const PRICES = 4;
 /** The one of a colony match: some rooms have a quantum energy lattice built in as well. */
-export const COLONY_PRICES = 3;
+export const COLONY_PRICES = 5;
+/** A saved game keeps the prices it started with, including any room still under construction. */
+const EARLIER_COLONY = 3;
+const EARLIER_QUARTERS: Stock = { steel: 16, polymer: 12, wire: 6 };
 /** What rooms take in a colony match on top of what they take in the warp race. */
 const EXTRA: Partial<Record<ModuleType, Stock>> = {
   bigReactor: { lattice: 6 },
@@ -67,9 +72,13 @@ export const projectTotal = (bom: ProjectSpec['bom']) =>
  * Parts embedded in one finished module of this match. A match goes on with the prices it began with, so that no room
  * that stands or is half built suddenly lacks something. Without a match the catalogue counts.
  */
-export const bomOf = (type: ModuleType, project?: Pick<ProjectSpec, 'bom' | 'prices'>): Stock =>
-  isProject(type)
-    ? project!.bom[type]
-    : ((project && !project.prices && FORMER[type]) || (project?.prices === COLONY_PRICES && COLONY_BOMS[type]) || MODULES[type].bom);
+export function bomOf(type: ModuleType, project?: Pick<ProjectSpec, 'bom' | 'prices'>): Stock {
+  if (isProject(type)) return project!.bom[type];
+  if (!project) return MODULES[type].bom;
+  if (type === 'quarters' && (project.prices ?? 0) < PRICES) return EARLIER_QUARTERS;
+  if (!project.prices && FORMER[type]) return FORMER[type]!;
+  if (project.prices === COLONY_PRICES || project.prices === EARLIER_COLONY) return COLONY_BOMS[type] ?? MODULES[type].bom;
+  return MODULES[type].bom;
+}
 
 export const projectWork = (bom: ProjectSpec['bom']) => expand(projectTotal(bom));

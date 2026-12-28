@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PRICES,
   CELL,
   GOOD_INFO,
   MODULES,
@@ -177,7 +178,7 @@ function laid(modules: readonly Placed[]) {
   const scene = new Scene();
   const near = scene.ship([...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules]);
   Object.assign(near, { x: 0, y: 330 * CELL, heading: 0, collect: false });
-  scene.give(near, modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: 2 })), { steel: 40 } as Stock));
+  scene.give(near, modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: PRICES })), { steel: 40 } as Stock));
   expect(perform(scene.state, 0, { type: 'buildShip', near: near.id, x: 38 * CELL, y: 330 * CELL, heading: 0, blueprint: { name: 'New', modules: [...modules] } })).toMatchObject({ ok: true });
   return { scene, state: scene.state, fresh: hullsOf(scene.state, 0).at(-1)! };
 }

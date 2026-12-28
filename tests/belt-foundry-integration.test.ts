@@ -242,7 +242,7 @@ it.each(['ship', 'station'] as const)(
     const build = { type: 'buildShip' as const, near: h.id, blueprint };
     const obstructed = { x: h.x + s.radius + 9 * CELL, y: 0, heading: s.heading };
     c.strip(h);
-    c.give(h, coreBill(blueprint.modules, { bom: {} as never }));
+    c.give(h, coreBill(blueprint.modules, c.state.project));
     expect(c.do({ ...build, ...obstructed })).toMatchObject({ ok: false, code: 'obstructed' });
     const pose = nearbySite(c.view(), s, blueprint.modules);
     expect(pose.x).toBeLessThan(h.x);

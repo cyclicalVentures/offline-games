@@ -205,7 +205,7 @@ export function build({ view, ship, id, plan, fit, steps, last, mind }: Survey):
   const more: Placed[] = [];
   // Travel can issue a claim in this very decision. Once claimed, the foundation heads the list of steps.
   const wreck = mind.errand.kind === 'claim' && view.rocks[mind.errand.target]?.ship;
-  const bill: Stock = wreck ? claimCost(wreck) : {};
+  const bill: Stock = wreck ? claimCost(wreck, view.project) : {};
   for (const next of steps) {
     if (!next.step.modules.length || !affords(ship, addStock(bill, next.bill))) break;
     more.push(...next.step.modules);

@@ -1,4 +1,4 @@
-import { PRICES, expand, bomOf, units, type Good, type ModuleType, type Placed } from '../../shared';
+import { PRICES, bomOf, expand, perRecipes, units, type Good, type ModuleType, type Placed } from '../../shared';
 import { GROWTH, SECOND_GUN, WORKS, down, planFor, put, shipAfter, type Step } from './growth';
 
 /**
@@ -46,15 +46,16 @@ export const shipWith = (front: number): Placed[] => {
 };
 
 /** Ore that goes into one of these. The project modules have another bill in every match, and count as nothing here. */
-const ORE = new Map<ModuleType, number>();
+const ores = perRecipes(() => new Map<ModuleType, number>());
 export function oreIn(type: ModuleType): number {
-  if (!ORE.has(type)) {
+  const ore = ores();
+  if (!ore.has(type)) {
     const bill = bomOf(type, { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: PRICES });
     // Twelve of everything, so that no part of a batch gets lost.
     const many = Object.fromEntries((Object.entries(bill) as [Good, number][]).map(([g, n]) => [g, n * 12]));
-    ORE.set(type, units(expand(many, {}).raw) / 12);
+    ore.set(type, units(expand(many, {}).raw) / 12);
   }
-  return ORE.get(type)!;
+  return ore.get(type)!;
 }
 /** Ore in all of these, without the project. */
 export const oreOf = (list: readonly { type: ModuleType }[]) => list.reduce((n, { type }) => n + oreIn(type), 0);

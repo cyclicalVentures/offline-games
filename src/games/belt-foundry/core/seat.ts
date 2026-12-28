@@ -43,7 +43,7 @@ import {
   type View,
   type WaypointView,
 } from '../shared';
-import { BATCHES, BINS, KINDS, bag, pour, toStock, total, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, bag, goBy, pour, toStock, total, type Bag } from './bag';
 import {
   bestStore,
   claimsFor,
@@ -99,6 +99,7 @@ const LEVELS = 10;
  * player, a guest's phone or a rival except through here.
  */
 export function viewFor(state: State, seat: number): View {
+  goBy(state);
   countPosts(state);
   const corp = state.corps[seat];
   const { world } = state;

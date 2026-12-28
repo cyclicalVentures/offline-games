@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  CELL, GOOD_INFO, MODULES, PRICES, COLONY_PRICES, addStock, bomOf, coreOf, expand,
+  CELL, GOOD_INFO, MODULES, PRICES, COLONY_PRICES, RECIPE_LIST, addStock, bomOf, coreOf, expand,
   inspect, type GameMode, type Good, type Placed, type Stock,
 } from '../../src/games/belt-foundry/shared';
+import { tripLane } from '../../src/games/belt-foundry/core/empty-trip';
+import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
@@ -16,11 +18,11 @@ import { exampleCards } from '../../src/games/belt-foundry/ui/shelf';
 
 // Required posts, energy/s at full use, capacity, empty speed, reference credits.
 const stats: Record<string, number[]> = {
-  miner: [4, 78, 160, 32.2, 1686],
-  freighter: [2, 63, 640, 30.4, 1826],
-  factory: [3, 75, 320, 30.2, 1852],
-  escort: [4, 63, 160, 31.3, 2050],
-  shuttle: [2, 83, 320, 25.7, 2390],
+  miner: [4, 86, 160, 57.8, 2181],
+  freighter: [2, 71, 640, 55.5, 2321],
+  factory: [3, 83, 320, 55.8, 2325],
+  escort: [4, 71, 160, 57.8, 2469],
+  shuttle: [2, 91, 320, 49.1, 2885],
 };
 const value = (bill: Stock) => Object.entries(bill).reduce((n, [g, qty]) => n + GOOD_INFO[g as Good].reference * qty! / 100, 0);
 function addHall(pieces: Placed[]) {
@@ -45,13 +47,17 @@ describe.each(['warp', 'colony'] as const)('%s examples in a fresh match', mode 
   it('checks the connected launch core, stock, starter quotes and the nominal stats on every card', () => {
     const { v, id } = begin(mode);
     expect(v.me.cash).toBe(60000);
-    expect(v.project).toMatchObject({ prices: mode === 'warp' ? PRICES : COLONY_PRICES });
+    expect(v.project).toMatchObject({ prices: mode === 'warp' ? PRICES : COLONY_PRICES, recipes: RECIPE_LIST });
     const html = exampleCards(mode);
     for (const { key, pieces } of examplesFor(mode)) {
       const r = inspect(pieces, v.project);
       expect(r.issues, key).toEqual([]);
       expect(r).toMatchObject({ operational: true, mobile: true, bots: 10, output: 90 });
-      expect(r.demand).toBeLessThanOrEqual(r.output);
+      // The three installed jets cannot all burn at once. The pilot either
+      // thrusts in one direction or uses a single opposed pair for a turn.
+      expect(pieces.filter(p => p.type === 'thruster').map(p => p.rot).sort()).toEqual([0, 2, 2]);
+      expect(pieces.filter(p => p.type === 'reactionWheel')).toHaveLength(1);
+      expect(r.demand - MODULES.thruster.energy!.use).toBeLessThanOrEqual(r.output);
       expect(r.posts).toBeLessThanOrEqual(r.bots);
       expect(r.handling.ahead).toBeGreaterThan(0);
       expect(r.handling.astern).toBeGreaterThan(0);
@@ -64,10 +70,11 @@ describe.each(['warp', 'colony'] as const)('%s examples in a fresh match', mode 
       const launch = launchOf(pieces, v.project)!;
       expect(launch.rooms.map(m => m.type)).toEqual(expect.arrayContaining(['command', 'airlock', 'reactor', 'quarters', 'thruster']));
       expect(coreOf(launch.rooms)).not.toBeNull();
-      expect(shortOf(v, id, launch)).toMatchObject({ wire: 6, coolant: 6, polymer: 4 });
+      expect(shortOf(v, id, launch)).toMatchObject({ motor: 4, control: 6 });
       const core = review(v, id, new Plan(v, id, 'ship', [...launch.rooms]), 0);
       expect(core.short).toBe(0);
-      expect(core.total).toBe(mode === 'warp' ? 12150 : 11750);
+      const warpPrice = key === 'shuttle' ? 54300 : key === 'miner' || key === 'factory' ? 44100 : 39250;
+      expect(core.total).toBe(warpPrice - (mode === 'colony' ? 125 : 0));
       expect(core.total).toBeLessThanOrEqual(v.me.cash);
       const all = review(v, id, new Plan(v, id, 'ship', pieces), 0);
       expect(all.total).toBeLessThanOrEqual(v.me.cash);
@@ -106,4 +113,22 @@ it('edits, closes and reopens a copy of every ship with mode gating and unchange
   }
   expect(designs()).toHaveLength(5);
   expect(JSON.stringify(examplesFor())).toBe(originals);
+});
+
+it('flies the passenger example on reactor power with life support and a wheel', () => {
+  const { pieces } = examplesFor('colony').find(x => x.key === 'shuttle')!;
+  const { state, ship, order } = tripLane(pieces);
+  expect(order.ok).toBe(true);
+  state.practice = true;
+  const { thrusters } = planOf(ship);
+  let peak = 0;
+  while (ship.route.length && state.tick < 1200) {
+    step(state);
+    peak = Math.max(peak, thrusters.filter(p => p.push > 0).length);
+  }
+  expect(peak).toBe(2);
+  expect(state.corps[0].notices.some(n => n.code === 'arrived' && n.ship === ship.id)).toBe(true);
+  const { demand, output } = inspect(pieces);
+  expect(demand - (thrusters.length - peak) * MODULES.thruster.energy!.use).toBe(71);
+  expect(output).toBe(90);
 });

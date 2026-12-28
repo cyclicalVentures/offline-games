@@ -14,7 +14,7 @@ import {
 } from '../shared';
 import { complete } from './adrift';
 import { choose } from './changeover';
-import { BATCHES, KINDS, bag, indexOf, kindsIn, pour, total, type Bag } from './bag';
+import { BATCHES, KINDS, bag, goBy, indexOf, kindsIn, pour, total, type Bag } from './bag';
 import { atStation, reservedFor } from './building';
 import { trades } from './colony/deals';
 import { colonyOrder, extend, isColonyOrder } from './colony/orders';
@@ -61,6 +61,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
 }
 
 function apply(state: State, seat: number, command: Command): Answer {
+  goBy(state);
   const corp = state.corps[seat];
   if (isColonyOrder(command) && !state.colony) return no('notInMode');
   // The host can let a colony match go on once its time is up. Nothing else happens after the end.

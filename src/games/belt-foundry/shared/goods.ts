@@ -72,7 +72,8 @@ const recipe = (good: FabGood, tier: Tier, output: number, seconds: number, inpu
   tier,
 });
 
-export const RECIPES: Readonly<Record<FabGood, Recipe>> = {
+type Recipes = Readonly<Record<FabGood, Recipe>>;
+const LATEST: Recipes = {
   steel: recipe('steel', 1, 6, 6, { iron: 6, carbon: 2 }),
   wire: recipe('wire', 1, 8, 6, { copper: 4 }),
   coolant: recipe('coolant', 1, 6, 6, { ice: 4 }),
@@ -80,9 +81,9 @@ export const RECIPES: Readonly<Record<FabGood, Recipe>> = {
   wafer: recipe('wafer', 1, 6, 8, { silica: 4, carbon: 2 }),
   control: recipe('control', 2, 4, 10, { wire: 4, wafer: 4, polymer: 2 }),
   truss: recipe('truss', 2, 4, 10, { steel: 6, polymer: 2 }),
-  motor: recipe('motor', 2, 4, 12, { steel: 4, wire: 4, control: 2 }),
+  motor: recipe('motor', 2, 4, 12, { steel: 2, wire: 8, wafer: 2 }),
   exchanger: recipe('exchanger', 2, 4, 13, { steel: 6, coolant: 4, motor: 2 }),
-  battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
+  battery: recipe('battery', 2, 4, 14, { steel: 3, polymer: 4, coolant: 2 }),
   radar: recipe('radar', 3, 4, 16, { wire: 4, wafer: 6, control: 4, motor: 2 }),
   // Four at a time, so that the many cores of a warp drive take Stellium first of all, and not a mountain of common parts.
   core: recipe('core', 3, 4, 60, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 8 }),
@@ -90,6 +91,16 @@ export const RECIPES: Readonly<Record<FabGood, Recipe>> = {
   powerAssembly: recipe('powerAssembly', 3, 4, 20, { wire: 10, truss: 4, control: 4, stellium: 2 }),
   water: recipe('water', 1, 4, 6, { ice: 1 }),
 };
+/** What matches go on with that began before motors and batteries were each made of three basic goods. */
+const FORMER: Recipes = {
+  ...LATEST,
+  motor: recipe('motor', 2, 4, 12, { steel: 4, wire: 4, control: 2 }),
+  battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
+};
+/** The list of recipes that a new match begins with, see `ProjectSpec.recipes`. */
+export const RECIPE_LIST = 1;
+/** The recipes in force, see `playBy`. */
+export let RECIPES = LATEST;
 /**
  * What only the colony makes, out of goods that it has. No fabricator can. `inputs` go into one unit.
  * Both are built into rooms for good, and nothing ever uses them up.
@@ -156,7 +167,7 @@ const rawReference: Record<RawGood, number> = {
 
 /** In credits. Four units of food take two of water, energy and a room with cultures. */
 const FOOD_VALUE = 4;
-export const GOOD_INFO: Readonly<Record<Good, GoodInfo>> = (() => {
+const infoWith = (recipes: Recipes): Readonly<Record<Good, GoodInfo>> => {
   const credits = { ...rawReference } as Record<Good, number>;
   const tier = Object.fromEntries(RAW.map((good) => [good, 0])) as Record<Good, number>;
   const made = (good: Good, inputs: Stock, output: number) => {
@@ -165,7 +176,7 @@ export const GOOD_INFO: Readonly<Record<Good, GoodInfo>> = (() => {
     credits[good] = Math.ceil((value * 128) / (output * 100));
     tier[good] = 1 + Math.max(...used.map((input) => tier[input]));
   };
-  for (const good of FABRICATED) made(good, RECIPES[good].inputs, RECIPES[good].output);
+  for (const good of FABRICATED) made(good, recipes[good].inputs, recipes[good].output);
   // It grows from water, in a greenhouse or on the colony's farms.
   credits.food = FOOD_VALUE;
   tier.food = tier.water + 1;
@@ -176,7 +187,27 @@ export const GOOD_INFO: Readonly<Record<Good, GoodInfo>> = (() => {
       return [good, { name, ticker, step: tier[good], reference: credits[good] * CREDIT }];
     }),
   ) as Record<Good, GoodInfo>;
-})();
+};
+const INFO = new Map([LATEST, FORMER].map((recipes) => [recipes, infoWith(recipes)]));
+export let GOOD_INFO = INFO.get(RECIPES)!;
+
+/**
+ * A match goes on with the recipes it began with, and with the values that follow from them. Whatever moves a match on or
+ * looks at one says so first, and until the next one does, everything goes by the recipes of that match. Without a match the
+ * latest ones count. What is worked out from recipes and kept has to be kept for each list, see `perRecipes`.
+ */
+export function playBy(project?: { recipes?: number }) {
+  RECIPES = !project || project.recipes ? LATEST : FORMER;
+  GOOD_INFO = INFO.get(RECIPES)!;
+}
+/** Something that follows from the recipes in force. It is worked out once for each list. */
+export function perRecipes<T>(work: () => T): () => T {
+  const known = new Map<Recipes, T>();
+  return () => {
+    if (!known.has(RECIPES)) known.set(RECIPES, work());
+    return known.get(RECIPES)!;
+  };
+}
 
 export const isGood = (value: unknown): value is Good => (GOODS as readonly unknown[]).includes(value);
 export const isRaw = (good: Good): good is RawGood => (RAW as readonly Good[]).includes(good);
