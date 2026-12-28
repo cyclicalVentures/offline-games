@@ -55,4 +55,3 @@ describe('the place of the colony', () => {
     expect(colony).toBeUndefined();
   });
 });
-
