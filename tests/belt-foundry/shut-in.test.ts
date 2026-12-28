@@ -3,6 +3,7 @@ import { CELL, COLONY_STARTER, GOODS, isShut, shutIn, type Good, type Placed, ty
 import { toStock } from '../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre, sound } from '../../src/games/belt-foundry/core/hull';
+import { perform } from '../../src/games/belt-foundry/core/orders';
 import { RELIEF } from '../../src/games/belt-foundry/core/rules';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
@@ -207,6 +208,43 @@ describe('a ship without a working airlock', () => {
     expect(shutIn(scene.view(), ship.id)).toMatchObject({ planned: true, lacks: {} });
     scene.until(() => sound(lock), 900);
     expect(shutIn(scene.view(), ship.id)).toBeNull();
+  });
+
+  /** The game takes the order for every room that it names. */
+  const taken = (scene: Scene, ship: Hull) => {
+    const { plan, ways } = shutIn(scene.view(), ship.id)!;
+    for (const way of ways)
+      if (way.kind === 'apart')
+        expect(perform(structuredClone(scene.state), 0, { type: 'refit', ship: ship.id, modules: plan.filter((m) => m.id !== way.module) }), way.type).toMatchObject({ ok: true });
+    return ways.filter((way) => way.kind === 'apart').length;
+  };
+
+  it('counts the corridor that the airlock hangs on, if that is gone as well', () => {
+    const { scene, state, ship, way, works, trades } = shut({ rooms: MORE_BEDS });
+    const hall = ship.parts.find((p) => p.type === 'corridor' && p.x === 0 && p.y === 1)!;
+    hurt(state, ship, hall, 9999, partCentre(ship, hall));
+    for (const pile of state.piles) state.ledger.consumed[pile.good] += pile.n;
+    state.piles = [];
+    expect(way()).toMatchObject({ planned: true, lacks: { steel: 8, polymer: 2 }, beyond: {} });
+    expect(taken(scene, ship)).toBeGreaterThan(3);
+    const { plan, ways } = way()!;
+    scene.ok({ type: 'refit', ship: ship.id, modules: plan.filter((m) => m.id !== (ways[0] as { module: number }).module) });
+    scene.until(works, 1500);
+    trades();
+  });
+
+  it('leaves out plans that hang on nothing, which the game does not take any more', () => {
+    const { scene, state, ship, way, works } = shut({ rooms: MORE_BEDS });
+    scene.refit(ship, (d) => [...d, ...[3, 4, 5].map((y) => ({ id: null, ...at('corridor', -5, y) }))]);
+    ship.ghosts = ship.ghosts.filter((g) => !(g.type === 'corridor' && g.y === 3));
+    expect(ship.ghosts.map((g) => g.type).sort()).toEqual(['airlock', 'corridor', 'corridor']);
+    const all = Object.entries({ ...scene.own(ship).modules, ...scene.own(ship).ghosts }).map(([id, { type, x, y, rot }]) => ({ id: Number(id), type, x, y, rot }));
+    const { plan, ways } = way()!;
+    const { module } = ways[0] as { module: number };
+    expect(perform(structuredClone(state), 0, { type: 'refit', ship: ship.id, modules: all.filter((m) => m.id !== module) })).toMatchObject({ ok: false, layout: 'detached' });
+    expect(taken(scene, ship)).toBeGreaterThan(3);
+    scene.ok({ type: 'refit', ship: ship.id, modules: plan.filter((m) => m.id !== module) });
+    scene.until(works, 1500);
   });
 
   it.each([

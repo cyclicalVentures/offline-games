@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, COLONY_STARTER, isShut, shutIn, units, type Command, type ModuleType, type OwnShipView, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, COLONY_STARTER, GOODS, inspect, isShut, shutIn, units, type Command, type ModuleType, type OwnShipView, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
@@ -8,6 +8,7 @@ import { SCHEMA, assemble, newMatch } from '../../src/games/belt-foundry/core/ma
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { decide } from '../../src/games/belt-foundry/core/rivals';
 import { decideColony, newColonyMind, type ColonyMind } from '../../src/games/belt-foundry/core/rivals/colony';
+import { designOf } from '../../src/games/belt-foundry/core/rivals/growth';
 import { OPTIONS } from '../../src/games/belt-foundry/core/rivals/colony/design';
 import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals/survey';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
@@ -29,9 +30,11 @@ interface Setup {
   gone?: ModuleType[];
   /** Comes aboard only after that. */
   later?: Stock;
+  /** What else happens to it. */
+  spoil?: (state: State, hull: Hull) => void;
 }
 /** One rival with the ship that it would have after these steps of its plan. */
-function rival({ mode = 'colony', chosen = [], cargo = {}, gone = ['airlock'], later = {} }: Setup = {}) {
+function rival({ mode = 'colony', chosen = [], cargo = {}, gone = ['airlock'], later = {}, spoil }: Setup = {}) {
   const state = newMatch({ match: 'shut', seed: 7, ...(mode === 'colony' && { mode, minutes: 30 }), players: [0, 1].map((i) => ({ name: 'R' + i, human: false })) });
   const [old] = state.hulls;
   // The ship from the start was never there.
@@ -56,6 +59,7 @@ function rival({ mode = 'colony', chosen = [], cargo = {}, gone = ['airlock'], l
   for (let i = 0; i < 40; i++) step(state);
   for (const type of gone)
     for (const part of hull.parts.filter((p) => p.type === type)) hurt(state, hull, part, 1e6, partCentre(hull, part));
+  spoil?.(state, hull);
   for (const pile of state.piles) state.ledger.consumed[pile.good] += pile.n;
   state.piles = [];
   bag(later).forEach((n, g) => {
@@ -115,8 +119,16 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
   it('makes room in full holds first, and loses nothing that the airlock takes', () => {
     const game = rival({ mode, chosen: ['more bunks'], later: { iron: 200, copper: 120 } });
     expect(own(game.state).cargo.used).toBe(own(game.state).cargo.slots);
-    const { orders } = play(game, 1500, { until: true });
-    expect(orders.jettison).toBeGreaterThan(0);
+    // A decision can be made in the tick the ship stops. Sampling the next
+    // order every ten ticks would miss the ore that just went overboard.
+    const { state } = game;
+    for (let i = 0; i < 1500 && !state.piles.length; ++i) step(state);
+    const ore = state.piles.filter(p => GOODS[p.good] === 'iron').reduce((n, p) => n + p.n, 0);
+    expect(ore).toBeGreaterThan(0);
+    expect(own(state).cargo.stock).toMatchObject({ iron: 200 - ore, copper: 120 });
+    expect(state.piles.every(p => GOODS[p.good] === 'iron')).toBe(true);
+    expect(game.hull.collect).toBe(false);
+    play(game, 1500, { until: true });
     expect(works(game.hull)).toBe(true);
   }, 60_000);
 
@@ -182,12 +194,77 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
     expect(hull.route).toEqual([]);
   }, 60_000);
 
+  const hall = ({ type, x, y }: Placed) => type === 'corridor' && x === 0 && y === 1;
+  const shoots = (state: State, hull: Hull) => {
+    const part = hull.parts.find(hall)!;
+    hurt(state, hull, part, 1e6, partCentre(hull, part));
+  };
+  it('builds the corridor to it again as well', () => {
+    const game = rival({ mode, chosen: ['more bunks'], spoil: shoots });
+    play(game, 1500, { until: true });
+    expect(works(game.hull)).toBe(true);
+    expect(game.hull.parts.some(hall)).toBe(true);
+  }, 60_000);
+
+  it('finds that corridor also when only the airlock is not planned any more', () => {
+    const game = rival({
+      mode,
+      chosen: ['more bunks'],
+      spoil: (state, hull) => {
+        shoots(state, hull);
+        hull.ghosts = hull.ghosts.filter((g) => g.type !== 'airlock');
+      },
+    });
+    play(game, 1500, { until: true });
+    expect(works(game.hull)).toBe(true);
+  }, 60_000);
+
+  it('drops a plan that hangs on nothing, which the game would refuse for ever', () => {
+    const game = rival({ mode, chosen: ['more bunks'] });
+    const { state, hull } = game;
+    const lock = hull.ghosts.find((g) => g.type === 'airlock')!;
+    hull.ghosts.push({ ...structuredClone(lock), id: 9001, type: 'corridor', x: -5, y: 5, rot: 0 });
+    const { ships } = viewFor(state, 0);
+    expect(inspect(designOf(ships[hull.id] as OwnShipView)).issues.map(({ code }) => code)).toContain('detached');
+    play(game, 1500, { until: true });
+    expect(works(hull)).toBe(true);
+  }, 60_000);
+
   it('plans it again when the plan for it is gone', () => {
     const game = rival({ mode, chosen: ['more bunks'], cargo: { steel: 20 } });
     expect(perform(game.state, 0, { type: 'cancelRefit', ship: game.hull.id })).toMatchObject({ ok: true });
     play(game, 1500, { until: true });
     expect(works(game.hull)).toBe(true);
   }, 60_000);
+
+  it('restores the same corridor recovery from a fresh checkpoint and journal', async () => {
+    const game = rival({ mode, chosen: ['more bunks'], spoil: shoots });
+    const { state, hull } = game;
+    const { match, tick } = state;
+    const store = new MemoryStore();
+    await store.commit(match, {
+      slot: { match, title: '', mode: 'solo', names: [], updated: 0, tick, phase: 'playing', devices: [] },
+      checkpoint: { state: JSON.stringify(state), tick, rules: RULES, after: 0, seats: state.corps.map(() => ({ last: 0, receipts: [] })) },
+      journal: [{ n: 1, tick: tick + 80, action: null }],
+    });
+    const back = await Authority.restore(store, match);
+    for (let i = 0; i < 80; i++) step(state);
+    expect(hashOf(back.state)).toBe(hashOf(state));
+    for (let i = 0; i < 1500 && !works(hull); i++) {
+      back.tick();
+      step(state);
+    }
+    expect(works(hull)).toBe(true);
+    expect(hull.parts.some(hall)).toBe(true);
+    await back.flush(true);
+    const saved = (await store.load(match))!;
+    expect(saved).toMatchObject({ checkpoint: { rules: RULES, tick: state.tick }, journal: [] });
+    expect(goesBack(saved)).toBe(0);
+    const again = await Authority.restore(store, match);
+    expect(hashOf(again.state)).toBe(hashOf(state));
+    expect(problems(again.state)).toEqual([]);
+    expect(tallyProblems(again.state)).toEqual([]);
+  }, 30_000);
 
   it('goes on the same after a save in the middle of it', () => {
     const game = rival({ mode, chosen: ['more bunks'], cargo: { steel: 20 } });
