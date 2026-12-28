@@ -12,6 +12,10 @@ export interface Job {
 export interface Venture {
   /** How it decides: it looks ahead, or takes what pays best at once. The second is there to compare with. */
   brain: 'ahead' | 'simple';
+  /** It may leave orders in the book, see `offers.ts`. An experiment, and no match uses it unless a test asks for it. */
+  rests?: true;
+  /** Cents that every second costs in which the rooms that it has decided on have to wait. Only with `rests`. */
+  adds?: number;
   job: Job | null;
   /** Cents a second that its ship earns if it goes on like this, and when it last thought. */
   pace: number;
@@ -45,8 +49,8 @@ export const VISIT = 'visit';
 export interface ColonyMind extends Mind {
   colony: Venture;
 }
-export const newColonyMind = (brain: Venture['brain'] = 'ahead'): ColonyMind => ({
+export const newColonyMind = (brain: Venture['brain'] = 'ahead', rests = false): ColonyMind => ({
   ...newMind(),
-  colony: { brain, job: null, pace: 300, thought: -1e9, chosen: [], yard: {}, look: 0, site: 0, since: 0, open: 0, fits: 0, later: {}, shy: 0, saved: {} },
+  colony: { brain, ...(rests && { rests }), job: null, pace: 300, thought: -1e9, chosen: [], yard: {}, look: 0, site: 0, since: 0, open: 0, fits: 0, later: {}, shy: 0, saved: {} },
 });
 export const isColonyMind = (mind: unknown): mind is ColonyMind => typeof mind === 'object' && mind !== null && 'colony' in mind;

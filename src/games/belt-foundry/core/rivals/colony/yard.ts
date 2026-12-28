@@ -5,6 +5,7 @@ import { CHOICES, OPTIONS, billOf, bundle, optionBy, planOf, shipOf } from './de
 import { WIND_DOWN, type Facts } from './facts';
 import { apply, closing as homeFrom, earns, goOn, model, options, outlook, trip } from './plan';
 import { proceeds } from './prices';
+import { CLOSES, STANDS, buying, stale, standing } from './offers';
 import type { Program } from './program';
 import { craftOf } from './read';
 import type { ColonySurvey } from './survey';
@@ -64,15 +65,21 @@ const limitOf = (good: Good, n: number, fabs: readonly number[]) => Math.ceil(GO
 /** Cents for so many units if it sold them instead. Nobody pays the first price for all of them. */
 const brings = ({ bids }: Facts, good: Good, n: number) => proceeds(bids[good], good, 0, n);
 
+/** Units a second that somebody who waits can count on, going by what changed hands in the last minutes. The others want some of that too. */
+const MINUTES = 5;
+const MINE = 0.4;
+const lately = (view: ColonySurvey['view'], good: Good) =>
+  (view.market[good].candles.reduce((n, [start, , , , , volume]) => n + (start > view.tick - MINUTES * 600 ? volume : 0), 0) * MINE) / (MINUTES * 60);
 /**
  * What a list of parts costs: cents to pay, cents with everything that it has already or digs for it at what that would bring,
  * what the ore for it that it still has to dig would bring, and the seconds until all of it is there. Whatever is not on offer it makes
  * itself. Null if some cannot be had.
  */
-function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, firstFab: boolean): { cash: number; price: number; ore: number; wait: number } | null {
+function priceOf(bill: Stock, { view, stock, mind }: ColonySurvey, facts: Facts, firstFab: boolean): { cash: number; price: number; ore: number; wait: number } | null {
   let cash = 0,
     apart = 0,
-    price = 0;
+    price = 0,
+    orders = 0;
   const { cuts, carries } = facts.ship;
   const fabs = firstFab ? [...facts.ship.fabs, 1] : facts.ship.fabs;
   const site = nearest(facts);
@@ -88,6 +95,12 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     cash += q.cash;
     apart += q.apart;
     if (!q.left) continue;
+    if (mind.colony.rests && (recipeOf(good)?.tier ?? 9) > Math.max(0, ...fabs)) {
+      // Nobody offers enough of it now, and it cannot make any. As fast as people traded it lately, it can get some with an order that waits.
+      cash += q.left * limitOf(good, q.left, fabs);
+      orders = Math.max(orders, q.left / lately(view, good));
+      continue;
+    }
     if (!recipeOf(good)) return null;
     make[good] = q.left;
   }
@@ -103,7 +116,7 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
   }
   const freight = apart ? (freightDue(view, site, apart) - view.tick) / 10 : 0;
   const making = machineSeconds ? Math.max(machineSeconds / (fabs.length * RUNS), digs / Math.max(0.1, Math.min(cuts, carries))) : 0;
-  return { cash, price: price + cash, ore, wait: Math.max(making, freight) };
+  return { cash, price: price + cash, ore, wait: Math.max(making, freight, orders) };
 }
 
 /** Reconcile the mining forecast with what actually sold. Do not count an order until it fills.
@@ -262,6 +275,8 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   colony.chosen.push(...all);
   colony.since = view.tick;
   colony.site = nearest(facts);
+  // Every second that they come later costs that much.
+  if (colony.rests) colony.adds = Math.max(0, (worth(best) + costs.price) / (facts.left - costs.wait));
 }
 const nearest = ({ stations, ship }: Facts) =>
   stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(stations[a].x, stations[a].y, ship.x, ship.y) ? i : a), 0);
@@ -355,13 +370,32 @@ export function shop(s: ColonySurvey): Command[] {
   let cash = view.me.cash - view.me.cashHeld - mealsFor(Object.values(ship.modules), s.replay35);
   // Nothing can be bought that has no place to lie.
   let room = view.me.depot.capacity - usedDepot(view.me.depot);
+  const { rests, adds = 0 } = mind.colony;
+  /** What it has orders for already that wait in the book. */
+  const waits: Stock = {};
+  if (rests) {
+    for (const [, { good, side, qty, filled }] of standing(view)) if (side === 'buy') waits[good] = (waits[good] ?? 0) + qty - filled;
+    const needs = addStock(addStock({}, s.now), inputs(s));
+    const back = stale(view, left, ({ side, good }) => side === 'buy' && (needs[good] ?? 0) <= there[good]).filter((id) => view.me.orders[id].side === 'buy');
+    if (back.length) return back.map((order) => ({ type: 'cancelOrder', order }));
+  }
   /** Orders for what is missing of these parts. */
   const buys = (bill: Stock) => {
     const list: { command: Command; cash: number }[] = [];
     for (const good of Object.keys(bill) as Good[]) {
-      const n = Math.min(Math.ceil(bill[good]! - there[good]), room);
+      const n = Math.min(Math.ceil(bill[good]! - there[good] - (waits[good] ?? 0)), room);
       if (n <= 0) continue;
-      const q = quote(view.market[good], 'buy', site, n, { limit: limitOf(good, n, fabs), maxSpend: Math.max(0, cash) });
+      const limit = limitOf(good, n, fabs);
+      const split = rests && left > CLOSES + STANDS && first?.step.name !== 'repairs' && !waits[good] ? buying(view, good, n, limit, Math.max(0, cash), { station: site, seconds: STANDS, each: adds }) : null;
+      // Whatever its own machines can make does not have to come from others when nobody offers any.
+      const rest = split && (recipeOf(good)?.tier ?? 9) <= Math.max(0, ...fabs) ? Math.min(split.rest, n - split.now, quote(view.market[good], 'buy', site, n, { limit }).filled - split.now) : (split?.rest ?? 0);
+      if (split && rest > 0) {
+        waits[good] = rest;
+        cash -= rest * split.limit;
+        room -= rest;
+        list.push({ command: { type: 'placeOrder', kind: 'limit', side: 'buy', good, station: site, qty: rest, limit: split.limit, stop: null, maxSpend: null }, cash: split.better });
+      }
+      const q = quote(view.market[good], 'buy', site, split ? split.now : n, { limit, maxSpend: Math.max(0, cash) });
       if (!q.filled) continue;
       cash -= q.cash;
       room -= q.filled;

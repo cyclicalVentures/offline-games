@@ -50,7 +50,7 @@ export function colonySurvey(seen: View, mind: ColonyMind, replay35 = false, rep
   const id = Number(key);
   if (id !== mind.ship) {
     const { skip, left, feuds, hauls, sizes, met, heard, peace, sights, purse, colony } = mind;
-    const fresh = newColonyMind(colony.brain);
+    const fresh = newColonyMind(colony.brain, colony.rests);
     Object.assign(mind, fresh, { ship: id, skip, left, feuds, hauls, sizes, met, heard, peace, sights, purse });
     mind.colony.pace = colony.pace;
   }
