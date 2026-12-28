@@ -627,6 +627,7 @@ export class Bridge {
     } else if (this.floor === 'transfer') this.transfer?.choose(name, value);
     if (name === 'peer') this.haul.peer = value === 'depot' ? 'depot' : +value;
     this.render();
+    if (name === 'transferShip') this.showOffer();
   }
   /** Asks first. The match goes on meanwhile, so `act` has to look at what is true then. */
   private sure(question: Parameters<typeof ask>[1], act: () => void) {
@@ -1842,6 +1843,10 @@ export class Bridge {
       }
     }
     this.render();
+    if (key === 'offer') this.showOffer();
+  }
+  private showOffer() {
+    this.query('.trading-floor').querySelector('.town-line.expanded')?.scrollIntoView({ block: 'nearest' });
   }
   private panels(): SheetData | undefined {
     const { view: v, ship: s, id, session } = this;
