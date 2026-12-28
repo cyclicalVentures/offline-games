@@ -32,6 +32,19 @@ import type { VolumeLedger } from './volume';
  * written before shared pickups and production queues were introduced. */
 export const replaying34 = (state: State) => state.schema === 15;
 
+/** Synchronous journal replay only. A restored live match uses the current crew. */
+const previousCrew = new WeakSet<State>();
+export const replaying42 = (state: State) => previousCrew.has(state);
+export function withCrew42<T>(state: State, play: () => T): T {
+  if (previousCrew.has(state)) return play();
+  previousCrew.add(state);
+  try {
+    return play();
+  } finally {
+    previousCrew.delete(state);
+  }
+}
+
 /**
  * The whole match, as plain JSON. Nothing that affects the future lives
  * anywhere else, so a saved state continues exactly like the original.

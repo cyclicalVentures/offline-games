@@ -23,12 +23,13 @@ import { storedBy } from './market';
 import { batchShort, Materials } from './materials';
 import { inPieces } from './floor';
 import { inReach, sent } from './claiming';
-import { calm, carriedIn, gets, lockGap, serviceOf } from './moves';
+import { calm, carriedIn, gets, lockGap, salvageRoute, serviceOf } from './moves';
 import { rockOf } from './rocks';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
 import { braced, inFight } from './staff';
 import { accepts } from './store';
-import { replaying34 } from './state';
+import { waitsFor } from './construction';
+import { replaying34, replaying42 } from './state';
 import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
 
 /** One bot's worth of work that nobody does yet. */
@@ -390,7 +391,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
 
   // Loose goods
   const loose: { pile: Pile; left: number }[] = [];
-  if (hull.collect && still && plan.airlocks.some(sound)) {
+  const salvage = !replaying42(state) && !hull.foundation && hull.ghosts.some(g => !g.lost);
+  if ((hull.collect || salvage) && still && plan.airlocks.some(sound)) {
     const rooms = new Map<number, ReturnType<typeof bestStore>>();
     for (const pile of state.piles) {
       const x = pile.x - hull.x,
@@ -402,6 +404,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       const gap = lockGap(hull, pile);
       if (gap > BOT_RANGE) continue;
       loose.push({ pile, left });
+      if (!hull.collect) continue;
       if (!rooms.has(pile.good)) rooms.set(pile.good, bestStore(hull, claims, pile.good, carriedIn(hull)));
       const room = rooms.get(pile.good);
       if (!room) continue;
@@ -474,26 +477,33 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       const stock = here.map((n, g) => spare(site.id, n, g, core));
       const reach = stock.map((_, g) => others.reduce((n, h) => n + inHull(h, g, core), inDepot(g)));
       let begun = 0;
-      const bring = (ghost: Ghost, want: Bag) => {
+      // Piles have no owner. Prefer reachable local salvage over a remote
+      // withdrawal, without counting it as stored cargo or launch capital.
+      const available = (ghost: Ghost, want: Bag) => salvage && site === hull && !ghost.lost && loose.length &&
+        waitsFor(hull, ghost) === 'materials'
+        ? loose.filter(l => l.left && want[l.pile.good] && salvageRoute(hull, ghost, l.pile)) : [];
+      const bring = (ghost: Ghost, want: Bag, piles: typeof loose) => {
         want.forEach((n, g) => {
           if (n <= 0) return;
-          let from = ghost.lost && site === hull ? aboard(g) : [];
+          const from: Spot[] = ghost.lost && site === hull ? aboard(g) : [];
+          const nearby = piles.filter(l => l.pile.good === g);
+          for (const { pile } of nearby) from.push({ pile: pile.id });
           let first = from.length;
           // In a ship in pieces, what is aboard may lie where nobody gets to it.
-          if (!first || inPieces(planOf(hull))) {
+          if (!first || nearby.length || inPieces(planOf(hull))) {
             for (const h of ghost.lost ? [site, ...others] : others)
               if ((h !== hull || !first) && (!legacy && h === site ? here[g] : inHull(h, g, core))) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
             if (depot !== null && inDepot(g)) from.push({ station: depot });
           }
           first ||= from.length;
           // Loose goods come last. A ship in pieces may have no room for them that anybody gets to, but they can close the gap.
-          if (ghost.lost && site === hull) from.push(...loose.filter((l) => l.pile.good === g).map((l) => ({ pile: l.pile.id })));
+          if (ghost.lost && site === hull && hull.collect) from.push(...loose.filter((l) => l.pile.good === g).map((l) => ({ pile: l.pile.id })));
           if (!from.length) return;
           for (let i = 0; i < 4 && i * CARRY < n; i++)
             list.push({
               key: `g${ghost.id}.${g}.${i}`,
               task: 'build',
-              score: 450 + RANK[ghost.priority] - begun * 30 - i * 15 + (site.parts.length ? 0 : 60),
+              score: Math.max(nearby.length ? 405 : -Infinity, 450 + RANK[ghost.priority] - begun * 30 - i * 15 + (site.parts.length ? 0 : 60)),
               good: g,
               n: Math.min(CARRY, n - i * CARRY),
               from: null,
@@ -514,16 +524,29 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
         if (!total(all)) continue;
         const has = all.map((n, g) => (ghost.lost ? 0 : Math.min(n, stock[g])));
         const want = all.map((n, g) => n - has[g]);
-        const more = (g: number) => reach[g] + (ghost.lost ? here[g] : 0);
+        const piles = available(ghost, want);
+        const more = (g: number) => reach[g] + (ghost.lost ? here[g] : 0) +
+          piles.reduce((sum, l) => sum + (l.pile.good === g ? l.left : 0), 0);
         if (want.some((n, g) => n > more(g))) {
           waits ??= { ghost, want };
           continue;
         }
         has.forEach((n, g) => (stock[g] -= n));
-        want.forEach((n, g) => (reach[g] -= n));
-        if (total(want)) bring(ghost, want);
+        if (total(want)) bring(ghost, want, piles);
+        // Only a forecast for later rooms. Actual jobs reserve both the
+        // pile and the destination via claim(), including partial loads.
+        want.forEach((n, g) => {
+          for (const l of piles) {
+            if (!n) break;
+            if (l.pile.good !== g) continue;
+            const take = Math.min(n, l.left);
+            l.left -= take;
+            n -= take;
+          }
+          reach[g] -= n;
+        });
       }
-      if (!begun && waits) bring(waits.ghost, waits.want);
+      if (!begun && waits) bring(waits.ghost, waits.want, available(waits.ghost, waits.want));
     }
   }
 
