@@ -8,10 +8,15 @@ import { FRESH, NOBODY, joined } from './people';
 
 /** The only place where a colony rival reads the view of its seat for its plans. */
 
-/** Effective units per second including gaps between cuts and repositioning along the rim. */
-const DRILL = 0.85;
-/** Units a second for each bot that has nothing else to do. */
+/**
+ * Units a second that drills bring in, with gaps between cuts and with the ship on its way along the rim. The first two are as they always were. Beside six
+ * rocks whole ships brought in 1.3 with one small drill, 1.8 with two, 1.9 with three and 2.4 with four: a third one hardly ever reaches the rock while the
+ * others are at work. A big one, which reaches half as far again, added 1.5.
+ */
+const DRILLS = { two: 0.85, more: 0.3, big: 1.6 };
+/** Units a second for each bot that has nothing else to do, at a station and at a rock, where the ore floats in front of the ship. */
 const HANDS = 0.26;
+const GATHERS = 0.8;
 /** Energy a second that one bot brings from the reactors to whatever uses it. */
 const FETCH = 17;
 /** Cells of a rock it cannot see hold about this much altogether for each solid cell. */
@@ -37,12 +42,13 @@ const TELLS = 300;
 const GUESS_FARES: Ladder = [[11_000, 4], [9_500, 6], [8_000, 10]];
 
 const defOf = (type: Placed['type']) => MODULES[type] as ModuleDef;
-/** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building, which it has to work out how it flies. */
-export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load)): Craft {
+/** What the rooms of a ship offer and ask for, all of them together. */
+function sumOf(modules: readonly Placed[]) {
   let bots = 0,
     posts = 0,
     watch = 0,
-    drills = 0,
+    small = 0,
+    big = 0,
     size = 0,
     makes = 0,
     base = 0,
@@ -67,7 +73,7 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     if (!def.weapon && !def.shield) posts += def.posts?.length ?? 0;
     // Somebody is at the helm and at every reactor on the way. The others carry.
     if (def.reactor || type === 'command') watch++;
-    if (def.drill) drills += def.drill.rock < 6 ? 2 : 1;
+    if (def.drill) def.drill.rock < 6 ? big++ : small++;
     size += def.storage?.slots ?? 0;
     makes += def.reactor?.output ?? 0;
     const use = def.energy?.use ?? 0;
@@ -82,13 +88,36 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
   // Engines run on the way, and drills at the rock, never both.
   const uses = base + breath + (thrust + digs) / 2;
   const power = uses ? Math.min(1, makes / uses) : 1;
-  // Engines get what is left after everything else.
-  const supply = Math.min(makes, Math.max(1, bots - watch) * FETCH);
-  const flight = (air: number) => (thrust ? Math.max(WEAK, Math.min(1, (supply - base - air) / thrust)) : 1);
-  const flying = (share: number) => (share < 1 ? throttled(handling, share) : handling);
   // Energy has to be carried as well, a packet at a time.
   const hands = Math.max(1, bots - posts - uses / 40);
   const carries = Math.max(0.5, Math.min(MOST.hands, hands * HANDS));
+  const gathers = Math.max(0.5, Math.min(MOST.gathers, hands * GATHERS));
+  const drills = Math.min(2, small) * DRILLS.two + Math.max(0, small - 2) * DRILLS.more + big * DRILLS.big;
+  // Engines get what is left after everything else, and of that as much as its bots bring them.
+  const brings = Math.max(1, bots - watch) * FETCH;
+  const flight = (air: number) => (thrust ? Math.max(WEAK, Math.min(1, (Math.min(makes, brings) - base - air) / thrust)) : 1);
+  return { size, makes, brings, breath, power, carries, cuts: Math.min(drills * power, gathers), drills, gathers, fabs, care, flight };
+}
+/** What holds up a ship with these rooms. */
+export interface Strain {
+  /** Units a second that its drills would cut with all of the energy that they need, and that its bots would bring in from a rock. */
+  drills: number;
+  gathers: number;
+  /** Energy that its reactors make, and that its bots could bring. */
+  makes: number;
+  brings: number;
+  /** The share of its energy that it has, and the share of their push that its engines get. */
+  power: number;
+  push: number;
+}
+export function strainOf(modules: readonly Placed[]): Strain {
+  const { drills, gathers, makes, brings, power, flight } = sumOf(modules);
+  return { drills, gathers, makes, brings, power, push: flight(0) };
+}
+/** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building, which it has to work out how it flies. */
+export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load)): Craft {
+  const { size, breath, power, carries, cuts, fabs, care, flight } = sumOf(modules);
+  const flying = (share: number) => (share < 1 ? throttled(handling, share) : handling);
   return {
     x: at.x,
     y: at.y,
@@ -97,7 +126,7 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     load,
     slots,
     size,
-    cuts: drills * DRILL * power,
+    cuts,
     carries,
     fabs: power < 1 ? fabs.slice(0, Math.max(1, Math.round(fabs.length * power))) : fabs,
     care,
@@ -106,8 +135,8 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
 /** No ship is so short of energy that it does not get anywhere. */
 const WEAK = 0.1;
 const throttled = (h: Handling, share: number): Handling => ({ ...h, ahead: h.ahead * share, right: h.right * share, left: h.left * share, astern: h.astern * share, turn: h.turn * share, speed: topSpeed(h.ahead * share) });
-/** The most units a second that get through the airlock, and how many ships it remembers. */
-const MOST = { hands: 2.5, ships: 60 };
+/** The most units a second that get through the airlock at a station, and at a rock, where nobody has to go far, and how many ships it remembers. */
+const MOST = { hands: 2.5, gathers: 5, ships: 60 };
 /** How ships fly that it has thought about, by what they are made of. It thinks about the same few again and again. */
 const FLIES = new Map<string, Handling>();
 function flies(modules: readonly Placed[], load: number): Handling {

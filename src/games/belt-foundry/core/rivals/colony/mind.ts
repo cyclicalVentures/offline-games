@@ -25,6 +25,9 @@ export interface Venture {
   yard: Record<string, number>;
   /** Next candidate in the fixed list. It compares one pair of ships per look. */
   look: number;
+  /** The next package of rooms that is in no plan, and the best one that it has thought about since the first. Not in older saves. */
+  turn?: number;
+  liked?: { names: string; gain: number };
   /** Where it has them built, when it decided on them, and which ones it has given up until some tick. Goods for the colony are in there too. */
   site: number;
   since: number;

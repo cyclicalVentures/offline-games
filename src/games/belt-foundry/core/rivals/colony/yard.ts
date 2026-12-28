@@ -1,8 +1,9 @@
 import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
-import { CHOICES, billOf, bundle, optionBy, planOf, shipOf } from './design';
+import { CHOICES, billOf, bundle, optionBy, placesOf, planOf, shipOf } from './design';
 import { WIND_DOWN, type Facts } from './facts';
+import { PACKAGES, find, helped, isFound, isGuard, isLegal, type Package } from './packages';
 import { apply, closing as homeFrom, earns, goOn, model, options, outlook, trip } from './plan';
 import { proceeds } from './prices';
 import type { Program } from './program';
@@ -33,8 +34,14 @@ const EACH = 6;
 const LEARNS = 0.25;
 /** While rooms are on their way it looks at that every so many ticks. */
 const PACED = 300;
-/** What it has to be worth at least, in cents. */
+/** What it has to be worth at least, in cents, and for a package this share of its price as well: with that money it could do something else soon. */
 const LEAST = 3000;
+const RETURN = 0.25;
+/** Packages that it thinks about between two rounds through the steps of its plan, and how many it finds places for at once. */
+const BETWEEN = 5;
+const TRIES = 3;
+/** The share of the price of a room that still counts for its owner when the match is over. That is nothing, for only cash wins. It is here to try out what rivals would build otherwise. */
+export const KEEPS = { price: 0 };
 /** It pays at most this much of the usual value for a part, and less for one that its own machines make, unless only a few are missing. */
 const DEAR = 3;
 const DEAR_OWN = 1.4;
@@ -46,10 +53,10 @@ const PATIENCE = 4800;
 const LATER = 3000;
 /** Rooms that were begun and still lack something after so many ticks are given up as well. */
 const HOPELESS = 6000;
-/** Rooms for a fight, for how long it is wary after one, and the share of its ship that they save. */
-const GUARDS: ReadonlySet<string> = new Set(['a gun', 'a shield']);
+/** For how long it is wary after a fight, and the share of its ship that guns and shields save. The second ones save less than the first. */
 const WARY = 6000;
 const SAVES = 0.25;
+const SAVES_MORE = 0.12;
 /** Seconds for which guns have to be of use. A ship is worth nothing when the match is over. */
 const LASTS = 480;
 /** Cents that stay for food and water once it has beds, for each cabin. */
@@ -133,7 +140,7 @@ function receipts({ mind: { colony }, view }: ColonySurvey) {
  * of the time, also until the first trip can arrive when the colony takes people. A single trip says too little: nobody builds rooms
  * for one. The search for the best next thing does not see it either, for a rock nearby crowds a long way off the list.
  */
-function passage(m: ReturnType<typeof model>, wait: number, otherwise: number) {
+export function passage(m: ReturnType<typeof model>, wait: number, otherwise: number) {
   const { colony, ship, stations, left } = m.facts;
   if (!ship.care.beds || !colony?.fares.length) return 0;
   const way = Math.min(...stations.map((at) => trip(m, { x: at.x, y: at.y, have: EMPTY, party: { n: ship.care.beds } }, colony)));
@@ -161,6 +168,107 @@ function passage(m: ReturnType<typeof model>, wait: number, otherwise: number) {
   return best;
 }
 
+const BUNKS = 'more bunks';
+/** Rooms that were found may stand where a step of the plan wants something else. Then that step is gone for good. */
+const fits = ({ done, mind: { colony } }: ColonySurvey, names: readonly string[]) => !colony.chosen.some(isFound) || isLegal(shipOf([...colony.chosen, ...bundle(names, done)]));
+/** Steps for a package of rooms with the places that it finds for them on its ship. Null if there are none, or if the package is not for this ship. */
+export function unplanned(s: ColonySurvey, { steps = [], rooms, after = [] }: Package): string[] | null {
+  if ((steps.length && steps.every((n) => s.done.has(n))) || !after.every((n) => s.done.has(n))) return null;
+  let more = bundle(steps, s.done);
+  // The bunks of its plan come before any others.
+  if (!s.done.has(BUNKS) && helped(standing(s, more), rooms).includes('quarters')) more = bundle([...steps, BUNKS], s.done);
+  if (!fits(s, more)) return null;
+  const found = find(standing(s, more), rooms, placesOf(new Set([...s.done, ...more])));
+  return found && [...more, ...found];
+}
+/** Its ship with some more steps, and with whatever stands on it and is in no plan. */
+function standing({ mind, fit }: ColonySurvey, names: readonly string[]) {
+  const { chosen } = mind.colony;
+  const planned = new Set(shipOf(chosen).map((m) => `${m.type} ${m.x} ${m.y}`));
+  return [...shipOf([...chosen, ...names]), ...fit.design.filter((m) => !planned.has(`${m.type} ${m.x} ${m.y}`))];
+}
+/**
+ * What it earns more with these rooms until the end than they cost, and what a second is worth to it now. Null if they are for people and none
+ * of them would get there in time.
+ */
+export function worthOf(s: ColonySurvey, facts: Facts, program: Program, names: readonly string[], costs: NonNullable<ReturnType<typeof costsOf>>, actual: number) {
+  const { pace } = s.mind.colony;
+  // Compare both ships at the same exchange, with the same quotes, rocks and time left.
+  // A price change since the previous look is no reason to credit the next room with a profit.
+  const now = modelOf(s, facts, program, null, facts.cash + costs.saved);
+  const next = modelOf(s, facts, program, names, facts.cash + costs.saved - costs.cash);
+  const income = (m: ReturnType<typeof model>) => earns(m, goOn(m, pace, outlook(m, AHEAD, costs.wait), TURNS));
+  const estimate = income(now);
+  // Use the same correction for ore on both hulls. A bad few minutes should not make a rival give up digging.
+  const share = Math.max(0.4, Math.min(1, actual / Math.max(1, estimate)));
+  const digs = estimate * share,
+    would = income(next) * share;
+  const current = Math.max(digs, passage(now, costs.wait, digs));
+  const crossing = passage(next, costs.wait, would);
+  // A bigger hold or a faster motor can still pay late. New passenger rooms need at least one payable arrival.
+  if (next.facts.ship.care.beds > now.facts.ship.care.beds && !crossing) return null;
+  return { now: current, gain: gainOf(Math.max(would, crossing) - current, facts.left - costs.wait, costs.price) };
+}
+/** Cents that rooms bring if they earn so much more a second for as long as they stand, which is until the end of the match and not of a look ahead, less what they cost. */
+export const gainOf = (better: number, seconds: number, price: number, sure = SURE) => better * sure * seconds - price * (1 - KEEPS.price);
+
+interface Weighed {
+  gain: number;
+  price: number;
+  /** It has thought long enough for now. */
+  tired: boolean;
+}
+/** Works out what some rooms are worth to it until the end. Null if it cannot have them before long, or if they are nothing for now. */
+function weigh(s: ColonySurvey, facts: Facts, program: Program, names: readonly string[], actual: number): Weighed | null {
+  const { mind, view, done, ship } = s;
+  if (names.some((n) => done.has(n))) return null;
+  const costs = costsOf(s, facts, names);
+  // What it cannot have before long is no work.
+  if (!costs || costs.wait > SAVES_UP || costs.wait + 120 >= facts.left) return null;
+  const { price } = costs;
+  if (!names.some(isGuard)) {
+    const worth = worthOf(s, facts, program, names, costs, actual);
+    if (!worth) return { gain: -Infinity, price, tired: true };
+    mind.colony.pace += (worth.now - mind.colony.pace) * LEARNS;
+    return { gain: worth.gain, price, tired: true };
+  }
+  // Guns and shields earn nothing. They save a part of what the ship is worth, once somebody has shown that it needs them.
+  const shot = facts.left > LASTS && Object.values(mind.feuds).some((tick) => view.tick - tick < WARY);
+  if (!shot) return null;
+  const bill = billOf(designOf(ship));
+  return { gain: (names.some(isFound) ? SAVES_MORE : SAVES) * GOODS.reduce((n, g) => n + (bill[g] ?? 0) * program.worth[g], 0) - price, price, tired: false };
+}
+/**
+ * Thinks about a few packages that are in no plan, and says whether it goes on with that the next time. With so many of them one always looks good by
+ * chance. So it goes through all of them, and takes the best only if it still looks good when it thinks about it once more.
+ */
+function explore(s: ColonySurvey, facts: Facts, program: Program, actual: number): boolean {
+  const { colony } = s.mind;
+  const good = (w: Weighed) => w.gain >= Math.max(LEAST, w.price * (1 - KEEPS.price) * RETURN);
+  for (let tries = 0; colony.look < CHOICES.length + BETWEEN; tries++) {
+    // To find places takes time as well.
+    if (tries >= TRIES) return true;
+    const turn = colony.turn ?? 0;
+    if (turn >= PACKAGES.length) {
+      colony.turn = 0;
+      const { liked } = colony;
+      if (!liked) return false;
+      const names = liked.names.split('+');
+      const w = fits(s, names) ? weigh(s, facts, program, names, actual) : null;
+      if (w && good(w)) colony.yard[liked.names] = w.gain;
+      else delete colony.liked;
+      return false;
+    }
+    colony.turn = turn + 1;
+    const names = unplanned(s, PACKAGES[turn]);
+    const w = names && weigh(s, facts, program, names, actual);
+    if (!w) continue;
+    if (good(w) && w.gain > (colony.liked?.gain ?? 0)) colony.liked = { names: names.join('+'), gain: w.gain };
+    colony.look++;
+    if (w.tired) return true;
+  }
+  return false;
+}
 /** Thinks a little further about its next rooms, and decides once it has thought about all that it could have. */
 export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   const { mind, view, done, ship } = s;
@@ -188,54 +296,33 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   if (!colony.look) colony.yard = {};
   while (colony.look < CHOICES.length) {
     const names = CHOICES[colony.look++];
-    if (names.some((n) => done.has(n))) continue;
-    const costs = costsOf(s, facts, names);
-    // What it cannot have before long is no work.
-    if (!costs || costs.wait > SAVES_UP || costs.wait + 120 >= facts.left) continue;
-    if (!names.some((n) => GUARDS.has(n))) {
-      // Compare both ships at the same exchange, with the same quotes, rocks and time left.
-      // A price change since the previous look is no reason to credit the next room with a profit.
-      const now = modelOf(s, facts, program, null, facts.cash + costs.saved);
-      const next = modelOf(s, facts, program, names, facts.cash + costs.saved - costs.cash);
-      const income = (m: ReturnType<typeof model>) => earns(m, goOn(m, colony.pace, outlook(m, AHEAD, costs.wait), TURNS));
-      const estimate = income(now);
-      // Use the same correction for ore on both hulls. A bad few minutes should not make a rival give up digging.
-      const share = Math.max(0.4, Math.min(1, actual / Math.max(1, estimate)));
-      const digs = estimate * share,
-        would = income(next) * share;
-      const current = Math.max(digs, passage(now, costs.wait, digs));
-      const crossing = passage(next, costs.wait, would);
-      // A bigger hold or a faster motor can still pay late. New passenger rooms need at least one payable arrival.
-      if (next.facts.ship.care.beds > now.facts.ship.care.beds && !crossing) return;
-      const better = Math.max(would, crossing) - current;
-      colony.pace += (current - colony.pace) * LEARNS;
-      colony.yard[names.join('+')] = better * SURE * (facts.left - costs.wait) - costs.price;
-      return;
-    }
-    // Guns and shields earn nothing. They save a part of what the ship is worth, once somebody has shown that it needs them.
-    const shot = facts.left > LASTS && Object.values(mind.feuds).some((tick) => view.tick - tick < WARY);
-    if (shot) {
-      const bill = billOf(designOf(ship));
-      colony.yard[names.join('+')] = SAVES * GOODS.reduce((n, g) => n + (bill[g] ?? 0) * program.worth[g], 0) - costs.price;
-    }
+    const w = fits(s, names) ? weigh(s, facts, program, names, actual) : null;
+    if (w && w.gain > -Infinity) colony.yard[names.join('+')] = w.gain;
+    if (w?.tired) return;
   }
+  // The steps of its plan come first. It only thinks of anything else if none of them is worth it.
+  if (!Object.values(colony.yard).some((gain) => gain >= LEAST) && explore(s, facts, program, actual)) return;
   colony.look = 0;
-  const worth = (names: readonly string[]) => colony.yard[names.join('+')] ?? -Infinity;
-  const best = CHOICES.reduce((a, b) => (worth(b) > worth(a) ? b : a));
-  const costs = worth(best) >= LEAST ? costsOf(s, facts, best) : null;
+  const [best, gain] = Object.entries(colony.yard).reduce((a, b) => (b[1] > a[1] ? b : a), ['', -Infinity]);
+  if (gain < LEAST) return;
+  const names = best.split('+');
+  const costs = costsOf(s, facts, names);
   if (!costs || costs.wait > SAVES_UP || costs.wait + 120 >= facts.left) return;
   // It saves up for the first of these rooms and thinks about all of it again. The others can follow one by one.
-  const all = bundle(best, done);
-  const first = costsOf(s, facts, all.slice(0, 1));
-  if (!first || first.cash > facts.cash) return;
+  const all = bundle(names, done);
+  const begins = costsOf(s, facts, all.slice(0, 1));
+  if (!begins || begins.cash > facts.cash) return;
   colony.chosen.push(...all);
+  // There are other places on that ship.
+  delete colony.turn;
+  delete colony.liked;
   colony.since = view.tick;
   colony.site = nearest(facts);
 }
 const nearest = ({ stations, ship }: Facts) =>
   stations.reduce((a, b, i) => (distance(b.x, b.y, ship.x, ship.y) < distance(stations[a].x, stations[a].y, ship.x, ship.y) ? i : a), 0);
 /** What these rooms and all that they need cost, and when they would stand, or null when it cannot have them now. */
-function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
+export function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   const { chosen, later } = s.mind.colony;
   const names = bundle(wanted, s.done);
   if (names.some((n) => (later[n] ?? 0) > s.view.tick)) return null;
@@ -255,13 +342,9 @@ function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   return { ...costs, saved, wait: Math.max(costs.wait, saves) + BUILDS + EACH * modules.filter((m) => m.type !== 'corridor').length };
 }
 /** Its facts, but with the ship that it thinks about, and nothing aboard. */
-function modelOf({ mind, ship, done, fit }: ColonySurvey, facts: Facts, program: Program, names: readonly string[] | null, cash: number) {
-  if (!names) return model({ ...facts, cash, ship: craftOf(designOf(ship), 0, facts.ship.size, facts.ship) }, program);
-  const { chosen } = mind.colony;
-  // Whatever stands on this ship and is in no plan stays where it is.
-  const planned = new Set(shipOf(chosen).map((m) => `${m.type} ${m.x} ${m.y}`));
-  const extra = fit.design.filter((m) => !planned.has(`${m.type} ${m.x} ${m.y}`));
-  const grown = craftOf([...shipOf([...chosen, ...bundle(names, done)]), ...extra], 0, 0, facts.ship);
+export function modelOf(s: ColonySurvey, facts: Facts, program: Program, names: readonly string[] | null, cash: number) {
+  if (!names) return model({ ...facts, cash, ship: craftOf(designOf(s.ship), 0, facts.ship.size, facts.ship) }, program);
+  const grown = craftOf(standing(s, bundle(names, s.done)), 0, 0, facts.ship);
   // The saving time above includes the working cash needed for a first load.
   return model({ ...facts, cash, ship: { ...grown, slots: grown.size } });
 }

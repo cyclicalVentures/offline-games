@@ -149,7 +149,7 @@ export function model(facts: Facts, p: Program = program(facts)): Model {
       value = 0;
     for (const [i, n] of list) (units += n), (value += n * worth[i]);
     // Ore between bare rock takes longer.
-    return { ...l, list, units, each: units ? value / units : 0, speed: Math.max(0.05, Math.min(ship.cuts * Math.min(1, 0.35 + 1.5 * l.rich), ship.carries)) };
+    return { ...l, list, units, each: units ? value / units : 0, speed: Math.max(0.05, ship.cuts * Math.min(1, 0.35 + 1.5 * l.rich)) };
   });
   // The best ones from where it is, and from the stations. Everything else is too far off or too poor to come up.
   const places = [ship, ...facts.stations];

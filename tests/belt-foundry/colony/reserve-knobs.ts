@@ -7,6 +7,9 @@ const supply = (await import('../../../src/games/belt-foundry/core/colony/econom
 /** Older copies have the distance in a constant that nobody can change. */
 const out = ((await import('../../../src/games/belt-foundry/core/colony/setup')) as { OUT?: { colony: number; reach: number } }).OUT;
 
+/** What rivals think of rooms that still count when the match is over. */
+const keeps = ((await import('../../../src/games/belt-foundry/core/rivals/colony/yard')) as { KEEPS?: { price: number } }).KEEPS;
+
 /** Numbers that a study can try out for one run, `name:value` with commas between them. Only in memory, before the match is set up. */
 export const KNOBS: Record<string, (value: number) => void> = {
   /** Barrels of water and units of food that a new colony has. */
@@ -17,6 +20,8 @@ export const KNOBS: Record<string, (value: number) => void> = {
   foresees: (n) => void (supply && (supply.foresees = n === 1)),
   /** People who live there when a match begins, and cells from the middle of the belt to the colony. Ships can fly 800 further. */
   people: (n) => void ((OPENING as { people?: number }).people = n),
+  /** The share of what a room cost that rivals count as still theirs at the end, in percent. */
+  counts: (n) => void (keeps && (keeps.price = n / 100)),
   far: (n) => void (out && Object.assign(out, { colony: n * CELL, reach: (n + 800) * CELL })),
 };
 export function apply(set: string) {
