@@ -1,3 +1,4 @@
+import { withPorts44 } from '../../src/games/belt-foundry/core/ports';
 import { describe, expect, it } from 'vitest';
 import { CELL, COLONY_STARTER, GOODS, inspect, isShut, shutIn, units, type Command, type ModuleType, type OwnShipView, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
@@ -34,8 +35,13 @@ interface Setup {
   spoil?: (state: State, hull: Hull) => void;
 }
 /** One rival with the ship that it would have after these steps of its plan. */
-function rival({ mode = 'colony', chosen = [], cargo = {}, gone = ['airlock'], later = {}, spoil }: Setup = {}) {
+function rival({ mode = 'colony', chosen = [], cargo = {}, gone = ['airlock'], later = {}, spoil }: Setup = {}, legacy = false) {
   const state = newMatch({ match: 'shut', seed: 7, ...(mode === 'colony' && { mode, minutes: 30 }), players: [0, 1].map((i) => ({ name: 'R' + i, human: false })) });
+  // Before the first planner tick an old company uses the uniform fabrication list.
+  if (legacy) {
+    state.project.prices = mode === 'warp' ? 6 : 7;
+    state.project.recipes = 1;
+  }
   const [old] = state.hulls;
   // The ship from the start was never there.
   pour(state.ledger.start, cargoOf(old), -1);
@@ -47,7 +53,9 @@ function rival({ mode = 'colony', chosen = [], cargo = {}, gone = ['airlock'], l
   state.corps[0].bots = [];
   // Keep this recovery fixture sealed. Offer the extra bunks first so
   // taking them apart doesn't open a new Command edge by the original bunk.
-  const roof: Placed[] = [-1, 0].map(x => ({ type: 'plating', x, y: -3, rot: 0 }));
+  // The historical control had no roof or Command hatch. Extra plating
+  // changes the approach to the exchange, including how often the old pilot retries.
+  const roof: Placed[] = legacy ? [] : [-1, 0].map(x => ({ type: 'plating', x, y: -3, rot: 0 }));
   const hull = assemble(state, 0, 'Rival', [...roomsOf(...chosen), ...COLONY_STARTER.modules, ...roof], cargo);
   for (const part of hull.parts) pour(state.ledger.start, part.made);
   pour(state.ledger.start, bag(cargo));
@@ -313,7 +321,7 @@ describe.each(['colony', 'warp'] as const)('a rival without an airlock, %s', (mo
 
 it('flew to the exchange beside it over and over again before', () => {
   const setup: Setup = { cargo: { iron: 40 } };
-  const old = rival(setup);
+  const old = withPorts44(() => rival(setup, true));
   // All that it needs lies there, and it takes that for its own.
   const paid = ({ state }: ReturnType<typeof rival>) => {
     pour(state.accounts[0].stock[0], bag({ steel: 6, polymer: 2 }));
@@ -323,7 +331,7 @@ it('flew to the exchange beside it over and over again before', () => {
     return state;
   };
   paid(old);
-  const before = play(old, 3000, { by: replayStep38 }).orders;
+  const before = withPorts44(() => play(old, 3000, { by: replayStep38 })).orders;
   expect(before.visitDepot).toBeGreaterThan(5);
   const game = rival(setup);
   paid(game);
