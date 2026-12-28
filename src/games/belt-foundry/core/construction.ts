@@ -5,15 +5,17 @@ import { freeAboard, lacks, neighbours, queued, stationBy, wanting } from './cla
 import { cellNumbers, defOf, hullsOf, planOf } from './hull';
 import { atExchange, linkedShips, type Materials } from './materials';
 import { calm } from './moves';
-import { isStill } from './refit';
-import type { Ghost, Hull } from './state';
+import { fitsNow, isStill } from './refit';
+import { replaying46, together } from './worksite';
+import type { Ghost, Hull, State } from './state';
 
-export function waitsFor(hull: Hull, ghost: Ghost): GhostView['waits'] {
+export function waitsFor(hull: Hull, ghost: Ghost, state?: State): GhostView['waits'] {
   const { solid } = planOf(hull);
   const cells = cellNumbers(ghost);
   if (cells.some((c) => solid[c])) return 'space';
   if (hull.parts.length && !cells.some((c) => solid[c - 1] || solid[c + 1] || solid[c - 64] || solid[c + 64])) return 'support';
-  return !ghost.lost && !isStill(hull) ? 'stop' : 'materials';
+  if (state && !fitsNow(state, hull, hull.parts, [ghost])) return 'space';
+  return replaying46() && !ghost.lost && !isStill(hull) ? 'stop' : 'materials';
 }
 
 /** One forecast for the pending rooms, the editor and the fabrication queue.
@@ -31,9 +33,9 @@ function divide(materials: Materials) {
     offered.set(h.id, stock.map((n, g) => n && materials.spare(h, g)));
   }
   state.world.stations.forEach((_, i) => free.set(atStation(i), bag().map((_, g) => materials.depot(i, g))));
-  const places = (hull: Hull): Place[] => {
+  const places = (hull: Hull, target = hull): Place[] => {
     const station = stationBy(state, hull);
-    const ids: Place[] = [hull.id, ...neighbours(state, hull).filter((h) => linkedShips(h, hull)).map((s) => s.id)];
+    const ids: Place[] = [hull.id, ...neighbours(state, hull).filter((h) => together(h, target) && linkedShips(h, hull)).map((s) => s.id)];
     if (station !== null && atExchange(state, hull, station)) ids.push(atStation(station));
     return ids;
   };
@@ -59,8 +61,8 @@ function divide(materials: Materials) {
       if (!p.leaving && p.hp < defOf(p).integrity) add(p.id, lacks(state, p), here, true, true);
     if (site.ghosts.length) {
       const helpers = site.foundation || site.launching ? neighbours(state, site).filter((h) =>
-        !h.privateStock && calm(h) && open(h) && corp.bots.some((b) => b.home === h.id)) : [];
-      const reachable = [...new Set([...here, ...helpers.flatMap(places)])];
+        !h.privateStock && calm(h) && together(site, h) && open(h) && corp.bots.some((b) => b.home === h.id)) : [];
+      const reachable = [...new Set([...here, ...helpers.flatMap((h) => places(h, site))])];
       for (const ghost of new Set([...queueOf(site), ...site.ghosts])) {
         const waits = waitsFor(site, ghost);
         add(ghost.id, wanting(state, ghost), reachable, waits !== 'support' && waits !== 'space', false);

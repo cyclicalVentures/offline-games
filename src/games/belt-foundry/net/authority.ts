@@ -7,6 +7,7 @@ import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
 import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
+import { withRefit46 } from '../core/worksite';
 import { withPorts44, withPorts45 } from '../core/ports';
 import { withCrew42, type State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
@@ -104,9 +105,9 @@ export class Authority {
       // Preserve earlier movement and engine rules for their journals too.
       const resume = () => underRules ? underRules(play) : play();
       const steering = () => rules <= 43 ? withSteering43(() => rules <= 42 ? withCrew42(state, resume) : resume()) : resume();
-      if (rules <= 44) withPorts44(steering);
-      else if (rules === 45) withPorts45(steering);
-      else steering();
+      const ports = () => rules <= 44 ? withPorts44(steering) : rules === 45 ? withPorts45(steering) : steering();
+      if (rules <= 46) withRefit46(ports);
+      else ports();
     }
     if (replay) upgrade(state);
     // The last paid angle is visible on a paused save. Convert its signed
@@ -304,7 +305,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

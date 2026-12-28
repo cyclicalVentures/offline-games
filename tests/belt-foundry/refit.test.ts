@@ -40,16 +40,19 @@ describe('changing a ship', () => {
     expect(scene.stock(hull, 'steel')).toBe(0);
   });
 
-  it('only works while the ship stands still', () => {
+  it('refits in flight without losing the destination', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.ok({ type: 'move', ship: hull.id, x: hull.x + 100 * CELL, y: hull.y, heading: null, queue: false });
     scene.run(40);
-    expect(scene.add(hull, at('corridor', -5, 3))).toMatchObject({ ok: false, code: 'moving' });
+    const { x, y, heading } = hull.route[0];
+    expect(scene.own(hull).still).toBe(false);
+    expect(scene.add(hull, at('corridor', -5, 3))).toMatchObject({ ok: true });
+    expect(hull.route[0]).toMatchObject({ x, y, heading });
     // Also far from any depot, and in a fight.
     scene.until(() => !hull.route.length, 900);
     hull.provoked = { hull: -1, tick: 1_000_000 };
-    expect(scene.add(hull, at('corridor', -5, 3))).toMatchObject({ ok: true });
+    expect(scene.add(hull, at('corridor', -5, 4))).toMatchObject({ ok: true });
   });
 
   it('moves a room for free and keeps everything in it', () => {

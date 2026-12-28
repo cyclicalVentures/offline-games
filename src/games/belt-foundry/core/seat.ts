@@ -74,6 +74,7 @@ import { colonyView, lifeOf, livingOf } from './colony';
 import { lineAt } from './storing';
 import { opens } from './store';
 import { colonyAt, dealLeft } from './colony/deals';
+import { launchSlow, replaying46 } from './worksite';
 import { isStill } from './refit';
 import { Materials } from './materials';
 import { productionView } from './production';
@@ -600,6 +601,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     ...(hull.provoked && state.tick - hull.provoked.tick < ENGAGED && { attackedAt: hull.provoked.tick }),
     handling: handlingNow(hull),
     still: isStill(hull),
+    ...(!replaying46() && !launchSlow(hull) && { launchBlocked: true as const }),
     stance: hull.stance,
     target: hull.target?.hull ?? null,
     collect: hull.collect,
@@ -646,7 +648,7 @@ function ghostViews(state: State, hull: Hull, claims: Claims, saved: Reserved): 
       wanting: toStock(need),
       incoming: toStock(claims.into.get(ghost.id) ?? none),
       ...(saved.rooms.has(ghost.id) ? { core: toStock(saved.rooms.get(ghost.id)!) } : {}),
-      waits: waitsFor(hull, ghost),
+      waits: waitsFor(hull, ghost, state),
     };
   }
   return list;

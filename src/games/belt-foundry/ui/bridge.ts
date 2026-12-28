@@ -11,6 +11,7 @@ import {
   goodsIn,
   GOOD_INFO,
   BOT_RANGE,
+  REASONS,
   fromRadians,
   parseCommand,
   units,
@@ -2166,14 +2167,14 @@ export class Bridge {
     const relief = eta && button('relief', (s ? 'Rescue ' : 'Replacement ship in ') + eta, 'ship', 'go');
     if (!s) return relief || button('menu', 'Menu', 'menu');
     const { goal } = this.state;
-    const warning = this.moving && goal ? boltWarning(this.view, s, goal) : '';
+    const warning = this.positioning && s.launchBlocked ? REASONS.launchSpeed : this.moving && goal ? boltWarning(this.view, s, goal) : '';
     if (this.moving || this.positioning)
       return `
       ${this.moving && this.state.queue ? button('cancel', 'Done', 'check', 'go') : button('cancel', 'Cancel', 'close')}
       <span class="instruction">${warning || (this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.short ? ' · Parts for the core are out of reach' : this.editor?.missing ? ' · ' + this.editor.missing + ' parts can come later' : '') : this.state.queue ? 'Tap each stop' : 'Tap where to go') + ' · Drag to turn'}</span>
       ${
         this.positioning
-          ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !this.state.goal || this.busy || !!this.editor?.short || !hasBotBay(this.editor!.pieces))
+          ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !!s.launchBlocked || !this.state.goal || this.busy || !!this.editor?.short || !hasBotBay(this.editor!.pieces))
           : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '') +
             (this.state.queue && s.route.length ? button('pop', 'Undo', 'undo') : '')
       }`;
@@ -2193,7 +2194,7 @@ export class Bridge {
       <button data-do="systems" class="systems${stranded(this.view, this.id) ? ' warn' : ''}"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
       ${relief || button('move', 'Move', 'move', 'go', !ready(s))}
       ${weapon(s) ? button('takeAim', 'Attack', 'aim', 'fire' + (aimedAt(s) ? ' active' : ''), s.derelict || s.activity === 'foundation') : ''}
-      ${!s.still || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
+      ${!s.still || s.launchBlocked || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
       ${button(queued ? 'construction' : 'build', queued ? queued + ' planned' : 'Build', 'build', queued ? 'warn' : '')}
       ${button('cargo', 'Cargo', 'cargo')}
       ${button('transfer', 'Transfer', 'trade')}

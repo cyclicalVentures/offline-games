@@ -29,6 +29,7 @@ import { rockOf } from './rocks';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
 import { braced, inFight } from './staff';
 import { accepts } from './store';
+import { together } from './worksite';
 import { waitsFor } from './construction';
 import { replaying34, replaying42 } from './state';
 import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
@@ -454,7 +455,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
 
   // A new crew can take over the routes it can actually reach. Keep the builder
   // fetching from its own depot or suppliers beyond the new airlock's range.
-  const sites = [hull, ...near].filter((h) => h.ghosts.length);
+  const sites = [hull, ...near].filter((h) => h.ghosts.length && together(hull, h));
   if (sites.length) {
     /** What may be fetched from outside a site. The core of a new ship may also take what is held for it. */
     const freeOf = new Map(near.map((h) => [h.id, freeAboard(h, claims)]));
@@ -470,8 +471,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
         depot === null ? 0 : legacy
           ? spare(atStation(depot), freeAtDepot(state, corp, claims, depot, g), g, core)
           : state.world.stations[depot].colony ? 0 : materials.depot(depot, g, core);
-      const direct = local ? neighbours(state, site) : [];
-      const others = [hull, ...near].filter((h) => h !== site && !direct.includes(h));
+      const direct = local ? neighbours(state, site).filter((h) => together(h, site)) : [];
+      const others = [hull, ...near].filter((h) => h !== site && together(h, site) && together(h, hull) && !direct.includes(h));
       if (local && depot === null && !others.length) continue;
       const here = site === hull ? pool : freeOf.get(site.id)!;
       // What lies free on board already counts and needs no carrying, unless the module was shot away.

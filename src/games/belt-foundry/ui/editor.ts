@@ -245,7 +245,7 @@ export class Editor {
     if (this.view && !s) return hasBotBay(this.pieces) ? 'Ship lost. This plan can only be saved as a blueprint.' : LAYOUT_WORDS.noQuarters;
     // Only while the hand is on something. It takes over the present rooms when it lets go.
     if (s && plan.stale(s)) return 'The ship just changed.';
-    if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
+    if (s?.launchBlocked && this.kind !== 'refit') return REASONS.launchSpeed;
     const { problem, warning } = validate(this.pieces, this.kind, this.plan.original);
     if (problem) return problem;
     if (this.view && this.kind !== 'refit' && this.pieces.length && !this.core) return warning || REASONS.coreApart;
@@ -752,7 +752,7 @@ export class Editor {
       <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
       ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'Blueprints', 'design', '', !!pending)}
-      ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
+      ${this.ship && (!this.ship.still || this.ship.launchBlocked) ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
           ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))
           : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!pending || !!issue || !changed || (!!ghost && !this.laid) || busy)
@@ -900,7 +900,8 @@ export class Editor {
     this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
     const fault = report.bots ? problem : LAYOUT_WORDS.noQuarters;
-    const warning = this.tip || (this.suppressWarnings || pending ? '' : fault || (this.hint ? warn : this.issue || warn) || turnAdvice(report));
+    const slow = this.ship?.launchBlocked && this.kind !== 'refit' && !this.hover;
+    const warning = this.tip || (slow ? REASONS.launchSpeed : '') || (this.suppressWarnings || pending ? '' : fault || (this.hint ? warn : this.issue || warn) || turnAdvice(report));
     const short = pending || warning || this.hint || this.current || this.select ? '' : this.short;
     output.classList.toggle('error', !!warning);
     // The text gives way to a part that is dragged to where it is.

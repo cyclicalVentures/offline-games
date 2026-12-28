@@ -27,7 +27,7 @@ export const lessons = [
   ],
   [
     'Edit Ship',
-    'Stop the ship and choose Build. Drag a room or tap its name, then Place. Tap to lay a part, or hold and then drag to paint a row. Apply a connected design. Save it as a blueprint to use it in every match.',
+    'Choose Build, even in flight. Slow down to start a separate ship. Drag a room or tap its name, then Place. Tap to lay a part, or hold and then drag to paint a row. Apply a connected design. Save it as a blueprint to use it in every match.',
   ],
   [
     'Make parts',
