@@ -170,6 +170,7 @@
   right: 0;
   padding: var(--upper) var(--rightPad) 0 var(--leftPad);
   min-height: 46px;
+  container: flight / inline-size;
 }
 .bf .console .hud button {
   white-space: nowrap;
@@ -179,12 +180,54 @@
 }
 .bf .console .hud .vessel {
   max-width: 24%;
-  background: #142b3d;
   flex-shrink: 1;
 }
-.bf .hud .vessel span {
-  min-width: 0;
-  overflow: hidden;
+/* Only the other hulls scroll. New Ship and the right-hand controls stay put. */
+.bf .hud .fleet,
+.bf .hud .ship-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+}
+.bf .console .hud .fleet .vessel {
+  flex: none;
+  max-width: min(180px, 100% - 48px);
+}
+.bf .hud .ship-tabs {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+@media (pointer: fine) {
+  .bf .hud .ship-tabs {
+    scrollbar-width: thin;
+  }
+}
+.bf .console .hud .ship-tabs button {
+  max-width: min(160px, 100%);
+  scroll-snap-align: start;
+  color: var(--sub);
+  background: var(--deep);
+}
+@container flight (max-width: 740px) {
+  .bf .hud .vessel svg:first-child {
+    display: none;
+  }
+  .bf .hud .fleet,
+  .bf .hud .ship-tabs {
+    gap: 2px;
+  }
+  .bf .console .hud .ship-tabs button {
+    max-width: min(124px, 100%);
+  }
+}
+@container flight (max-width: 550px) {
+  .bf .hud .new-ship span {
+    display: none;
+  }
 }
 .bf .hud .vessel svg:last-child {
   width: 14px;
@@ -194,7 +237,7 @@
 .bf .console button.new-ship {
   color: var(--mint);
   background: transparent;
-  border: 0;
+  border: 1px dashed #42766f;
 }
 .bf .hud .new-ship svg {
   width: 17px;
@@ -575,8 +618,7 @@
   .bf .console {
     --side: min(315px, 51vw);
   }
-  .bf .console .hud [data-do='alerts']:not(.warn),
-  .bf .hud .vessel svg:first-child {
+  .bf .console .hud [data-do='alerts']:not(.warn) {
     display: none;
   }
   .bf .console .orders button {

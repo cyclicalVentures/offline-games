@@ -52,13 +52,15 @@ export function passengerHud(s: OwnShipView) {
   if (!life?.berths) return '';
   const { taken, berths, health, happiness, air, food, water } = life;
   const warning = low(s, life);
-  const supplies = life.people
-    ? [['Air', air.reserve + 's'], ['Food', duration(food)], ['Water', duration(water)]]
-      .map(([key, value]) => `${warning.includes(key) ? '!' : ''}${key} ${value}`).join(' · ')
+  const supply = (key: string, value: string) => `${warning.includes(key) ? '!' : ''}${key} ${value}`;
+  const oxygen = life.people ? supply('Air', air.reserve + 's') : '';
+  const stores = life.people
+    ? supply('Food', duration(food)) + ' · ' + supply('Water', duration(water))
     : life.free + ' reachable';
+  const supplies = oxygen ? oxygen + ' · ' + stores : stores;
   return `<button class="manifest${warning.length ? ' warn' : ''}" data-do="passengers" aria-label="Passengers · ${taken} of ${berths} berths taken · ${esc(supplies)}${health === null ? '' : ' · Health ' + health + '% · Happiness ' + happiness + '%'}${warning.length ? ' · Low · ' + warning.join(', ') : ''}">
-    ${icon('people')}<span><span class="row"><b>${taken}/${berths}</b>${quality(health, happiness, false)}</span>
-    <small>${esc(supplies)}</small></span></button>`;
+    ${icon('people')}<span><span class="row"><b>${taken}/${berths}</b>${quality(health, happiness, false)}${oxygen ? `<small>${esc(oxygen)}</small>` : ''}</span>
+    <small>${esc(stores)}</small></span></button>`;
 }
 
 export function personRow(id: number, person: PersonView, prefix = '') {
