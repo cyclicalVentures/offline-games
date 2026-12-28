@@ -1,4 +1,4 @@
-import { CARGO_MASS, GOODS, RECIPES, STACK, distance, flightTime, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
+import { CARGO_MASS, GOODS, RECIPES, STACK, distance, flightTime, perRecipes, stackSize, topSpeed, type Good, type Handling, type Stock } from '../../../shared';
 import { ladderAt, later, wantsAt } from './forecast';
 import { WIND_DOWN, type ColonyFacts, type Facts, type Ladder, type Lode, type Party, type Place } from './facts';
 import { FRESH, NOBODY, after, joined, quality, rations, type Supplies } from './people';
@@ -83,10 +83,10 @@ const FOOD = index.food,
   ICE = index.ice;
 const SIZES = GOODS.map(stackSize);
 /** Recipes by the number of the good, with the numbers of what goes into it. Null for ore. */
-const MAKES = GOODS.map((g) => {
+const recipesNow = perRecipes(() => GOODS.map((g) => {
   const recipe = RECIPES[g as keyof typeof RECIPES] as (typeof RECIPES)[keyof typeof RECIPES] | undefined;
   return recipe ? { output: recipe.output, seconds: recipe.seconds, inputs: (Object.entries(recipe.inputs) as [Good, number][]).map(([h, k]) => [index[h], k] as const) } : null;
-});
+}));
 
 /** How far it has come in its head. */
 export interface Node {
@@ -248,11 +248,12 @@ function work({ facts, program: { makes } }: Model, n: Node, seconds: number) {
 }
 /** Makes as much of a good as time and ingredients allow, and says how long that took. */
 function run(n: Node, good: number, time: number, deep: number): number {
-  const { inputs, output, seconds } = MAKES[good]!;
+  const makes = recipesNow();
+  const { inputs, output, seconds } = makes[good]!;
   const { have } = n;
   let used = 0;
   // What is missing is made first, where that is possible.
-  if (deep < 2) for (const [i, k] of inputs) if (have[i] < k * 2 && MAKES[i] && used < time) used += run(n, i, (time - used) / 2, deep + 1);
+  if (deep < 2) for (const [i, k] of inputs) if (have[i] < k * 2 && makes[i] && used < time) used += run(n, i, (time - used) / 2, deep + 1);
   let batches = Math.floor((time - used) / seconds);
   for (const [i, k] of inputs) batches = Math.min(batches, Math.floor(have[i] / k));
   if (batches <= 0) return used;

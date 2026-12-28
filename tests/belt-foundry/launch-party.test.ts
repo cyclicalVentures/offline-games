@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { CELL, TURN, addStock, coreBill, coreOf, stockInReach, type BeltSession, type OwnShipView, type Stock, type View } from '../../src/games/belt-foundry/shared';
+import { PRICES, CELL, TURN, addStock, coreBill, coreOf, stockInReach, type BeltSession, type OwnShipView, type Stock, type View } from '../../src/games/belt-foundry/shared';
 import { inventory, problems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { assemble } from '../../src/games/belt-foundry/core/match';
@@ -18,7 +18,7 @@ const matchOf = (party: Party) => (party.host as unknown as { authority: Authori
 const everyone = (party: Party): BeltSession[] => [party.host, ...party.guests.map((g) => g.session)];
 const YARD = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
 const NEW = renew(UNARMED.modules);
-const core = coreBill(NEW, { bom: {} as never, prices: 2 });
+const core = coreBill(NEW, { bom: {} as never, prices: PRICES });
 const units = (s: Stock) => Object.values(s).reduce((a, b) => a + b, 0);
 
 /** Four people far apart, each with one ship that carries exactly the core of another one, and ten steel. */

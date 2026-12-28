@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, STARTER, coreBill, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, STARTER, coreBill, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { wanting } from '../../src/games/belt-foundry/core/claims';
@@ -14,17 +14,16 @@ import { FIRST_UNARMED } from './unarmed';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const project = { bom: {} as never };
 const YARD = [...FIRST_UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
 const NEW = renew(FIRST_UNARMED.modules);
 /** A new ship beside one that has exactly the goods for its core. `number` moves the numbers of both ships on. */
-function lay(modules: readonly Placed[], number: number, collect: boolean, cargo: Stock = coreBill(modules, project)) {
+function lay(modules: readonly Placed[], number: number, collect: boolean) {
   const scene = new Scene();
   const { state } = scene;
   state.nextBody += number;
   const near = scene.ship(YARD);
   Object.assign(near, { x: 0, y: 330 * CELL, heading: 0, collect });
-  scene.give(near, cargo);
+  scene.give(near, coreBill(modules, state.project));
   scene.ok({ type: 'buildShip', near: near.id, x: 34 * CELL, y: near.y, heading: 0, blueprint: { name: 'New', modules: [...modules] } });
   return { scene, state, near, fresh: hullsOf(state, 0).at(-1)! };
 }

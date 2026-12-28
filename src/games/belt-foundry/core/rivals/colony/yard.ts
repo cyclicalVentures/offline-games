@@ -246,7 +246,7 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
     // Guns and shields earn nothing. They save a part of what the ship is worth, once somebody has shown that it needs them.
     const shot = (s.replay35 || facts.left > LASTS) && Object.values(mind.feuds).some((tick) => view.tick - tick < WARY);
     if (shot) {
-      const bill = billOf(designOf(ship));
+      const bill = billOf(designOf(ship), view.project);
       colony.yard[names.join('+')] = SAVES * GOODS.reduce((n, g) => n + (bill[g] ?? 0) * program.worth[g], 0) - costs.price;
     }
   }
@@ -273,7 +273,7 @@ function costsOf(s: ColonySurvey, facts: Facts, wanted: readonly string[]) {
   const plan = planOf([...chosen, ...names]);
   const modules = plan.slice(-names.length).flatMap(({ modules }) => modules);
   // Whatever only moves to another place costs nothing.
-  const bill = addStock(billOf(modules), billOf(plan.slice(-names.length).flatMap(({ instead = [] }) => instead)), -1);
+  const bill = addStock(billOf(modules, s.view.project), billOf(plan.slice(-names.length).flatMap(({ instead = [] }) => instead), s.view.project), -1);
   // It can only count on a new fabricator for the steps after it has actually paid for that machine.
   const firstFab = names[0] === 'first fabricator' && names.length > 1;
   const costs = priceOf(bill, s, facts, firstFab);

@@ -7,8 +7,8 @@
  */
 
 /** Bump when a command, view or receipt changes shape. Both phones must match. */
-// Owner views now carry actual 60-second ship and machine throughput.
-export const CONTRACT = 23;
+// Views select the recipe list and room prices that the match started with.
+export const CONTRACT = 24;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

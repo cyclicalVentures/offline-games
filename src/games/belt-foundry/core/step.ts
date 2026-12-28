@@ -1,4 +1,5 @@
 import { PROJECT } from '../shared';
+import { goBy } from './bag';
 import { runClaims } from './claiming';
 import { runColony, runClock } from './colony';
 import { runCombat } from './combat';
@@ -41,6 +42,7 @@ export function replayStep38(state: State) {
 
 function advance(state: State, replay35: boolean, replay38: boolean) {
   if (state.result) return;
+  goBy(state);
   state.tick++;
   ageVolumes(state);
   for (const hull of state.hulls) advanceMeter(hull, state.tick);

@@ -26,6 +26,8 @@ import {
   CELL,
   pivotOf,
   reachOf,
+  playBy,
+  RECIPE_LIST,
 } from '../shared';
 import {
   Plan,
@@ -68,7 +70,7 @@ import { foldersIn, pathTo, thumbnail, tree } from './tree';
 /** Folders of the parts list that are open. They stay open when the builder closes. */
 const opened = new Set<string>();
 /** Outside of a match nobody knows yet which parts the project will ask for. */
-const HOME = { project: { variant: 0, bom: BLUEPRINTS[0], prices: PRICES } };
+const HOME = { project: { variant: 0, bom: BLUEPRINTS[0], prices: PRICES, recipes: RECIPE_LIST } };
 /** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
 export function facts(t: ModuleType, about = true, mode: GameMode = 'warp') {
   const d = MODULES[t];
@@ -696,6 +698,7 @@ export class Editor {
   }
   refresh(view = this.view, busy = false) {
     this.view = view;
+    playBy((view ?? HOME).project);
     this.follow();
     if (!this.connecting) this.corridors = undefined;
     const pending = this.corridors;

@@ -1,11 +1,11 @@
 /** Test profile only. Gives the player of a saved solo match a ship with fabricators of every size, all with work to do.
  * `before` writes the match as 0.15.1 would have: its Fabricator III takes three by three cells and has the present name,
- * and beside it there is room for a new one. From there on it is the real game. */
+ * and beside it there is room for a new one. From there on it is the real game. `more` lies in its storage as well. */
 import { bag, pour } from '../src/games/belt-foundry/core/bag';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { Authority } from '../src/games/belt-foundry/net/authority';
 import { BrowserStore } from '../src/games/belt-foundry/net/store';
-import { GOODS, type Good, type Placed } from '../src/games/belt-foundry/shared';
+import { GOODS, type Good, type Placed, type Stock } from '../src/games/belt-foundry/shared';
 import { UNARMED } from './belt-foundry/unarmed';
 
 const at = (type: Placed['type'], x: number, y: number): Placed => ({ type, x, y, rot: 0 });
@@ -14,17 +14,17 @@ const MAKES: Partial<Record<Placed['type'], Good>> = { fab1: 'steel', fab2: 'mot
 export const OLD = { x: 5, y: 6 };
 export const FREE = { x: 1, y: 6 };
 
-export async function saveFabricators(before: boolean) {
+export async function saveFabricators(before: boolean, more: Stock = {}) {
   const store = new BrowserStore();
-  const [slot, ...more] = await store.list();
-  if (!slot || more.length || slot.mode !== 'solo') throw Error('Expected an isolated solo test');
+  const [slot, ...others] = await store.list();
+  if (!slot || others.length || slot.mode !== 'solo') throw Error('Expected an isolated solo test');
   const unlock = await store.hold(slot.match);
   try {
     const game = await Authority.restore(store, slot.match);
     const { state } = game;
     const old = state.hulls.find((h) => h.owner === 0)!;
     // Enough for a new Fabricator III, however long the others work before it is ordered, and for several batches in all.
-    const cargo = { iron: 30, carbon: 10, steel: 60, truss: 28, wire: 60, control: 60, wafer: 60, motor: 20, exchanger: 8 };
+    const cargo = { iron: 30, carbon: 10, steel: 60, truss: 28, wire: 60, control: 60, wafer: 60, motor: 20, exchanger: 8, ...more };
     const hall = [...[3, 4, 5].map((y) => at('corridor', -5, y)), ...Array.from({ length: 12 }, (_, i) => at('corridor', -4 + i, 5))];
     const hull = assemble(
       state,

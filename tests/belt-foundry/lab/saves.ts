@@ -10,11 +10,13 @@ import { step } from '../../../src/games/belt-foundry/core/step';
 import { startTallies } from '../../../src/games/belt-foundry/core/tally';
 import { Authority, RULES } from '../../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Slot } from '../../../src/games/belt-foundry/net/store';
+import { former } from '../former';
 import { FIRST_SHIP } from '../unarmed';
 
 /** A letter for each seat: `n` a rival of a new match, `r` one of a match that began with 0.15.0 or before. */
 export function begin(lineup: string, seed: number): State {
   const state = newMatch({ match: 'saved', seed, players: [...lineup].map((_, i) => ({ name: 'R' + i, human: false })) });
+  if (lineup.includes('r')) former(state);
   // An old save has the original ship as well as the original rival. Keep both the
   // 3×2 hold and the empty space where the rival fits a shield, with no braking nozzle.
   for (const [seat, kind] of [...lineup].entries()) {

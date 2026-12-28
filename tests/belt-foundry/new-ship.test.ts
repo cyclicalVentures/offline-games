@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, TURN, addStock, bomOf, inspect, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { PRICES, CELL, TURN, addStock, bomOf, inspect, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { lockGap } from '../../src/games/belt-foundry/core/moves';
@@ -39,7 +39,7 @@ function yard(cargo: Stock) {
   scene.give(near, addStock({ steel: 60, wire: 20 }, cargo));
   return { scene, state: scene.state, near };
 }
-const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: 2 })), {} as Stock);
+const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: PRICES })), {} as Stock);
 function lay(modules: readonly Placed[], far: number, heading = 0) {
   expect(inspect(modules).operational).toBe(true);
   const { state, near } = yard(billOf(modules));
