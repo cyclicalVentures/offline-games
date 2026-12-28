@@ -59,8 +59,11 @@ export interface Mind {
   /** It does not think about the depot again before this tick, and has offered what it can spare on this visit. */
   shut: number;
   offered: boolean;
-  /** Ore aboard when it last grew at this rock, and when that was. */
-  gain: { ore: number; tick: number };
+  /**
+   * Ore in the rock it is at, or loose goods around it, when it last got on, and when that was. At a rock also the cells
+   * that were left then, and when the ore last got less. A mind from before rules 39 has no such two. See `getsOn`.
+   */
+  gain: { ore: number; tick: number; solid?: number; fed?: number };
   /** The fight it is in, and the tick before which it starts no other. */
   war: War | null;
   peace: number;
@@ -125,6 +128,8 @@ export const newMind = (): Mind => ({
 /** What it knows when it decides. */
 export interface Survey {
   difficulty?: RivalDifficulty;
+  /** Only while replaying saved orders. Never part of a view or a saved mind. */
+  replay38?: boolean;
   view: View;
   mind: Mind;
   id: number;

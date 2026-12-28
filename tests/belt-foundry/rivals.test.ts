@@ -212,7 +212,9 @@ it('stays at a rock as long as that gives ore, though its machines use up what c
   const left: number[] = [];
   let stops = 0;
   let processing = false;
-  while (stops < 7 && state.tick < 15_000) {
+  // Not a race against the clock. Whoever digs through to the Stellium in the seventh rock leaves it minutes later than
+  // one that gives it up.
+  while (stops < 7 && state.tick < 20_000) {
     const was = state.corps.map(({ mind }) => ({ ...(mind as Mind | null)?.errand }));
     step(state);
     state.corps.forEach(({ mind, seat }, i) => {
