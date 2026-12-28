@@ -82,6 +82,9 @@ function bill(state: State, site: Hull, materials: Materials, machine?: Machine,
     });
   }
   const plan = planOf(site);
+  // Once assigned to a carrier the same units are counted in store claims below.
+  for (const p of materials.corp.purchases ?? []) if (p.ship === site.id)
+    for (const lot of p.parcels) incoming[p.good] += lot.qty;
   for (const p of plan.stores) {
     const coming = claims.into.get(p.id);
     if (coming) pour(incoming, coming);
@@ -146,6 +149,8 @@ function forecast(state: State, site: Hull, materials: Materials, machine?: Mach
     shares = new Map();
     const left = state.world.stations.map(() => bag());
     for (const load of underWay(state, site.owner)) left[load.to][load.good] += load.n;
+    for (const p of materials.corp.purchases ?? []) if (p.ship !== null)
+      for (const lot of p.parcels) if (lot.due !== undefined) left[p.station][p.good] -= lot.qty;
     const helpers = machines(state, site).filter((m) => m.part.fab!.queue);
     for (const hull of construction(materials).hulls) {
       if (!committed(hull)) continue;

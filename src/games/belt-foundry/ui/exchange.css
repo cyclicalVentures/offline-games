@@ -404,6 +404,37 @@
 .bf .sale-stock b {
   color: var(--gold);
 }
+.bf .buy-to,
+.bf .paid-load,
+.bf .collect-paid[open] {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.bf .buy-to .pick,
+.bf .paid-load .pick,
+.bf .collect-paid .pick {
+  width: 100%;
+  min-width: 0;
+}
+.bf .paid-load {
+  padding-block: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.bf .paid-load .actions {
+  flex-wrap: wrap;
+}
+.bf .paid-load .actions > button {
+  flex: 1 1 150px;
+}
+.bf .collect-paid summary {
+  padding-block: 12px;
+  color: var(--sky);
+  cursor: pointer;
+}
+.bf .collect-paid .unload-row {
+  min-width: 0;
+}
 .bf .sale-progress p {
   margin: 4px 0;
 }

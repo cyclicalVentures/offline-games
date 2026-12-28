@@ -23,6 +23,8 @@ import { hasInputs, underLimit } from './industry';
 import { connected, Materials, sharedTrip, stillFree } from './materials';
 import { freeSpaceAt, needsOf, type Need } from './needs';
 import { releaseSale, sellDelivered } from './delivery';
+import { delivered, returnParcels, takeParcels, useDepotParcels } from './parcels';
+import { runPurchases } from './purchases';
 import { drop } from './rocks';
 import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE } from './rules';
 import { crewOf, fewest, inFight, staffScore, vital } from './staff';
@@ -42,6 +44,7 @@ import { notify } from './notices';
  */
 export function runCrew(state: State) {
   for (const corp of state.corps) {
+    if (corp.purchases) runPurchases(state, corp);
     for (const bot of corp.bots) {
       const job = bot.job;
       if (job?.shared) {
@@ -88,7 +91,8 @@ function act(state: State, corp: Corp, bot: Bot) {
   if (job.step === 'toSource') {
     const from = job.from!;
     if (!sourceHas(state, corp, job)) return quit(state, bot);
-    const went = goTo(state, bot, from, fetchSpot(state, bot, job), job.shared && job.task !== 'build');
+    const checked = job.transfer !== undefined && corp.transfers.some((t) => t.id === job.transfer && t.parcels);
+    const went = goTo(state, bot, from, fetchSpot(state, bot, job), checked || (job.shared && job.task !== 'build'));
     if (went === 'stuck') return quit(state, bot);
     const shelves = went === 'there' && liftAt(state, from);
     if (shelves) {
@@ -249,6 +253,14 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
   else if ('station' in from) {
     const { stock, held } = state.accounts[corp.seat];
     n = Math.min(n, stock[from.station][good] - held[from.station][good]);
+    if (n <= 0) return false;
+    if (transfer?.parcels) {
+      const lots = takeParcels(transfer.parcels, n);
+      if (lots.length) job.parcels = lots;
+    } else if (!transfer?.pickup) {
+      const lots = useDepotParcels(corp, from.station, good, n);
+      if (job.task === 'transfer' && lots.length) job.parcels = lots;
+    }
     stock[from.station][good] -= n;
     state.ledger.stations[from.station].taken[good] += n;
   } else if ('pile' in from) {
@@ -315,6 +327,7 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
   const to = find(state, job.to)!;
   const transfer = corp.transfers.find((t) => t.id === job.transfer);
   const give = (n: number) => {
+    if (job.parcels) delivered(corp, job.parcels, n);
     bot.n -= n;
     if (!bot.n) bot.good = null;
     if (transfer) transfer.moved += n;
@@ -446,6 +459,7 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
     if (!room) continue;
     bot.job = {
       task: 'store',
+      ...(old?.parcels && { parcels: old.parcels }),
       good: bot.good,
       n: bot.n,
       from: null,
@@ -756,6 +770,7 @@ function finishTransfers(state: State, corp: Corp) {
     t.left.every((n) => !n) && !fetching.has(t.id) && !carried.has(t.id);
   const gone = (t: Transfer) => [t.from, t.to].some((end) => end !== 'depot' && !hullOf(state, end));
   for (const t of corp.transfers) {
+    if (t.parcels && gone(t)) returnParcels(corp, t.parcels);
     if (t.sale) {
       if (gone(t)) releaseSale(state, corp, t);
       continue;

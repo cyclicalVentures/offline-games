@@ -146,7 +146,9 @@ export function gets(hull: Hull, from: Part, goals: readonly Part[]): boolean {
   return here !== null && !!across(hull, here, goals);
 }
 /** Whether bots can carry something to a part from outside. */
-export const carriedIn = (hull: Hull) => (to: Part) => waysIn(hull).some(({ part }) => walkTo(hull, to)[cellNumbers(part)[0]] < FAR);
+export const carriedIn = (hull: Hull, depot?: Cell & { radius: number }) => (to: Part) =>
+  waysIn(hull).some(({ part, at }) => (!depot || (part.type === 'airlock' && !part.leaving &&
+    distance(at.x, at.y, depot.x, depot.y) - depot.radius <= BOT_RANGE)) && walkTo(hull, to)[cellNumbers(part)[0]] < FAR);
 
 /** World distance from a hull's nearest airlock to a point. */
 export function lockGap(hull: Hull, to: Cell): number {
