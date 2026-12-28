@@ -94,6 +94,7 @@ function goods(v: View, list: Company[]) {
     table(list, [
       ['Ore brought in', [...units(list, (t) => t.gathered, found.filter(isRaw)), ['Worth', (t) => value(ore(t.gathered))]]],
       ['Made', [...units(list, (t) => t.made), ['Worth', (t) => value(t.made)]]],
+      ['Materials from ship edits', units(list, (t) => t.returned ?? {})],
       ['Parts picked up in space', units(list, (t) => parts(t.gathered))],
     ]) + '<p class="note">Worth: at the last price paid in this match, or the usual price for what nobody traded.</p>'
   );

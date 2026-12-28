@@ -201,8 +201,14 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
   for (const ghost of hull.ghosts)
     if (!listed.has(ghost.id)) {
       change = true;
-      takenApart(state, state.corps[hull.owner], ghost);
-      giveBack(state, hull, ghost.made, partCentre(hull, ghost));
+      const corp = state.corps[hull.owner];
+      takenApart(state, corp, ghost);
+      // Deliveries count as built into the plan. Only goods stowed aboard
+      // rejoin loose stock here. A bot may collect the overflow later.
+      const spilled = giveBack(state, hull, ghost.made, partCentre(hull, ghost));
+      ghost.made.forEach((n, g) => {
+        if (n > spilled[g]) countIn(corp, 'returned', g, n - spilled[g]);
+      });
     }
   const added: number[] = [];
   hull.ghosts = design.flatMap((d) => {
@@ -413,7 +419,7 @@ function keepAirlockParts(state: State, hull: Hull, loose: { stock: Bag }[]) {
   }
 }
 
-/** Into the storage rooms as far as they take it. The rest floats beside the ship. */
+/** Stows what fits. Returns the quantities left floating beside the ship. */
 export function giveBack(state: State, hull: Hull, stock: Bag, at: Cell) {
   const left = [...stock];
   const claims = claimsFor(state, state.corps[hull.owner]);
@@ -427,6 +433,7 @@ export function giveBack(state: State, hull: Hull, stock: Bag, at: Cell) {
     }
   }
   if (total(left)) spill(state, at, left, beside(hull, at));
+  return left;
 }
 /** A spot just outside a hull, on the same side as `at`. */
 export function beside(hull: Hull, at: Cell): Cell {

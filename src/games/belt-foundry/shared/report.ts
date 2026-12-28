@@ -76,6 +76,8 @@ export interface TallyReport {
   /** Brought in from space, ore and loose parts alike. */
   gathered: Stock;
   made: Stock;
+  /** Materials from dismantled rooms and deliveries stowed again after removing a plan. Absent on older hosts. */
+  returned?: Stock;
   bought: Stock;
   /** Cents for those, and so on for the next ones. */
   paid: Stock;

@@ -14,7 +14,7 @@ export type Lot = [units: number, cost: number | null];
  * at it. A match that began before this was counted has none, and never gets one: half a count would be wrong.
  */
 export interface Tally {
-  /** Units brought in from space, units made, and units of its own rooms that were taken apart. */
+  /** Units brought in from space, units made, and materials recovered from its own rooms and plans. */
   gathered: Bag;
   made: Bag;
   returned: Bag;
@@ -290,6 +290,7 @@ function companyReport(state: State, corp: Corp, prices: Bag): CompanyReport {
       ? {
           gathered: toStock(tally.gathered),
           made: toStock(tally.made),
+          returned: toStock(tally.returned),
           bought: toStock(tally.bought),
           paid: toStock(tally.paid),
           sold: toStock(tally.sold),

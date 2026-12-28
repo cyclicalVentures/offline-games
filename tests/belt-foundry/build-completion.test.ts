@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, STARTER, addStock, inspect, coreBill, ghostBill, repairBill, payloadHash, units, type Command, type OwnShipView, type GameMode, type Stock } from '../../src/games/belt-foundry/shared';
-import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
-import { bag, pour } from '../../src/games/belt-foundry/core/bag';
+import { hashOf, inventory, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
+import { STEEL, bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { stationBy } from '../../src/games/belt-foundry/core/claims';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
-import { partCentre } from '../../src/games/belt-foundry/core/hull';
+import { cargoOf, partCentre } from '../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { Authority } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
+import { outcome } from '../../src/games/belt-foundry/ui/outcome';
 import { Plan, intended } from '../../src/games/belt-foundry/ui/plan';
 import { siteBill, outstanding, budget } from '../../src/games/belt-foundry/ui/parts';
 import { ghostInfo, plannedRoom, status } from '../../src/games/belt-foundry/ui/inspection';
@@ -16,7 +17,8 @@ import { at } from './scene';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { countGift } from '../../src/games/belt-foundry/core/tally';
+import { put, roomFor } from '../../src/games/belt-foundry/core/store';
+import { countGift, takeStock } from '../../src/games/belt-foundry/core/tally';
 import { shipAt } from './colony/people-ships';
 
 function yard(mode: GameMode) {
@@ -89,6 +91,97 @@ describe.each(['warp', 'colony'] as const)('%s construction', (mode) => {
     expect(copy.parts.length).toBe(ship.parts.length + 3);
     expect(await resume.submit(0, envelope)).toEqual(receipt);
     check(resume.state);
+  });
+
+  function staged() {
+    const { state, ship } = yard(mode);
+    const modules = ship.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot }));
+    const drop: Command = { type: 'refit', ship: ship.id, modules };
+    deliver(state, { steel: 12 });
+    expect(perform(state, 0, { ...drop, modules: [...modules, { ...at('largeStorage', -5, 3), id: null }] }).ok).toBe(true);
+    const [plan] = ship.ghosts;
+    for (let i = 0; i < 600 && plan.made[STEEL] < 12; i++) step(state);
+    expect(plan.made[STEEL]).toBe(12);
+    expect(own(state, ship).ghosts[plan.id].wanting).toEqual({ steel: 4 });
+    expect(cargoOf(ship)[STEEL]).toBe(0);
+    // Reconcile while the goods are built into the plan, as happens at a trade.
+    const [corp] = state.corps;
+    expect(takeStock(state, corp, corp.tally!)[STEEL]).toBe(0);
+    expect(corp.tally!.returned[STEEL]).toBe(0);
+    check(state);
+    return { state, ship, drop, corp };
+  }
+
+  it('returns the twelve staged steel once through a plan edit, journal replay and checkpoint restore', async () => {
+    const { state, ship, drop, corp } = staged();
+    const before = inventory(state);
+    const partial = structuredClone(state);
+    expect(perform(partial, 0, { type: 'concede' }).ok).toBe(true);
+    const during = viewFor(partial, 0).report!.companies[0];
+    expect(during.tally!.returned).toEqual({});
+    const store = new MemoryStore();
+    const host = new Authority(state, [{ last: 0, receipts: [] }], {
+      match: state.match, phase: 'playing', tick: state.tick, title: '', mode: 'solo', names: ['Builder'], updated: 0, devices: [],
+    }, store);
+    await host.flush(true);
+    const envelope = { match: state.match, id: 'drop', seq: 1, seat: 0, hash: payloadHash(drop), command: drop };
+    const submitted = host.submit(0, envelope);
+    await host.flush();
+    const receipt = await submitted;
+    expect(receipt.ok).toBe(true);
+    expect(cargoOf(ship)[STEEL]).toBe(12);
+    expect(inventory(state)).toEqual(before);
+    check(state);
+    expect(corp.tally!.returned[STEEL]).toBe(12);
+
+    expect((await store.load(state.match))!.journal).toHaveLength(1);
+    const replay = await Authority.restore(store, state.match);
+    expect(await replay.submit(0, envelope)).toEqual(receipt);
+    expect(hashOf(replay.state)).toBe(hashOf(state));
+    await replay.flush(true);
+    const restored = await Authority.restore(store, state.match);
+    expect(await restored.submit(0, envelope)).toEqual(receipt);
+    expect(hashOf(restored.state)).toBe(hashOf(state));
+    check(restored.state);
+    expect(viewFor(restored.state, 0).report).toBeUndefined();
+    expect(perform(restored.state, 0, { type: 'concede' }).ok).toBe(true);
+    const view = viewFor(restored.state, 0);
+    const after = view.report!.companies[0];
+    expect(after.tally!.returned).toEqual({ steel: 12 });
+    expect(after.tally!.made).toEqual({});
+    expect(after.tally!.gathered).toEqual({});
+    expect(after.goods.steel).toBe(during.goods.steel! + 12);
+    const value = 12 * view.report!.prices.steel!;
+    expect(after.worth.goods - during.worth.goods).toBe(value);
+    expect(during.worth.ships - after.worth.ships).toBe(value);
+    expect(outcome(view, 'goods')).toMatch(/Materials from ship edits.*Steel<\/th><td>12<\/td>/);
+  });
+
+  it('counts only the part of a dropped plan that fits and leaves the rest for pickup', () => {
+    const { state, ship, drop, corp } = staged();
+    const [store, other] = ship.parts.filter(p => p.store);
+    expect(perform(state, 0, { type: 'setStorage', ship: ship.id, module: other.id, allow: [] }).ok).toBe(true);
+    const fill = put(store, STEEL, roomFor(store, STEEL) - 5);
+    state.ledger.start[STEEL] += fill;
+    countGift(corp, bag({ steel: fill }));
+    const before = inventory(state);
+    expect(perform(state, 0, drop).ok).toBe(true);
+    expect(cargoOf(ship)[STEEL]).toBe(fill + 5);
+    expect(corp.tally!.returned[STEEL]).toBe(5);
+    expect(state.piles.filter(p => p.good === STEEL).reduce((n, p) => n + p.n, 0)).toBe(7);
+    expect(inventory(state)).toEqual(before);
+    check(state);
+  });
+
+  it('keeps the separate cancel-all command a spill, with no return aboard', () => {
+    const { state, ship, corp } = staged();
+    const before = inventory(state);
+    expect(perform(state, 0, { type: 'cancelRefit', ship: ship.id }).ok).toBe(true);
+    expect(cargoOf(ship)[STEEL]).toBe(0);
+    expect(corp.tally!.returned[STEEL]).toBe(0);
+    expect(state.piles.filter(p => p.good === STEEL).reduce((n, p) => n + p.n, 0)).toBe(12);
+    expect(inventory(state)).toEqual(before);
+    check(state);
   });
 
   it('does not spend a bot pickup twice or complete a cancelled plan', () => {
