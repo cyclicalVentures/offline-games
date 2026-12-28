@@ -59,9 +59,9 @@ describe('three sizes of thruster', () => {
       rising((s) => of(s) / s.cells);
     }
   });
-  it('push less for the same money and the same energy, and never to the side', () => {
+  it('push less for the same money but more for the same energy, and never to the side', () => {
     falling((s) => s.main / s.value);
-    falling((s) => s.main / s.use);
+    rising((s) => s.main / s.use);
     for (const { side } of sizes) expect(side).toBe(0);
   });
   it('need 2, 3 and 4 free cells behind the nozzle', () => {

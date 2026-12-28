@@ -103,7 +103,7 @@ export interface ModuleDef {
    * Rated thrust in mass units times cells a second squared. The pilot
    * can tilt that push. There is no separate sideways motor.
    */
-  thrust?: { main: number; side: 0 };
+  thrust?: { main: number; side: 0; rampTicks: number };
   /** Flywheels that turn the ship without pushing it anywhere. In mass units times cells squared a second squared. */
   gyro?: number;
   sight?: number;
@@ -154,6 +154,20 @@ export interface Weapon {
   speed?: number;
   /** Units of steel its bin holds. */
   bin?: number;
+}
+
+/** Synchronous replay only. Previous journals used instantaneous throttle
+ * and charged the old rates, including in bot power forecasts. */
+let oldRates = false;
+export const replayingEngines40 = () => oldRates;
+export function withEngines40<T>(run: () => T): T {
+  const current = oldRates;
+  oldRates = true;
+  try {
+    return run();
+  } finally {
+    oldRates = current;
+  }
 }
 
 /** Whether a gun shines without a break instead of firing shots. */
@@ -327,37 +341,37 @@ const catalogue = {
     integrity: 130,
     clear: 2,
     energy: { store: 225, use: 20 },
-    thrust: { main: 130, side: 0 },
+    thrust: { main: 130, side: 0, rampTicks: 2 },
   },
   mediumThruster: {
     name: 'Medium thruster',
-    about: 'Pushes harder for its size than a small one. Bots have to bring it almost a packet of energy each second at full push.',
+    about: 'Pushes harder for its size than a small one. Takes longer to reach full push, but goes further on the same energy.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Medium',
     w: 3,
     h: 2,
-    bom: { steel: 32, wire: 20, motor: 4 },
+    bom: { steel: 40, wire: 20, motor: 4 },
     mass: 26,
     integrity: 360,
     clear: 3,
-    energy: { store: 1125, use: 100 },
-    thrust: { main: 600, side: 0 },
+    energy: { store: 1125, get use() { return oldRates ? 100 : 85; } },
+    thrust: { main: 600, side: 0, rampTicks: 8 },
   },
   largeThruster: {
     name: 'Large thruster',
-    about: 'The most push for the room it takes, for big ships. At full push it uses more energy than three reactors make.',
+    about: 'The most push per cell and per unit of energy. Efficient on long runs, but slow to reach full push.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Large',
     w: 4,
     h: 3,
-    bom: { steel: 64, wire: 24, truss: 12, motor: 8, exchanger: 4, powerAssembly: 4 },
+    bom: { steel: 96, wire: 24, truss: 12, motor: 8, exchanger: 4, powerAssembly: 4 },
     mass: 64,
     integrity: 700,
     clear: 4,
-    energy: { store: 2700, use: 280 },
-    thrust: { main: 1560, side: 0 },
+    energy: { store: 2700, get use() { return oldRates ? 280 : 200; } },
+    thrust: { main: 1560, side: 0, rampTicks: 16 },
   },
   drill: {
     name: 'Drill I',

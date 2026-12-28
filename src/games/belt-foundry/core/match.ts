@@ -68,12 +68,12 @@ import { makeWorld, nextArrival } from './world';
 // Schema 17 belongs to a separate flight build with different physics.
 // Older hosts cannot advance saved production windows without losing samples.
 // A host using the previous catalog would reprice rooms and recipes from this match.
-export const SCHEMA = 20;
+export const SCHEMA = 21;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20];
 
 export interface Setup {
   match: string;

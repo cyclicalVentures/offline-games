@@ -61,7 +61,7 @@ it.each(['warp', 'colony'] as const)('sends the actual individual angles to the 
   let found = false;
   for (let i = 0; i < 70; i++) {
     await table.advance(1);
-    live.set(state.tick, planOf(ship).thrusters.map(p => [p.push ? Math.max(1, Math.round(p.push * 3)) : 0, p.swing]));
+    live.set(state.tick, planOf(ship).thrusters.map(p => [p.push, p.swing]));
     const guest = table.guest.view!;
     const packet = burns(guest.ships[ship.id]);
     if (!packet.some(([, a]) => a && Math.abs(a) < 1)) continue;

@@ -3,7 +3,8 @@ import {
   CELL,
   GRID_MIN,
   MAX_NAME,
-  PRICES,
+  SALVAGE_PRICES,
+  replayingEngines40,
   bomOf,
   coreBill,
   coreOf,
@@ -330,6 +331,7 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
   for (const part of moving) {
     const { x, y, rot } = part;
     Object.assign(part, part.move);
+    if (!replayingEngines40()) part.push = part.swing = 0;
     record(state, 'moved', hull, part, { was: { x, y, rot } });
     part.move = null;
     part.dig = null;
@@ -385,7 +387,7 @@ export function takeApart(state: State, hull: Hull, part: Part): Bag {
  * before surplus steel or unrelated goods take the last slots. Bots still have to
  * deliver them. The old catalog keeps its original order for saved matches. */
 function keepAirlockParts(state: State, hull: Hull, loose: { stock: Bag }[]) {
-  if (hull.foundation || (state.project.prices ?? 0) < PRICES) return;
+  if (hull.foundation || (state.project.prices ?? 0) < SALVAGE_PRICES) return;
   const locks = planOf(hull).airlocks.filter((p) => !p.leaving);
   if (locks.some(sound)) return;
   const broken = locks.sort((a, b) => b.hp - a.hp)[0];

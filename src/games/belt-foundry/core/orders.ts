@@ -1,5 +1,6 @@
 import {
   GOODS,
+  replayingEngines40,
   distance,
   exchanges,
   headingTo,
@@ -152,6 +153,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       const def = defOf(place.part);
       if (!def.energy && !def.reactor && !def.battery) return no('wrongModule');
       place.part.on = command.on;
+      if (!command.on && !replayingEngines40()) place.part.push = place.part.swing = 0;
       return done;
     }
     case 'setRecipe': {

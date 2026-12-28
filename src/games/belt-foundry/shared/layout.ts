@@ -1,5 +1,5 @@
 import { addStock, type Stock } from './goods';
-import { ALL_ROUND, CARGO_MASS, MODULES, isOld, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
+import { ALL_ROUND, CARGO_MASS, MODULES, withEngines40, isOld, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
 import { cosine, distance, sine } from './math';
 import { bomOf, type ProjectSpec } from './project';
 import { BOT_RANGE, CELL, GRID_MAX, GRID_MIN, NOZZLE_LIMIT, TURN, cellNumber, type ModuleId, type Rot } from './units';
@@ -431,7 +431,7 @@ export function withFlight39<T>(run: () => T): T {
   const current = DRAG;
   DRAG = flight39;
   try {
-    return run();
+    return withEngines40(run);
   } finally {
     DRAG = current;
   }
