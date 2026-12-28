@@ -8,6 +8,7 @@ import { RELIEF } from '../../src/games/belt-foundry/core/rules';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
 import { Scene, at } from './scene';
+import { AirlockHelp } from '../../src/games/belt-foundry/ui/airlock';
 
 /**
  * A ship beside an exchange whose only airlock is shot away, with nothing aboard to make a new one. These are the ways out that the rules leave
@@ -177,6 +178,11 @@ describe('a ship without a working airlock', () => {
     });
     const [first] = way()!.ways;
     expect(first).toEqual({ kind: 'transfer', ship: mate.id, goods: { steel: 6, polymer: 2 } });
+    const v = scene.view();
+    v.ships[mate.id].name = '<Tug>';
+    const hint = new AirlockHelp().panel(v, ship.id);
+    expect(hint).toContain('Transfer supplies from &lt;Tug&gt;');
+    expect(hint).not.toContain('<Tug>');
     if (first.kind !== 'transfer') throw Error();
     scene.ok({ type: 'transfer', from: first.ship, to: ship.id, goods: first.goods });
     trades();
@@ -188,6 +194,7 @@ describe('a ship without a working airlock', () => {
     const { x, y, rot } = lock;
     scene.ok({ type: 'cancelRefit', ship: ship.id });
     expect(way()).toMatchObject({ planned: false, lacks: { steel: 6, polymer: 2 } });
+    expect(new AirlockHelp().panel(scene.view(), ship.id)).toContain('Connect an airlock');
     const apart = way()!.ways.find((w) => w.kind === 'apart')!;
     if (apart.kind !== 'apart') throw Error();
     const without = scene.design(ship).filter((m) => m.id !== apart.module);
@@ -210,6 +217,26 @@ describe('a ship without a working airlock', () => {
     expect(shutIn(scene.view(), ship.id)).toBeNull();
   });
 
+  it('limits the map reminder to one per incident, defers to other notices and clears immediately on repair', () => {
+    const help = new AirlockHelp();
+    const { scene, ship } = shut();
+    const v = scene.view();
+    const id = ship.id;
+    const intact = v.ships[scene.hull().id];
+    expect(help.panel(v, id)).toContain('6 steel · 2 polymer');
+    expect(help.reminder(v, id, false)).toBeUndefined();
+    expect(help.reminder(v, id, true)).toContain('Systems');
+    const fixed = { ...v, ships: { ...v.ships, [id]: intact } };
+    expect(help.panel(fixed, id)).toBe('');
+    expect(help.reminder(fixed, id, true)).toBeUndefined();
+    expect(help.reminder(v, id, true)).toBeUndefined();
+    expect(help.reminder({ ...v, tick: v.tick + 300 }, id, true)).toContain('Airlock offline');
+    expect(help.reminder({ ...v, tick: v.tick + 1000 }, id, true)).toBeUndefined();
+    expect(help.panel({ ...v, practice: true }, id)).toBe('');
+    expect(help.panel(v, -1)).toBe('');
+    expect(help.panel({ ...v, ships: { ...v.ships, [id]: { ...intact, own: false } } } as typeof v, id)).toBe('');
+  });
+
   /** The game takes the order for every room that it names. */
   const taken = (scene: Scene, ship: Hull) => {
     const { plan, ways } = shutIn(scene.view(), ship.id)!;
@@ -226,6 +253,9 @@ describe('a ship without a working airlock', () => {
     for (const pile of state.piles) state.ledger.consumed[pile.good] += pile.n;
     state.piles = [];
     expect(way()).toMatchObject({ planned: true, lacks: { steel: 8, polymer: 2 }, beyond: {} });
+    const advice = new AirlockHelp().panel(scene.view(), ship.id);
+    expect(advice).toContain('8 steel · 2 polymer');
+    expect(advice).toContain('Recover parts from Quarters');
     expect(taken(scene, ship)).toBeGreaterThan(3);
     const { plan, ways } = way()!;
     scene.ok({ type: 'refit', ship: ship.id, modules: plan.filter((m) => m.id !== (ways[0] as { module: number }).module) });
@@ -238,6 +268,7 @@ describe('a ship without a working airlock', () => {
     scene.refit(ship, (d) => [...d, ...[3, 4, 5].map((y) => ({ id: null, ...at('corridor', -5, y) }))]);
     ship.ghosts = ship.ghosts.filter((g) => !(g.type === 'corridor' && g.y === 3));
     expect(ship.ghosts.map((g) => g.type).sort()).toEqual(['airlock', 'corridor', 'corridor']);
+    expect(new AirlockHelp().panel(scene.view(), ship.id)).toContain('Remove disconnected plans');
     const all = Object.entries({ ...scene.own(ship).modules, ...scene.own(ship).ghosts }).map(([id, { type, x, y, rot }]) => ({ id: Number(id), type, x, y, rot }));
     const { plan, ways } = way()!;
     const { module } = ways[0] as { module: number };

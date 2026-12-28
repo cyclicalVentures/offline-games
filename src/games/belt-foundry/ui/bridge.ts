@@ -1,4 +1,5 @@
 import { visibleName } from './identity';
+import { AirlockHelp, stranded } from './airlock';
 import { depotAt, stationName, stationNear, stops } from './station';
 import {
   CELL,
@@ -159,6 +160,7 @@ export class Bridge {
   private dismiss = 0;
   private rename = '';
   private alerts: Alerts;
+  private airlock = new AirlockHelp();
   private lastSave = 0;
   private original?: HTMLElement;
   private scrollKey = '';
@@ -560,6 +562,9 @@ export class Bridge {
       this.page = '';
     }
     this.showDelivery();
+    const hint = this.airlock.reminder(v, this.id, live && !pause && !document.hidden && !this.panel && !this.editor &&
+      !this.floor && !this.moving && !this.attacking && !this.warning && !this.query('.toast').textContent);
+    if (hint) this.toast(hint);
     if (this.session.pause && !this.shownPause) {
       this.peeking = false;
       if (this.panel === 'menu') this.panel = '';
@@ -1953,7 +1958,7 @@ export class Bridge {
         if (this.urgent.ship !== id || !this.scrollKey.startsWith('systems-')) this.urgent = { ship: id, rooms: stuckRooms(s) };
         return {
           title: 'Systems',
-          body: `${systems(s, this.urgent.rooms)}${sharingControl(s)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button><button class="row" data-do="coverage" aria-pressed="${coverageOn()}"><span>Ranges and sight</span><b>${coverageOn() ? 'On' : 'Off'}</b></button>${button('rename', 'Rename ship')}`,
+          body: `${this.airlock.panel(v, id)}${systems(s, this.urgent.rooms)}${sharingControl(s)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button><button class="row" data-do="coverage" aria-pressed="${coverageOn()}"><span>Ranges and sight</span><b>${coverageOn() ? 'On' : 'Off'}</b></button>${button('rename', 'Rename ship')}`,
           foot: button('construction', 'Construction', 'build'),
         };
       case 'construction':
@@ -1961,6 +1966,7 @@ export class Bridge {
           title: 'Construction',
           wide: true,
           body: `
+        ${this.airlock.panel(v, id)}
         ${productionControls(v, s)}
         ${siteBill(v, id, s)}
         ${Object.entries(s.ghosts)
@@ -2158,7 +2164,7 @@ export class Bridge {
         : words(s.activity);
     const queued = Object.keys(s.ghosts).length;
     return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
-      <button data-do="systems" class="systems"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
+      <button data-do="systems" class="systems${stranded(this.view, this.id) ? ' warn' : ''}"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
       ${relief || button('move', 'Move', 'move', 'go', !ready(s))}
       ${weapon(s) ? button('takeAim', 'Attack', 'aim', 'fire' + (aimedAt(s) ? ' active' : ''), s.derelict || s.activity === 'foundation') : ''}
       ${!s.still || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
