@@ -215,6 +215,7 @@ export function constructionView(materials: Materials, ships: View['ships'], me:
         if (reason) ghost.blocker = reason;
       }
       if (stage) ghost.build = { rank: stage.rank, priority: stage.ghost.priority, status: stage.status };
+      if (stage && order?.connectors.get(site)?.has(stage.ghost)) ghost.waits = 'materials';
     }
   }
   for (const hull of hulls) {

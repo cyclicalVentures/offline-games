@@ -4,6 +4,7 @@ import type { Corp, Transfer } from './state';
 
 // An older journal must re-create the original transfers and state hashes.
 let old = false;
+export const replaying49 = () => old;
 export function withTransfers49<T>(play: () => T): T {
   const previous = old;
   old = true;
