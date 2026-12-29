@@ -24,7 +24,7 @@ import {
 } from '../shared';
 import { contents } from './presentation';
 import { badge, stockKinds } from './atlas';
-import { esc } from './icons';
+import { button, esc } from './icons';
 import { recoverable, type Plan } from './plan';
 
 /** Goods to build with: in reach of the bots of a ship, and everywhere. */
@@ -198,16 +198,24 @@ const roomsOf = ({ rooms }: Launch) => {
   const names = rooms.flatMap((r) => (r.type === 'corridor' ? [] : [MODULES[r.type].name]));
   return names.join(', ') + ` and ${ways} corridor${ways === 1 ? '' : 's'}`;
 };
-/** What a new ship takes: first what it takes to place it, then all of it. */
-export function launchBill(view: View, ship: number, core: Launch | null, whole: Stock, funds: Funds) {
+export type LaunchScope = 'core' | 'whole';
+
+/** The placement check uses the builder's immediately accessible stock. The
+ * full design can also have a different budget after other committed work. */
+export function launchBill(view: View, ship: number, core: Launch | null, whole: Stock, funds: Funds, scope: LaunchScope = 'core') {
   const mine = fundsOf(view, ship);
+  const initial = scope === 'core';
   const ready = core && !outOfReach(core.cost, mine);
-  return `<h3 class="row" data-part="core"><span>To place it</span><span class="${ready ? 'mint' : 'gold'}">${ready ? 'Ready' : 'Not yet'}</span></h3>
-    <p>${core ? `The core: ${roomsOf(core)}. Its parts must be in reach of bots. Placing the ship sets them aside.` : REASONS.coreApart}</p>
-    ${core ? shopping(view, core.cost, mine) : ''}
-    <h3 data-part="whole">The whole ship</h3>
-    <p>The core is included. The rest can come later, and bots build it room by room.</p>
-    ${shopping(view, whole, funds)}
+  const gap = core && units(shortOf(view, ship, core));
+  const hint = !core ? REASONS.coreApart : initial
+    ? ready ? 'Core parts are in bot range. You can add the rest later.' : 'Bring these parts within bot range to place the ship.'
+    : 'Includes the core once. Bots can finish other rooms later.';
+  return `<div class="tabs part-scopes">${button('partsScope:core', 'Placement core', undefined, initial ? 'active' : '')}
+    ${button('partsScope:whole', 'Whole ship', undefined, initial ? '' : 'active')}</div>
+    <div class="decision-summary" data-part="${scope}"><b class="${ready ? 'mint' : 'gold'}">${ready ? 'Core ready' : gap ? 'Core needs ' + gap + ' more here' : 'Connect the core'}</b>
+    <small>${hint}</small></div>
+    ${initial ? core ? shopping(view, core.cost, mine) : '' : shopping(view, whole, funds)}
+    ${core ? `<details class="part-detail"><summary>What counts as the core?</summary>${roomsOf(core)}.</details>` : ''}
     ${legend(view, ship)}`;
 }
 /** The same outside of a match. */
