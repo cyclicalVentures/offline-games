@@ -30,7 +30,13 @@ export function runIndustry(state: State) {
         operating(state, part)) sip(state, hull, part, energy!.use);
     }
     for (const part of plan.fabs) runFab(state, hull, part);
-    for (const part of plan.drills) runDrill(state, hull, part);
+    // Ordinary drills cut nearby rocks even with an empty route. Stop
+    // cutting while a full miner waits, without changing the user's switch.
+    const waiting = !hull.route.length && hull.automation?.jobs.some(j => !j.paused && j.movement?.waitingPickup);
+    for (const part of plan.drills) {
+      if (waiting) part.dig = null;
+      else runDrill(state, hull, part);
+    }
     hull.used[Math.floor((state.tick + 1) / 10) % 10] =
       (state.tick + 1) % 10 ? hull.used[Math.floor((state.tick + 1) / 10) % 10] : 0;
   }

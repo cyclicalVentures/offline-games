@@ -4,12 +4,13 @@ import type { ProductionView } from './view';
 export type AutomationEndpoint = { station: number } | { ship: number };
 export type AutomationPlan =
   | { kind: 'industry'; good: FabGood; target: 'make' | 'maintain'; qty: number }
-  | { kind: 'mine'; ore: RawGood; region: number; to: AutomationEndpoint }
+  /** Omit the destination or send null to keep ore aboard for pickup. */
+  | { kind: 'mine'; ore: RawGood; region: number; to?: AutomationEndpoint | null }
   | { kind: 'freight'; good: Good; from: AutomationEndpoint; to: AutomationEndpoint; minStock: number; minCargo: number };
 
 export type AutomationStatus = ProductionView['status'] | 'queued' | 'noCore' | 'corePower'
   | 'moving' | 'mining' | 'loading' | 'unloading' | 'noOre' | 'noSource' | 'noDestination'
-  | 'noDrill' | 'minCargo' | 'busy' | 'manualRoute' | 'threat' | 'depleted' | 'destinationFull' | 'sourceLow';
+  | 'noDrill' | 'minCargo' | 'busy' | 'manualRoute' | 'threat' | 'depleted' | 'destinationFull' | 'sourceLow' | 'cargoFull';
 
 export interface AutomationJobView {
   id: number;
