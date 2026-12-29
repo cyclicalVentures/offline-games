@@ -12,9 +12,11 @@ import './ui/paths.css';
 import './ui/expedition/expedition.css';
 import { debugMenu } from './ui/debug';
 import { home, help } from './ui/home';
+import { rejoinCard } from './ui/continuation';
+import type { SaveSlot } from './shared';
 import { button } from './ui/icons';
 import { installed, noteScreen } from '../../library/screen';
-import { allows, lobbyHint, onRole } from '../../lobby/role';
+import { allows, hostGame, lobbyHint, onRole } from '../../lobby/role';
 
 /** The page around the game has the dark colour of the game while it is open, also below the home bar. */
 function dress(signal: AbortSignal) {
@@ -57,7 +59,32 @@ export function mountBelt(root: HTMLElement, name: string) {
   portrait.className = 'turn-debug';
   portrait.textContent = 'Debug';
   portrait.onclick = () => debugMenu(shell, life.signal);
-  shell.querySelector('.turn')!.append(portrait);
+  const turn = shell.querySelector<HTMLElement>('.turn')!;
+  const uprightMenu = document.createElement('div');
+  uprightMenu.className = 'turn-home';
+  turn.append(uprightMenu, portrait);
+  let last: SaveSlot | undefined;
+  function rejoin() {
+    if (!last || !el.querySelector('.home')) return;
+    void launcher.enter(last.mode, last.match);
+  }
+  uprightMenu.onclick = e => {
+    if ((e.target as Element).closest('[data-do=rejoin]')) rejoin();
+  };
+  function arrangeHome() {
+    const homePage = el.querySelector('.home');
+    if (!homePage) return;
+    const back = shell.querySelector('.lib-back');
+    const card = shell.querySelector('.rejoin');
+    if (el.inert) {
+      if (back) uprightMenu.append(back);
+      if (card) uprightMenu.prepend(card);
+    } else {
+      if (back) el.querySelector('.menu-bg > .row')?.prepend(back);
+      if (card) homePage.after(card);
+    }
+  }
+  el.addEventListener('turn-change', arrangeHome, { signal: life.signal });
   function roles() {
     const debug = el.querySelector<HTMLButtonElement>('.menu-bg [data-do=debug]');
     portrait.hidden = !allows(true);
@@ -66,7 +93,16 @@ export function mountBelt(root: HTMLElement, name: string) {
     const guest = el.querySelector<HTMLButtonElement>('.home [data-do=guest]');
     const hint = el.querySelector<HTMLElement>('[data-lobby-hint]');
     if (host) host.disabled = !allows(true);
-    if (guest) guest.disabled = !allows(false, 'belt-foundry');
+    if (guest) {
+      guest.disabled = !allows(false, 'belt-foundry');
+      const invited = hostGame() === 'belt-foundry' && !last;
+      guest.classList.toggle('hot', invited);
+      el.querySelector('[data-do=solo]')?.classList.toggle('hot', !last && !invited);
+    }
+    if (last) {
+      for (const b of shell.querySelectorAll<HTMLButtonElement>('[data-do=rejoin]'))
+        b.disabled = !allows(last.mode === 'host', 'belt-foundry');
+    }
     if (hint) {
       hint.textContent = lobbyHint();
       hint.hidden = !hint.textContent;
@@ -83,16 +119,29 @@ export function mountBelt(root: HTMLElement, name: string) {
     <div class="actions">${button('slots', 'Resume', 'save')}${button('workshop', 'Blueprints', 'design')}</div>`,
       note,
     );
+    last = undefined;
+    uprightMenu.replaceChildren();
+    const homePage = el.querySelector<HTMLElement>('.home')!;
+    void launcher.interruptedSeat().then(s => {
+      if (!s || !homePage.isConnected || life.signal.aborted) return;
+      last = s;
+      const card = rejoinCard(s);
+      homePage.insertAdjacentHTML('afterend', card);
+      arrangeHome();
+      roles();
+    });
     const hint = document.createElement('small');
     hint.dataset.lobbyHint = '';
     hint.setAttribute('role', 'status');
     el.querySelector('.menu-bg > .row')!.firstElementChild!.after(hint);
     roles();
     offerFullscreen(shell);
+    arrangeHome();
     el.onclick = (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
       if (!key) return;
       if (key === 'home') menu();
+      else if (key === 'rejoin') rejoin();
       else if (key === 'debug') debugMenu(shell, life.signal);
       else if (key === 'help' || key.startsWith('lesson:'))
         el.innerHTML = '<main class="menu-bg setup">' + help(Number(key.split(':')[1] ?? 0), 'home') + '</main>';

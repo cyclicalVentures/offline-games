@@ -538,6 +538,7 @@ export class GuestSession implements BeltSession {
       match: this.match,
       title: (this.title ||= await newTitle(this.device.store).catch(() => 'Match')),
       mode: this.mode,
+      game: view.mode, practice: view.practice, seat: view.seat, ends: view.colony?.clock.ends,
       names,
       updated: Date.now(),
       tick: view.tick,
