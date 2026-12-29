@@ -7,7 +7,7 @@ import { FAR, inPieces } from './floor';
 import { cellNumbers, hullsOf, planOf, sound } from './hull';
 import { connected, type Materials } from './materials';
 import { besideGhost, between, gets, lockGap, salvageRoute, timeTo } from './moves';
-import { fitsNow } from './refit';
+import { fitsNow, movingConnectors } from './refit';
 import { RANK } from './rules';
 import { reachable } from './status';
 import { replaying42, type Ghost, type Hull, type Part, type Spot, type State } from './state';
@@ -93,8 +93,11 @@ function allocate(materials: Materials) {
   }
   const locations = new Map<Hull, Lot[]>();
   const builders = new Map<Hull, Hull[]>();
+  const connectors = new Map<Hull, Set<Ghost>>();
   for (const { site } of rows) {
     if (locations.has(site)) continue;
+    const gaps = movingConnectors(state, site);
+    if (gaps) connectors.set(site, gaps);
     const near = neighbours(state, site).filter(h => together(site, h));
     const homes = [site, ...near].filter(h => crews.has(h.id) && calm(h) && open(h, state));
     builders.set(site, homes);
@@ -172,8 +175,37 @@ function allocate(materials: Materials) {
   };
   rows.sort((a, b) => b.priority - a.priority ||
     (a.priority === 1000 ? a.site.id - b.site.id : a.goal.id - b.goal.id));
+  // The old thruster can occupy more than one connecting room.
+  // Try their combined bill at the first connector's rank. An incomplete
+  // group yields to independently finishable work before partial allocation.
+  function reserveTogether(group: Stage[]) {
+    const funded: Stage[] = [];
+    for (const member of group) {
+      const trial = { ...member };
+      if (reserve(trial, false)) {
+        funded.push(trial);
+        continue;
+      }
+      for (const paid of funded) for (const { lot, core, good, n } of paid.loads) {
+        (core ? lot.core : lot.stock)[good] += n;
+        lot.held[good] -= n;
+      }
+      pending.push(...group);
+      return;
+    }
+    for (const paid of funded) rank(paid);
+  }
+  const grouped = new Set<Stage>();
   for (const row of rows) {
+    if (grouped.has(row)) continue;
     const { site, ghost } = row;
+    const group = connectors.get(site);
+    if (group?.has(ghost)) {
+      const members = rows.filter(r => r.site === site && group.has(r.ghost));
+      for (const member of members) grouped.add(member);
+      reserveTogether(members);
+      continue;
+    }
     const next = future.get(site) ?? new Set<number>();
     const waits = waitsFor(site, ghost, state);
     const cells = cellNumbers(ghost);
@@ -199,7 +231,7 @@ function allocate(materials: Materials) {
     if (lot) lot.held[g] -= n;
   }
   const remaining = (part: Part, g: number) => lots.get(part.id)?.stock[g] ?? 0;
-  return { stages, held, assigned, remaining };
+  return { stages, held, assigned, remaining, connectors };
 }
 
 const plans = new WeakMap<Materials, ReturnType<typeof allocate>>();

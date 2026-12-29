@@ -1,3 +1,4 @@
+import { replaying49 } from './transfer-history';
 import { buildAllocations } from './build-order';
 import {
   BOT_RANGE,
@@ -308,6 +309,33 @@ export function fitsNow(state: State, hull: Hull, kept: readonly Placed[], added
   return !added.some((m) => defOf(m).clear && inTheWay(m, all).length);
 }
 
+/** A move can leave a gap that must be filled in the same operation. The
+ * old room stays solid until then, but bots can stage the new parts beside
+ * it. Only allow this exception for a complete, collision-free new layout. */
+export function movingConnectors(state: State, hull: Hull): Set<Ghost> | undefined {
+  if (replaying49() || hull.foundation || !hull.ghosts.length ||
+      !hull.parts.some(p => p.move) || hull.parts.some(p => p.leaving)) return;
+  const moving = hull.parts.filter(p => p.move && p.hp >= defOf(p).integrity);
+  if (!moving.length) return;
+  const kept = hull.parts.filter(p => !moving.includes(p));
+  const moved = moving.map(p => ({ type: p.type, ...p.move! }));
+  const after = [...kept, ...moved];
+  if (pieces(after).length <= 1) return;
+  const occupied = new Set<number>();
+  for (const part of after) for (const cell of cellNumbers(part)) {
+    if (occupied.has(cell)) return;
+    occupied.add(cell);
+  }
+  const old = new Set(moving.flatMap(cellNumbers));
+  const gaps = hull.ghosts.filter(g => {
+    const cells = cellNumbers(g);
+    return !g.lost && cells.some(c => old.has(c)) && !cells.some(c => occupied.has(c));
+  });
+  if (!gaps.length || pieces([...after, ...gaps]).length !== 1 ||
+      !fitsNow(state, hull, kept, [...moved, ...gaps])) return;
+  return new Set(gaps);
+}
+
 /** Applies moves and removals, all at once if possible and otherwise one by one. */
 function rearrange(state: State, hull: Hull): boolean {
   const going = hull.parts.filter((p) => p.leaving);
@@ -386,11 +414,29 @@ function fillers(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, 
   // Replacing a connecting room is atomic. The old parts pay first,
   // then only the surplus in the individual stores that survive the edit.
   const plan = !replaying47() && buildAllocations(new Materials(state, state.corps[hull.owner], claims));
+  const group = plan && plan.connectors.get(hull);
   for (const part of sources(hull)) {
     if (going.has(part)) continue;
-    const free = bag().map((_, g) => plan ? plan.remaining(part, g) : freeIn(claims, part, g));
+    const free = group ? bag() : bag().map((_, g) => plan ? plan.remaining(part, g) : freeIn(claims, part, g));
     if (plan) spendable.set(part, free);
     pour(have, free);
+  }
+  // Moving early can sever a carrier's route to the other connector.
+  // Keep the old structure and its bot paths until the whole group is on
+  // site. Only spend local stacks explicitly reserved for the move.
+  if (plan && group) for (const ghost of group) {
+    const cells = cellNumbers(ghost);
+    if (!cells.some(c => empty.has(c)) || cells.some(c => taken.has(c))) continue;
+    const row = plan.stages.get(ghost.id);
+    if (row?.status !== 'ready') return [];
+    for (const { lot, n, good, home } of row.loads) {
+      if (home || !lot.part) continue;
+      const left = spendable.get(lot.part);
+      if (left) {
+        left[good] += n;
+        have[good] += n;
+      }
+    }
   }
   for (const part of going) {
     pour(have, part.made);
