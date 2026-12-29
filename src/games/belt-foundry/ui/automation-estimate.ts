@@ -36,7 +36,7 @@ function industry(v: View, ship: number, s: OwnShipView, p: Extract<Plan, { kind
   if (tier) detail.push(`One Fab ${'I'.repeat(tier)} · max ${fmt(recipe.output * 60 / batchSeconds(recipe, tier))}/min`);
   if (!job) {
     const short = expand(inputs, free).raw;
-    detail.push(label, 'Stock preview only. Other jobs may claim materials.');
+    detail.push(label, 'Estimates exclude other jobs’ future claims.');
     if (!remaining) return { key: 'Target already aboard', detail };
     if (units(short)) {
       // A large request can start with one funded batch. A target shortfall alone is not a blocker.
@@ -120,7 +120,7 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
     // Removing cargo from one depot opens equal space in the shared allowance.
     const maximum = Math.max(0, Math.min(room, source - p.minStock, shared ? Infinity : dest!));
     const ready = maximum >= p.minCargo;
-    detail.unshift(`Source free ${fmt(source)} · Keep ${fmt(p.minStock)} · Min load ${fmt(p.minCargo)}`);
+    detail.unshift(`Source free ${fmt(source)} units` + (job ? ` · Keep ${fmt(p.minStock)} · Min load ${fmt(p.minCargo)}` : ''));
     if (shared) detail.push('Both depots share space. Loading frees room for delivery.');
     if (from && to) {
       const first = flight(s, s, from), second = flight(s, from, to);

@@ -80,6 +80,8 @@ try {
     assert.match(await sheet.innerText(), /NIU/);
     assert.equal(await sheet.locator('.materials tbody tr').count(), 5);
     await snap('requirements', 'close');
+    const shortcut = await locked.boundingBox();
+    if (shortcut) assert(shortcut.x + shortcut.width <= (await sheet.boundingBox())!.x, 'no partial shortcut');
     await sheet.locator('.materials tbody tr').last().evaluate(el => el.scrollIntoView({ block: 'end' }));
     await snap('missing', 'close');
     await key('close');

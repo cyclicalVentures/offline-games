@@ -96,6 +96,11 @@
   padding: 6px;
 }
 .bf .auto-launch:not(:empty) + .paths-key { top: calc(var(--upper) + 101px + var(--lesson)); }
+/* A wide sheet can leave just one column of camera tools on a short phone.
+   Keep the Automation shortcut completely clear of the sheet edge. */
+@media (max-width: 720px) {
+  .bf .console.inspecting.broad .auto-launch { display: none; }
+}
 .bf .compact-tools + .flight-ui .auto-tool span,
 .bf .console.inspecting .auto-tool span,
 .bf .console.training .auto-tool span { display: none; }

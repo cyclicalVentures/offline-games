@@ -57,7 +57,8 @@ export function lockedAutomation(v: View, ship: number) {
   const h = v.ships[ship];
   const cost = bomOf('automationCore', v.project), funds = fundsOf(v, ship);
   const { missing, bring } = lacking(cost, funds);
-  const parts = (list: typeof missing) => list.map(([g, n]) => n + ' ' + (g === 'niu' ? 'NIU' : GOOD_INFO[g].name)).join(' · ');
+  const parts = (list: typeof missing) => list.map(([g, n]) =>
+    n + ' ' + (g === 'niu' ? 'NIU' : g === 'control' && n > 1 ? 'control assemblies' : GOOD_INFO[g].name.toLowerCase())).join(' · ');
   const shortage = missing.length ? 'Missing ' + parts(missing) : bring.length ? 'Bring ' + parts(bring) : '';
   return {
     title: 'Automation Core required',
