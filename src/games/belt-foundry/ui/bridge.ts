@@ -2146,7 +2146,7 @@ export class Bridge {
       case 'module':
         if (mod && mid !== undefined)
           return { title: MODULES[mod.type].name, body: roomInfo(v, id, mid, mod, this.limit) };
-        if (g) return { title: MODULES[g.type].name + ' · Plan', body: ghostInfo(g, v.mode) };
+        if (g) return { title: MODULES[g.type].name + ' · Plan', body: ghostInfo(g, v.mode, v) };
         return { title: 'Room gone', body: 'Choose another room.' };
       case 'filter':
         return {
