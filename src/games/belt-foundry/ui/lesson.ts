@@ -25,11 +25,11 @@ const goal: [string, string][] = [
   ['Build a warp drive', ''],
   [
     'Follow the race',
-    '0/3 at the top counts your warp rooms that run. All three at once on one ship win. Tap it to see what they need. In a match it shows your rivals too.',
+    'Tap 0/3 to see what each room needs. All three at once on one ship win. In a match, check rivals here too.',
   ],
   [
-    'From ore to warp drive',
-    'Drill ore, make parts from it in fabricators, and your bots build the three rooms with them. First a look at your ship.',
+    'Start mining',
+    'Drill ore. Fabricators make parts. Bots build the rooms.',
   ],
 ];
 const walk: [ModuleType, string][] = [
@@ -120,11 +120,11 @@ export class Lesson {
   private ores(s: OwnShipView) {
     return Object.entries(s.cargo.stock).reduce((n, [g, q]) => n + (isRaw(g as Good) ? q : 0), 0);
   }
-  next() {
+  next(tour = false) {
     if (this.phase === 'intro') {
       if (goal[this.index + 1]) this.index++;
       else {
-        this.phase = 'tour';
+        this.phase = tour ? 'tour' : 'drill';
         this.index = 0;
       }
     } else if (this.phase === 'done') this.phase = 'target';
@@ -205,7 +205,14 @@ export class Lesson {
       (this.phase === 'mining' || (this.phase === 'recipe' && !suggestion && !drill?.drill));
     const beam = Object.values(s.modules).find((m) => m.type === 'beam');
     const spot = this.phase === 'target' ? firingSpot(v, s) : undefined;
-    const fights = s.route.some((w) => w.kind === 'attack');
+    const next = s.route[0];
+    const fights = next?.kind === 'attack';
+    const mining = next?.kind === 'mine';
+    // A mine order can keep the ship busy long after the first batch. Only
+    // describe a trip when its next stop is actually at the practice target.
+    const target = spot && targetOf(v);
+    const flying = target && next?.kind === 'move' && distance(next, target) <= SPOT * 1.2 && !isProtected(v.map, next);
+    const choice = this.phase === 'intro' && this.index === goal.length - 1;
     const instructions: Record<Phase, [string, string]> = {
       intro: goal[this.index] ?? goal[0],
       tour: [MODULES[this.tourRoom].name, brake ? 'The rear thrusters push you forward. The front thruster brakes. You can edit in flight.' : title[1]],
@@ -259,20 +266,22 @@ export class Lesson {
         : spot
           ? [
               'Try the light beam',
-              s.route.length
-                ? 'On the way. Nobody can fight inside a safe zone, so the target waits outside yours.'
-                : 'Nobody can fight inside a safe zone, so the practice target waits outside yours.',
+              flying ? 'Course set for the target outside the safe zone.'
+                : mining ? 'Still mining. Fly out of the safe zone to practice.'
+                : 'The target waits outside the safe zone. Fly there to practice.',
             ]
           : ['Pick a room', 'Tap Attack, then a room of the target.'],
       finish: ['That room is out', 'Rival ships are attacked the same way, and they shoot back. Plating and shields protect your own rooms.'],
     };
     const [name, body] = instructions[this.phase] ?? instructions.intro;
     return `<div class="coach" data-step="${esc(this.phase)}"><div><b>${esc(name)}</b> ${body ? `<span>${esc(body)}</span>` : winning}</div>
-      ${['intro', 'tour'].includes(this.phase) ? button('nextLesson', 'Next', 'next', 'go') : ''}
+      ${choice ? button('lessonTour', 'Ship tour') + button('nextLesson', 'Start', 'next', 'go')
+        : ['intro', 'tour'].includes(this.phase) ? button('nextLesson', 'Next', 'next', 'go') : ''}
       ${approach ? button('lessonMine', 'Mine here', 'mine', 'go') : ''}
       ${blocked ? button('lessonTarget', 'Set ' + blocked.limit, undefined, 'go') : ''}
       ${this.phase === 'done' && beam && targetOf(v) ? button('nextLesson', 'Try the beam', 'aim', 'go') : ''}
-      ${spot && !s.route.length && !editing ? button('lessonFly', 'Fly there', 'move', 'go') : ''}
+      ${spot && !flying && !fights && !editing
+        ? button('lessonFly', mining ? 'Stop mining & fly' : next ? 'Replace route & fly' : 'Fly there', 'move', 'go') : ''}
       ${button('skip', this.made ? 'Finish' : 'Skip', undefined, 'plain')}</div>`;
   }
 }

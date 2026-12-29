@@ -16,6 +16,7 @@ try {
   for (const [width, height] of [
     [956, 440],
     [844, 390],
+    [874, 402],
     [568, 320],
   ]) {
     if (process.env.WIDTH && +process.env.WIDTH !== width) continue;
@@ -85,9 +86,16 @@ try {
     await tap(p, 'nextLesson');
     assert.match(await read('way'), /ore.*fabricators.*bots build/i);
     assert.equal(await marked().count(), 0);
-    await tap(p, 'nextLesson');
-    assert.equal(await coach().getAttribute('data-step'), 'tour');
-    assert.match(await read('tour'), /Command/i);
+    await tap(p, 'lessonTour');
+    const rooms = new Set<string>();
+    for (let i = 0; i < 8; i++) {
+      assert.equal(await coach().getAttribute('data-step'), 'tour');
+      if (!i) assert.match(await read('tour'), /Command/i);
+      rooms.add(await coach().locator('b').innerText());
+      await tap(p, 'nextLesson');
+    }
+    assert.equal(rooms.size, 8);
+    assert.equal(await coach().getAttribute('data-step'), 'drill');
     await context.close();
     console.log(`✓ ${engine.name()} ${width}x${height}: the goal, the tracker, the way there, and on after closing the game`);
   }

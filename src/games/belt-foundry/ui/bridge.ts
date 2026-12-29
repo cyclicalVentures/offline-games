@@ -1523,7 +1523,7 @@ export class Bridge {
     else if (key === 'skip' || key === 'exit') {
       this.exit();
       return;
-    } else if (key === 'nextLesson') this.mission?.next();
+    } else if (key === 'nextLesson' || key === 'lessonTour') this.mission?.next(key === 'lessonTour');
     else if (key === 'debug') debugMenu(this.el.closest<HTMLElement>('.bf')!, this.signal, session);
     else if (key === 'save')
       void session.save().then(
@@ -1720,6 +1720,7 @@ export class Bridge {
           break;
         }
         case 'lessonFly': {
+          if (this.mission?.phase !== 'target' || this.busy) break;
           const spot = firingSpot(v, s);
           if (spot) send({ type: 'move', ship, ...spot, heading: null, queue: false }, done);
           break;
