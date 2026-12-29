@@ -1,4 +1,4 @@
-import { GOODS, exchanges, type Command, type PurchaseView, type View } from '../shared';
+import { GOODS, exchanges, type Command, type PurchaseView, type RejectCode, type View } from '../shared';
 import { bag } from './bag';
 import { bestStore, claimsFor, reserveUpTo, stationBy, type Claims } from './claims';
 import { hullOf, partOf, sound } from './hull';
@@ -12,6 +12,23 @@ import type { Corp, Hull, Parcel, Purchase, State, Transfer } from './state';
 
 const reachable = (state: State, hull: Hull, station: number) =>
   stationBy(state, hull) === station && atExchange(state, hull, station);
+
+/** The seat's last projection can precede a flight, job, reassignment or
+ * loading tick. Reject stale shortcuts before replacing a route or pausing
+ * automation. Checking a receipt never claims, moves or buys any goods. */
+export function pickupFlightProblem(state: State, corp: Corp, hull: Hull, order: number, station: number): RejectCode | null {
+  const p = corp.purchases?.find(p => p.order === order);
+  if (!p || p.ship !== hull.id || p.station !== station || !p.paid || !p.parcels.some(l => l.qty > 0))
+    return 'nothingToDo';
+  if (stationBy(state, hull) === station) return 'nothingToDo';
+  if (hull.route.length || hull.rescue !== undefined ||
+      hull.automation?.jobs.some(j => j.plan.kind !== 'industry' && !j.paused)) return 'moving';
+  if (!corp.bots.some(b => b.home === hull.id)) return 'noBots';
+  const claims = claimsFor(state, corp);
+  if (corp.transfers.some(t => (t.from === hull.id || t.to === hull.id) &&
+      (claims.fetching.has(t.id) || claims.carried.has(t.id)))) return 'moving';
+  return bestStore(hull, claims, p.good, carriedIn(hull, undefined, 'bot', state)) ? null : 'noStorage';
+}
 
 /** Stop uncollected loads. A carrier already on the way keeps the actual
  * parcel and destination even if the rest of this order changes ship. */

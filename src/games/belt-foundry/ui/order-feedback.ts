@@ -1,5 +1,6 @@
 import { CREDIT, GOOD_INFO, UNFILLED_WORDS, type Command, type Outcome, type View } from '../shared';
 import { button, esc, fmt, tool } from './icons';
+import { flightButton, freightArrival, pickupFlight } from './pickup-flight';
 import { purchaseLocation } from './purchases';
 
 export type TicketCommand = Extract<Command, { type: 'placeOrder' | 'sellCargo' }>;
@@ -33,14 +34,27 @@ export function tradeResult(v: View, { command: c, made: r }: AcceptedTrade) {
   return detail.join(' · ');
 }
 
-export function tradeBanner(v: View, accepted?: AcceptedTrade, error?: string, showingOrders = false) {
+export function receiptOrder(accepted?: AcceptedTrade) {
+  const r = accepted?.made;
+  return r?.type === 'order' && accepted?.command.type === 'placeOrder' && accepted.command.side === 'buy'
+    ? r.order ?? r.purchase : undefined;
+}
+
+export function tradeBanner(v: View, accepted?: AcceptedTrade, error?: string, showingOrders = false, busy = false, allowFlight = true) {
   if (error) return `<div class="trade-result coral" role="alert">${esc(error)}</div>`;
   if (!accepted) return '';
-  const r = accepted.made;
-  const id = r?.type === 'order' ? r.order ?? r.purchase : undefined;
-  const where = !showingOrders && id !== undefined ? purchaseLocation(v, id) : '';
-  return `<div class="trade-result"><span role="status">${esc(tradeResult(v, accepted))}${where ? '<br>' + esc(where) : ''}</span>
-    ${showingOrders ? '' : button('showOrders', 'My orders')}${tool('dismissTrade', 'Dismiss order confirmation', 'close', 'plain')}</div>`;
+  const id = showingOrders ? undefined : receiptOrder(accepted);
+  const where = id === undefined ? '' : purchaseLocation(v, id);
+  const flight = allowFlight && id !== undefined ? pickupFlight(v, id) : undefined;
+  const detail = [id !== undefined && freightArrival(v, id), flight?.note].filter(Boolean).join(' · ');
+  const orders = flight?.alternate
+    ? '<button data-do="showOrders" class="pickup-options"><span>My orders</span><small>Change ship</small></button>'
+    : button('showOrders', 'My orders');
+  return `<div class="trade-result"><div class="paid-status">
+    <span role="status">${esc(tradeResult(v, accepted))}${where ? '<br>' + esc(where) : ''}</span>
+    ${detail ? '<small>' + esc(detail) + '</small>' : ''}</div>
+    ${flightButton(flight, busy)}${showingOrders ? '' : orders}
+    ${flight?.command ? button('dismissTrade', 'Wait') : tool('dismissTrade', 'Dismiss order confirmation', 'close', 'plain')}</div>`;
 }
 
 /** Save both independently scrolling panes (or the builder parts sheet)

@@ -1,6 +1,7 @@
-import { GOOD_INFO, TICK_RATE, type Command, type Good, type OwnModuleView, type View } from '../shared';
-import { button, clock, esc, icon } from './icons';
+import { GOOD_INFO, type Command, type Good, type OwnModuleView, type View } from '../shared';
+import { button, esc, icon } from './icons';
 import { owned, spaceFor } from './controls';
+import { flightButton, freightArrival, pickupFlight } from './pickup-flight';
 import { pick } from './picker';
 import { stationName } from './station';
 import { stepper } from './widgets';
@@ -21,23 +22,25 @@ export function purchaseLocation(v: View, id: number) {
   ].filter(Boolean).join(' · ');
 }
 
-export function purchaseProgress(v: View, id: number, busy: boolean) {
+export function purchaseProgress(v: View, id: number, busy: boolean, allowFlight = true) {
   const p = v.me.purchases?.[id];
   if (!p || (!p.paid && p.status === 'Released')) return '';
   const ship = p.ship === null ? null : v.ships[p.ship];
   const target = ship?.own ? esc(ship.name) : stationName(v, p.station);
-  const label = p.due === undefined ? '' : ` · Next arrival in ${clock(Math.max(0, Math.ceil((p.due - v.tick) / TICK_RATE)))}`;
+  const flight = allowFlight && p.paid ? pickupFlight(v, id) : undefined;
+  const label = freightArrival(v, id);
   const options = owned(v).map(({ id, s }) => ({ value: String(id), label: s.name,
     note: `<small>${spaceFor(s, p.good)} fit · ${s.near.station === p.station ? 'In range' : 'Out of range'}</small>` }));
   const change = !busy && options.some((o) => o.value !== String(p.ship)) ?
     pick('routePurchase-' + id, 'Change pickup ship', options, String(p.ship)) : '';
   const active = p.status !== 'Complete' && p.status !== 'Released';
-  const actions = active ? change + (ship ? button('stopPickup:' + id, 'Stop pickup', undefined, '', busy) : '') : '';
+  const actions = active ? flightButton(flight, busy) + change + (ship ? button('stopPickup:' + id, 'Stop pickup', undefined, '', busy) : '') : '';
   if (!p.paid) return actions ? `<details data-key="load-${id}"><summary>Pickup after fill · ${target}</summary>
     <div class="actions">${actions}</div><small>Changing pickup keeps the bid open.</small></details>` : '';
   return `<div class="paid-load" data-key="load-${id}">
     <div class="row"><b class="${p.status.startsWith('Waiting') || p.lost ? 'gold' : 'mint'}">${p.status}</b><span>${target}</span></div>
-    <small>${purchaseLocation(v, id)}${label}</small>
+    <small>${[purchaseLocation(v, id), label].filter(Boolean).join(' · ')}</small>
+    ${flight?.note ? '<small class="gold">' + esc(flight.note) + '</small>' : ''}
     ${actions ? `<div class="actions">${actions}</div><small>Carried loads finish.${v.me.orders[id]?.state === 'open' ? ' The bid stays open.' : ''}</small>` : ''}
   </div>`;
 }

@@ -538,13 +538,54 @@
   font-size: var(--size-meta);
   background: var(--ink);
 }
-.bf .trade-result [role=status] {
+.bf .trade-result .paid-status {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bf .trade-result [role=status] {
   color: var(--mint);
   font-weight: 600;
 }
-.bf .trade-result [role=status] + button {
+.bf .trade-result small,
+.bf .paid-load > small {
+  display: block;
+}
+.bf .trade-result button,
+.bf .paid-load .pickup-flight {
+  min-height: 44px;
   padding-inline: 8px;
+}
+.bf .console :is(.pickup-flight, .pickup-options) {
+  flex-direction: column;
+  gap: 1px;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.bf .trade-result .pickup-flight {
+  max-width: 32%;
+}
+.bf .pickup-flight small {
+  color: inherit;
+}
+@media (max-width: 660px) {
+  .bf .console .trade-result button {
+    padding-inline: 5px;
+    font-size: var(--size-meta);
+  }
+}
+@media (max-width: 480px) {
+  .bf .trade-result {
+    flex-wrap: wrap;
+  }
+  .bf .trade-result:has(.pickup-options, .pickup-flight) .paid-status {
+    flex-basis: 100%;
+  }
+  .bf .trade-result .pickup-flight {
+    flex: 1;
+    max-width: none;
+  }
 }
 .bf .parts-result {
   display: block;
