@@ -80,12 +80,13 @@ import { makeWorld, nextArrival } from './world';
 // Older hosts would route a three-exchange game's two arrival streams to only the first two depots.
 // Older hosts cannot debit NIUs or enforce job slots.
 // Older hosts cannot pilot a Warp pirate seat or continue physical raid cargo.
-export const SCHEMA = 27;
+// Earlier hosts would apply the old weapon strength and misread the new Colony bills.
+export const SCHEMA = 28;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 
 export interface Setup {
   match: string;

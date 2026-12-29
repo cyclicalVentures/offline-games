@@ -37,7 +37,7 @@ const ARMED: readonly Step[] = [
 ];
 export const GUARD: Blueprint = { name: 'Warden', modules: shipAfter(ARMED) };
 /** Strength of all its modules together when it is new. */
-const WHOLE = GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);
+const strength = () => GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);
 /** It builds no more than this many in a match, and waits this long after the last one. */
 const MOST = 2;
 const AGAIN = 6000;
@@ -125,7 +125,7 @@ const DUTY: Branches<Escort> = {
   },
   /** Badly hurt and hunted it goes where nobody can shoot. */
   flee: (s) => {
-    if (healthOf(s.own) >= WHOLE * 0.6 || isSafe(s, s.own) || !hunted(s, 600)) return null;
+    if (healthOf(s.own) >= strength() * 0.6 || isSafe(s, s.own) || !hunted(s, 600)) return null;
     return underWay(s) ? [] : [homeward(s, s.me)];
   },
   /** Ore that nobody knows a place for: it looks for some, as long as nobody is after them. */

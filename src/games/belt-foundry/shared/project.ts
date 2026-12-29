@@ -1,12 +1,12 @@
 import { ROOM_PRICES, addStock, expand, type Stock } from './goods';
-import { MODULES, PROJECT, isProject, type ModuleType, type ProjectModule } from './modules';
+import { WEAPON_CATALOGUE, MODULES, PROJECT, isProject, type ModuleType, type ProjectModule } from './modules';
 
 /** The same three bills for everyone in a match, revealed at the start. */
 export interface ProjectSpec {
   /** Which entry of `BLUEPRINTS` the match seed picked. */
   variant: number;
   bom: Record<ProjectModule, Stock>;
-  /** Which price list for rooms the match began with. Matches from before 0.16 have none and keep their old prices. */
+  /** Which room catalogue (bills, mass and integrity) the match began with. Matches from before 0.16 have none and keep their old prices. */
   prices?: number;
   /** Which list of recipes. Earlier matches have none and keep theirs, see `playBy`. */
   recipes?: number;
@@ -16,11 +16,11 @@ export const SALVAGE_PRICES = 4;
 const THRUSTER_PRICES = 6;
 const DENSE_PRICES = 8;
 /** The price list of a new warp race: the one in the catalogue. */
-export const PRICES = DENSE_PRICES;
+export const PRICES = WEAPON_CATALOGUE;
 /** The one of a colony match: some rooms have a quantum energy lattice built in as well. */
-export const COLONY_PRICES = 9;
+export const COLONY_PRICES = 11;
 /** A saved game keeps the prices it started with, including any room still under construction. */
-const COLONY_LISTS = [3, 5, 7, COLONY_PRICES];
+const COLONY_LISTS = [3, 5, 7, 9, COLONY_PRICES];
 const EARLIER_DENSE: Stock = { steel: 32, motor: 6, control: 4, wire: 6 };
 const EARLIER_QUARTERS: Stock = { steel: 16, polymer: 12, wire: 6 };
 /** What rooms take in a colony match on top of what they take in the warp race. */
