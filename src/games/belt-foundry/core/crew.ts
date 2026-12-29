@@ -100,14 +100,21 @@ function shipTrip(job: Job) {
 
 /** Recheck both floors before taking anything or starting another leg.
  * A carrier already through the receiving door can finish a local delivery. */
-function canHaul(state: State, corp: Corp, bot: Bot, job: Job, trip: NonNullable<ReturnType<typeof shipTrip>>) {
+function continueHaul(state: State, corp: Corp, bot: Bot, job: Job, trip: NonNullable<ReturnType<typeof shipTrip>>) {
   const { from, to } = trip;
   const transfer = corp.transfers.find(t => t.id === job.transfer);
   if (transfer && (transfer.from !== from.hull || transfer.to !== to.hull)) return false;
   const target = hullOf(state, to.hull);
   const room = target && partOf(target, to.part);
   if (!target || target.owner !== corp.seat || !room || room.leaving || !wanted(state, bot, job)) return false;
-  if (bot.n && bot.at.on === 'hull' && bot.at.hull === target.id) return job.step !== 'working' || inside(bot, target, room);
+  const aboard = bot.at.on === 'hull' && bot.at.hull === target.id;
+  // A refit or breakup can interrupt the last handling step. Arrive again
+  // with the same load, even if the room still has its original id.
+  if (job.step === 'working' && (!aboard || !inside(bot, target, room))) {
+    delete bot.act;
+    job.step = 'toTarget';
+  }
+  if (bot.n && aboard) return true;
   const source = hullOf(state, from.hull);
   const part = source && partOf(source, from.part);
   if (!source || (bot.home !== source.id && bot.home !== target.id)) return false;
@@ -125,7 +132,7 @@ function act(state: State, corp: Corp, bot: Bot) {
     return;
   }
   const peer = shipTrip(job);
-  if (peer && !canHaul(state, corp, bot, job, peer)) {
+  if (peer && !continueHaul(state, corp, bot, job, peer)) {
     delete bot.act;
     return bot.n ? reroute(state, corp, bot) : quit(state, bot);
   }
@@ -511,9 +518,12 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   // A different bin aboard the recipient counts toward this delivery.
   // Otherwise undo the debit once and stow at the source, never at the
   // helper's home (which would deliver a second, uncounted load).
-  if (trip && bot.n && here?.id === trip.to.hull && here.owner === corp.seat) {
+  const transfer = corp.transfers.find(t => t.id === old?.transfer);
+  if (trip && bot.n && here?.id === trip.to.hull && here.owner === corp.seat &&
+      (!transfer || (transfer.from === trip.from.hull && transfer.to === here.id))) {
     const room = bestStore(here, claims, bot.good!, p =>
-      p.id !== trip.to.part && !p.leaving && timeTo(state, bot.at, spotOf(here, p)) < FAR);
+      p.id !== trip.to.part && !p.leaving && roomFor(p, bot.good!, claims.into.get(p.id)) >= bot.n &&
+      timeTo(state, bot.at, spotOf(here, p)) < FAR);
     if (room) {
       bot.job = { ...old, n: bot.n, to: spotOf(here, room.part), step: 'toTarget' };
       return;
@@ -522,7 +532,6 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   const options = trip ? [hullOf(state, trip.from.hull)] : [here, hullOf(state, bot.home)];
   const places = options.filter((h, i, all): h is Hull => h?.owner === corp.seat && all.indexOf(h) === i);
   // A manual pickup already left the depot. Reroute that load without requesting a second copy.
-  const transfer = corp.transfers.find((t) => t.id === old?.transfer);
   if (transfer && !transfer.pickup && bot.n) transfer.left[bot.good!] += bot.n;
   if (bot.packet) {
     for (const hull of places) {
@@ -677,6 +686,9 @@ function match(
     let best: Bot | null = null,
       least = FAR;
     for (const bot of idle) {
+      // A visitor on a third ship must finish its walk home first.
+      if (need.task === 'transfer' && !replaying52() && 'part' in spot && 'part' in need.to &&
+          (bot.at.on !== 'hull' || (bot.at.hull !== spot.hull && bot.at.hull !== need.to.hull))) continue;
       const time = timeTo(state, bot.at, spot);
       if (time < least) {
         least = time;

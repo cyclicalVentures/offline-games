@@ -7,6 +7,7 @@ import { runCrew } from '../../src/games/belt-foundry/core/crew';
 import { abandon, hurt } from '../../src/games/belt-foundry/core/damage';
 import { cargoOf, hullsOf, planOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
+import { adrift } from '../../src/games/belt-foundry/core/moves';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -16,6 +17,7 @@ import { countGift } from '../../src/games/belt-foundry/core/tally';
 import { withTransferCrews52 } from '../../src/games/belt-foundry/core/transfer-history';
 import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
+import { along, park, shipAt } from './colony/people-ships';
 import { Haul } from '../../src/games/belt-foundry/ui/controls';
 
 const clean = (s: State) => expect([...problems(s), ...tallyProblems(s)]).toEqual([]);
@@ -209,6 +211,93 @@ describe.each(['warp', 'colony'] as const)('%s ship-to-ship crews', mode => {
     expect(c.transfers).toEqual([]);
     expect(c.completedTransfers).toBeUndefined();
     expect(c.bots.some(bot => bot.job?.transfer)).toBe(false);
+    clean(s);
+  });
+
+  it('sends helpers to a full donor with every post occupied, even with collection off', () => {
+    const { s, c } = setup(mode);
+    const source = shipAt(s, 0, along(['command', 'smallBotBay', 'reactor', 'reactor', 'reactor', 'smallStorage']), { steel: 160 });
+    const recipient = shipAt(s, 0, along(['command', 'quarters', 'reactor', 'smallStorage']));
+    recipient.y += 24 * CELL;
+    source.collect = recipient.collect = false;
+    expect(perform(s, 0, { type: 'transfer', from: source.id, to: recipient.id, goods: { steel: 30 } }).ok).toBe(true);
+    withTransferCrews52(() => advance(s, 110));
+    expect(cargoOf(recipient)[g.steel]).toBe(0);
+    expect(c.bots.filter(bot => bot.home === source.id && bot.job?.task === 'operate')).toHaveLength(4);
+    until(s, () => c.bots.some(bot => !!bot.job?.transfer));
+    expect(c.bots.filter(bot => bot.job?.transfer).every(bot => bot.home === recipient.id)).toBe(true);
+    until(s, () => !c.transfers.length);
+    expect([cargoOf(source)[g.steel], cargoOf(recipient)[g.steel]]).toEqual([130, 30]);
+    clean(s);
+  });
+
+  it('returns an interrupted load to the sender and retries only the uncredited quantity', () => {
+    const { s, b, c, send, steel } = setup(mode);
+    const id = send(50), x = b.x;
+    until(s, () => c.bots.some(bot => bot.job?.transfer === id && bot.n && bot.at.on === 'space'));
+    b.x += 3 * BOT_RANGE;
+    advance(s, 140);
+    expect(steel()).toEqual([68, 12, 0]);
+    expect(c.transfers[0].left[g.steel]).toBe(50);
+    expect(c.transfers[0].moved).toBe(0);
+    expect(viewFor(s, 0).me.transfers[id].state).toBe('outOfRange');
+    b.x = x;
+    until(s, () => !c.transfers.length);
+    expect(steel()).toEqual([18, 62, 0]);
+    expect(c.completedTransfers).toHaveLength(1);
+    clean(s);
+  });
+
+  it('credits the same load exactly once after changing the destination bin', () => {
+    const { s, a, c, send, steel } = setup(mode);
+    const id = send(5, true);
+    until(s, () => c.bots.some(bot => bot.job?.transfer === id && bot.n && bot.at.on === 'hull' && bot.at.hull === a.id));
+    const goal = c.bots.find(bot => bot.job?.transfer === id)!.job!.to;
+    if (!('part' in goal)) throw Error('Expected a storage room');
+    expect(perform(s, 0, { type: 'setStorage', ship: a.id, module: goal.part, allow: ['wire'] }).ok).toBe(true);
+    // The same filter also sends local sorters to move the old stock.
+    until(s, () => !c.transfers.length && steel()[2] === 0);
+    expect(steel()).toEqual([73, 7, 0]);
+    expect(c.completedTransfers).toHaveLength(1);
+    clean(s);
+  });
+
+  it('does not finish a handoff from space when the carrier is displaced during put-down', () => {
+    const { s, a, c, send, steel } = setup(mode);
+    const id = send(5);
+    until(s, () => c.bots.some(bot => bot.job?.transfer === id && bot.job.step === 'working'));
+    const bot = c.bots.find(bot => bot.job?.transfer === id)!;
+    // A breakup/refit can leave the walker outside, still holding its load.
+    adrift(s, bot, a);
+    step(s);
+    expect(c.transfers[0]?.moved).toBe(0);
+    expect(steel()).toEqual([63, 12, 5]);
+    until(s, () => !c.transfers.length);
+    expect(steel()).toEqual([63, 17, 0]);
+    clean(s);
+  });
+
+  it('shares a Core freight leg alongside a manual order and leaves the source reserve intact', () => {
+    const { s, a, c } = setup(mode);
+    const carrier = shipAt(s, 0, along(['command', 'quarters', 'reactor', 'automationCore', 'largeStorage']));
+    park(s, a, 0);
+    a.y += 24 * CELL;
+    const cash = s.accounts[0].cash;
+    expect(perform(s, 0, { type: 'automate', ship: carrier.id, plan: { kind: 'freight', from: { ship: a.id },
+      to: { station: 0 }, good: 'steel', minStock: 18, minCargo: 50 } }).ok).toBe(true);
+    until(s, () => c.transfers.length > 0);
+    const id = c.transfers[0].id;
+    expect(perform(s, 0, { type: 'transfer', from: a.id, to: carrier.id, goods: { wire: 4 } }).ok).toBe(true);
+    const helping = new Set<number>();
+    until(s, () => {
+      for (const bot of c.bots) if (bot.job?.transfer === id && bot.n) helping.add(bot.home);
+      return !c.transfers.length && s.accounts[0].stock[0][g.steel] === 50;
+    }, 900);
+    expect(helping).toEqual(new Set([a.id, carrier.id]));
+    expect(cargoOf(a)[g.steel]).toBe(18);
+    expect(cargoOf(carrier)[g.wire]).toBe(4);
+    expect(c.completedTransfers).toMatchObject([{ goods: { wire: 4 } }]);
+    expect(s.accounts[0].cash).toBe(cash);
     clean(s);
   });
 
