@@ -264,6 +264,16 @@ try {
     // Show the full list of original materials above the action bar at 320 px.
     await sheet.locator('.materials tbody tr').last().evaluate(el => el.scrollIntoView({ block: 'nearest' }));
     await snap('bill', 'close');
+    const headersVisible = await sheet.locator('.materials').first().evaluate(table => {
+      const bounds = table.closest('.scroll')!.getBoundingClientRect();
+      const headings = Array.from(table.querySelectorAll('th'));
+      return headings.length === 5 && headings.every(th => {
+        const r = th.getBoundingClientRect();
+        return r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1 &&
+          document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === th;
+      });
+    });
+    assert(headersVisible, 'The last row and its column headings are readable together');
     const lines = await sheet.locator('.materials').first().locator('tbody tr').evaluateAll(rows =>
       rows.map(r => [r.children[0].textContent, r.children[1].textContent]));
     assert.deepEqual(lines.map(r => Number(r[1])).sort((a, b) => a - b), [1, 2, 2, 4, 8]);
