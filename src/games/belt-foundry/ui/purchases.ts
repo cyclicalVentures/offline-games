@@ -5,23 +5,40 @@ import { pick } from './picker';
 import { stationName } from './station';
 import { stepper } from './widgets';
 
+/** Labels follow a paid lot only while attributable. A load is historical
+ * once delivered. It may already have been consumed or moved elsewhere. */
+export function purchaseLocation(v: View, id: number) {
+  const p = v.me.purchases?.[id];
+  if (!p?.paid) return '';
+  const ready = p.available.reduce((n, lot) => n + lot.qty, 0);
+  const other = p.paid - ready - p.transit - p.loading - p.delivered;
+  return [
+    ready && ready + ' at ' + stationName(v, p.station),
+    p.transit && p.transit + ' in transit',
+    p.loading && p.loading + ' loading',
+    p.delivered + ' loaded',
+    other > 0 && other + ' released or reserved',
+  ].filter(Boolean).join(' · ');
+}
+
 export function purchaseProgress(v: View, id: number, busy: boolean) {
   const p = v.me.purchases?.[id];
   if (!p || (!p.paid && p.status === 'Released')) return '';
   const ship = p.ship === null ? null : v.ships[p.ship];
   const target = ship?.own ? esc(ship.name) : stationName(v, p.station);
-  const label = p.due === undefined ? '' : ` · ${p.transit} in transit · Next ${clock(Math.ceil((p.due - v.tick) / TICK_RATE))}`;
+  const label = p.due === undefined ? '' : ` · Next arrival in ${clock(Math.max(0, Math.ceil((p.due - v.tick) / TICK_RATE)))}`;
   const options = owned(v).map(({ id, s }) => ({ value: String(id), label: s.name,
     note: `<small>${spaceFor(s, p.good)} fit · ${s.near.station === p.station ? 'In range' : 'Out of range'}</small>` }));
   const change = !busy && options.some((o) => o.value !== String(p.ship)) ?
     pick('routePurchase-' + id, 'Change pickup ship', options, String(p.ship)) : '';
   const active = p.status !== 'Complete' && p.status !== 'Released';
   const actions = active ? change + (ship ? button('stopPickup:' + id, 'Stop pickup', undefined, '', busy) : '') : '';
-  const moving = p.loading ? ' · ' + p.loading + ' loading' : '';
+  if (!p.paid) return actions ? `<details data-key="load-${id}"><summary>Pickup after fill · ${target}</summary>
+    <div class="actions">${actions}</div><small>Changing pickup keeps the bid open.</small></details>` : '';
   return `<div class="paid-load" data-key="load-${id}">
     <div class="row"><b class="${p.status.startsWith('Waiting') || p.lost ? 'gold' : 'mint'}">${p.status}</b><span>${target}</span></div>
-    <small>${p.delivered}/${p.paid} delivered${moving}${label}</small>
-    ${actions ? '<div class="actions">' + actions + '</div><small>Loads already carried finish. Open bids stay on the book.</small>' : ''}
+    <small>${purchaseLocation(v, id)}${label}</small>
+    ${actions ? `<div class="actions">${actions}</div><small>Carried loads finish.${v.me.orders[id]?.state === 'open' ? ' The bid stays open.' : ''}</small>` : ''}
   </div>`;
 }
 
@@ -99,7 +116,7 @@ export class PickupDraft {
     if (!rows.length && !this.selected.size) return '';
     const ships = owned(v).map(({ s, id }) => ({ value: String(id), label: s.name }));
     const count = lines.reduce((n, l) => n + l.qty, 0);
-    return `<details class="collect-paid" data-key="collect-paid"><summary>Collect purchases · ${rows.length} landed</summary>
+    return `<details class="collect-paid" data-key="collect-paid"><summary>Collect purchases · ${rows.reduce((sum, r) => sum + r.qty, 0)} landed</summary>
       ${pick('collectTo', 'Load onto', ships, String(this.ship))}
       <small>Check landed goods in priority order. Each selection uses the remaining room aboard.</small>
       ${rows.map((r) => {

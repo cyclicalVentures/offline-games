@@ -282,9 +282,9 @@
 .bf .town-line.expanded .town-offer {
   row-gap: 1px;
 }
-.bf .town-offer .deal-volume {
-  grid-column: 1 / -1;
-  text-align: left;
+.bf .town-line > .deal-volume {
+  display: block;
+  padding: 0 7px 6px;
 }
 .bf .town-book h3,
 .bf .town-offer > .line {
@@ -340,9 +340,15 @@
   font-size: var(--size-meta);
 }
 @media (max-height: 355px) {
+  .bf .town-line.expanded .town-offer {
+    min-height: 44px;
+  }
   .bf .town-trade {
-    gap: 3px;
-    padding-block: 3px;
+    gap: 2px;
+    padding-block: 2px;
+  }
+  .bf .town-trade .trade-total {
+    line-height: 1.1;
   }
 }
 

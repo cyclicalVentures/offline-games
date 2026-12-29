@@ -22,14 +22,18 @@ export function accommodation(pieces: readonly { type: ModuleType }[]) {
   return { beds, air, seats, stalls, play };
 }
 
+/** Typical use per minute before air generation, healing and farms. */
+export function provisionRate(people: number) {
+  const meal = MODULES.cafeteria.service!, wash = MODULES.bathroom.service!;
+  const days = people * 60 * TICK_RATE / DAY;
+  return { food: days * meal.uses.food!, water: days * (meal.uses.water! + wash.uses.water!) };
+}
+
 export function supplyPlan(pieces: readonly Placed[]) {
   const plan = accommodation(pieces);
   if (!plan) return '';
   const { beds, air, seats, stalls, play } = plan;
-  const meal = MODULES.cafeteria.service!, wash = MODULES.bathroom.service!;
-  const minutes = DAY / (60 * TICK_RATE);
-  const food = beds * meal.uses.food! / minutes;
-  const water = beds * (meal.uses.water! + wash.uses.water!) / minutes;
+  const { food, water } = provisionRate(beds);
   return `<section class="stack">
     <h3>Passengers · ${beds} berths</h3>
     <b class="${air < beds ? 'coral' : 'mint'}">Oxygen for ${air}${air < beds ? ' · Short by ' + (beds - air) : ''}</b>

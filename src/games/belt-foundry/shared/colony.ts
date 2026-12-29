@@ -78,8 +78,9 @@ export const arrivalsPerExchange = (count: number) => Math.min(1, RECRUITS.strea
 
 // --- The colony ---
 
-/** People the colony wants to have by then: three more each minute, from the tenth minute on. */
-export const wantedBy = (tick: Tick) => Math.max(0, 3 * (tick / (60 * TICK_RATE) - 10));
+export const FARE_OPEN_MINUTE = 10;
+/** Three more residents each minute once the colony starts offering fares. */
+export const wantedBy = (tick: Tick) => Math.max(0, 3 * (tick / (60 * TICK_RATE) - FARE_OPEN_MINUTE));
 /** What each settler takes in a minute. */
 export const SETTLER = { food: 1, water: 0.5 } as const;
 /** Built for each new settler's home. */

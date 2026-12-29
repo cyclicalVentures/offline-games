@@ -39,7 +39,7 @@ describe('What is public at the colony', () => {
     town.population = town.healthy = 0;
     expect(settlement(v)).toContain('0 settlers</strong>');
     expect(settlement(v)).not.toMatch(/Infinity|NaN|undefined|≈/);
-    expect(settlement(v)).toContain('No fares');
+    expect(settlement(v)).toContain('Fares open in 10:00');
     Object.assign(town, {
       population: 10, wanted: 17, healthy: 2, stock: { food: 80, water: 3 }, brought: { 0: 5, 1: 8 },
     });

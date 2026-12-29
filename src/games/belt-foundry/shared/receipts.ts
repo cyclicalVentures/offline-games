@@ -81,6 +81,8 @@ export type Outcome =
       type: 'order';
       /** Null when nothing is left resting or waiting. */
       order: OrderId | null;
+      /** Owner's parcel key for an immediate buy that closed before acknowledgement. */
+      purchase?: OrderId;
       filled: number;
       /** Cents paid for a buy, or received for a sale. */
       cash: number;

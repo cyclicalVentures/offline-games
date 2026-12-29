@@ -1,5 +1,6 @@
 import { CREDIT, GOOD_INFO, UNFILLED_WORDS, type Command, type Outcome, type View } from '../shared';
 import { button, esc, fmt, tool } from './icons';
+import { purchaseLocation } from './purchases';
 
 export type TicketCommand = Extract<Command, { type: 'placeOrder' | 'sellCargo' }>;
 export interface AcceptedTrade {
@@ -35,7 +36,10 @@ export function tradeResult(v: View, { command: c, made: r }: AcceptedTrade) {
 export function tradeBanner(v: View, accepted?: AcceptedTrade, error?: string, showingOrders = false) {
   if (error) return `<div class="trade-result coral" role="alert">${esc(error)}</div>`;
   if (!accepted) return '';
-  return `<div class="trade-result"><span role="status">${esc(tradeResult(v, accepted))}</span>
+  const r = accepted.made;
+  const id = r?.type === 'order' ? r.order ?? r.purchase : undefined;
+  const where = !showingOrders && id !== undefined ? purchaseLocation(v, id) : '';
+  return `<div class="trade-result"><span role="status">${esc(tradeResult(v, accepted))}${where ? '<br>' + esc(where) : ''}</span>
     ${showingOrders ? '' : button('showOrders', 'My orders')}${tool('dismissTrade', 'Dismiss order confirmation', 'close', 'plain')}</div>`;
 }
 
