@@ -223,7 +223,8 @@ export class Automation {
 
   private limits() {
     return '<div class="auto-pair">' + field('Leave at source', stepper('autoReserve', 'Units kept at source', this.reserve, 0, 100000)) +
-      field('Min. shipment', stepper('autoMin', 'Minimum shipment', this.minimum, 1, 100000)) + '</div>';
+      field('Min. shipment', stepper('autoMin', 'Minimum shipment', this.minimum, 1, 100000)) +
+      '</div><small>Minimum per trip. Extra stock may travel too. One flight at a time.</small>';
   }
 
   private requirement(s: OwnShipView, plan: Plan) {

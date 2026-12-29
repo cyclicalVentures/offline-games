@@ -88,6 +88,7 @@ import { MatchWatch } from './awareness';
 import { attackWarning, keepBlueprint, recoverDrafts } from './attack';
 import { checkoutPanel, purchase, purchaseButton, purchaseSummary, review, type Checkout } from './procurement';
 import { siteBill } from './parts';
+import { repeatRoute } from './repeat-route';
 import { productionControls, sharingControl } from './materials';
 import { PickupDraft } from './purchases';
 import { nearbySite, type Kind } from './plan';
@@ -1504,6 +1505,18 @@ export class Bridge {
           this.scene.frameWork(s, v.map.stations[s.near.station]);
         } else this.choose(ship);
       });
+      this.render();
+      return;
+    }
+    if (key === 'repeatRoute' && !e && !v.result && !this.busy && isGood(n)) {
+      const draft = repeatRoute(v, +arg, n, ship);
+      if (!draft) this.toast('Check the delivery and available Core ships.');
+      else {
+        this.leaveFloor(false);
+        this.choose(draft.ship);
+        this.automation = draft;
+        this.enter('automation');
+      }
       this.render();
       return;
     }
