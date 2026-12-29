@@ -70,6 +70,18 @@ export function withApproach50<T>(play: () => T): T {
   }
 }
 
+// A recorded journal runs synchronously, including the choice of docking heading.
+let previousDocking = false;
+export function withDocking53<T>(play: () => T): T {
+  const before = previousDocking;
+  previousDocking = true;
+  try {
+    return play();
+  } finally {
+    previousDocking = before;
+  }
+}
+
 const PI = 3.141592653589793;
 /** Pilots brake a little earlier than they have to. */
 const CARE = 0.7;
@@ -659,7 +671,62 @@ function approachingRock(hull: Hull, rock: Rock, handling: Handling): Wish | nul
   return { ax: -vx / MOMENT, ay: -vy / MOMENT, heading: back.heading };
 }
 
+/** A tap near a station can fit bow-first but put the stern through the wall
+ * after a braking flip. Choose the heading before planning the approach.
+ * Use the same rim and half-cell clearance as physics.keepOff. */
+function dockHeading(state: State, hull: Hull, point: Waypoint, handling: Handling): number | null {
+  const { rim, radius } = planOf(hull);
+  const stations = state.world.stations.filter(s =>
+    distance(s.x, s.y, point.x, point.y) <= s.radius + radius);
+  if (!stations.length) return null;
+  // Only an axial drive with forward thrust as its main option fits
+  // the forward-or-flipped assumption. Leave other layouts to fly().
+  const { ways } = cleanOf(hull, handling);
+  if (!ways[0]?.push || ways[0].off !== 0 || ways.some(w => w.off !== 0 && w.off !== TURN / 2)) return null;
+  const clearance = (heading: number) => {
+    const c = cosine(heading), s = sine(heading);
+    let gap = Infinity;
+    for (const p of rim) {
+      const dx = p.x - hull.pivot.x, dy = p.y - hull.pivot.y;
+      const x = point.x + dx * c - dy * s, y = point.y + dx * s + dy * c;
+      for (const station of stations)
+        gap = Math.min(gap, distance(x, y, station.x, station.y) - station.radius - CELL / 2);
+    }
+    return gap;
+  };
+  const approach = point.heading ?? headingTo(point.x - hull.x, point.y - hull.y);
+  const opposite = wrapHeading(approach + TURN / 2);
+  const ahead = clearance(approach), astern = clearance(opposite);
+  // Only change an approach that fits as flown and whose braking flip
+  // would overlap the wall by more than the normal arrival tolerance.
+  // A sideways pose alone can require turning through the wall to get there.
+  if (ahead < 0 || astern >= -REST.near) return null;
+  if (ahead >= REST.near) return approach;
+  // For a grazing approach, look for a little more clearance on the
+  // same side. Never shift the destination to manufacture a fit.
+  const headings = 24;
+  let best = approach, room = ahead;
+  for (let i = 0; i < headings; i++) {
+    const heading = Math.round(i * TURN / headings);
+    if (Math.abs(turnBetween(approach, heading)) > TURN / 8) continue;
+    const free = clearance(heading);
+    if (free > room) {
+      best = heading;
+      room = free;
+    }
+  }
+  return best;
+}
+
 function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): Wish | null {
+  if (!previousDocking && point.kind === 'move' && point.free && !point.held && hull.route.length === 1) {
+    const heading = dockHeading(state, hull, point, handling);
+    if (heading !== null) {
+      point.heading = heading;
+      point.autoHeading = true;
+      delete point.free;
+    }
+  }
   if (point.kind === 'mine') {
     // Only what its company can see leads it, never where the rock really is.
     const rock = knownRock(state, hull.owner, point.target);
