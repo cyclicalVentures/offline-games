@@ -97,10 +97,6 @@
   opacity: .8;
 }
 .bf .auto-body:disabled .auto-submit { justify-content: end; }
-@media (orientation: landscape) {
-  .bf .auto-body:disabled .auto-form { height: auto; }
-  .bf .auto-body:disabled .auto-fields { overflow: visible; }
-}
 .bf .auto-body {
   margin: 0;
   border: 0;
