@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.32', 'The update screen shows how many files the app checked.',
+    'When possible, the screen also shows how much data the app downloaded during this attempt.',
+    'Before a local Wi-Fi update, the app checks that you have an installed version.'),
   release('0.22.31', 'Setup shows the changes since your last match.'),
   release('0.22.30', 'Bots from both ships can help with a cargo transfer.'),
   release('0.22.29', 'Easy and Standard pirates take more time to select a target.',
