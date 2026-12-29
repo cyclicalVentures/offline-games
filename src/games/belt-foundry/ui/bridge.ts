@@ -2446,7 +2446,7 @@ export class Bridge {
             : open === 'transfer' && s && this.transfer
             ? this.transfer.html(v, s, this.busy)
             : open === 'market'
-            ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? orders(v, !e && !!s, this.pickups.forShip(this.id), this.busy) : '', this.busy, this.stops)
+            ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? orders(v, !e && !!s, this.pickups.forShip(this.id), this.busy) : '', this.busy, this.stops, v)
             : inventory(v, this.resource, {
                 craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation,
                 shipId: !e && s ? this.id : undefined, busy: this.busy,

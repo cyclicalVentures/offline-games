@@ -25,6 +25,43 @@ export function estimate(tiers: readonly PriceTier[], wanted: number, budget = I
   return { units, cash, last };
 }
 
+/**
+ * Prices come from the host's funded tiers. They already exclude held cash
+ * and the Colony's food and water reserve. Each resource is quoted on its
+ * own, without predicting another company's handovers.
+ */
+export function colonyDepth(v: View, good: Good, receive: boolean, limit: number | null) {
+  const { station, town } = v.colony!;
+  const tiers = (receive ? town.quotes.asks : town.quotes.bids)[good] ?? [];
+  let budget = receive ? Math.max(0, v.me.cash - v.me.cashHeld) : Infinity;
+  const atLimit = (rows: PriceTier[], bound: number | null) => {
+    if (bound === null) return rows;
+    const stop = rows.findIndex(([p]) => receive ? p > bound : p < bound);
+    return stop < 0 ? rows : rows.slice(0, stop);
+  };
+  // Assume earlier matching loads go first. Left includes pickups in progress.
+  // Carried sales are still unpaid. Paid purchases have already left the
+  // quote. The owner's cargo.held includes queued stock, so never subtract it again.
+  const transfers = Object.values(v.me.transfers);
+  let remaining = tiers, ahead = 0;
+  for (const t of transfers) {
+    if (t.station !== station || t.deal?.side !== (receive ? 'buy' : 'sell') || t.state !== 'moving') continue;
+    const pending = (t.left[good] ?? 0) + (receive ? 0 : t.carried[good] ?? 0);
+    if (!pending) continue;
+    const fill = estimate(atLimit(remaining, t.deal.limit), pending, budget);
+    ahead += fill.units;
+    budget -= fill.cash;
+    let skip = fill.units;
+    remaining = remaining.flatMap(([p, qty]): PriceTier[] => {
+      const taken = Math.min(qty, skip);
+      skip -= taken;
+      return qty > taken ? [[p, qty - taken]] : [];
+    });
+  }
+  const allowed = atLimit(remaining, limit);
+  return { tiers, remaining, allowed, budget, ahead };
+}
+
 /** What the selected people could earn if they arrived together now. Actual arrival batches belong to the host. */
 export function passengerEstimate(tiers: PriceTier[], people: PersonView[]) {
   const { units, cash } = estimate(tiers, people.length);

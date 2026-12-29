@@ -445,3 +445,20 @@
     grid-column: 1 / -1;
   }
 }
+
+/* A single optional comparison at the decision, outside the action row. */
+.bf .route-value {
+  border-top: 1px solid #33516c;
+  font-variant-numeric: tabular-nums;
+}
+.bf .route-value summary {
+  line-height: 1.25;
+  cursor: pointer;
+  padding-block: 11px;
+  color: var(--sky);
+  font-size: var(--size-body);
+}
+.bf .route-value small {
+  display: block;
+  margin-bottom: 4px;
+}
