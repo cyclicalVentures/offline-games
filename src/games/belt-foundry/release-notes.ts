@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.36', 'On a clear final approach, the pilot can plan turns and braking from farther away.',
+    'The pilot checks the previous plan before using it again.',
+    'Some moves use more energy.'),
   release('0.22.35', 'Near the end of a Move, the pilot can plan the turn and braking together.',
     'Drag to set the final heading.'),
   release('0.22.34', 'Zoom in to follow any visible ship that you select.',
