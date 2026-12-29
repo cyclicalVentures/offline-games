@@ -1,6 +1,6 @@
 import {
-  GOOD_INFO, MODULES, TICK_RATE, explain, isProject, type AutomationStatus,
-  type Good, type OwnModuleView, type OwnShipView, type View,
+  GOODS, GOOD_INFO, MODULES, TICK_RATE, explain, isProject, type AutomationStatus,
+  type Good, type OwnModuleView, type OwnShipView, type Stock, type View,
 } from '../shared';
 import { jobStatus, jobTitle } from './automation-state';
 import { esc, icon } from './icons';
@@ -29,6 +29,14 @@ export function projectProblem(m: OwnModuleView) {
   return explain(cause).label;
 }
 
+function batchShortage(missing?: Stock) {
+  if (!missing) return;
+  const goods = GOODS.filter(g => (missing[g] ?? 0) > 0);
+  const g = goods[0];
+  if (g) return 'Next batch needs ' + missing[g] + ' ' + GOOD_INFO[g].name +
+    (goods.length > 1 ? ' · +' + (goods.length - 1) + ' more' : '');
+}
+
 function* problems(s: OwnShipView): Generator<Issue> {
   if (s.life?.people && s.life.air.people < s.life.people)
     yield { key: 'air', title: 'Passengers', reason: 'Low oxygen · Check air supply', link: { people: true } };
@@ -54,12 +62,14 @@ function* problems(s: OwnShipView): Generator<Issue> {
   }
   for (const j of jobs) {
     if ((j.paused && j.status !== 'threat') || !needsChoice.has(j.status)) continue;
-    yield { key: 'job-' + j.id + '-' + j.status, title: jobTitle(j), reason: jobStatus(j), link: { job: j.id } };
+    const need = j.status === 'inputs' ? batchShortage(s.production?.find(o => o.job === j.id)?.nextMissing) : undefined;
+    yield { key: 'job-' + j.id + '-' + j.status, title: jobTitle(j), reason: need ?? jobStatus(j), link: { job: j.id } };
   }
   for (const o of s.production ?? []) {
     if (o.job !== undefined || o.paused || !needsChoice.has(o.status)) continue;
+    const need = o.status === 'inputs' ? batchShortage(o.nextMissing) : undefined;
     yield { key: 'order-' + o.id + '-' + o.status, title: GOOD_INFO[o.good].name,
-      reason: reasons[o.status], link: { good: o.good } };
+      reason: need ?? reasons[o.status], link: { good: o.good } };
   }
 }
 

@@ -1,5 +1,5 @@
 import { CREDIT, TICK_RATE, FARE_OPEN_MINUTE, type View } from '../../shared';
-import { button, clock, esc, fmt } from '../icons';
+import { button, clock, esc, fmt, icon } from '../icons';
 import type { SheetData } from '../widgets';
 import { credits, passengerEstimate } from './offers';
 import { directSeconds, tripSupplies } from './passage';
@@ -67,17 +67,17 @@ export function arrivalCheck(v: View, id: number) {
     !aboard.length ? 'Boarding in progress' : quote ? credits(quote.total) + ' at current fares' : 'Too few fares for all aboard';
   const duration = Math.max(seconds ?? 0, wait);
   const tight = duration >= timeLeft(v);
-  const risk = tight ? 'May miss the deadline' : !near && !seconds ? 'Check flight readiness' :
+  const risk = tight ? 'May miss the deadline' : !near && !seconds ? seconds === 0 ? 'Check airlock range' : 'Check thrust and power' :
     'Boarding and handover time unknown';
   const needs = tripSupplies(s, aboard.length + boarding, duration);
   const low = [needs.airShort && 'air', needs.food > needs.supply.food && 'food',
     needs.water > needs.supply.water && 'water'].filter(Boolean);
-  return `<div class="stack"><b>${esc(s.name)} · ${size}</b>
-    <small>${travel} · ${pay}</small>
-    <small class="${tight || low.length ? 'gold' : ''}">${risk}${low.length ? ' · Check ' + low.join(', ') : ''}</small>
+  return `<button class="check-work" data-do="reviewFare:${id}">
+      <span>${esc(s.name)} · ${size}<small>${pay} · ${travel}</small>
+      <small>${risk}${low.length ? ' · Check ' + low.join(', ') : ''}</small>
+      <span class="mint">Review passenger delivery</span></span>${icon('next')}</button>
     <details><summary>Fare assumptions</summary><small>Only living passengers already aboard count toward this estimate.
-      Fares and health can change before handover. Direct flight starts from rest. Detours and loading add time.</small></details>
-    ${button('reviewFare:' + id, 'Review passenger delivery', 'people')}</div>`;
+      Fares and health can change before handover. Direct flight starts from rest. Detours and loading add time.</small></details>`;
 }
 
 export function guide(v: View, ship?: number): SheetData {

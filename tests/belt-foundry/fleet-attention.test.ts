@@ -47,6 +47,18 @@ describe.each(['warp', 'colony'] as const)('%s ship exceptions', mode => {
     expect(v.tick).toBe(100);
   });
 
+  it('distinguishes the next batch from all outstanding demand without a duplicate job row', () => {
+    const { ship, read } = setup(mode);
+    const a = new FleetAttention(), v = read(), s = v.ships[ship] as OwnShipView;
+    s.automation!.jobs[0] = { id: 1, plan: { kind: 'industry', good: 'steel', target: 'make', qty: 60 },
+      status: 'inputs', modules: [], progress: 0, paused: false, active: false, remainingMissing: { iron: 60 } };
+    s.production = [{ job: 1, id: 2, status: 'inputs', paused: false, made: 0, qty: 60, kind: 'make', good: 'steel',
+      aboard: 0, batches: {}, machines: [], missing: { iron: 60 }, nextMissing: { iron: 6 } }];
+    settle(a, v);
+    expect(a.hint(ship)).toContain('Next batch needs 6 Iron ore');
+    expect(a.rows(ship, 'Yard').match(/data-do=/g)).toHaveLength(1);
+  });
+
   it('honours simulated time, keeps routine waits quiet and groups one power outage', () => {
     const { ship, read } = setup(mode);
     const a = new FleetAttention(), v = read(), s = v.ships[ship] as OwnShipView;
