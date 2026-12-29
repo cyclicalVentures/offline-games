@@ -107,11 +107,14 @@ function allocate(materials: Materials) {
       ...[...stations].flatMap(i => i === null ? [] : lots.get(atStation(i)) ?? [])]);
   }
 
+  function canUse(site: Hull, ghost: Ghost, part: Part) {
+    return reachable(site, part) && (!inPieces(planOf(site)) || gets(site, part, besideGhost(site, ghost)));
+  }
   function route(row: Stage, lot: Lot): Hull | 'local' | undefined {
     const { site, ghost } = row;
     const { from, part, hull } = lot;
     if (hull === site && part) {
-      if (!reachable(site, part) || (inPieces(planOf(site)) && !gets(site, part, besideGhost(site, ghost)))) return;
+      if (!canUse(site, ghost, part)) return;
       return !ghost.lost ? 'local' : crews.has(site.id) ? site : undefined;
     }
     if ('pile' in from) {
@@ -226,12 +229,27 @@ function allocate(materials: Materials) {
     rank(row);
   }
   const held = (from: Spot, g: number) => lots.get(key(from))?.held[g] ?? 0;
+  // An unfinished local bill can use the same units from a store it can
+  // reach. A bot's claims protect them in transit. Reallocate on delivery.
+  function movableOutput(from: Part, to: Part, g: number) {
+    const lot = lots.get(from.id);
+    if (!lot?.held[g] || !lot.hull || to.leaving) return 0;
+    let movable = 0;
+    for (const { site, ghost, status, loads } of stages.values()) {
+      if (status !== 'short' || site !== lot.hull || ghost.lost) continue;
+      for (const load of loads) {
+        if (load.lot === lot && load.good === g && !load.home && !load.core && canUse(site, ghost, to))
+          movable += load.n;
+      }
+    }
+    return movable;
+  }
   function assigned(from: Spot, g: number, n: number) {
     const lot = lots.get(key(from));
     if (lot) lot.held[g] -= n;
   }
   const remaining = (part: Part, g: number) => lots.get(part.id)?.stock[g] ?? 0;
-  return { stages, held, assigned, remaining, connectors };
+  return { stages, held, movableOutput, assigned, remaining, connectors };
 }
 
 const plans = new WeakMap<Materials, ReturnType<typeof allocate>>();
