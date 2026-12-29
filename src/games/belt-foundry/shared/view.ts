@@ -1,3 +1,4 @@
+import type { AutomationEndpoint } from './automation';
 import type { OrderKind, Priority, Side, Stance } from './commands';
 import type { ColonyView, LifeView, LivingView } from './colony';
 import type { FabGood, Good, Stock, Tier, TradeVolume } from './goods';
@@ -171,6 +172,8 @@ export interface OwnCorpView {
   fills: Record<number, FillView>;
   /** Unfinished transfers between two of your ships, or a ship and the depot. */
   transfers: Record<number, TransferView>;
+  /** Latest successful manual deliveries of this seat, oldest first. */
+  completedTransfers?: CompletedTransfer[];
 }
 
 export interface ShipBase {
@@ -485,7 +488,16 @@ export interface GhostView {
   waits: 'materials' | 'support' | 'space' | 'stop';
 }
 
+export interface CompletedTransfer {
+  id: number;
+  from: AutomationEndpoint;
+  to: AutomationEndpoint;
+  goods: Stock;
+}
+
 export interface TransferView {
+  /** Manual quantities, including between last handover and job removal. */
+  manifest?: Stock;
   automatic?: OrderId;
   /** The station that is one of its ends. */
   station?: number;

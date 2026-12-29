@@ -15,6 +15,7 @@ import {
   type RejectCode,
 } from '../shared';
 import { complete } from './adrift';
+import { rememberLoad } from './transfer-history';
 import { manualMovement } from './automation-movement';
 import { choose } from './changeover';
 import { BATCHES, KINDS, bag, goBy, indexOf, tradable, pour, total, type Bag } from './bag';
@@ -62,7 +63,12 @@ export function observeRivals(state: State, watch?: Watch) {
 export function perform(state: State, seat: number, command: Command): Answer {
   const previous = 'ship' in command && typeof command.ship === 'number' ? hullOf(state, command.ship)?.route[0] : undefined;
   const answer = apply(state, seat, command);
-  if (answer.ok) manualMovement(state, seat, command, previous);
+  if (answer.ok) {
+    manualMovement(state, seat, command, previous);
+    if (answer.made?.type === 'transfer' &&
+        (command.type === 'transfer' || command.type === 'pickup' || command.type === 'unload'))
+      rememberLoad(state.corps[seat], answer.made.transfer);
+  }
   if (!state.corps[seat]?.human) observers.get(state)?.(seat, command, answer);
   return answer;
 }

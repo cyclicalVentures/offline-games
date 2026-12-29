@@ -486,3 +486,26 @@
   }
   .bf .manifest-pane .haul-stock { font-size: var(--size-meta); }
 }
+
+.bf .haul-complete, .bf .haul-review {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  background: #112d3e;
+  border-radius: 6px;
+}
+.bf .haul-review { padding-left: 8px; }
+.bf .sheet footer :is(.haul-complete, .haul-review) { flex: 1; }
+.bf :is(.haul-complete, .haul-review) > span { flex: 1; min-width: 0; }
+.bf :is(.haul-complete, .haul-review) :is(b, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bf .haul-complete b, .bf .haul-review b { font-size: var(--size-meta); }
+.bf .console .repeat-haul { min-height: 44px; color: var(--gold); border-color: var(--gold); }
+.bf .console .haul-complete button, .bf .console .haul-review button { flex: none; }

@@ -1,0 +1,32 @@
+import { units, type AutomationEndpoint } from '../shared';
+import { toStock } from './bag';
+import type { Corp, Transfer } from './state';
+
+// An older journal must re-create the original transfers and state hashes.
+let old = false;
+export function withTransfers49<T>(play: () => T): T {
+  const previous = old;
+  old = true;
+  try {
+    return play();
+  } finally {
+    old = previous;
+  }
+}
+
+/** Called only for a successful manual transfer, never a market receipt or a shuttle leg. */
+export function rememberLoad(corp: Corp, first: number) {
+  if (old || !corp.human) return;
+  // An explicit bulk unload issues one ID per ship, in order, in this command.
+  for (const t of corp.transfers) if (t.id >= first) t.manifest = toStock(t.left);
+}
+
+export function finishLoad(corp: Corp, transfer: Transfer) {
+  const { manifest, id, station, from, to, moved } = transfer;
+  if (!manifest || !moved || moved !== units(manifest)) return;
+  const endpoint = (end: Transfer['from']): AutomationEndpoint =>
+    end === 'depot' ? { station: station! } : { ship: end };
+  const history = corp.completedTransfers ??= [];
+  history.push({ id, from: endpoint(from), to: endpoint(to), goods: manifest });
+  if (history.length > 8) history.shift();
+}

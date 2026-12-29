@@ -89,6 +89,9 @@ try {
   await p.waitForFunction(() => Object.values(window.watchBelt.view.me.transfers).some(t => t.carried.steel));
   await p.waitForFunction(() => Object.values(window.watchBelt.view.ships).some(s => s.own && s.name === 'Courier' && s.cargo.stock.steel === 17), null, { timeout: 40000 });
   assert.deepEqual(await cargo(), [['Prospector', 63], ['Courier', 17]]);
+  const repeat = p.locator('[data-do^="repeatHaul:"]:visible').first();
+  await repeat.waitFor();
+  await repeat.tap();
   await key('sendTransfer');
   await cancel.waitFor();
   await cancel.tap();

@@ -132,7 +132,7 @@ export class TransferPlan {
     } else if (key === 'transferMax') {
       const n = Math.max(1, this.maximum(v, s));
       if (this.tab === 'passengers') this.cargo.n = n;
-      else this.cargo.edit(n);
+      else this.cargo.edit(n, v, this.ship);
     }
     else if (key === 'traveller') {
       const id = Number(arg);
@@ -165,7 +165,7 @@ export class TransferPlan {
       if (!fare || !fare.total || selected.length !== this.selected.size || fare.base < (this.limit ?? 0)) return;
       return { type: 'disembark', ship, people: selected.map(({ id }) => id), least: this.limit };
     }
-    if (!valid(n, this.maximum(v, s)) || (!town && this.cargo.active(v, ship))) return;
+    if (!valid(n, this.maximum(v, s)) || (!town && !this.cargo.readyToSend(v, ship))) return;
     return town ? { type: 'deal', ship, side: receive ? 'buy' : 'sell', good, qty: n, limit: this.limit }
       : this.cargo.command(ship, v);
   }
@@ -188,6 +188,7 @@ export class TransferPlan {
     return `<div class="scroll stack journey">
       <label>Ship${pick('transferShip', 'Ship', others.map(({ id, s }) => ({ value: String(id), label: s.name, icon: icon('ship') })), String(this.ship))}</label>
       <label>With${pick('transferWith', 'Destination', options, peer)}</label>
+      ${!here && this.tab === 'goods' ? this.cargo.recent(v, this.ship) : ''}
       ${!near && !here && this.tab === 'goods' && !v.practice ? nearbyShip(v, this.ship, s) : ''}
       ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
         ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', busy || !ready(s))
@@ -328,10 +329,11 @@ export class TransferPlan {
     const { body, action } = town && this.tab === 'colony' ? { body: settlement(v, true, this.openOffer(v, s, busy), s), action: '' } :
       this.tab === 'passengers' ? this.people(v, s, town) : this.goods(v, s, town);
     const progress = this.tab === 'goods' && !town && this.cargo.active(v, this.ship);
+    const feedback = progress ? progress.html : this.tab === 'goods' && !town ? this.cargo.reviewAction(v, this.ship, this.near(s), busy) : '';
     return `<div class="transfer-floor">${this.journey(v, s, busy, progress ? progress.id : undefined)}
       <section class="manifest-pane">${menu}
         <div class="scroll stack" data-key="${this.tab}-${this.ship}-${this.station ?? 'ship'}">${body}</div>
-        ${progress ? progress.html : action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade', 'go', busy || !this.command(v, s)) : ''}
+        ${feedback || (action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade', 'go', busy || !this.command(v, s)) : '')}
       </section></div>`;
   }
 }

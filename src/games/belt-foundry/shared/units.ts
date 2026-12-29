@@ -16,9 +16,9 @@
 // Owners also see when a new hull would be moving too fast to start.
 // Owners see the material priority and build order of their planned rooms.
 // The owner sees shared automation slots, jobs and powered cores.
-export const CONTRACT = 31;
+export const CONTRACT = 32;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 49;
+export const RULES_VERSION = 50;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

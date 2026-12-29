@@ -1,6 +1,7 @@
 import type {
   ActView,
   AutomationPlan,
+  CompletedTransfer,
   Cell,
   EventView,
   GameMode,
@@ -161,6 +162,7 @@ export interface Corp {
   relief: Tick | null;
   nextTransfer: number;
   transfers: Transfer[];
+  completedTransfers?: CompletedTransfer[];
   /** Independent of the bounded market history and the lifetime of a ship. */
   purchases?: Purchase[];
   bots: Bot[];
@@ -513,6 +515,8 @@ export interface Transfer {
   to: number | 'depot';
   left: Bag;
   moved: number;
+  /** Accepted manual manifest. Only a complete physical handover earns a receipt. */
+  manifest?: CompletedTransfer['goods'];
   /** A checked unload holds storage and depot space even while it waits for a bot. */
   unload?: true;
   /** A pickup of existing depot stock holds the goods and compatible spaces aboard. */

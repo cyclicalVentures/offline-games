@@ -35,7 +35,7 @@ describe.each(['warp', 'colony'] as const)('%s transfer feedback', mode => {
     expect(h.active(view(), id)).toBeUndefined();
     h.receive = false;
     expect(h.maximum(view(), id)).toBe(63);
-    expect(h.active(view(), id)?.html).toContain('0/5 units delivered');
+    expect(h.active(view(), id)?.html).toContain('0/5 Steel delivered');
     expect(h.active(view(), id)?.html).toContain('cancelTransfer:' + transfer);
     expect(viewFor(state, 0).me.transfers).toEqual({});
     expect(perform(state, 1, { type: 'cancelTransfer', transfer }).ok).toBe(true);
