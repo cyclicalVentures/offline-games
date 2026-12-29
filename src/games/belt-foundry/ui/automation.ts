@@ -287,14 +287,14 @@ export class Automation {
       <div class="auto-reading"><b class="${j.paused ? '' : j.status === 'done' || j.status === 'stocked' ? 'mint' : jobChip(j)}">${esc(jobStatus(j))}</b><b>${p.kind !== 'industry' ? progress(j) : j.progress + (p.target === 'make' ? ' made' : ' aboard')}</b></div>
       ${p.kind === 'industry' ? meter(Math.min(p.qty, j.progress), p.qty, 'Units') : ''}
       ${parts}
-      <small>${esc(estimate.key)}</small>
-      <small>${state}${rooms.length ? ' · ' + esc(rooms.join(', ')) : ''}</small>
-      <div class="auto-rank"><span>Priority ${rank} of ${count}</span>
-        ${tool('auto:up:' + j.id, 'Raise priority', 'raise', '', busy || rank === 1)}
-        ${tool('auto:down:' + j.id, 'Lower priority', 'lower', '', busy || rank === count)}</div>
       <div class="auto-ops">${j.status === 'done' ? '' : button('auto:' + (j.paused ? 'resume:' : 'pause:') + j.id,
         j.paused ? 'Resume' : 'Pause', j.paused ? 'play' : 'pause', j.paused ? 'go' : '', busy)}
         ${button('auto:cancel:' + j.id, j.status === 'done' ? 'Remove' : 'Cancel job', 'clear', 'plain coral', busy)}</div>
+      <small>${esc(estimate.key)}</small>
+      <small>${state}${rooms.length ? ' · ' + esc(rooms.join(', ')) : ''}</small>
+      ${count > 1 ? `<div class="auto-rank"><span>Priority ${rank} of ${count}</span>
+        ${tool('auto:up:' + j.id, 'Raise priority', 'raise', '', busy || rank === 1)}
+        ${tool('auto:down:' + j.id, 'Lower priority', 'lower', '', busy || rank === count)}</div>` : ''}
       ${more(p, estimate)}
     </div>`;
   }
