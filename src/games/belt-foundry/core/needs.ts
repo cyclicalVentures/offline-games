@@ -36,6 +36,22 @@ import { waitsFor } from './construction';
 import { replaying34, replaying42 } from './state';
 import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
 
+/** Replay pre-28.57 journals with their original source preference and refill budget. */
+const batteryFirst = new WeakSet<State>();
+export function withEnergy56<T>(state: State, play: () => T): T {
+  if (batteryFirst.has(state)) return play();
+  batteryFirst.add(state);
+  try {
+    return play();
+  } finally {
+    batteryFirst.delete(state);
+  }
+}
+
+// Switching off stops generation or charging. Stored packets can still be collected.
+export const canDrawPacket = (state: State, part: Part) =>
+  part.energy >= PACKET && (batteryFirst.has(state) || (sound(part) && !part.leaving));
+
 /** One bot's worth of work that nobody does yet. */
 export interface Need {
   /** The same need has the same key from one look to the next, so that it can age. */
@@ -175,11 +191,14 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       });
   };
 
-  // Energy. Battery rooms come first, and a reactor gives only what they cannot.
-  const packets = (list: Part[]) => list.filter((p) => p.energy - (claims.packetsOut.get(p.id) ?? 0) >= PACKET);
+  // Let match compare the whole trip for every source. Stable order favours
+  // a battery only on a tie. Claims are checked again after each assignment.
+  const oldEnergy = batteryFirst.has(state);
+  const packets = (list: Part[]) => list.filter((p) =>
+    canDrawPacket(state, p) && p.energy - (claims.packetsOut.get(p.id) ?? 0) >= PACKET);
   const charged = packets(plan.batteries),
     full = packets(plan.reactors);
-  const energy = { sources: [...charged, ...full].map((p) => at(hull, p)), ...(charged.length ? { first: charged.length } : {}) };
+  const energy = { sources: [...charged, ...full].map((p) => at(hull, p)), ...(oldEnergy && charged.length ? { first: charged.length } : {}) };
   let direct = 0;
   const breathing = plan.airs.length > 0 && peopleOn(state, hull).length > 0;
   for (const part of plan.powered) {
@@ -222,9 +241,10 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   // Battery rooms get what the reactors have left once every module can have its packets, and never from each other.
   const count = (list: Part[]) =>
     list.reduce((n, p) => n + Math.floor((p.energy - (claims.packetsOut.get(p.id) ?? 0)) / PACKET), 0);
-  let spare = count(full) - Math.max(0, direct - count(charged));
+  // A distant battery no longer guarantees that a direct job will skip the reactor.
+  let spare = count(full) - (oldEnergy ? Math.max(0, direct - count(charged)) : direct);
   for (const part of plan.batteries) {
-    if (!working(part)) continue;
+    if (!working(part) || (!oldEnergy && part.leaving)) continue;
     const most = energyRoom(part);
     let level = part.energy + (claims.packetsIn.get(part.id) ?? 0);
     for (let i = 0; i < TOGETHER && level + PACKET <= most && spare > 0; i++, spare--) {

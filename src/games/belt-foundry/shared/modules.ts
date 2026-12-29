@@ -343,7 +343,7 @@ const catalogue = {
   },
   batteryRoom: {
     name: 'Battery room',
-    about: 'Keeps energy close to the modules that need it. Bots fill it from the reactors and take from it first. It makes none itself.',
+    about: 'Stores energy from reactors. Bots choose the shortest available trip to supply a module. Keep the room near busy modules.',
     group: 'power',
     w: 2,
     h: 2,
@@ -882,7 +882,7 @@ const catalogue = {
   },
   smallBattery: {
     name: 'Battery room',
-    about: 'Keeps energy close to the modules that need it. Bots fill it from the reactors and take from it first. It makes none itself.',
+    about: 'Stores energy from reactors. Bots choose the shortest available trip to supply a module. Keep the room near busy modules.',
     group: 'power',
     family: 'Batteries',
     size: 'Small',

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MODULES, PACKET, RECIPES, inspect, type ModuleDef, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { defOf, energyRoom, planOf } from '../../src/games/belt-foundry/core/hull';
+import { withEnergy56 } from '../../src/games/belt-foundry/core/needs';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Bot, Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -95,14 +96,14 @@ describe('A battery room', () => {
     scene.check();
   });
 
-  it('comes before a reactor, also when the reactor is nearer', () => {
+  it('still comes before a nearer reactor during 28.56 journal playback', () => {
     // The battery room lies behind the radars, the reactor in between.
     const modules = [...ship(at('batteryRoom', -3, 1)), ...row(-3, 3)].filter((m) => m.type !== 'airlock');
     const { scene, hull, reactor, battery } = build([...modules, at('airlock', 16, 0)]);
     charge(scene, battery, FULL);
     charge(scene, reactor, 1500);
     for (const part of radars(hull)) scene.drain(part);
-    const all = trips(scene.state, hull, 400);
+    const all = withEnergy56(scene.state, () => trips(scene.state, hull, 400));
     const direct = all.filter((t) => t.to !== battery.id);
     expect(direct.length).toBeGreaterThanOrEqual(6);
     expect(new Set(direct.map((t) => t.from))).toEqual(new Set([battery.id]));

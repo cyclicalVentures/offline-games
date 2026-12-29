@@ -23,7 +23,7 @@ import { storedBy } from './market';
 import { ACROSS, TOUCH, between, cellUnder, find, ghostAt, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs, hasSpace, underLimit } from './industry';
 import { connected, Materials, sharedTrip, stillFree, transferPath } from './materials';
-import { freeSpaceAt, needsOf, type Need } from './needs';
+import { canDrawPacket, freeSpaceAt, needsOf, type Need } from './needs';
 import { releaseSale, sellDelivered } from './delivery';
 import { delivered, returnParcels, takeParcels, useDepotParcels } from './parcels';
 import { runPurchases } from './purchases';
@@ -291,7 +291,7 @@ function requested(state: State, job: Job) {
 function sourceHas(state: State, corp: Corp, job: Job): boolean {
   const from = find(state, job.from!);
   if (!from) return false;
-  if (job.task === 'energy') return 'part' in from && !!from.part && from.part.energy >= PACKET;
+  if (job.task === 'energy') return 'part' in from && !!from.part && canDrawPacket(state, from.part);
   if ('station' in from) {
     const colony = colonyAt(state, from.station);
     if (colony) {
