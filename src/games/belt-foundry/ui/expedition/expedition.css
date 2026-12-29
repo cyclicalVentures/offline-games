@@ -462,3 +462,27 @@
   display: block;
   margin-bottom: 4px;
 }
+
+.bf .console .nearby-ship { color: var(--mint); min-width: 0; }
+.bf .nearby-ship span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bf .console .haul-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  min-height: 44px;
+  gap: 4px;
+  background: #102c3c;
+  border-radius: 6px;
+  padding-left: 8px;
+}
+.bf .sheet footer .haul-progress { flex: 1; }
+.bf .haul-progress small { display: block; color: var(--sub); }
+.bf .haul-progress button { flex: none; }
+@media (max-height: 355px) {
+  .bf .manifest-pane > .scroll:has(.haul-stock) {
+    gap: 4px;
+    padding-block: 0;
+  }
+  .bf .manifest-pane .haul-stock { font-size: var(--size-meta); }
+}

@@ -257,7 +257,7 @@ export class Bridge {
     else if (fresh && this.view.colony && !this.view.result) this.panel = 'race';
     el.innerHTML = `<main class="console${this.view.colony ? ' expedition' : ''}${this.colonyLesson ? ' training shuttle' : ''}">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
-      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="auto-launch"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
+      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="auto-launch"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div><div class="depot-index" hidden></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
       <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div>
       </main>`;
@@ -639,7 +639,13 @@ export class Bridge {
         const item = Object.entries(this.ship.modules).find(([, m]) => m.type === this.mission?.focus);
         if (item) state.focus = { kind: 'ship', id: this.id, module: Number(item[0]) };
       }
-      this.scene.draw(state, now);
+      const allowDepotList = !this.panel && !this.pointing && !this.positioning && !this.mission && !this.colonyLesson;
+      this.scene.draw(state, now, allowDepotList);
+      const index = this.query('.depot-index');
+      const show = this.scene.groupedDepots;
+      if (show && !index.firstChild)
+        paint(index, button('depots', exchanges(this.view.map) + ' depots', 'depot'));
+      if (index.hidden === show) index.hidden = !show;
     }
   }
   /** Something was chosen from an open list. */
@@ -714,6 +720,9 @@ export class Bridge {
       this.toast('Waiting for the host to confirm.');
       return;
     }
+    const cargo = this.floor === 'transfer' ? this.transfer?.cargo : this.panel === 'transfer' ? this.haul : undefined;
+    const confirmHaul = command.type === 'transfer' || command.type === 'pickup' || command.type === 'unload'
+      ? cargo?.receipt(this.id) : undefined;
     this.sending = true;
     this.render();
     try {
@@ -726,6 +735,12 @@ export class Bridge {
       }
       if (receipt.ok) {
         accepted?.(receipt.made);
+        if (receipt.made?.type === 'transfer' && confirmHaul) {
+          confirmHaul(receipt.made.transfer, receipt.tick);
+          // The host's transfer row owns progress and cancellation on this screen.
+          if ((this.panel === 'transfer' && this.haul === cargo) ||
+              (this.floor === 'transfer' && this.transfer?.cargo === cargo)) return;
+        }
         if (refused) {
           if (this.tradeNotice?.command === command) this.alerts.confirmed(command, receipt);
           return;
@@ -1577,6 +1592,9 @@ export class Bridge {
     else if (key === 'bulk' && s && !e && +arg < exchanges(v.map)) {
       this.bulk = new Unload(+arg);
       this.enter('bulk');
+    } else if (key === 'nearby' && s && v.ships[+arg]?.own && s.near.ships.includes(+arg)) {
+      if (this.floor === 'transfer') this.picked('transferWith', 'ship:' + arg);
+      else if (this.panel === 'transfer') this.picked('peer', arg);
     } else if (key === 'cancelTransfer') send({ type: 'cancelTransfer', transfer: +arg });
     else if (key === 'resource' && isGood(arg)) this.inspect(arg);
     else if (key === 'rates' && s && !e) this.enter('rates');
@@ -1736,6 +1754,9 @@ export class Bridge {
           this.pick({ kind: 'site', id: +arg });
           if (this.site) this.show(s, this.site);
           break;
+        case 'depots':
+          this.panel = 'depots';
+          break;
         case 'depot':
           this.pick({ kind: 'depot', station: +arg });
           this.show(s, v.map.stations[this.station]);
@@ -1846,7 +1867,7 @@ export class Bridge {
           this.haul.edit(this.haul.maximum(v, ship));
           break;
         case 'sendTransfer':
-          send(this.haul.command(ship, v), () => { this.haul.pinned = false; });
+          if (!this.haul.active(v, ship)) send(this.haul.command(ship, v), () => { this.haul.pinned = false; });
           break;
         case 'person':
           this.person = +arg;
@@ -2214,6 +2235,14 @@ export class Bridge {
       }
       case 'transfer':
         return { title: 'Transfer', wide: true, body: this.haul.html(v, id, s), foot: this.haul.foot(v, id, s) };
+      case 'depots':
+        return {
+          title: 'Depots',
+          body: stops(v, id).map(stop =>
+            `<button class="row" data-do="depot:${stop.station}"><span class="line">${icon('depot')}${stop.name}</span><small>${stop.far}</small></button>`
+          ).join(''),
+          foot: `<small>Distance from ${esc(s.name)} · Tap to view</small>`,
+        };
       case 'route':
         return {
           title: 'Flight orders',
@@ -2377,7 +2406,7 @@ export class Bridge {
       ${button('cargo', 'Cargo', 'cargo')}
       ${button('transfer', 'Transfer', 'trade')}
       <button data-do="collect" aria-pressed="${s.collect}" aria-label="Auto collect"><span>Auto collect</span><b>${s.collect ? 'On' : 'Off'}</b></button>
-      ${tool('route', 'Waypoints and combat', weapon(s) ? 'shield' : 'route')}
+      ${tool('route', 'Flight orders', 'route')}
     `;
   }
   private showWatch() {

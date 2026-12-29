@@ -1218,3 +1218,10 @@
 html[data-mending] .bf .console .holding {
   visibility: hidden;
 }
+
+.bf .console .depot-index {
+  position: absolute;
+  top: calc(var(--upper) + 100px + var(--lesson));
+  left: calc(var(--leftPad) + 50px);
+}
+.bf .console .depot-index button { background: #102433ed; color: var(--gold); }

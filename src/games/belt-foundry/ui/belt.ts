@@ -238,6 +238,8 @@ export class Belt {
   private passengerHits: { p: Point; ship: number; person: number }[] = [];
   private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
   private labels: { x: number; y: number; w: number }[] = [];
+  /** At belt scale show one named list instead of a single surviving depot label. */
+  groupedDepots = false;
   readonly resolution = new CanvasResolution();
   private deck = new DeckLayer();
   private bays = new BayChanges();
@@ -547,7 +549,7 @@ export class Belt {
     }
     tracking.step(middle, now);
   }
-  draw(state: SceneState, now: number) {
+  draw(state: SceneState, now: number, allowDepotList = false) {
     const { cam, session } = this;
     const c = surface(this.el, cam, this.resolution.limit);
     const v = session.view!;
@@ -563,11 +565,13 @@ export class Belt {
     this.look(state, watched && subjectOf(watched, pose(state.watch!)).middle, now);
     ground(c, cam, v);
     // The names of the stations have their places first. The words at the quasar can go to another side of it.
+    this.groupedDepots = allowDepotList && !!pilot && !v.practice && !v.result && v.map.stations.some((a, i, map) =>
+      !a.colony && map.some((b, j) => i < j && !b.colony && distance(a, b) * cam.scale < 76));
     const stations = v.map.stations.flatMap((station, i) => {
       const depot = cam.project(station),
         r = Math.max(7, station.radius * cam.scale),
         name = stationName(v, i);
-      return onScreen(cam, depot, r) ? [{ i, depot, r, name, p: this.label(depot, r, name) }] : [];
+      return onScreen(cam, depot, r) ? [{ i, depot, r, name, p: this.groupedDepots && !station.colony ? undefined : this.label(depot, r, name) }] : [];
     });
     const [overRocks, overAll] = this.quasar(c, v, tick);
     const depots: (() => void)[] = [];
