@@ -383,6 +383,11 @@ export class Bridge {
     window.addEventListener(
       'keydown',
       (e) => {
+        const pad = this.query<HTMLDialogElement>('.number-pad[open]');
+        if (pad) {
+          if (e.key === 'Escape') pad.close();
+          return;
+        }
         if (!e.altKey && !e.ctrlKey && !e.metaKey && e.target instanceof HTMLInputElement && e.target.readOnly && e.target.dataset.do &&
           (e.key === ' ' || e.key === 'Enter' || /^[0-9]$/.test(e.key))) {
           e.preventDefault();
@@ -1499,6 +1504,7 @@ export class Bridge {
     }
     if (key === 'dangerMap') {
       if (!this.saveGrid()) return;
+      this.query<HTMLDialogElement>('.number-pad[open]')?.close();
       if (e && this.ship && (e.plan.touched || e.kind !== 'refit' || e.plan.design)) this.draftBack = { id: e.id, kind: e.kind };
       this.el.querySelector('.console > .ask')?.dispatchEvent(new Event('leave'));
       this.picker.close();
