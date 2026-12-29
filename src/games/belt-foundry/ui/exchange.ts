@@ -1,5 +1,6 @@
 import { chart, spark } from './chart';
 import { button, clock, esc, fmt, tool } from './icons';
+import { marketRoute } from './expedition/route-value';
 import { onTheWay } from './freight';
 import { stepper, tabs } from './widgets';
 import { pick } from './picker';
@@ -359,7 +360,7 @@ export class Exchange {
       <small>Reserved · ${item.reserved[station]} at depot · ${held} aboard${idle ? ' · ' + idle + ' without bots' : ''}</small>
     </div>${choose}`;
   }
-  ticket(item: Instrument, cash: number, space: number, stops: readonly Stop[] = []) {
+  ticket(item: Instrument, cash: number, space: number, stops: readonly Stop[] = [], v?: View) {
     const label = this.buy ? 'Buy' : 'Sell';
     const field = (name: string, title: string, value: number) =>
       `<div class="row">${'<span>' + title + '</span>'}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</div>`;
@@ -404,6 +405,8 @@ export class Exchange {
         this.buy || this.review ? `<div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : ready + ' to sell'}</span><span>${fmt(space)} / ${fmt(item.capacity)} free</span></div>` : '<span>' + ready + ' to sell</span>'}
       ${this.stop && !problem ? '' : `<strong>${reserve}</strong>`}
       ${problem ? '<div role="alert">' + problem + '</div>' : this.stop && this.review ? '' : '<span>' + summary + '</span>'}
+      ${!problem && v && this.buy && this.kind === 'market'
+        ? marketRoute(v, this.destination, station, item.id, this.qty, cents(this.budget)) : ''}
       ${!this.buy && item.orderLimit ? '<small>Order limit reached.</small>' : ''}
       <small>${this.resting && stopsAtOwn && p.size < this.qty ? (this.buy ? 'Your ask stops the purchase.' : 'Your bid stops the sale.') + ' Unfilled units cancel.' : this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small class="delivery">${this.delivery(p, where, place, stops.length > 1, item)}</small>
     </div></div>`;
@@ -441,7 +444,7 @@ export class Exchange {
       ${button(this.review ? 'submit' : 'review', this.review ? 'Confirm ' + label.toLowerCase() : 'Review ' + label.toLowerCase(), 'check', 'hot', !!problem || pending)}</div>`;
   }
   /** `stops` are the places where goods can be fetched. */
-  html(items: Instrument[], cash: number, space: number, account: string, pending = false, stops: readonly Stop[] = []) {
+  html(items: Instrument[], cash: number, space: number, account: string, pending = false, stops: readonly Stop[] = [], v?: View) {
     const item = this.item(items);
     const quote = (p?: number) => (p === undefined ? '—' : fmt(p));
     const last = item.tape.at(-1);
@@ -464,7 +467,7 @@ export class Exchange {
     <div class="line">${ticket ? '' : '<span class="list-back">' + tool('list', 'All resources', 'back') + '</span>'}${good(item)}<h3>${esc(item.label)}</h3></div>
     ${ticket && !this.review ? this.ticketOptions() : `<span class="last-trade"><small>Last ${last ? fmt(last[1]) + ' · ' + clock(last[0]) : '—'}</small><b>${volumeText(item.traded, item.tick)}</b></span>`}</div>
     ${ticket ? '' : tabs('market', { book: 'Depth', chart: 'Trades', orders: 'My orders' }, this.tab)}
-    <div class="scroll stack" data-key="${this.tab + this.review}">${this.tab === 'ticket' ? this.ticket(item, cash, space, stops) : this.tab === 'chart' ? this.history(item) : this.tab === 'orders' ? account : this.depth(item)}</div>
+    <div class="scroll stack" data-key="${this.tab + this.review}">${this.tab === 'ticket' ? this.ticket(item, cash, space, stops, v) : this.tab === 'chart' ? this.history(item) : this.tab === 'orders' ? account : this.depth(item)}</div>
     ${this.tab === 'ticket' ? this.ticketActions(item, cash, space, pending, stops) : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}<button class="sell-quote" data-do="side:sell">Sell · ${quote(first && first[0] / CREDIT)}${hint ? '<small>' + hint + '</small>' : ''}</button></div>`}</section></section>`;
   }
 }

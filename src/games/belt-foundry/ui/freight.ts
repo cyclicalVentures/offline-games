@@ -72,8 +72,10 @@ export function onTheWay(v: View, to?: number, trip?: Trip) {
       return `<div class="row load">${badge(good)}<span>${qty} ${GOOD_INFO[good].name.toLowerCase()} <small>${there ? 'Ready at' : 'to'} ${stationName(v, to)}</small></span>${there ? icon('check') : '<b>' + countdown(due, v.tick) + '</b>'}</div>`;
     })
     .join('');
-  if (!trip && to === undefined)
-    return `<details data-key="order-freight"><summary>On the way · ${loads.reduce((n, l) => n + l.qty, 0)} units</summary>${list}</details>`;
+  if (!trip && to === undefined) {
+    const inbound = loads.reduce((n, l) => n + ((l.ready ?? l.due <= v.tick) ? 0 : l.qty), 0);
+    return `<details data-key="order-freight"><summary>Freight · ${inbound ? inbound + ' in transit' : 'Arrived'}</summary>${list}</details>`;
+  }
   return `<h3>${trip ? 'Yours on board' : 'On the way'}</h3>${list}`;
 }
 
