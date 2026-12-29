@@ -22,10 +22,18 @@ export interface Town {
   sites: Site[];
   /** Work done on the unit in hand, by place in `EXPORTS`. Null while there is none. Its inputs are used up already. */
   work: (number | null)[];
-  /** Units made so far, until the last whole minute, and in that minute, by place in `EXPORTS`. */
+  /** Units made so far, until the last whole minute, and in that minute, by place in `EXPORTS`, with electronics last. */
   made: number[];
   before: number[];
   lately: number[];
+  /** Only new Colony games have an electronics line. Progress is in worker ticks.
+   * Carriers remember the landed cost of their single paid unit, including in transit. */
+  electronics?: {
+    job: { good: number; done: number; cost: number } | null;
+    costs: Record<number, number>;
+    carriers: { owner: number; paid: number }[];
+    sent: number;
+  };
   plan: Plan | null;
   learned: Learned;
   minutes: Minute[];

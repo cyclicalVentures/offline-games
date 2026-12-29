@@ -92,8 +92,16 @@ export function trade(here: Here, offer: Offer): { n: number; cash: number } {
   const { n, cash } = dealNow(here, offer);
   const [from, to] = side === 'sell' ? [town.account, seat] : [seat, town.account];
   if (!n || !pay(here, from, to, cash)) return { n: 0, cash: 0 };
-  if (side === 'sell') takeIn(here, good, n);
-  else giveOut(here, good, n);
+  if (side === 'sell') {
+    // Carry a weighted acquisition cost for the electronics line. A posted
+    // order or a wash on a different market cannot change the cost of stock.
+    const costs = town.electronics?.costs;
+    if (costs && costs[good] !== undefined) {
+      const old = stockOf(here, good);
+      costs[good] = Math.round((old * costs[good] + cash) / (old + n));
+    }
+    takeIn(here, good, n);
+  } else giveOut(here, good, n);
   const mine = town.dealings[seat];
   if (mine) {
     mine[side === 'sell' ? 'sold' : 'bought'][good] += n;

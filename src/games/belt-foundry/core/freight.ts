@@ -11,8 +11,15 @@ import { countLanding, countLoading } from './tally';
  */
 export function send(state: State, owner: number, good: number, qty: number, from: number, to: number, price: number, purchase?: Purchase) {
   state.ledger.stations[from].taken[good] += qty;
+  loadFreight(state, owner, good, qty, from, to, price, FREIGHT.trip, purchase);
+}
+
+/** At the Colony the trade already checked goods out of the station. The
+ * paid consignment uses the same hold, landing, visibility and reservation
+ * as inter-exchange freight. Only the length of the crossing differs. */
+export function loadFreight(state: State, owner: number, good: number, qty: number, from: number, to: number, price: number, duration: number, purchase?: Purchase) {
   while (qty > 0) {
-    const trip = nextTrip(state, from, to);
+    const trip = nextTrip(state, from, to, duration);
     const n = Math.min(qty, FREIGHT.hold - loaded(trip));
     countLoading(state, trip, owner, good, n, price);
     const load = trip.loads.find((l) => l.owner === owner && l.good === good);
@@ -24,12 +31,12 @@ export function send(state: State, owner: number, good: number, qty: number, fro
 }
 const loaded = (trip: Trip) => trip.loads.reduce((sum, { n }) => sum + n, 0);
 /** Each directed route loads one freighter at a time. */
-function nextTrip({ freight, tick }: State, from: number, to: number): Trip {
+function nextTrip({ freight, tick }: State, from: number, to: number, duration: number): Trip {
   const same = freight.trips.filter((t) => t.from === from && t.to === to);
   const waiting = same.find((t) => t.left > tick && loaded(t) < FREIGHT.hold);
   if (waiting) return waiting;
   const left = Math.max(tick, same.at(-1)?.left ?? 0) + FREIGHT.load;
-  const trip = { id: freight.next++, from, to, left, due: left + FREIGHT.trip, loads: [] };
+  const trip = { id: freight.next++, from, to, left, due: left + duration, loads: [] };
   freight.trips.push(trip);
   return trip;
 }

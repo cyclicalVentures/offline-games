@@ -3,10 +3,13 @@ import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, TICK_RATE, baseSeconds,
 /** Whole units by position in `GOODS`. The simulation's own form of a `Stock`. */
 export type Bag = number[];
 export const KINDS = GOODS.length;
-/** Goods that a match of this kind knows. They are the first ones of `GOODS`, so this is how far to count. */
+/** Number of tradable goods. Warp skips the four Colony goods before NIU. */
 export const kindsIn = ({ mode }: { mode: GameMode }) => goodsIn(mode).length;
 export const indexOf = Object.fromEntries(GOODS.map((good, i) => [good, i])) as Record<Good, number>;
 export const STEEL = indexOf.steel;
+export const tradable = (state: StateMode, g: number) => goodsIn(state.mode).includes(GOODS[g]);
+type StateMode = { mode: GameMode };
+export const bookAt = ({ mode }: StateMode, i: number) => indexOf[goodsIn(mode)[i]];
 
 export const bag = (stock: Stock = {}): Bag => GOODS.map((good) => stock[good] ?? 0);
 const bagsOf = (key: 'bins' | 'shelf') =>
@@ -51,6 +54,7 @@ const batches = perRecipes((): readonly (Batch | null)[] => GOODS.map((good, i) 
   );
 }));
 const references = perRecipes(() => GOODS.map((good) => GOOD_INFO[good].reference));
+const colonyBatches = perRecipes(() => batches().map((b, i) => i === indexOf.niu ? null : b));
 export let BATCHES = batches();
 /** Length at full power and crew. A half tick is carried across identical batches. */
 export const batchTicks = (batch: Batch, tier: Tier) => batch.ticks / fabSpeed(tier);
@@ -58,8 +62,8 @@ export const cycleTicks = (duration: number, half?: true) => half ? Math.floor(d
 /** What each good is worth, in cents, before anyone has traded it. */
 export let REFERENCE = references();
 /** From here on everything goes by the recipes of this match, see `playBy`. Whatever moves one on or looks at one begins with it. */
-export function goBy({ project }: { project: Pick<ProjectSpec, 'recipes' | 'prices'> }) {
+export function goBy({ project, mode }: { mode?: GameMode; project: Pick<ProjectSpec, 'recipes' | 'prices'> }) {
   playBy(project);
-  BATCHES = batches();
+  BATCHES = mode === 'colony' ? colonyBatches() : batches();
   REFERENCE = references();
 }

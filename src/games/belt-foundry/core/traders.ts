@@ -1,5 +1,5 @@
 import { GOODS, clamp, exponential, type Good, type Stock } from '../shared';
-import { BATCHES, REFERENCE as reference, bag, indexOf, kindsIn, pour, total, type Bag } from './bag';
+import { BATCHES, REFERENCE as reference, bag, bookAt, indexOf, kindsIn, pour, total, type Bag } from './bag';
 import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, placeOrder } from './market';
 import { believe, type Heard } from './hearsay';
 import { notify } from './notices';
@@ -84,13 +84,16 @@ export function traderAccounts(stations = 1, more: Stock = {}, outside = 0, stee
 
 export function runTraders(state: State) {
   runContracts(state);
-  const kinds = kindsIn(state);
+  // The appended NIU book has no seeded dealer inventory. Only paid,
+  // landed shipments are quoted there. Keep the other books on the
+  // original rotation, including during a saved journal replay.
+  const kinds = kindsIn(state) - 1;
   state.accounts.forEach((account, owner) => {
     // Everyone looks at a few books each second, never at all of them at once.
     if (account.kind === 'maker' && state.tick % 2 === owner % 2)
-      offer(state, owner, account, Math.floor(state.tick / 2) % kinds);
+      offer(state, owner, account, bookAt(state, Math.floor(state.tick / 2) % kinds));
     if (account.kind === 'quant' && state.tick % 7 === owner % 7)
-      speculate(state, owner, account, Math.floor(state.tick / 7) % kinds);
+      speculate(state, owner, account, bookAt(state, Math.floor(state.tick / 7) % kinds));
   });
 }
 

@@ -14,7 +14,7 @@ export const CULTURES = indexOf.cultures;
 export const LATTICE = indexOf.lattice;
 
 export type Bill = readonly (readonly [good: number, n: number])[];
-const bill = (stock: Stock): Bill => (Object.entries(stock) as [Good, number][]).map(([good, n]) => [indexOf[good], n]);
+export const bill = (stock: Stock): Bill => (Object.entries(stock) as [Good, number][]).map(([good, n]) => [indexOf[good], n]);
 
 /** Units in a minute for one person. */
 export const NEEDS = { food: SETTLER.food, water: SETTLER.water };

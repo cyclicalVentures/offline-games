@@ -87,7 +87,7 @@ export function program(facts: Facts): Program {
   // None of this sells ore, so what goes into something costs the same all the way. Only what it makes sells for less and less.
   const ores = new Map<Good, number>();
   const oreCosts = (g: Good) => ores.get(g) ?? (ores.set(g, Math.max(price(g, 10), GOOD_INFO[g].reference * 0.3)), ores.get(g)!);
-  const can = MADE.filter((good) => all[good].tier <= top).map((good) => {
+  const can = MADE.filter((good) => good !== 'niu' && all[good].tier <= top).map((good) => {
     const { raw, batches } = all[good];
     // The budget above is in machine-seconds, so convert parallel time back to that unit.
     const seconds = tieredFabs() ? productionSeconds(batches, facts.ship.fabs) * facts.ship.fabs.length / BATCHES : all[good].seconds;

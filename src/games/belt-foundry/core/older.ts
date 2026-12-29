@@ -53,7 +53,11 @@ function addGoods(state: State) {
     for (const there of [...tally.depots, ...(tally.way ?? [])]) lots(there);
   };
 
-  state.books.push(...newBooks().slice(state.books.length));
+  state.books.push(...newBooks(!!state.colony).slice(state.books.length));
+  for (const d of state.colony?.town.dealings ?? []) {
+    add(d.bought);
+    add(d.sold);
+  }
   for (const { parts, ghosts } of state.hulls) rooms(parts, ghosts);
   for (const { hull, corp } of state.firms ?? []) {
     rooms(hull.parts, hull.ghosts);
@@ -70,6 +74,9 @@ function addGoods(state: State) {
     if (deals) [deals.goods, deals.bought, deals.sold].forEach((list) => add(list));
     // What traders know about each good: a price to begin with, and that they have not dealt in it.
     for (const [what, list] of Object.entries((memory ?? {}) as Record<string, unknown>))
-      if (Array.isArray(list)) add(list, what === 'anchor' || what === 'fair' ? REFERENCE : undefined);
+      if (Array.isArray(list)) {
+        if (what === 'heard') while (list.length < KINDS) list.push([0, 0]);
+        else add(list, what === 'anchor' || what === 'fair' ? REFERENCE : undefined);
+      }
   }
 }

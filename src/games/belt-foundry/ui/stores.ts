@@ -18,6 +18,7 @@ const BRIEF: Partial<Record<Good, string>> = {
   nav: 'Nav array',
   cultures: 'Cultures',
   lattice: 'Lattice',
+  niu: 'NIU',
 };
 export const brief = (g: Good) => BRIEF[g] ?? GOOD_INFO[g].name;
 

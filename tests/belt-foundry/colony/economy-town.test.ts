@@ -248,8 +248,10 @@ describe('the colony', () => {
     const [[price]] = tiersNow(hereOf(state), g.steel, 'buy');
     expect(sell(state, 0, 'steel', 5, price + 1).n).toBe(0);
     expect(sell(state, 0, 'steel', 5, price).n).toBe(5);
+    const openingCash = state.accounts[0].cash - 5 * price;
+    expect(openingCash).toBe(1000_00);
     state.accounts[0].cash = 100_000_00;
-    state.ledger.cashStart += 100_000_00 - 600_00 - 5 * price;
+    state.ledger.cashStart += 100_000_00 - openingCash - 5 * price;
     const has = stockOf(hereOf(state), LATTICE);
     expect(buy(state, 0, 'lattice', 5).n).toBe(Math.min(5, has));
     const { cash } = state.accounts[1];

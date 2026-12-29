@@ -1,5 +1,5 @@
-import { GOODS, type Command, type FabGood, type ProductionView, type RejectCode } from '../shared';
-import { BATCHES, KINDS, bag, indexOf, kindsIn, pour, toStock, total, type Bag } from './bag';
+import { GOODS, canFabricate, type Command, type FabGood, type ProductionView, type RejectCode } from '../shared';
+import { BATCHES, KINDS, bag, indexOf, pour, toStock, total, type Bag } from './bag';
 import { buildAllocations } from './build-order';
 import { chooseJobs, dispatchJob } from './automation';
 import { replaying47, replaying48 } from './worksite';
@@ -36,7 +36,7 @@ export function productionCommand(state: State, corp: Corp, hull: Hull, c: Instr
   }
   if (c.type === 'produce') {
     const good = indexOf[c.good];
-    if (good >= kindsIn(state)) return 'notInMode';
+    if (!canFabricate(state.mode, c.good)) return 'notInMode';
     const batch = BATCHES[good];
     if (!batch || !planOf(hull).fabs.some(p => !p.leaving && tier(p) >= batch.tier)) return 'wrongFab';
     const book = hull.production ??= { next: 1, orders: [] };

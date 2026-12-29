@@ -1,5 +1,5 @@
 import { exchanges, type Command, type RejectCode } from '../shared';
-import { bag, indexOf, kindsIn, total } from './bag';
+import { bag, indexOf, tradable, total } from './bag';
 import { atStation, freeAtDepot, reservedFor, type Reserved } from './building';
 import { claimsFor, freeIn, queued, reserveRoom, stationBy, unloadStores, type Claims } from './claims';
 import { hullOf } from './hull';
@@ -23,7 +23,7 @@ export function pickup(state: State, corp: Corp, c: Extract<Command, { type: 'pi
   const hull = hullOf(state, ship);
   const good = indexOf[c.good];
   if (station >= exchanges(state.world)) return { ok: false, code: 'noTarget' };
-  if (good >= kindsIn(state)) return { ok: false, code: 'notInMode' };
+  if (!tradable(state, good)) return { ok: false, code: 'notInMode' };
   if (!hull || hull.owner !== corp.seat) return { ok: false, code: 'noShip' };
   if (!corp.bots.some((b) => b.home === ship)) return { ok: false, code: 'noBots' };
   if (stationBy(state, hull) !== station) return { ok: false, code: 'outOfRange' };
@@ -59,7 +59,7 @@ export function unload(state: State, corp: Corp, c: Extract<Command, { type: 'un
     if (stationBy(state, hull) !== station) return no('outOfRange');
     if (!corp.bots.some((b) => b.home === ship)) return no('noBots');
     const left = bag(goods);
-    if (left.slice(kindsIn(state)).some(Boolean)) return no('notInMode');
+    if (left.some((n, g) => n && !tradable(state, g))) return no('notInMode');
     const free = availableCargo(corp, hull, claims, saved);
     if (left.some((n, g) => n > free[g])) return no('noCargo');
     space -= total(left);

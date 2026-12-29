@@ -93,7 +93,7 @@ it('gives a match from before a good existed a place for it, with nothing in it,
   const { was, authority, store } = await open('0.15.3');
   const { state } = authority;
   const kinds = was.books.length;
-  expect(GOODS.slice(kinds)).toEqual(['powerAssembly', 'water', 'food', 'cultures', 'lattice']);
+  expect(GOODS.slice(kinds)).toEqual(['powerAssembly', 'water', 'food', 'cultures', 'lattice', 'niu']);
   const copy = JSON.parse(JSON.stringify(state).replaceAll('"oldFab3"', '"fab3"')) as State;
   const cut = shorten(copy, kinds);
   // It has stations now in place of the depot, see older-save.test.ts.
