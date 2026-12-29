@@ -23,6 +23,19 @@ import type { ColonyState } from './state';
  * any pirates have no such seat and go on without them.
  */
 
+// A saved journal is synchronous. Its last ticks must use the original
+// target choices even if the next live tick will use the new pursuit policy.
+let oldPursuit = false;
+export function withPirates51<T>(play: () => T): T {
+  const previous = oldPursuit;
+  oldPursuit = true;
+  try {
+    return play();
+  } finally {
+    oldPursuit = previous;
+  }
+}
+
 /** Ticks between two looks at the view, as for every rival. */
 const LOOK = 20;
 /** Steel for the guns. */
