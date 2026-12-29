@@ -180,7 +180,12 @@ try {
     await key('leaveMarket');
     await key('close');
     await camera(p, 'command');
-    await key('automation:mine');
+    assert.equal(await sheet.locator('[data-do^="automation"]').count(), 0);
+    await snap('command', 'close');
+    await key('close');
+    await key('automation');
+    await key('auto:add');
+    await key('autoType:mine');
     assert.match(await action(p, 'pick:autoMineTo').innerText(), /Wait for pickup/);
     await snap('pickup', 'auto:submit');
     await key('pick:autoMineTo');
@@ -238,9 +243,7 @@ try {
     await action(p, 'auto:job:2').waitFor({ state: 'hidden' });
     assert.deepEqual((await jobs(p, ship)).map(j => j.id), [1, 3]);
     await key('leaveMarket');
-    // Returning from the manager restores the originating Command sheet.
-    assert.match(await sheet.innerText(), /Command module/);
-    await key('close');
+    await sheet.waitFor({ state: 'hidden' });
     await key('center');
     await snap('working');
     area = await portrait();

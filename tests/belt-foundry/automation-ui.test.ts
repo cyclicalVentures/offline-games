@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
+import { hurt } from '../../src/games/belt-foundry/core/damage';
+import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -61,6 +63,45 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     expect(manager.act(v, off, 'auto', 'submit', '')).toMatchObject({ type: 'automate', ship: first });
     expect(recipesIn(mode).some(r => r.good === 'niu')).toBe(mode === 'warp');
     expect(new Automation(v, first).act(v, ship, 'auto', 'submit', '')).toBeUndefined();
+  });
+
+  it('puts real Command damage and repair first without advertising automation', () => {
+    const { view, state, own, ship: equipped } = factory(mode);
+    const h = state.hulls.find(h => h.owner === 0)!;
+    const cmd = h.parts.find(m => m.type === 'command')!;
+    const inspect = () => {
+      const v = view();
+      return roomInfo(v, h.id, cmd.id, (v.ships[h.id] as OwnShipView).modules[cmd.id]);
+    };
+    expect(inspect()).not.toMatch(/automation|auto repair/i);
+    const room = +Object.keys(own().modules).find(k => own().modules[+k].type === 'command')!;
+    expect(roomInfo(view(), equipped, room, own().modules[room])).not.toMatch(/automation/i);
+    hurt(state, h, cmd, cmd.hp - 20, partCentre(h, cmd));
+    const damaged = inspect();
+    expect(damaged).toContain('9% intact');
+    expect(damaged).toContain('Auto repair');
+    expect(damaged).not.toMatch(/automation|Core required/i);
+    expect(damaged.indexOf('Auto repair')).toBeLessThan(damaged.indexOf('A bot flies'));
+  });
+
+  it('links only assigned helm and drill jobs and keeps free fabrication available', () => {
+    const { view, ship, own, fab } = factory(mode);
+    const v = view(), s = v.ships[ship] as OwnShipView;
+    const drill = 100000;
+    const starter = Object.values(v.ships).find(h => h.own && Object.values(h.modules).some(m => m.type === 'drill')) as OwnShipView;
+    s.modules[drill] = Object.values(starter.modules).find(m => m.type === 'drill')!;
+    const command = +Object.keys(s.modules).find(k => s.modules[+k].type === 'command')!;
+    const inspect = (id: number) => roomInfo(v, ship, id, s.modules[id]);
+    expect(inspect(drill)).not.toContain('data-do="automation');
+    s.automation!.jobs.push({ id: 45, plan: { kind: 'mine', ore: 'iron', region: 0, to: null },
+      paused: false, active: true, status: 'mining', progress: 5, modules: [drill] });
+    for (const key of [command, drill]) expect(inspect(key)).toContain('data-do="automation:45"');
+    s.automation!.jobs[0].active = false;
+    for (const key of [command, drill]) expect(inspect(key)).not.toContain('data-do="automation');
+    delete s.automation;
+    expect(inspect(fab)).toContain('Use for ship orders');
+    expect(inspect(fab)).toContain('pick:recipe');
+    expect(own().modules[fab].fab).toBeDefined();
   });
 
   it('offers only other owned ships and exchange accounts, keeps zero reserves and selects known labels', () => {
