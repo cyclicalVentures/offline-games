@@ -15,6 +15,7 @@ import {
   type RejectCode,
 } from '../shared';
 import { complete } from './adrift';
+import { manualMovement } from './automation-movement';
 import { choose } from './changeover';
 import { BATCHES, KINDS, bag, goBy, indexOf, tradable, pour, total, type Bag } from './bag';
 import { atStation, reservedFor } from './building';
@@ -59,9 +60,19 @@ export function observeRivals(state: State, watch?: Watch) {
 
 /** Applies one command for one seat, completely or not at all. */
 export function perform(state: State, seat: number, command: Command): Answer {
+  const previous = 'ship' in command && typeof command.ship === 'number' ? hullOf(state, command.ship)?.route[0] : undefined;
   const answer = apply(state, seat, command);
+  if (answer.ok) manualMovement(state, seat, command, previous);
   if (!state.corps[seat]?.human) observers.get(state)?.(seat, command, answer);
   return answer;
+}
+
+/** Same authoritative checks as an issued command. A deterministic simulation
+ * action is neither a manual override nor another entry in the input journal. */
+export function movementOrder(state: State, seat: number, command: Extract<Command, {
+  type: 'move' | 'mine' | 'visitDepot' | 'transfer' | 'pickup' | 'unload'
+}>): Answer {
+  return apply(state, seat, command);
 }
 
 function apply(state: State, seat: number, command: Command): Answer {
