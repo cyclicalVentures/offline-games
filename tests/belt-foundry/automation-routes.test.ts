@@ -65,6 +65,15 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' powered routes
     expect(cargoOf(h)[g.iron]).toBe(0);
     expect(s.accounts[0].cash).toBe(cash);
     expect(stats(s, h)).toMatchObject({ slots: 2, used: 1, jobs: [{ active: true, progress: 0 }] });
+    // On this return the loaded starter overshoots its berth. The
+    // depot being near is insufficient. Wait for the second real credit.
+    const first = s.accounts[0].stock[2][g.iron];
+    next(s, 2100, () => s.accounts[0].stock[2][g.iron] > first && !s.corps[0].transfers.length);
+    step(s);
+    expect(cargoOf(h)[g.iron]).toBe(0);
+    expect(h.route).toHaveLength(0);
+    expect(stats(s, h)).toMatchObject({ used: 0, jobs: [{ status: 'depleted', active: false }] });
+    expect(s.accounts[0].cash).toBe(cash);
     clean(s);
   }, 60000);
 
