@@ -337,3 +337,68 @@ it('replays the concurrent .23 basic queue before switching rules and deduplicat
   expect(hashOf(resumed.state)).toBe(hashOf(host.state));
   check(resumed.state);
 });
+
+it.each(['automatic', 'basic'])('protects the steel for a paid intermediate from a new %s target', kind => {
+  const { h, order, until, own, ok, run, state, fabs } = setup('warp',
+    { steel: 6, wafer: 2, copper: 4, polymer: 2 }, [...single, at('fab2', -1, 1)]);
+  order('motor', 4);
+  until(() => fabs.some(p => p.fab!.left && p.fab!.good === g('wire')));
+  if (kind === 'basic') ok({ type: 'produce', ship: h.id, kind: 'make', good: 'truss', qty: 4 });
+  else order('truss', 4);
+  run(2);
+  expect(own().production![1].machines).toEqual([]);
+  until(() => cargoOf(h)[g('motor')] === 4);
+  expect(cargoOf(h)[g('steel')]).toBe(4);
+  expect(h.production!.orders[1].made).toBe(0);
+  check(state);
+});
+
+it('uses the available complete lots in parallel for a larger shortage without crediting unmade goods', () => {
+  const { state, h, view, order, run, until, fabs } = setup('warp', { copper: 8 });
+  order('wire', 100000);
+  run(1);
+  expect(view().jobs[0].modules).toHaveLength(2);
+  expect(view().used).toBe(1);
+  expect(fabs.filter(p => p.fab!.work)).toHaveLength(2);
+  until(() => cargoOf(h)[g('wire')] === 16);
+  run(3);
+  expect(view()).toMatchObject({ used: 0, jobs: [{ progress: 16, status: 'inputs', missing: { copper: 4 } }] });
+  check(state);
+});
+
+it('keeps unchanged fabrication time, yield and energy cost per lot', () => {
+  const trial = (advanced: boolean) => {
+    const { state, ship, h, cores, order, ok, until, fabs } = setup('warp', { copper: 4 }, single);
+    if (advanced) order('wire', 8);
+    else ok({ type: 'produce', ship, good: 'wire', qty: 8, kind: 'make' });
+    until(() => fabs[0].fab!.left > 0);
+    const first = state.tick;
+    until(() => h.production!.orders[0].made);
+    check(state);
+    return [first, state.tick, h.production!.orders[0].made, fabs[0].energy, cores[0].energy];
+  };
+  expect(trial(true)).toEqual(trial(false));
+});
+
+it('holds a real batch at empty charge, then returns paid inputs to the unlocked manual recipe on opt-out', () => {
+  const { state, ship, h, ok, order, view, until, run, cores, fabs } = setup('colony', { copper: 4 }, single);
+  const p = fabs[0], module = p.id;
+  ok({ type: 'setRecipe', ship, module, good: 'coolant', limit: 6 });
+  ok({ type: 'setFabAuto', ship, module, on: true });
+  order('wire', 8);
+  until(() => p.fab!.left);
+  const remaining = p.fab!.left;
+  for (const part of [...planOf(h).reactors, ...cores]) {
+    state.ledger.energyLost += part.energy;
+    part.energy = 0;
+  }
+  for (const part of planOf(h).reactors) ok({ type: 'setActive', ship, module: part.id, on: false });
+  run(15);
+  expect(p.fab!.left).toBe(remaining);
+  expect(view().used).toBe(0);
+  ok({ type: 'setFabAuto', ship, module, on: false });
+  until(() => cargoOf(h)[g('copper')] === 4);
+  expect(p.fab).toMatchObject({ auto: false, good: g('coolant'), limit: 6, left: 0 });
+  expect(h.production!.orders[0].made).toBe(0);
+  check(state);
+});

@@ -257,6 +257,7 @@ function reason({ state, claims }: Materials, hull: Hull, order: ProductionOrder
     if (active.some(p => p.fab!.left || hasInputs(p))) return 'crew';
     return 'hauling';
   }
+  if (order.job !== undefined && total(missing)) return 'inputs';
   if (parts.some(p => opted(p) && p.fab!.left)) return 'waiting';
   if (total(missing)) return 'inputs';
   if (eligible.every(p => total(p.output!) > 0)) return 'storage';
@@ -298,6 +299,7 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       const coming = claims.into.get(p.id);
       if (coming) pour(future, coming);
     }
+    const inTransit = hull.automation && future.slice();
     for (const p of fabs) {
       const f = p.fab!;
       if (f.left && !f.work?.paused && !f.queue?.paused) future[f.good!] += f.yields ?? BATCHES[f.good!]!.output;
@@ -324,17 +326,27 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       const count = assignments.size;
       let bill = canPlan ? forecast(order, goal, take, future, machines, claims) :
         { batches: bag(), missing: bag(), available: bag() };
-      // A shortage for the whole target needn't stall a complete lot.
-      // Never spend scarce ore on a dead-end intermediate for a blocked job.
+      // When the whole target is not possible, budget complete lots for
+      // the available machines. Search by room count, never by user quantity.
       if (job !== undefined && goal > batch.output && total(bill.missing)) {
+        let low = 1, high = Math.min(machines.length, Math.ceil(goal / batch.output) - 1);
+        while (low < high) {
+          const lots = Math.ceil((low + high) / 2);
+          rollback();
+          const trial = forecast(order, lots * batch.output, take, future, machines, claims);
+          if (total(trial.missing)) high = lots - 1;
+          else low = lots;
+        }
         rollback();
-        bill = forecast(order, batch.output, take, future, machines, claims);
+        bill = forecast(order, low * batch.output, take, future, machines, claims);
       }
       if (allowed && canPlan && (!views || restore) && (job === undefined || !total(bill.missing)))
         schedule(hull, order, bill, machines, claims, assignments);
       const claimed = assignments.size > count;
-      // A paid intermediate still needs its siblings to finish the product.
-      if (!claimed && (total(bill.missing) || (!legacy && !(allowed && paid)))) rollback();
+      // A bot stowing this lot's intermediate briefly owns the goods.
+      // Keep the other inputs for that handoff without occupying a slot.
+      const stowing = job !== undefined && pending && inTransit?.some((n, g) => n && future[g] < pending[g]);
+      if (!claimed && (total(bill.missing) || (!legacy && !(allowed && (paid || stowing))))) rollback();
       if (views) {
         const aboard = haveOf(state, hull, good) - fabs.reduce((n, p) =>
           n + (p.fab!.left && p.fab!.good === good ? p.fab!.yields ?? BATCHES[good]!.output : 0), 0);
@@ -352,12 +364,16 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
     // still runs all its historic orders with the original allocator.
     let occupied = false;
     const basic = orders.filter(o => o.job === undefined);
-    if (!legacy && basic.length > 1) {
-      const running = new Set(fabs.map(p => p.fab!.work?.order));
-      basic.sort((a, b) => Number(running.has(b.id)) - Number(running.has(a.id)));
+    const running = new Set(fabs.map(p => p.fab!.work?.order));
+    if (!legacy) for (const order of basic) {
+      if (running.has(order.id) && propose(order, !occupied)) occupied = true;
     }
-    for (const order of basic) if (propose(order, legacy || !occupied)) occupied = true;
     if (hull.automation) choose(hull, propose);
+    // A new basic order must not drain inputs from a product already
+    // being assembled. Its own paid work was considered above.
+    for (const order of basic) {
+      if ((legacy || !running.has(order.id)) && propose(order, legacy || !occupied)) occupied = true;
+    }
     if (views) views.set(hull, list.sort((a, b) => a.id - b.id));
   }
   for (const [hull, flight] of flights) dispatchJob(state, hull, flight, held);
@@ -376,14 +392,15 @@ export function runShipOrders(state: State) {
   for (const hull of state.hulls) {
     const corp = state.corps[hull.owner];
     // A stocked Maintain needs no bill until something leaves this ship.
-    if (hull.automation?.jobs.length || hull.production?.orders.some(o => !o.paused &&
-      (o.kind === 'make' ? !done(o) : haveOf(state, hull, o.good) < o.qty))) active.add(corp);
+    if (hull.automation?.jobs.some(j => j.active || (!j.paused && j.plan.kind !== 'industry')) ||
+      hull.production?.orders.some(o => !o.paused &&
+        (o.kind === 'make' ? !done(o) : haveOf(state, hull, o.good) < o.qty))) active.add(corp);
     for (const part of planOf(hull).fabs) {
       const f = part.fab!, job = f.work;
       if (!job) continue;
       const order = hull.production?.orders.find(o => o.id === job.order);
       if (job.ship !== hull.id || !order || done(order) || part.leaving) releaseWork(state, corp, part);
-      else if (!f.left) active.add(corp);
+      else if (!f.left || order.job !== undefined) active.add(corp);
     }
   }
   for (const corp of active) {
