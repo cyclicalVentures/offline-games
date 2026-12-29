@@ -4,7 +4,7 @@ import { pick } from './picker';
 import { contents } from './presentation';
 import { stepper } from './widgets';
 
-const reasons: Record<ProductionView['status'], string> = {
+export const reasons: Record<ProductionView['status'], string> = {
   done: 'Complete', paused: 'Paused', stocked: 'Stock target met', building: 'Construction first',
   setup: 'Changing recipe', working: 'Producing', hauling: 'Fetching inputs', waiting: 'Waiting for a fabricator',
   tier: 'Needs a compatible fabricator', manual: 'Enable ship orders on a fabricator', off: 'Fabricator off or damaged',
@@ -31,6 +31,8 @@ export function productionControls(v: View, id: number, recipe: Recipe, qty: num
   const inspect = needsRoom ? button('rateRoom:' + room[0], 'Open fabricator') : '';
   const title = `<div class="row">${selector}<small>Batch of ${recipe.output}</small></div>`;
   if (order && order.status !== 'done') {
+    if (order.job !== undefined) return `<section class="ship-work">${title}
+      <div class="row">${button('automation:' + order.job, 'Manage job', 'automation')}<span>${orderLabel(order)}</span></div></section>`;
     const { paused, machines, id, missing } = order;
     const active = machines.map(m => ship.modules[m]?.fab?.good).filter(g => !!g);
     const making = [...new Set(active)].map(g => GOOD_INFO[g].name).join(', ');
@@ -47,7 +49,7 @@ export function productionControls(v: View, id: number, recipe: Recipe, qty: num
     <div class="work-actions">${stepper('craft', 'Units to make or maintain', qty, 1, 100000)}
       ${button('produce:make', 'Make', undefined, 'go', busy)}
       ${button('produce:maintain', 'Maintain', undefined, '', busy)}</div>
-    <small>Make adds new units. Maintain refills to this level. Whole batches only.</small>
+    <small>Make adds units. Maintain refills to a target. Whole batches only. One basic order runs without a Core.</small>
     ${needsRoom ? `<div class="row"><small>${room[1].fab!.auto ? reasons.off : reasons.manual}</small>${inspect}</div>` : ''}
   </section>`;
 }

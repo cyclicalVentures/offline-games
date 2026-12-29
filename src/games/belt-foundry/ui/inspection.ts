@@ -1,3 +1,5 @@
+import { assigned, jobStatus, jobTitle, progress } from './automation-state';
+import { slots } from './automation';
 import {
   CELL,
   GOOD_INFO,
@@ -177,8 +179,26 @@ export function recipeOption(k: FabGood, stock: Stock = {}, change = 0, tier = R
   };
 }
 
-function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode) {
+function automationPanel(m: OwnModuleView, s: OwnShipView) {
+  const a = s.automation;
+  if (m.type === 'automationCore') return `<div class="row">
+    <b class="${m.automationPowered ? 'mint' : 'gold'}">${m.automationPowered ? 'Powered' : 'Offline'}</b>
+    <span>${slots(s)} · ${a?.jobs.length ?? 0} jobs</span></div>
+    ${button('automation', 'Manage automation', 'automation', 'go')}`;
+  if (m.type !== 'command') return '';
+  if (!a?.cores) return button(a?.jobs.length ? 'automation:list' : 'automation',
+    a?.jobs.length ? 'Review waiting jobs' : 'Automation Core required', 'automation');
+  const route = a.jobs.find(j => j.active && j.plan.kind !== 'industry');
+  return `<div class="row"><h3>Automation</h3><small>${slots(s)}</small></div>
+    ${route ? `<small>${esc(jobTitle(route))} · ${esc(jobStatus(route))}</small>` : ''}
+    <div class="actions">${button('automation:mine', 'Mining', 'mine')}${button('automation:freight', 'Freight', 'cargo')}</div>
+    ${a.jobs.length ? button('automation', 'Manage jobs', 'jobs') : ''}`;
+}
+
+function factory(m: OwnModuleView, id: number, ship: OwnShipView | undefined, mode: GameMode) {
   const f = m.fab!;
+  const job = ship && assigned(ship, id);
+  const enabled = !!ship?.automation?.cores;
   const tier = MODULES[m.type].fab!.tier;
   const free = ship ? remaining(ship.cargo.stock, ship.cargo.held) : {};
   const loaded = addStock(addStock({ ...free }, m.input?.stock ?? {}), m.input?.incoming ?? {});
@@ -189,7 +209,9 @@ function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
   return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k), tier))], g ?? '')}</div>
     ${actual(f.flow)}
-    <button class="row" data-do="fabAuto" aria-pressed="${!!f.auto}"><span>Use for ship orders</span><b>${f.auto ? 'On' : 'Off'}</b></button>
+    <button class="row" data-do="fabAuto" aria-pressed="${!!f.auto}"><span>${enabled ? 'Automation &amp; ship orders' : 'Use for ship orders'}</span><b>${f.auto ? 'On' : 'Off'}</b></button>
+    ${job ? `<button data-do="automation:${job.id}" class="auto-linked">${icon('automation')}<span>${esc(jobTitle(job))}
+        <small>${progress(job)} · ${esc(jobStatus(job))}</small></span>${icon('next')}</button>` : ''}
     ${f.work ? `<small>Ship order · Afterward ${f.work.manual ? GOOD_INFO[f.work.manual].name + (f.work.limit ? ' up to ' + f.work.limit : ' without a limit') : 'no recipe'}. A manual change takes over.</small>`
       : '<small>Set orders in Resources. Construction goes first.</small>'}
     ${
@@ -267,9 +289,10 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const toggle = button('power', m.on ? 'Switch off' : 'Switch on', 'power', m.on ? '' : 'go');
   // First what is going on and what to do about it, then the main control and what the room is for,
   // then what it holds and who works there. Fine tuning comes last.
-  return `${slot((changing && !reasonsOf(m).length ? '' : status(m, own)) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
+  return `${slot(((changing || m.type === 'automationCore') && !reasonsOf(m).length ? '' : status(m, own)) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
     ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.set ? ' for ' + GOOD_INFO[fab.set].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
     ${slot(steered && !m.on ? toggle : '')}
+    ${slot(own ? automationPanel(m, own) : '')}
     ${slot(livingRoom(v, id, m))}
     <div class="wrap readings">
     ${d.thrust ? `<b class="does">${fmt(burn * d.thrust.main)} / ${fmt(d.thrust.main)} push</b><span>Nozzle ${swing > 0 ? '+' : ''}${fmt(swing * d.thrust.tilt)}°</span>` : ''}
@@ -283,7 +306,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
     ${slot(fab?.queue ? `<b>Construction queue · ${fab.queue.paused ? 'Paused' : esc(v.ships[fab.queue.site]?.name ?? 'Active')}</b>
       <small>Afterward · ${fab.queue.manual ? GOOD_INFO[fab.queue.manual].name + (fab.queue.limit ? ' up to ' + fab.queue.limit : ' without a limit') : 'No recipe'}. Changing the recipe or limit ends this queue.</small>` : '')}
-    ${slot(fab ? factory(m, own, v.mode) : '')}
+    ${slot(fab ? factory(m, mid, own, v.mode) : '')}
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
     <p>${esc(moduleText(m.type, v.mode))}</p>
     ${slot(

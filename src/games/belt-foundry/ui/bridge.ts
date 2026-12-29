@@ -1,3 +1,6 @@
+import { Automation, automationAction, lockedAutomation } from './automation';
+import { jobTitle } from './automation-state';
+import './automation.css';
 import { visibleName } from './identity';
 import { AirlockHelp, stranded } from './airlock';
 import { depotAt, stationName, stationNear, stops } from './station';
@@ -129,7 +132,7 @@ export class Bridge {
   private valuation = new Liquidation();
   private refreshPad?: () => void;
   /** The selected Resources page above the map or builder. */
-  private floor: '' | 'inventory' | 'rates' | 'transfer' | 'market' | 'colony' | 'bulk' = '';
+  private floor: '' | 'inventory' | 'rates' | 'transfer' | 'market' | 'colony' | 'bulk' | 'automation' = '';
   private bulk?: Unload;
   private transfer?: TransferPlan;
   /** The page about the end of the match that is open over everything else. */
@@ -141,6 +144,7 @@ export class Bridge {
   private place?: number;
   private haul = new Haul();
   private stores = new Stores();
+  private automation?: Automation;
   private shelf = new Shelf();
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
   private mission?: Lesson;
@@ -246,7 +250,7 @@ export class Bridge {
     else if (fresh && this.view.colony && !this.view.result) this.panel = 'race';
     el.innerHTML = `<main class="console${this.view.colony ? ' expedition' : ''}${this.colonyLesson ? ' training shuttle' : ''}">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
-      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
+      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="auto-launch"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
       <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div>
       <div class="attack-warning" role="alert" aria-atomic="true"></div></main>`;
@@ -332,6 +336,7 @@ export class Bridge {
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
         this.shelf.input(t.name, t.value);
+        if (this.floor === 'automation') this.automation?.input(t.name, t.valueAsNumber);
         if (t.name === 'craft') this.craft = Math.min(100000, Math.max(1, Math.floor(t.valueAsNumber) || 1));
         if (t.name === 'limit') this.limit = t.valueAsNumber;
         if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
@@ -493,7 +498,7 @@ export class Bridge {
       }
     }
     if (!this.ship) {
-      if (this.floor === 'transfer' || this.floor === 'rates') this.leaveFloor(false);
+      if (this.floor === 'transfer' || this.floor === 'rates' || this.floor === 'automation') this.leaveFloor(false);
       if (this.editor) {
         this.positioning = false;
         this.state.blueprint = undefined;
@@ -608,6 +613,7 @@ export class Bridge {
   }
   /** Something was chosen from an open list. */
   private picked(name: string, value: string) {
+    if (this.floor === 'automation') this.automation?.pick(name, value);
     if (this.ticket) this.tradeError = '';
     if (name === 'kind') this.market.kind = value as OrderKind;
     if (name === 'saleShip') this.market.ship = +value;
@@ -1056,7 +1062,7 @@ export class Bridge {
     if (!this.panel) this.original?.focus({ preventScroll: true });
   }
   /** Opens Resources: the inventory, or the market that the depot runs. */
-  private enter(floor: 'inventory' | 'rates' | 'transfer' | 'market' | 'colony' | 'bulk') {
+  private enter(floor: 'inventory' | 'rates' | 'transfer' | 'market' | 'colony' | 'bulk' | 'automation') {
     this.tradeNotice = undefined;
     if (!this.floor) {
       this.under = this.panel;
@@ -1071,6 +1077,7 @@ export class Bridge {
     this.tradeError = '';
     this.restoreScroll = back ? this.panelBack : undefined;
     this.panelBack = undefined;
+    this.automation = undefined;
     this.floor = '';
     const { focus } = this.state;
     this.place = focus?.kind === 'depot' ? focus.station : undefined;
@@ -1184,14 +1191,14 @@ export class Bridge {
       item = m.item(instruments(this.view));
     switch (key) {
       case 'produce': {
-        const recipe = recipeOf(this.resource);
+        const recipe = recipeOf(this.resource, this.view.mode);
         if (this.floor === 'inventory' && this.ship && !this.editor && recipe && (arg === 'make' || arg === 'maintain'))
           void this.send({ type: 'produce', ship: this.id, good: recipe.good, qty: this.craft, kind: arg });
         break;
       }
       case 'work': {
         const order = this.ship?.production?.find(o => o.id === Number(at) && o.good === this.resource);
-        if (this.floor === 'inventory' && !this.editor && order && (arg === 'pause' || arg === 'resume' || arg === 'cancel'))
+        if (this.floor === 'inventory' && !this.editor && order && order.job === undefined && (arg === 'pause' || arg === 'resume' || arg === 'cancel'))
           void this.send({ type: 'productionOrder', ship: this.id, order: order.id, action: arg });
         break;
       }
@@ -1385,6 +1392,36 @@ export class Bridge {
         break;
     }
   }
+  private manage(key: string, arg: string, n: string) {
+    const manager = this.automation;
+    const s = this.ship;
+    if (!manager || !s || this.id !== manager.ship) return;
+    if (key === 'leaveMarket') {
+      this.leaveFloor();
+      return;
+    }
+    if (key === 'autoRoom') {
+      if (s.modules[+arg]) {
+        this.leaveFloor(false);
+        this.pick({ kind: 'ship', id: this.id, module: +arg });
+      }
+      return;
+    }
+    if (this.busy) return;
+    const command = manager.act(this.view, s, key, arg, n);
+    if (!command) return;
+    const send = () => {
+      if (this.automation !== manager || this.id !== manager.ship) return;
+      void this.send(command, () => {
+        manager.accepted(s, command);
+      }, error => { manager.error = error; });
+    };
+    if (command.type === 'automationJob' && command.action === 'cancel') {
+      const job = s.automation?.jobs.find(j => j.id === command.job);
+      if (job) this.sure({ title: 'Remove ' + jobTitle(job) + '?', yes: 'Remove job', no: 'Keep job' }, send);
+    } else send();
+  }
+
   run(action: string) {
     const [key, arg, n] = action.split(':');
     const { state, session, view: v, ship: s, id: ship, editor: e } = this;
@@ -1501,7 +1538,14 @@ export class Bridge {
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);
-    } else if (this.floor) this.trade(key, arg, n);
+    } else if (key === 'automation' && s && !e && !v.result) {
+      if (!s.automation?.cores && !(arg && s.automation?.jobs.length)) this.panel = 'automationLocked';
+      else {
+        this.automation = new Automation(v, ship, arg);
+        this.enter('automation');
+      }
+    } else if (this.floor === 'automation') this.manage(key, arg, n);
+    else if (this.floor) this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
     else if (key === 'coverage') switchCoverage();
     else if (key === 'apply') this.apply();
@@ -2004,6 +2048,9 @@ export class Bridge {
       case 'person':
       case 'passengers':
         return passengerSheet(v, id, s, this.panel === 'person' ? this.person : undefined);
+      case 'automationLocked':
+        if (s) return lockedAutomation(v, id);
+        break;
       case 'module':
         if (mod && mid !== undefined)
           return { title: MODULES[mod.type].name, body: roomInfo(v, id, mid, mod, this.limit) };
@@ -2285,6 +2332,7 @@ export class Bridge {
     // Without the bar the map has the whole height.
     this.query('.console').classList.toggle('slim', this.collapsed && !this.moving && !this.attacking && !positioning && !editing && !open);
     if (editing) e.refresh(this.view, this.busy);
+    else if (open === 'automation' && s && this.automation) paint(floor, this.automation.html(v, s, this.busy));
     else if (open === 'bulk' && this.bulk) paint(floor, this.bulk.html(v, this.busy));
     else if (open)
       // Lessons are about the ship. The market comes with a real match.
@@ -2316,6 +2364,7 @@ export class Bridge {
         this.query('.tools'),
         `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${s ? `<button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>` : ''}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}`,
       );
+      paint(this.query('.auto-launch'), s && !positioning && !v.result ? automationAction(s) : '');
       const stores = this.query('.stores');
       paint(stores, this.stores.html(this.view, performance.now(), stores.matches(':active')));
       const actions = this.query('.orders');

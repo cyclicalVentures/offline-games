@@ -1,4 +1,4 @@
-/** Belt Foundry is played sideways. Only an open Colony order book fits upright too.
+/** Belt Foundry is played sideways. The Colony order book and Automation also fit upright.
  *
  * The game below the turn prompt keeps the shape it has on a turned phone, so nothing in it moves while the phone is
  * upright: not the camera, not a draft, not an open panel. It also keeps running. Whether a match
@@ -15,7 +15,7 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
   const [stage, sign] = shell.children as unknown as [HTMLElement, HTMLElement];
   let width = 0;
   let left: Element | null = null;
-  // Only the Colony order book has an upright layout. Restore the landscape
+  // Some full screens have an upright layout. Restore the landscape
   // guard as soon as it closes, including when a phase change hides the floor.
   let book: Element | null = null;
   const closed = new MutationObserver(() => {
@@ -28,7 +28,7 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
     if (w === width && isField(document.activeElement)) return;
     width = w;
     closed.disconnect();
-    book = h > w ? stage.querySelector('.trading-floor:not([hidden]) .town-book') : null;
+    book = h > w ? stage.querySelector('.trading-floor:not([hidden]) :is(.town-book, .auto-console)') : null;
     if (book) closed.observe(stage, { childList: true, subtree: true, attributeFilter: ['hidden'] });
     const upright = h > w && !book;
     // The shell can be higher than the window, see base.css.
