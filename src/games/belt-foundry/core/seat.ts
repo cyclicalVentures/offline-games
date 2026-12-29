@@ -118,8 +118,8 @@ export function viewFor(state: State, seat: number): View {
   for (const hull of hullsOf(state, seat)) {
     const ship = ownShip(state, hull, claims, saved);
     const work = orders?.views.get(hull);
-    if (work) ship.production = work;
-    const automation = automationView(state, hull, work, orders?.held);
+    if (work) ship.production = work.rows;
+    const automation = automationView(state, hull, work?.rows, orders?.held, work?.remaining);
     if (automation) ship.automation = automation;
     const plan = productionView(state, hull, materials);
     if (plan) ship.materials = plan;

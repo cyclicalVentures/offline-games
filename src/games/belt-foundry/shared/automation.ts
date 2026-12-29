@@ -22,6 +22,9 @@ export interface AutomationJobView {
   progress: number;
   modules: number[];
   missing?: Stock;
+  /** Shortage for the whole remaining target before reducing to runnable lots.
+   * Empty when funded. Absent when no industrial forecast was possible. */
+  remainingMissing?: Stock;
   /** Associated ship production order, if any. */
   order?: number;
 }
