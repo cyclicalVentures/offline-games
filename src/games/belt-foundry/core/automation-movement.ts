@@ -19,7 +19,7 @@ import { isStill } from './refit';
 import { oreIn, rockOf } from './rocks';
 import { crewOf, inFight } from './staff';
 import type { AutomationJob, Find, Hull, State } from './state';
-import { opens, roomFor } from './store';
+import { accepts, opens, roomFor } from './store';
 import { together } from './worksite';
 
 type Plan = Exclude<AutomationPlan, { kind: 'industry' }>;
@@ -32,6 +32,8 @@ export interface MovementState {
   leg?: Leg;
   rock?: number;
   gathering?: true;
+  /** Hold the drills as well as the helm during a pickup. */
+  waitingPickup?: true;
   returning?: true;
   /** A route may not ship the operator's pre-existing hold to its destination. */
   keep?: number;
@@ -58,7 +60,7 @@ export function validateMovement(state: State, hull: Hull, plan: Plan): RejectCo
   const valid = (p: AutomationEndpoint) => 'station' in p
     ? Number.isInteger(p.station) && p.station >= 0 && p.station < exchanges(state.world)
     : !!peer(state, hull, p);
-  if (!valid(plan.to)) return 'noTarget';
+  if (plan.to == null ? plan.kind !== 'mine' : !valid(plan.to)) return 'noTarget';
   if (plan.kind === 'mine') {
     if (!isRaw(plan.ore) || !regionOf(state, hull, plan.region)) return 'noTarget';
   } else {
@@ -145,8 +147,8 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
   const crew = crewOf(state, hull);
   if (!crew.length) return wait('crew');
   if (!portsOf(hull, state).length) return wait('route');
-  const target = peer(state, hull, plan.to);
-  if ('ship' in plan.to && (!target || target.foundation || !portsOf(target, state).length)) return wait('noDestination');
+  const target = plan.to ? peer(state, hull, plan.to) : undefined;
+  if (plan.to && 'ship' in plan.to && (!target || target.foundation || !portsOf(target, state).length)) return wait('noDestination');
   const live = m?.transfer === undefined ? undefined : corp.transfers.find(t => t.id === m.transfer);
   if (live) {
     const endpoint = live.from === hull.id ? target : plan.kind === 'freight' && peer(state, hull, plan.from);
@@ -174,10 +176,10 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
       allocations ? stores.reduce((sum, p) => sum + allocations.remaining(p, g), 0) : n)
       - (held?.get(h.id)?.[g] ?? 0));
   };
-  const aboard = cargoOf(hull)[g];
-  const load = m?.keep === undefined ? 0 : Math.min(cargo(hull), Math.max(0, aboard - m.keep));
+  // A pickup-only miner has no outbound order or depot capacity requirement.
+  const load = !plan.to || m?.keep === undefined ? 0 : Math.min(cargo(hull), Math.max(0, cargoOf(hull)[g] - m.keep));
   const space = room(hull, claims, g);
-  const destination = target ? room(target, claims, g) : freeSpace(state, hull.owner);
+  const destination = !plan.to ? 0 : target ? room(target, claims, g) : freeSpace(state, hull.owner);
   const crossing = crew.some(b => b.at.on !== 'hull' || b.at.hull !== hull.id);
   const travel = (leg: Leg, order: Order): Decision => {
     if (grounded(hull)) return wait('route');
@@ -215,7 +217,7 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
       : { type: 'unload', station: end.station, loads: [{ ship: hull.id, goods: { [good]: qty } }] };
     return { ...keep(receiving ? 'loading' : 'unloading'), leg, order };
   };
-  const deliver = () => destination > 0 ? visit('to', plan.to, Math.min(destination, load)) : wait('destinationFull');
+  const deliver = () => plan.to && destination > 0 ? visit('to', plan.to, Math.min(destination, load)) : wait('destinationFull');
   if (load && m?.returning) return deliver();
 
   if (plan.kind === 'freight') {
@@ -244,9 +246,12 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
       (space && state.piles.some(p => p.good === g && p.n > (claims.piles.get(p.id) ?? 0) && lockGap(hull, p, state) <= BOT_RANGE))))
     return { ...keep('hauling'), hold: true };
   if (end && load) return deliver();
-  if (!space) return wait('storage');
+  if (!space) {
+    const acceptsOre = unloadStores(hull).some(p => opens(p) && accepts(p, g));
+    return wait(!plan.to && acceptsOre ? 'cargoFull' : 'storage');
+  }
   if (!rock) return wait(m?.rock ? 'depleted' : 'noOre');
-  if (!destination) return wait('destinationFull');
+  if (plan.to && !destination) return wait('destinationFull');
   if (!planOf(hull).drills.some(d => working(d) && !d.leaving)) return wait('noDrill');
   return travel('mine', { type: 'mine', ship: hull.id, rock: rock.rock, queue: false });
 }
@@ -273,6 +278,8 @@ export function stopMovement(state: State, hull: Hull, job: AutomationJob) {
     m.pause = 'threat';
     job.paused = true;
   }
+  if (job.plan.kind === 'mine' && !job.plan.to && m.rock !== undefined && !job.paused &&
+      !room(hull, claimsFor(state, state.corps[hull.owner]), indexOf[job.plan.ore])) m.waitingPickup = true;
   park(hull, m);
   if (m.transfer !== undefined) {
     const corp = state.corps[hull.owner];
@@ -296,6 +303,7 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
   if (!d.runnable) return;
   const m = job.movement ??= {};
   delete m.pause;
+  delete m.waitingPickup;
   delete m.retry;
   delete m.blocked;
   const rest = (status: AutomationStatus) => {
@@ -331,7 +339,7 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
         m.since = state.tick;
       } else if (state.tick - m.since! > 60 * TICK_RATE) {
         delete m.gathering;
-        if (aboard > (m.keep ?? 0)) m.returning = true;
+        if (job.plan.to && aboard > (m.keep ?? 0)) m.returning = true;
         rest('route');
         return;
       }
@@ -349,7 +357,7 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
     rest(answer.code === 'noStorage' ? 'storage' : answer.code === 'depotFull' ? 'destinationFull' : 'route');
     return;
   }
-  if (job.plan.kind !== 'industry' && leg !== 'to') {
+  if (job.plan.kind !== 'industry' && job.plan.to && leg !== 'to') {
     if (m.returning) delete m.keep;
     if (order.type === 'mine' || order.type === 'pickup' || order.type === 'transfer') {
       const g = indexOf[job.plan.kind === 'mine' ? job.plan.ore : job.plan.good];
@@ -398,10 +406,11 @@ export function manualMovement(state: State, seat: number, command: Command, pre
     job.paused = true;
     const m = job.movement ??= {};
     m.pause = 'manualRoute';
+    delete m.waitingPickup;
     // A manual detour can take the ship far from the former pile.
     if (m.gathering) {
       delete m.gathering;
-      m.returning = true;
+      if (job.plan.kind === 'mine' && job.plan.to) m.returning = true;
     }
     stopMovement(state, h, job);
     delete job.active;
