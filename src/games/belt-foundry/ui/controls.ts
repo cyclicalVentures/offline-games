@@ -195,6 +195,15 @@ function store(v: View, id: Endpoint, good: Good, station: number) {
 }
 const free = (s: { stock: Stock; held: Stock }, g: Good) => Math.max(0, (s.stock[g] ?? 0) - (s.held[g] ?? 0));
 
+/** Offer a direct choice without changing the selected depot or commanding a flight. */
+export function nearbyShip(v: View, id: number, ship: OwnShipView) {
+  const other = owned(v).find(o => o.id !== id && ship.near.ships.includes(o.id));
+  return other ? button('nearby:' + other.id, 'Nearby · ' + other.s.name, 'ship', 'nearby-ship') : '';
+}
+
+export const inRangeFirst = (a: { reachable: boolean }, b: { reachable: boolean }) =>
+  Number(b.reachable) - Number(a.reachable);
+
 export class Haul {
   peer: Endpoint = 'depot';
   receive = false;
@@ -208,6 +217,32 @@ export class Haul {
   private routeFor(id: number) {
     return [id, this.peer, this.station, this.receive].join('/');
   }
+  private pending?: { transfer: number; tick: number; route: string; good: Good };
+  /** A guest may receive the receipt before the projection containing its job. */
+  receipt(ship: number) {
+    const route = this.routeFor(ship), good = this.good;
+    return (transfer: number, tick: number) => { this.pending = { transfer, tick, route, good }; };
+  }
+
+  active(v: View, ship: number) {
+    const { pending, receive, peer, good } = this;
+    if (pending && pending.tick >= v.tick && !v.me.transfers[pending.transfer] &&
+        pending.route === this.routeFor(ship) && pending.good === good)
+      return { id: String(pending.transfer), html: '<b role="status" class="haul-progress">Queued · Waiting for bots</b>' };
+    const from = receive ? peer : ship, to = receive ? ship : peer;
+    for (const [id, t] of Object.entries(v.me.transfers)) {
+      if (t.deal || t.sale || t.automatic !== undefined || t.from !== from || t.to !== to ||
+          (peer === 'depot' && (t.station ?? 0) !== this.at(v, ship)) ||
+          !(t.left[good] || t.carried[good])) continue;
+      const carried = units(t.carried), left = units(t.left);
+      const status = t.state === 'moving' ? carried + ' with bots · ' + left + ' to collect' : words(t.state);
+      const total = t.moved + carried + left;
+      return { id, html: `<div class="haul-progress" data-key="haul-${id}">
+        <div role="status"><b>${t.moved}/${total} units delivered</b><small>${status}</small></div>
+        ${button('cancelTransfer:' + id, 'Cancel', undefined, 'danger')}</div>` };
+    }
+  }
+
   /** A new resource starts at Max. Revisiting a resource or direction restores the player's own edit. */
   sync(id: number, options: { good: Good; max: number }[]) {
     this.route = this.routeFor(id);
@@ -267,7 +302,7 @@ export class Haul {
       'Transfer with',
       [
         ...exchangesOf(v).map((_, i) => ({
-          value: 'depot:' + i, label: stationName(v, i), icon: icon('depot'), note: range(ship.near.station === i),
+          value: 'depot:' + i, label: stationName(v, i), icon: icon('depot'), reachable: ship.near.station === i, note: range(ship.near.station === i),
         })),
         ...owned(v)
           .filter((o) => o.id !== id)
@@ -275,9 +310,9 @@ export class Haul {
             value: String(o.id),
             label: o.s.name,
             icon: icon('ship'),
-            note: range(ship.near.ships.includes(o.id)),
+            reachable: ship.near.ships.includes(o.id), note: range(ship.near.ships.includes(o.id)),
           })),
-      ],
+      ].sort(inRangeFirst),
       other === 'depot' ? 'depot:' + at : String(other),
     );
     if (!b) return controls + '<p>Pick a destination.</p>';
@@ -285,7 +320,7 @@ export class Haul {
     const empty = other === 'depot' && !ship.crew.bots ? 'No bots aboard.' :
       this.receive ? 'No free goods fit aboard.' : 'No free cargo fits at this destination.';
     return (
-      `<div class="haul-grid">${controls}
+      `<div class="haul-grid"><div class="stack">${controls}${near || v.practice ? '' : nearbyShip(v, id, ship)}</div>
         <div class="line haul-way">${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
           ${other === 'depot' && !v.practice && !this.receive ? button('bulk:' + at, 'Bulk') : ''}</div>
         <div class="stack">${options.map(({ good: g, max }) =>
@@ -300,17 +335,18 @@ export class Haul {
             <small>${title(v, other, at)} · ${free(b, this.good)} free · ${b.held[this.good] ?? 0} reserved</small>`
             : options.length ? '<small>Choose available cargo.</small>' : ''}
         </div>
-      </div>${transfers(v)}`
+      </div>${transfers(v, false, this.active(v, id)?.id)}`
     );
   }
   /** What to do next. It stays in sight, however long the list of goods is. */
   foot(v: View, id: number, ship: OwnShipView) {
     const near = this.peer === 'depot' ? ship.near.station === this.at(v, id) : ship.near.ships.includes(this.peer);
+    const progress = this.active(v, id);
     const most = Math.min(100000, this.maximum(v, id));
     const valid = near && Number.isInteger(this.n) && this.n > 0 && this.n <= most;
     return (
       (this.peer === 'depot' && !near ? button('approach', 'Fly to ' + (v.map.stations.length > 1 ? stationName(v, this.at(v, id)) : 'depot'), 'move', 'go', !ready(ship)) : '') +
-      button('sendTransfer', most ? (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name : 'No cargo selected', 'trade', near ? 'go' : '', !valid)
+      (progress?.html ?? button('sendTransfer', most ? (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name : 'No cargo selected', 'trade', near ? 'go' : '', !valid))
     );
   }
 }
@@ -329,9 +365,9 @@ export function pendingSale(v: View, id: string, t: TransferView) {
     <small>${there === qty ? 'Cancel an open order to continue.' : 'Cancel to stop pickups. Bots deliver what they carry.'}</small>
   </div>`;
 }
-export function transfers(v: View, hideAutomatic = false) {
+export function transfers(v: View, hideAutomatic = false, except?: string) {
   return Object.entries(v.me.transfers)
-    .filter(([, t]) => !hideAutomatic || t.automatic === undefined)
+    .filter(([id, t]) => id !== except && (!hideAutomatic || t.automatic === undefined))
     .map(
       ([id, t]) => t.sale ? pendingSale(v, id, t) :
         `<div class="rule"><div class="row"><b>${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,

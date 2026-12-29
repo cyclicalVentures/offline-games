@@ -3,7 +3,7 @@ import {
   type Command, type Good, type OwnShipView, type PriceTier, type View,
 } from '../../shared';
 import { badge } from '../atlas';
-import { Haul, owned, ready, spaceFor, transfers } from '../controls';
+import { Haul, inRangeFirst, nearbyShip, owned, ready, spaceFor, transfers } from '../controls';
 import { button, esc, fmt, icon } from '../icons';
 import { pick } from '../picker';
 import { depotAt, stationName, stationNear } from '../station';
@@ -195,12 +195,12 @@ export class TransferPlan {
       if (!fare || !fare.total || selected.length !== this.selected.size || fare.base < (this.limit ?? 0)) return;
       return { type: 'disembark', ship, people: selected.map(({ id }) => id), least: this.limit };
     }
-    if (!valid(n, this.maximum(v, s))) return;
+    if (!valid(n, this.maximum(v, s)) || (!town && this.cargo.active(v, ship))) return;
     return town ? { type: 'deal', ship, side: receive ? 'buy' : 'sell', good, qty: n, limit: this.limit }
       : this.cargo.command(ship, v);
   }
 
-  private journey(v: View, s: OwnShipView, busy: boolean) {
+  private journey(v: View, s: OwnShipView, busy: boolean, progress?: string) {
     const near = this.near(s);
     const withShip = this.station === undefined;
     const others = owned(v);
@@ -208,23 +208,24 @@ export class TransferPlan {
     const peer = withShip ? 'ship:' + this.cargo.peer : 'station:' + station;
     const options = [
       ...v.map.stations.map((_, i) => ({
-        label: stationName(v, i), value: 'station:' + i, note: range(s.near.station === i), icon: icon('depot'),
+        label: stationName(v, i), value: 'station:' + i, reachable: s.near.station === i, note: range(s.near.station === i), icon: icon('depot'),
       })),
       ...others.filter(({ id }) => id !== this.ship).map(({ id, s: other }) => ({
-        label: other.name, value: 'ship:' + id, note: range(s.near.ships.includes(id)), icon: icon('ship'),
+        label: other.name, value: 'ship:' + id, reachable: s.near.ships.includes(id), note: range(s.near.ships.includes(id)), icon: icon('ship'),
       })),
-    ];
+    ].sort(inRangeFirst);
     const here = station === v.colony!.station;
     return `<div class="scroll stack journey">
       <label>Ship${pick('transferShip', 'Ship', others.map(({ id, s }) => ({ value: String(id), label: s.name, icon: icon('ship') })), String(this.ship))}</label>
       <label>With${pick('transferWith', 'Destination', options, peer)}</label>
+      ${!near && !here && this.tab === 'goods' && !v.practice ? nearbyShip(v, this.ship, s) : ''}
       ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
         ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', busy || !ready(s))
         : '<p>Bring the ships within airlock range.</p>'}
       ${withShip ? '' : here ? `<small>${this.tab === 'passengers' ? quoteTime(v) : estimateTime(v, !near)} · Prices can change. Paid per load at handover.</small>`
         : this.tab === 'passengers' ? '' : `<small>${v.colony!.waiting[station!]?.count ?? 0} waiting · Depot cargo belongs to you. Buy or sell on the Market.</small>`}
       ${station === undefined ? '' : directTrip(v, s, station)}
-      ${transfers(v)}
+      ${transfers(v, false, progress)}
     </div>`;
   }
 
@@ -299,7 +300,7 @@ export class TransferPlan {
         ${options.length ? pick('transferGood', 'Goods', options, good) : !s.crew.bots ? '<p>No bots aboard.</p>' : '<p>No free goods fit at this destination.</p>'}
         ${max ? amount(n, max) : ''}
         ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}
-        <div class="row"><span>Free aboard · ${fmt(free(s.cargo))}</span><span>At ${peerShip && peerShip.own ? esc(peerShip.name) : 'depot'} · ${fmt(free(other))}</span></div>
+        <div class="row haul-stock"><span>Free aboard · ${fmt(free(s.cargo))}</span><span>At ${peerShip && peerShip.own ? esc(peerShip.name) : 'depot'} · ${fmt(free(other))}</span></div>
         <small>${receive && !this.near(s) && max ? 'Ready for pickup · Out of range.' : 'Your bots carry the goods.'}</small>`,
       action: max ? `${action} ${fmt(n)} ${GOOD_INFO[good].name}` : 'No cargo selected',
     };
@@ -351,10 +352,11 @@ export class TransferPlan {
     const menu = this.station === undefined || this.tab === 'colony' ? '' : tabs('manifest', peopleTabs, this.tab);
     const { body, action } = town && this.tab === 'colony' ? { body: settlement(v, true, this.openOffer(v, s, busy), s), action: '' } :
       this.tab === 'passengers' ? this.people(v, s, town) : this.goods(v, s, town);
-    return `<div class="transfer-floor">${this.journey(v, s, busy)}
+    const progress = this.tab === 'goods' && !town && this.cargo.active(v, this.ship);
+    return `<div class="transfer-floor">${this.journey(v, s, busy, progress ? progress.id : undefined)}
       <section class="manifest-pane">${menu}
         <div class="scroll stack" data-key="${this.tab}-${this.ship}-${this.station ?? 'ship'}">${body}</div>
-        ${action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade', 'go', busy || !this.command(v, s)) : ''}
+        ${progress ? progress.html : action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade', 'go', busy || !this.command(v, s)) : ''}
       </section></div>`;
   }
 }
