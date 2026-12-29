@@ -402,3 +402,60 @@ it('holds a real batch at empty charge, then returns paid inputs to the unlocked
   expect(h.production!.orders[0].made).toBe(0);
   check(state);
 });
+
+describe.each(['warp', 'colony'] as const)('%s editing an industrial job', mode => {
+  it('reduces two paid lots to one, then extends the same completed order without paying twice', () => {
+    const { state, h, ship, order, ok, view, until, fabs, run } = setup(mode, { copper: 12 });
+    const resize = (qty: number) => ok({ type: 'automationJob', ship, job: 1, action: 'quantity', qty });
+    order('wire', 16);
+    until(() => fabs.filter(p => p.fab!.left).length === 2);
+    const left = Math.min(...fabs.filter(p => p.fab!.left).map(p => p.fab!.left));
+    resize(8);
+    expect(fabs.filter(p => p.fab!.left).map(p => p.fab!.left)).toEqual([left]);
+    until(() => cargoOf(h)[g('wire')] === 8 && cargoOf(h)[g('copper')] === 8);
+    resize(4);
+    expect(view().jobs).toMatchObject([{ id: 1, order: 1, progress: 8, status: 'done', plan: { qty: 4 } }]);
+    resize(16);
+    run(2);
+    const copy = structuredClone(state);
+    until(() => cargoOf(h)[g('wire')] === 16);
+    while (copy.tick < state.tick) step(copy);
+    expect(hashOf(copy)).toBe(hashOf(state));
+    expect(cargoOf(h)[g('copper')]).toBe(4);
+    expect(h.production!.orders).toMatchObject([{ id: 1, job: 1, qty: 16, made: 16 }]);
+    check(state);
+  });
+
+  it('shrinks Maintain during supply, keeps pause and cancels only this target', () => {
+    const { state, h, ship, order, ok, view, until, run, act } = setup(mode, { wire: 8, copper: 8 });
+    const resize = (qty: number) => ok({ type: 'automationJob', ship, job: 1, action: 'quantity', qty });
+    order('wire', 24, 'maintain');
+    until(() => state.corps[0].bots.some(b => b.home === ship && b.job?.task === 'supply' && b.n));
+    resize(8);
+    until(() => cargoOf(h)[g('copper')] === 8);
+    expect(view().jobs[0]).toMatchObject({ progress: 8, status: 'stocked', active: false });
+    act(1, 'pause');
+    resize(16);
+    run(12);
+    expect(view().jobs[0]).toMatchObject({ paused: true, status: 'paused', plan: { qty: 16 } });
+    act(1, 'resume');
+    until(() => cargoOf(h)[g('wire')] === 16);
+    expect(cargoOf(h)[g('copper')]).toBe(4);
+    check(state);
+  });
+});
+
+it('admits quantity only on the exact industry edit and rejects stale or movement jobs', () => {
+  const { ship, state, ok } = setup('warp');
+  const c = { type: 'automationJob', ship, job: 1, action: 'quantity', qty: 1 } as const;
+  for (const qty of [1, 100000]) expect(parseCommand({ ...c, qty })).toEqual({ ...c, qty });
+  for (const qty of [0, null, undefined, -1, 1.5, 100001, '1']) expect(parseCommand({ ...c, qty })).toBeNull();
+  expect(parseCommand({ ...c, action: 'pause' })).toBeNull();
+  expect(parseCommand({ ...c, extra: 0 })).toBeNull();
+  expect(parseCommand({ type: 'automationJob', ship, job: 1, action: 'quantity' })).toBeNull();
+  expect(perform(state, 0, c)).toMatchObject({ ok: false, code: 'nothingToDo' });
+  ok({ type: 'automate', ship, plan: { kind: 'mine', ore: 'iron', region: 0, to: { station: 0 } } });
+  const before = hashOf(state);
+  expect(perform(state, 0, c)).toMatchObject({ ok: false, code: 'nothingToDo' });
+  expect(hashOf(state)).toBe(before);
+});
