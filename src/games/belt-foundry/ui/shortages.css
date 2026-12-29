@@ -1,0 +1,5 @@
+.bf .need-inputs { min-width: 0; width: 100%; }
+.bf .need-inputs summary { cursor: pointer; padding: 12px 0; color: var(--gold); overflow-wrap: anywhere; }
+.bf .need-good { display: grid; gap: 4px; padding: 6px 0; }
+.bf .need-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.bf .need-actions button { min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

@@ -325,6 +325,13 @@ function plan(materials: Materials, views?: Map<Hull, OwnerOrders>) {
         restore();
         for (let g = 0; g < KINDS; g++) future[g] = pending[g];
       };
+      // Price one output batch against the exact same inputs as the whole
+      // target. The owner preview may not spend stock or promised output.
+      let nextMissing: Stock | undefined;
+      if (views && restore && goal > batch.output) {
+        nextMissing = toStock(forecast(order, batch.output, take, future.slice(), machines, claims).missing);
+        restore();
+      }
       const count = assignments.size;
       let bill = canPlan ? forecast(order, goal, take, future, machines, claims) :
         { batches: bag(), missing: bag(), available: bag() };
@@ -360,6 +367,7 @@ function plan(materials: Materials, views?: Map<Hull, OwnerOrders>) {
             !machines.some(p => tier(p) >= batch.tier)) status = 'power';
         list.push({ id: order.id, kind, good: GOODS[good] as FabGood, qty, made, aboard, paused: !!order.paused,
           ...(job !== undefined && { job }), machines: active.map(p => p.id),
+          ...(canPlan && restore ? { nextMissing: nextMissing ?? toStock(bill.missing) } : {}),
           batches: toStock(bill.batches), missing: toStock(bill.missing), status });
       }
       return allowed && !order.paused && !done(order) && (paid || claimed);

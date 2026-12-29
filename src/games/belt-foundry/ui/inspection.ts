@@ -381,7 +381,7 @@ export function plannedRoom(g: GhostView) {
   const priority = g.build && g.build.priority !== 'medium' ? ' · ' + words(g.build.priority) : '';
   return order + MODULES[g.type].name + priority + ' · ' + (detail || waitReason(g)) + reason;
 }
-export function ghostInfo(g: GhostView, mode: GameMode = 'warp', v?: View) {
+export function ghostInfo(g: GhostView, mode: GameMode = 'warp', v?: View, actions = '') {
   const { missing, bring } = breakdown(ghostBill(g), g.supply);
   const ready = addStock({ ...g.core }, g.supply?.available ?? {});
   return `<b class="gold">${g.build ? '#' + g.build.rank + ' · ' : ''}${esc(waitReason(g, v))}</b>
@@ -389,6 +389,7 @@ export function ghostInfo(g: GhostView, mode: GameMode = 'warp', v?: View) {
     <h3>Still needed</h3>${stocks(missing, 'Nothing to buy or make')}
     ${units(bring) ? '<p>Owned but unavailable · ' + contents(bring) + '</p>' : ''}
     <p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}${units(ready) ? '<br>Available · ' + contents(ready) : ''}</p>
+    ${actions}
     <small>Connected rooms finish automatically when supplied.</small>
     ${facts(g.type, true, mode)}${button('construction', 'All construction', 'build')}`;
 }

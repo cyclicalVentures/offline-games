@@ -153,6 +153,10 @@ function blocker(materials: Materials, plan: NonNullable<ReturnType<typeof build
   const { site, ghost } = stage;
   const { state, corp, claims } = materials;
   let held: GhostView['blocker'];
+  // Prefer a donor in bot range, even when another ship with the same
+  // ingredient appears first in the fleet (often the older starter).
+  let far: GhostView['blocker'];
+  const near = new Set(neighbours(state, site));
   for (let g = 0; g < stage.left.length; g++) {
     if (!stage.left[g]) continue;
     for (const hull of hulls) {
@@ -171,6 +175,11 @@ function blocker(materials: Materials, plan: NonNullable<ReturnType<typeof build
           continue;
         }
         if (hull === site) return { ...info, reason: 'path' };
+        if (!near.has(hull) && together(hull, site) && doors(hull, undefined, state).length &&
+            doors(site, undefined, state).length) {
+          far ??= { ...info, reason: 'range' };
+          continue;
+        }
         if (hull.privateStock) return { ...info, reason: 'sharing' };
         if (!together(hull, site)) return { ...info, reason: 'motion' };
         if (!doors(hull, undefined, state).length || !doors(site, undefined, state).length)
@@ -183,7 +192,7 @@ function blocker(materials: Materials, plan: NonNullable<ReturnType<typeof build
       }
     }
   }
-  return held;
+  return held ?? far;
 }
 
 export function constructionView(materials: Materials, ships: View['ships'], me: View['me']) {

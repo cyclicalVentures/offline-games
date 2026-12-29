@@ -66,7 +66,7 @@ import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
 import { Alerts, arrived, message, newAttack, noticeTarget, noticeText, reliefTime, replacement } from './match';
-import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
+import { Contact, Haul, spaceFor, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
   bots,
@@ -88,6 +88,8 @@ import { MatchWatch } from './awareness';
 import { attackWarning, keepBlueprint, recoverDrafts } from './attack';
 import { checkoutPanel, purchase, purchaseButton, purchaseSummary, review, type Checkout } from './procurement';
 import { siteBill } from './parts';
+import { shortageActions, supplyOptions } from './shortages';
+import './shortages.css';
 import { repeatRoute } from './repeat-route';
 import { productionControls, sharingControl } from './materials';
 import { PickupDraft } from './purchases';
@@ -1182,6 +1184,7 @@ export class Bridge {
   /** The form can replace either the inventory list or any tab of a market
    * detail. Its pickup ship is independent of the current ship selection. */
   private beginTicket() {
+    this.needBack = undefined;
     this.tradeNotice = undefined;
     this.tradeError = '';
     this.ticket = {
@@ -1395,6 +1398,15 @@ export class Bridge {
         break;
       case 'submit': {
         if (m.tab !== 'ticket' || (!m.review && m.kind !== 'market')) break;
+        const back = this.needBack;
+        if (back?.via === 'needBuy' && m.buy && back.good === m.selected) {
+          const n = supplyOptions(this.view, back.ship, back.ref, back.good)?.buy;
+          if (!n || m.qty > n) {
+            this.tradeError = n ? 'Now short ' + n + '. Adjust quantity to continue.' : 'No remaining shortage. Return to the plan.';
+            m.review = false;
+            break;
+          }
+        }
         const order = m.command(item, stops);
         if (order.type === 'placeOrder' && !m.preview(item, this.cash, this.free, stops).problem) this.submitTrade(order);
         break;
@@ -1449,6 +1461,76 @@ export class Bridge {
         break;
     }
   }
+  /** Only a draft link lives on the phone. The original plan and any physical
+   * work already begun stay with the host. Resolve IDs again on every action. */
+  private needBack?: { ship: number; ref: string; good: Good; via: string };
+  private reviewNeed(via: string, good: Good, ref: string) {
+    const { view: v, id: ship } = this;
+    const x = supplyOptions(v, ship, ref, good);
+    if (!x) return this.toast('This shortage has changed.');
+    if (via === 'needBuy' && x.buy) {
+      const item = instruments(v).find(i => i.id === good);
+      if (!item) return;
+      const s = this.ship!;
+      const at = s.near.station ?? stationNear(v, ship);
+      this.beginTicket();
+      this.enterMarket(good, 'ticket', Math.min(x.buy, 100000));
+      this.market.at = v.map.stations[at]?.colony ? stationNear(v, ship) : at;
+      if (!item.receivers.some(r => r.id === ship) || !spaceFor(s, good)) this.market.destination = null;
+      const quote = this.market.preview(item, this.cash, this.free, this.stops);
+      if (quote.p.cost > 0) this.market.budget = quote.p.cost;
+      this.market.review = !quote.problem && quote.p.size > 0;
+    } else if (via === 'needStock' && x.stock) {
+      const { draft } = x.stock;
+      if (v.colony) {
+        this.openTransfer('goods', draft.station, good);
+        const cargo = this.transfer!.cargo;
+        cargo.peer = draft.peer;
+        cargo.station = draft.station;
+        cargo.receive = true;
+        cargo.select(good, ship);
+        cargo.sync(ship, [{ good, max: draft.n }]);
+        cargo.edit(draft.n);
+      } else {
+        this.leaveFloor(false);
+        this.haul = draft;
+        this.panel = 'transfer';
+      }
+    } else if (via === 'needMake' && x.factory) {
+      if (x.factory.id !== ship) this.choose(x.factory.id);
+      this.inspect(good);
+      this.craft = Math.min(x.n, 100000);
+    } else if (via === 'needMine' && x.mine) {
+      this.leaveFloor(false);
+      this.choose(x.mine.ship);
+      this.pick({ kind: 'site', id: x.mine.rock });
+      this.show(this.ship!, v.rocks[x.mine.rock]);
+    } else return this.toast('Availability changed. Check the plan again.');
+    this.needBack = { ship, ref, good, via };
+  }
+
+  private returnToNeed() {
+    const back = this.needBack;
+    this.needBack = undefined;
+    this.leaveFloor(false);
+    if (!back || this.view.result || !this.view.ships[back.ship]?.own) return;
+    const { ship, ref } = back;
+    this.choose(ship);
+    const s = this.ship!, id = Number(ref.slice(1));
+    if (ref === 'build') this.panel = 'construction';
+    else if (ref.startsWith('g')) {
+      if (s.ghosts[id]) this.pick({ kind: 'ship', id: ship, module: id });
+      else this.panel = 'construction';
+    } else {
+      const o = s.production?.find(row => row.id === id);
+      if (o?.job !== undefined) {
+        this.automation = new Automation(this.view, ship, String(o.job));
+        this.enter('automation');
+      } else if (o) this.inspect(o.good);
+      else this.toast('Original order no longer active.');
+    }
+  }
+
   private manage(key: string, arg: string, n: string, qty?: number) {
     const manager = this.automation;
     const s = this.ship;
@@ -1508,6 +1590,20 @@ export class Bridge {
       this.render();
       return;
     }
+    if (key.startsWith('need') && isGood(arg) && n && !this.busy && !e && !v.result) {
+      this.reviewNeed(key, arg, n);
+      this.render();
+      return;
+    }
+    const back = this.needBack;
+    if (back && (key === 'leaveMarket' || (key === 'market' && arg === 'book' && !!this.ticket) ||
+        (key === 'close' && !this.floor && (this.panel === 'transfer' || this.panel === 'site')))) {
+      this.returnToNeed();
+      this.render();
+      return;
+    }
+    if (back && (key === 'floor' || key === 'dangerMap' || key === 'switchShip' || key === 'mine' || key === 'approach'))
+      this.needBack = undefined;
     if (key === 'repeatRoute' && !e && !v.result && !this.busy && isGood(n)) {
       const draft = repeatRoute(v, +arg, n, ship);
       if (!draft) this.toast('Check the delivery and available Core ships.');
@@ -2159,7 +2255,7 @@ export class Bridge {
       case 'module':
         if (mod && mid !== undefined)
           return { title: MODULES[mod.type].name, body: roomInfo(v, id, mid, mod, this.limit) };
-        if (g) return { title: MODULES[g.type].name + ' · Plan', body: ghostInfo(g, v.mode, v) };
+        if (g) return { title: MODULES[g.type].name + ' · Plan', body: ghostInfo(g, v.mode, v, shortageActions(v, id, 'g' + mid)) };
         return { title: 'Room gone', body: 'Choose another room.' };
       case 'filter':
         return {
@@ -2180,7 +2276,7 @@ export class Bridge {
           wide: true,
           body: `
         ${this.airlock.panel(v, id)}
-        ${productionControls(v, s)}
+        ${productionControls(v, s)}${shortageActions(v, id, 'build')}
         ${siteBill(v, id, s)}
         ${Object.entries(s.ghosts)
           .sort(([, a], [, b]) => (a.build?.rank ?? Infinity) - (b.build?.rank ?? Infinity))
@@ -2474,7 +2570,7 @@ export class Bridge {
       // Lessons are about the ship. The market comes with a real match.
       paint(
         floor,
-        `<div class="trade-top"><header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', {
+        `<div class="trade-top"><header>${button('leaveMarket', e ? 'Builder' : this.needBack ? 'Plan' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', {
             inventory: 'Inventory',
             ...(s && !e && { rates: 'Rates' }),
             ...(v.colony && s && !e && { transfer: 'Transfer' }),

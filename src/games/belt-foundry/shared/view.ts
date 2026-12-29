@@ -225,6 +225,8 @@ export interface ProductionView {
   paused: boolean;
   batches: Stock;
   missing: Stock;
+  /** Uncovered inputs for one more output batch, if the host could forecast. */
+  nextMissing?: Stock;
   machines: ModuleId[];
   status: 'done' | 'paused' | 'stocked' | 'building' | 'setup' | 'working' | 'hauling' | 'waiting' |
     'tier' | 'manual' | 'off' | 'route' | 'power' | 'crew' | 'storage' | 'inputs';

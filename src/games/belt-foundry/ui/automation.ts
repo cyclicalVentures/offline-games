@@ -3,6 +3,7 @@ import {
   type AutomationEndpoint as End, type AutomationJobView as Job, type AutomationPlan as Plan,
   type Command, type FabGood, type Good, type OwnShipView, type RawGood, type View,
 } from '../shared';
+import { shortageActions } from './shortages';
 import { badge } from './atlas';
 import { forecast, more, readings } from './automation-estimate';
 import { assigned, chipFor, jobChip, jobStatus, jobTitle, progress } from './automation-state';
@@ -280,7 +281,8 @@ export class Automation {
     const estimate = forecast(v, this.ship, s, p, j);
     const state = j.active ? 'Using 1 slot' : 'No slot in use';
     const need = j.remainingMissing ?? j.missing;
-    const parts = need && units(need) ? `<small class="gold">${j.remainingMissing ? 'Target short' : 'Next batch short'} ${esc(contents(need))}</small>` : '';
+    const actions = j.order === undefined ? '' : shortageActions(v, this.ship, 'p' + j.order);
+    const parts = actions || (need && units(need) ? `<small class="gold">${j.remainingMissing ? 'Target short' : 'Next batch short'} ${esc(contents(need))}</small>` : '');
     const count = s.automation!.jobs.length;
     return `<div class="auto-detail" data-key="job-${j.id}">
       <div class="auto-heading">${badge(p.kind === 'mine' ? p.ore : p.good)}<h2>${esc(jobTitle(j))}</h2>${target}</div>
