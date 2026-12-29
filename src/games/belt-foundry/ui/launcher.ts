@@ -22,9 +22,7 @@ const place = (s: LobbySeat) =>
         ? 'Waiting'
         : s.ready
           ? 'Ready'
-          : s.host && !s.you
-            ? 'Host'
-            : 'Not ready yet';
+          : 'Not ready yet';
 
 // The simulation stays off the title screen.
 const sessions = () => import('../net/index.ts');
@@ -117,7 +115,7 @@ export class Launcher {
     paint(
       this.el,
       `<main class="menu-bg setup"><section class="window pad stack">
-      <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? { solo: 'Solo game', host: 'Host a match', guest: 'Join a match' }[this.seat.mode] : 'Saved matches'}</h2>${tool('back', 'Back', 'close')}</div>
+      <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? { solo: 'Solo game', host: 'Host a match', guest: 'Join a match' }[this.seat.mode] : 'Saved matches'}</h2>${this.seat?.lobby.recording ? '<small class="gold">Recording on</small>' : ''}${tool('back', 'Back', 'close')}</div>
       <div class="stack scroll">${body}</div>
       <div role="alert">${esc(this.error || problem)}</div>${actions}</section></main>`,
     );
@@ -226,15 +224,16 @@ export class Launcher {
             : nearby.length
               ? `Connected to ${nearby[0].name}. Waiting for them to ${this.restoredGuest ? 'open this match' : 'host'}.`
               : 'Pair with the host’s phone. Both need the same Wi-Fi or hotspot.';
+    const objective = game === 'colony' ? 'Most cash wins when time runs out.' : 'Run all 3 warp rooms together on one ship to win.';
     const options = host
       ? `<div class="match-options stack"><div class="row">Mode ${tabs('mode', modes, game)}</div>
-      ${game === 'colony' ? `<div class="row">Time ${tabs('minutes', lengths, String(minutes))}</div>
-        <small class="mode-note">Most cash wins when time runs out.</small>` : ''}
+      <small class="mode-note">${objective}</small>
+      ${game === 'colony' ? `<div class="row">Time ${tabs('minutes', lengths, String(minutes))}</div>` : ''}
       <div class="row">Rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
       ${rivalControls(l.options, true)}
       <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label></div>`
       : paired
-        ? `<span>${modes[game]}${game === 'colony' ? ' · ' + minutes + ' min' : ''} · ${rivals} ${rivals === 1 ? 'rival' : 'rivals'}</span>${rivalControls(l.options, false)}`
+        ? `<span>${modes[game]}${game === 'colony' ? ' · ' + minutes + ' min' : ''} · ${rivals} ${rivals === 1 ? 'rival' : 'rivals'}</span><small class="mode-note">${objective}</small>${rivalControls(l.options, false)}`
         : '';
     const adding = host && !solo && free > nearby.length;
     // Why it cannot start yet, and who everybody waits for.
@@ -255,13 +254,13 @@ export class Launcher {
       button('pair', pairing ? 'Pairing…' : label, 'link', tone, this.busy || pairing);
     this.window(
       `
-      ${l.recording ? '<small class="gold">' + (host ? defaultNotice() : '') + disclosure + '</small>' : ''}
-      ${solo ? '' : seats.map((s) => row(s.name + (s.you ? ' · You' : ''), place(s), s.ready ? 'mint' : 'sky')).join('')}
+      ${solo ? '' : seats.map((s) => row(s.name + (s.you ? ' · You' : '') + (s.host ? ' · Host' : ''), place(s), s.ready ? 'mint' : 'sky')).join('')}
       ${host && !solo ? nearby.map((n) => row(n.name, 'In the lobby', 'sky')).join('') : ''}
       ${hint ? `<p>${esc(hint)}</p>` : ''}
       ${adding && !guests.length && !nearby.length ? add('Add a phone', '') : ''}
       ${options}
-      ${adding && (guests.length || nearby.length) ? add('Add another phone', '') : ''}`,
+      ${adding && (guests.length || nearby.length) ? add('Add another phone', '') : ''}
+      ${l.recording ? '<small class="gold">' + (host ? defaultNotice() : '') + disclosure + '</small>' : ''}`,
       `${wait ? `<small class="wait" role="status">${esc(wait)}</small>` : ''}<div class="actions">${
         solo
           ? (game === 'colony' ? button('colonyPractice', 'Colony practice', 'people', 'go', this.busy) : '') +

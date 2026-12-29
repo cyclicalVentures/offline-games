@@ -45,6 +45,8 @@ try {
   await home(p, origin, name);
   await openBelt(p);
   await watch(p);
+  assert(await key(p, 'practice').isVisible() && await key(p, 'colonyPractice').isVisible());
+  await capture('both-lessons');
   await press('help');
   await capture('guide');
   await press('colonyPractice');
@@ -99,10 +101,11 @@ try {
   const resumed = await state();
   assert.equal(resumed.match, start.match);
   assert(resumed.tick >= halfway.tick && resumed.hulls[0].route.length);
-  await point('check', 'resume');
-  await point('check', 'food');
-  await point('check', 'comfort');
+  assert.match(await coach.innerText(), /Comfort/);
+  await point('check', 'resume-comfort');
   await point('check', 'fare');
+  await point('check', 'resume-air');
+  await point('check', 'resume-meals');
   await press('fit');
   await capture('route');
   await press('center');
@@ -159,7 +162,6 @@ try {
     await key(p, 'solo').waitFor();
     saves.set(fresh.match, await kept(fresh.match));
   }
-  await press('help');
   await press('colonyPractice');
   await coach.waitFor();
   await press('course:prepare');

@@ -21,8 +21,19 @@ const load = PROVISIONS.food + PROVISIONS.water;
 export class ColonyLesson {
   private intro = true;
   private tip = 0;
+  private key?: string;
 
   step(v: View, ship: number, s: OwnShipView): Step {
+    if (!this.key) {
+      this.key = 'belt-foundry.shuttle.' + JSON.stringify([v.match, v.seat]);
+      try {
+        const tip = localStorage.getItem(this.key);
+        if (tip && /^[0-3]$/.test(tip)) {
+          this.intro = false;
+          this.tip = +tip;
+        }
+      } catch { /* Guidance remains available without storage. */ }
+    }
     const { station, waiting, town, people } = v.colony!;
     const delivered = town.brought[v.seat];
     const { air, berths, free, taken, health, happiness, food, water } = s.life!;
@@ -138,6 +149,9 @@ export class ColonyLesson {
     if (key !== (command?.type ?? action)) return;
     if (key === 'prepare') this.intro = false;
     if (key === 'check') this.tip = (this.tip + 1) % 4;
+    if (action && this.key) {
+      try { localStorage.setItem(this.key, String(this.tip)); } catch {}
+    }
     if (command?.type === key) return command;
   }
 
