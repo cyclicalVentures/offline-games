@@ -3,9 +3,11 @@ import {
   type ProductionView, type RejectCode,
 } from '../shared';
 import { movementView, runMovement, stopMovement, validateMovement } from './automation-movement';
-import type { Bag } from './bag';
+import { BATCHES, type Bag } from './bag';
 import type { Place } from './building';
 import { planOf, working } from './hull';
+import { haveOf } from './industry';
+import { releaseWork } from './production';
 import type { AutomationJob, Hull, Part, ProductionOrder, State } from './state';
 
 type Held = ReadonlyMap<Place, Bag>;
@@ -28,6 +30,39 @@ function capacity(hull: Hull) {
 
 type Manage = Extract<Command, { type: 'automate' | 'automationJob' }>;
 type Production = Extract<Command, { type: 'produce' | 'productionOrder' }>;
+
+/** Resize the existing target. Credit is always actual production, never
+ * the amount requested. A smaller target keeps the closest paid lots first. */
+function resize(state: State, hull: Hull, job: AutomationJob, qty: number): RejectCode | null {
+  if (job.plan.kind !== 'industry') return 'nothingToDo';
+  if (!Number.isInteger(qty) || qty < 1 || qty > 100_000) return 'malformed';
+  const order = hull.production?.orders.find(o => o.id === job.order && o.job === job.id);
+  if (!order) return 'nothingToDo';
+  const reduced = qty < order.qty;
+  order.qty = job.plan.qty = qty;
+  if (!reduced) return null;
+
+  const rooms = planOf(hull).fabs.filter(p => p.fab!.work?.ship === hull.id && p.fab!.work!.order === order.id);
+  const running = rooms.filter(p => p.fab!.left && p.fab!.good === order.good)
+    .sort((a, b) => a.fab!.left - b.fab!.left || a.id - b.id);
+  const units = (p: Part) => p.fab!.yields ?? BATCHES[order.good]!.output;
+  // haveOf already includes the yield of every running final batch.
+  const credit = order.kind === 'make' ? order.made :
+    haveOf(state, hull, order.good) - running.reduce((n, p) => n + units(p), 0);
+  let need = qty - credit;
+  const keep = new Set<Part>();
+  for (const p of running) {
+    if (need <= 0) break;
+    keep.add(p);
+    need -= units(p);
+  }
+  if (need <= 0) {
+    for (const p of rooms) if (!keep.has(p)) releaseWork(state, state.corps[hull.owner], p);
+    if (!keep.size) delete job.active;
+  }
+  // The normal scheduler replans any outstanding intermediates next tick.
+  return null;
+}
 
 /** Jobs have stable IDs. Only queue order changes on up/down. A job
  * never owns goods. The production book or flight task owns its work. */
@@ -57,7 +92,9 @@ export function automationCommand(state: State, hull: Hull, command: Manage,
   const jobs = hull.automation?.jobs;
   const i = jobs?.findIndex(j => j.id === command.job) ?? -1;
   if (!jobs || i < 0) return 'nothingToDo';
-  const job = jobs[i], action = command.action;
+  const job = jobs[i];
+  if (command.action === 'quantity') return resize(state, hull, job, command.qty);
+  const action = command.action;
   if (action === 'up' || action === 'down') {
     const to = i + (action === 'up' ? -1 : 1);
     if (!jobs[to]) return 'nothingToDo';

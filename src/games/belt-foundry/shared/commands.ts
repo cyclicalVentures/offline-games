@@ -53,6 +53,7 @@ export type Command =
   | { type: 'productionOrder'; ship: ShipId; order: number; action: 'pause' | 'resume' | 'cancel' }
   | { type: 'automate'; ship: ShipId; plan: AutomationPlan }
   | { type: 'automationJob'; ship: ShipId; job: number; action: 'pause' | 'resume' | 'cancel' | 'up' | 'down' }
+  | { type: 'automationJob'; ship: ShipId; job: number; action: 'quantity'; qty: number }
   | { type: 'setFabAuto'; ship: ShipId; module: ModuleId; on: boolean }
   | { type: 'setSharing'; ship: ShipId; on: boolean }
   /** Goods a storage room takes. Null for everything. Bots move out what no longer belongs. */
@@ -243,7 +244,7 @@ const checks: Checks = {
   produce: { ship: id, good: oneOf(FABRICATED), kind: oneOf(['make', 'maintain']), qty: v => whole(v, 1, MAX_QTY) },
   productionOrder: { ship: id, order: id, action: oneOf(['pause', 'resume', 'cancel']) },
   automate: { ship: id, plan: automationPlan },
-  automationJob: { ship: id, job: id, action: oneOf(['pause', 'resume', 'cancel', 'up', 'down']) },
+  automationJob: { ship: id, job: id, action: oneOf(['pause', 'resume', 'cancel', 'up', 'down', 'quantity']) },
   setFabAuto: { ship: id, module: id, on: flag },
   setSharing: { ship: id, on: flag },
   setRecipe: {
@@ -306,6 +307,8 @@ const checks: Checks = {
 export function parseCommand(value: unknown): Command | null {
   if (!record(value) || typeof value.type !== 'string' || !Object.hasOwn(checks, value.type)) return null;
   const fields = Object.entries(checks[value.type as CommandType]) as [string, (v: unknown) => boolean][];
+  if (value.type === 'automationJob' && value.action === 'quantity')
+    fields.push(['qty', n => whole(n, 1, MAX_QTY)]);
   const routed = value.type === 'placeOrder' && Object.hasOwn(value, 'destination');
   if (routed && (value.side !== 'buy' || !orNull(value.destination, id))) return null;
   if (Object.keys(value).length !== fields.length + (routed ? 2 : 1)) return null;
