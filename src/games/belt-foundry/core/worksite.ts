@@ -2,6 +2,19 @@ import { CELL, TURN, distance, toRadians, toWorld, type Cell } from '../shared';
 import { planOf } from './hull';
 import type { Hull } from './state';
 
+// A .23 journal may have several concurrent unlinked ship orders.
+let oldProduction = false;
+export const replaying48 = () => oldProduction;
+export function withProduction48<T>(play: () => T): T {
+  const before = oldProduction;
+  oldProduction = true;
+  try {
+    return play();
+  } finally {
+    oldProduction = before;
+  }
+}
+
 // Old journals finish with per-crew construction and batch allocation.
 let oldBuilds = false;
 export const replaying47 = () => oldBuilds;

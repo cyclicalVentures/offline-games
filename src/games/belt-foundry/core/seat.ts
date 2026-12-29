@@ -78,6 +78,7 @@ import { launchSlow, replaying46 } from './worksite';
 import { isStill } from './refit';
 import { Materials } from './materials';
 import { productionView } from './production';
+import { automationView, corePowered } from './automation';
 import { opted, orderViews } from './ship-production';
 import { purchasesView } from './purchases';
 import { inReach } from './claiming';
@@ -118,6 +119,8 @@ export function viewFor(state: State, seat: number): View {
     const ship = ownShip(state, hull, claims, saved);
     const work = orders?.get(hull);
     if (work) ship.production = work;
+    const automation = automationView(state, hull, work);
+    if (automation) ship.automation = automation;
     const plan = productionView(state, hull, materials);
     if (plan) ship.materials = plan;
     ships[hull.id] = ship;
@@ -715,6 +718,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
     on: part.on,
     priority: part.priority,
     status: statusOf(state, hull, part, claims),
+    ...(part.type === 'automationCore' && { automationPowered: corePowered(part) }),
   };
   const into = claims.into.get(part.id) ?? none;
   if (def.posts) {
@@ -747,14 +751,15 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
     view.output = toStock(out);
   }
   if (part.fab) {
-    const { good, limit, left, set, until } = part.fab;
+    const { good, limit, left, set, until, work } = part.fab;
+    const job = work && hull.production?.orders.find(o => o.id === work.order)?.job;
     const batch = BATCHES[good ?? -1] ?? null;
     const duration = batch ? batchTicks(batch, def.fab!.tier) : 0;
     const cycle = cycleTicks(duration, part.fab.half);
     view.fab = {
       auto: opted(part),
       ...(part.fab.work && { work: {
-        order: part.fab.work.order, limit: part.fab.work.limit,
+        order: part.fab.work.order, limit: part.fab.work.limit, ...(job !== undefined && { job }),
         manual: part.fab.work.manual === null ? null : GOODS[part.fab.work.manual] as FabGood,
       } }),
       ...(part.fab.queue && { queue: {

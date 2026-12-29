@@ -1,4 +1,5 @@
 import { PROJECT, withFlight39 } from '../shared';
+import { limitJobs } from './automation';
 import { goBy } from './bag';
 import { runClaims } from './claiming';
 import { runColony, runClock } from './colony';
@@ -55,6 +56,7 @@ function advance(state: State, replay35: boolean, replay38: boolean) {
   forget(state);
   runWorld(state);
   runFreight(state);
+  for (const hull of state.hulls) if (hull.automation) limitJobs(state, hull);
   runFlight(state);
   runPhysics(state);
   runSight(state);

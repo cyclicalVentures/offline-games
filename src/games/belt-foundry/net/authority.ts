@@ -7,7 +7,7 @@ import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
 import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
-import { withBuild47, withRefit46 } from '../core/worksite';
+import { withBuild47, withProduction48, withRefit46 } from '../core/worksite';
 import { withPorts44, withPorts45 } from '../core/ports';
 import { withCrew42, type State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
@@ -106,8 +106,9 @@ export class Authority {
       const resume = () => underRules ? underRules(play) : play();
       const steering = () => rules <= 43 ? withSteering43(() => rules <= 42 ? withCrew42(state, resume) : resume()) : resume();
       const ports = () => rules <= 44 ? withPorts44(steering) : rules === 45 ? withPorts45(steering) : steering();
-      if (rules <= 47) withBuild47(() => rules <= 46 ? withRefit46(ports) : ports());
-      else ports();
+      const builds = () => rules <= 47 ? withBuild47(() => rules <= 46 ? withRefit46(ports) : ports()) : ports();
+      if (rules <= 48) withProduction48(builds);
+      else builds();
     }
     if (replay) upgrade(state);
     // The last paid angle is visible on a paused save. Convert its signed

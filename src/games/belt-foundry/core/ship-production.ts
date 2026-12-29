@@ -1,7 +1,8 @@
 import { GOODS, type Command, type FabGood, type ProductionView, type RejectCode } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, kindsIn, pour, toStock, total, type Bag } from './bag';
 import { buildAllocations } from './build-order';
-import { replaying47 } from './worksite';
+import { chooseJobs } from './automation';
+import { replaying47, replaying48 } from './worksite';
 import type { Place } from './building';
 import { claimsFor, freeIn, sources, stationBy, storeFrom, type Claims } from './claims';
 import { construction } from './construction';
@@ -41,7 +42,11 @@ export function productionCommand(state: State, corp: Corp, hull: Hull, c: Instr
     const book = hull.production ??= { next: 1, orders: [] };
     const previous = book.orders.find(o => o.good === good);
     if (previous && !done(previous)) return 'nothingToDo';
-    if (previous) book.orders.splice(book.orders.indexOf(previous), 1);
+    if (previous) {
+      book.orders.splice(book.orders.indexOf(previous), 1);
+      if (previous.job !== undefined && hull.automation)
+        hull.automation.jobs = hull.automation.jobs.filter(j => j.id !== previous.job);
+    }
     book.orders.push({ id: book.next++, good, kind: c.kind, qty: c.qty, made: 0 });
     return null;
   }
@@ -267,12 +272,21 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
   const takeFrom = supplies(materials);
   for (const hull of construction(materials).hulls) {
     const orders = hull.production?.orders;
-    if (!orders?.length || (!views && orders.every(o => o.paused || done(o)))) continue;
+    if (!orders?.length || (!views && orders.every(o => o.paused || done(o)))) {
+      if (!views && hull.automation) chooseJobs(state, hull, true, () => false);
+      continue;
+    }
     const { fabs, stores } = planOf(hull);
     const crew = crewOf(state, hull).length;
     const busy = fabs.some(p => p.fab!.queue) || state.hulls.some(h =>
       h.owner === hull.owner && planOf(h).fabs.some(p => p.fab!.queue?.site === hull.id));
     const eligible = fabs.filter(p => opted(p) && working(p) && !p.leaving && !p.fab!.queue && reachable(hull, p));
+    const legacy = replaying48();
+    const ready = hull.automation ? eligible.filter(p => {
+      if (p.energy) return true;
+      const supply = energySupply(hull, p, claims);
+      return supply === 'coming' || supply === 'waiting';
+    }) : eligible;
     const take = takeFrom(hull, eligible);
     const future = bag();
     for (const p of stores) {
@@ -284,31 +298,61 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       if (f.left && !f.work?.paused && !f.queue?.paused) future[f.good!] += f.yields ?? BATCHES[f.good!]!.output;
     }
     const list: ProductionView[] = [];
-    for (const order of orders) {
-      const { good, kind, qty, made } = order;
+    const propose = (order: ProductionOrder, allowed: boolean) => {
+      if (!views && !allowed) return false;
+      const { good, kind, qty, made, job } = order;
+      const machines = job === undefined ? eligible : ready;
       const active = fabs.filter(p => assigned(p, order));
       const running = active.reduce((n, p) => n + (p.fab!.left && p.fab!.good === good ? p.fab!.yields ?? BATCHES[good]!.output : 0), 0);
       const goal = Math.max(0, qty - (kind === 'make' ? made + running : haveOf(state, hull, good)));
-      const canPlan = !busy && !order.paused && goal && crew && eligible.some(p => tier(p) >= BATCHES[good]!.tier);
+      const paid = active.some(p => p.fab!.left && working(p) && !p.leaving &&
+        (job === undefined || p.energy || ready.includes(p)));
+      const batch = BATCHES[good]!;
+      const canPlan = !busy && !order.paused && goal && crew && machines.some(p => tier(p) >= batch.tier);
       const restore = canPlan && !replaying47() ? take.save() : undefined;
       const pending = restore && future.slice();
-      const count = assignments.size;
-      const bill = canPlan ? forecast(order, goal, take, future, eligible, claims) :
-        { batches: bag(), missing: bag(), available: bag() };
-      if (canPlan && (!views || restore)) schedule(hull, order, bill, eligible, claims, assignments);
-      if (restore && pending && count === assignments.size && total(bill.missing)) {
+      const rollback = () => {
+        if (!restore || !pending) return;
         restore();
         for (let g = 0; g < KINDS; g++) future[g] = pending[g];
+      };
+      const count = assignments.size;
+      let bill = canPlan ? forecast(order, goal, take, future, machines, claims) :
+        { batches: bag(), missing: bag(), available: bag() };
+      // A shortage for the whole target needn't stall a complete lot.
+      // Never spend scarce ore on a dead-end intermediate for a blocked job.
+      if (job !== undefined && goal > batch.output && total(bill.missing)) {
+        rollback();
+        bill = forecast(order, batch.output, take, future, machines, claims);
       }
+      if (allowed && canPlan && (!views || restore) && (job === undefined || !total(bill.missing)))
+        schedule(hull, order, bill, machines, claims, assignments);
+      const claimed = assignments.size > count;
+      if (!claimed && (!legacy || total(bill.missing))) rollback();
       if (views) {
         const aboard = haveOf(state, hull, good) - fabs.reduce((n, p) =>
           n + (p.fab!.left && p.fab!.good === good ? p.fab!.yields ?? BATCHES[good]!.output : 0), 0);
+        let status = reason(materials, hull, order, fabs, eligible, active, bill.missing, aboard, busy);
+        if (job !== undefined && !paid && (status === 'waiting' || status === 'storage') &&
+            !machines.some(p => tier(p) >= batch.tier)) status = 'power';
         list.push({ id: order.id, kind, good: GOODS[good] as FabGood, qty, made, aboard, paused: !!order.paused,
-          machines: active.map(p => p.id), batches: toStock(bill.batches), missing: toStock(bill.missing),
-          status: reason(materials, hull, order, fabs, eligible, active, bill.missing, aboard, busy) });
+          ...(job !== undefined && { job }), machines: active.map(p => p.id),
+          batches: toStock(bill.batches), missing: toStock(bill.missing), status });
       }
+      return allowed && !order.paused && !done(order) && (paid || claimed);
+    };
+    // The basic production queue keeps one runnable target without a core.
+    // Finish paid work ahead of a newly hungry Maintain. A .23 journal
+    // still runs all its historic orders with the original allocator.
+    let occupied = false;
+    const basic = orders.filter(o => o.job === undefined);
+    if (!legacy && basic.length > 1) {
+      const running = new Set(fabs.map(p => p.fab!.work?.order));
+      basic.sort((a, b) => Number(running.has(b.id)) - Number(running.has(a.id)));
     }
-    if (views) views.set(hull, list);
+    for (const order of basic) if (propose(order, legacy || !occupied)) occupied = true;
+    if (hull.automation) chooseJobs(state, hull, !views, propose);
+    if (views) views.set(hull, list.sort((a, b) => a.id - b.id));
   }
   return assignments;
 }
@@ -325,7 +369,7 @@ export function runShipOrders(state: State) {
   for (const hull of state.hulls) {
     const corp = state.corps[hull.owner];
     // A stocked Maintain needs no bill until something leaves this ship.
-    if (hull.production?.orders.some(o => !o.paused &&
+    if (hull.automation?.jobs.length || hull.production?.orders.some(o => !o.paused &&
       (o.kind === 'make' ? !done(o) : haveOf(state, hull, o.good) < o.qty))) active.add(corp);
     for (const part of planOf(hull).fabs) {
       const f = part.fab!, job = f.work;
@@ -341,6 +385,15 @@ export function runShipOrders(state: State) {
       if (hull.owner !== corp.seat) continue;
       for (const part of planOf(hull).fabs) {
         const fab = part.fab!;
+        if (fab.work && fab.left && hull.automation) {
+          const work = fab.work;
+          const job = hull.automation.jobs.find(j => j.order === work.order);
+          if (job) {
+            if (job.active) delete work.paused;
+            else if (fab.queue) releaseWork(state, corp, part);
+            else work.paused = true;
+          }
+        }
         if (fab.left || fab.queue) continue;
         const task = tasks.get(part);
         if (!task) {
