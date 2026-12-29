@@ -7,6 +7,8 @@ import { COLONY_LESSON_SEED } from '../shared/colony-practice';
 import { allows } from '../../../lobby/role';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { disclosure } from './debug';
+import { MatchNotes } from './release-notes';
+import './release-notes.css';
 import { Bridge } from './bridge';
 import { interrupted, saveRow, trackSeat } from './continuation';
 import { button, esc, tool } from './icons';
@@ -89,6 +91,7 @@ export class Launcher {
   private seed = '';
   private restoredGuest = false;
   private resuming = false;
+  private notes?: MatchNotes;
   constructor(
     private el: HTMLElement,
     private name: string,
@@ -128,7 +131,7 @@ export class Launcher {
     this.launched = false;
     return true;
   }
-  private window(body: string, actions = '', problem = '') {
+  private window(body: string, actions = '', problem = '', notes = '') {
     // A guest needs the host's lobby snapshot before we can report an off state.
     const seat = this.seat;
     const status = seat?.lobby.recording ? '<small class="gold">Recording on</small>'
@@ -137,7 +140,7 @@ export class Launcher {
       this.el,
       `<main class="menu-bg setup"><section class="window pad stack">
       <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? { solo: 'Solo game', host: 'Host a match', guest: 'Join a match' }[this.seat.mode] : 'Saved matches'}</h2>${status}${tool('back', 'Back', 'close')}</div>
-      <div class="stack scroll">${body}</div>
+      <div class="stack scroll">${notes ? notes + '<div class="stack scroll setup-options">' + body + '</div>' : body}</div>
       <div role="alert">${esc(this.error || problem)}</div>${actions}</section></main>`,
     );
     this.el.onclick = (e) => {
@@ -159,6 +162,7 @@ export class Launcher {
     this.launched = false;
     this.restoredGuest = mode === 'guest' && !!match;
     this.resuming = !!match;
+    this.notes = undefined;
     try {
       this.window('<p>Opening…</p>');
 
@@ -211,6 +215,7 @@ export class Launcher {
       this.unsubscribe = undefined;
       this.el.onclick = this.el.oninput = null;
       new Bridge(this.el, scope.signal, () => void this.act('back'), session, !this.resuming);
+      if (session.phase === 'playing' && !session.view.practice) this.notes?.started();
       return;
     }
     const { lobby: l, mode, link } = session;
@@ -219,6 +224,11 @@ export class Launcher {
     const host = mode !== 'guest',
       solo = mode === 'solo';
     const paired = solo || link.state === 'connected';
+    // A guest can connect directly to a running game. Only a real pre-game
+    // lobby qualifies. A resumed seat or a practice session never earns a mark.
+    const fresh = !this.resuming && session.phase === 'lobby' && !l.options.practice &&
+      (host || (paired && l.seats.some(s => s.host && s.connected)));
+    if (fresh) this.notes ??= MatchNotes.open();
     const pairing = link.state === 'pairing';
     const guests = l.seats.filter((s) => !s.host && s.presence !== 'gone');
     const { nearby } = link;
@@ -299,6 +309,7 @@ export class Launcher {
                 : add(nearby.length ? 'Pair another phone' : 'Pair phone', nearby.length ? '' : 'go'))
       }</div>`,
       link.problem,
+      fresh ? this.notes?.html : '',
     );
   }
   private async act(action: string) {
@@ -319,6 +330,12 @@ export class Launcher {
     }
     if (this.busy) return;
     const [key, arg, level] = action.split(':');
+    if (key === 'dismissNotes') {
+      this.notes?.dismiss();
+      this.lobby();
+      this.el.querySelector('.window > .scroll')?.scrollTo(0, 0);
+      return;
+    }
     if (key === 'deleteSlot') {
       const slot = this.slots[+arg];
       if (!slot?.problem) return;

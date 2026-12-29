@@ -1,0 +1,36 @@
+/* The match controls keep their own space. A long update history can scroll independently. */
+.bf .match-notes {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--ink);
+  padding: 0 10px 4px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.bf .match-notes > .row { position: sticky; top: 0; background: var(--ink); min-height: 48px; justify-content: space-between; color: var(--gold); }
+.bf .match-notes button { flex: none; white-space: nowrap; min-height: 44px; padding-inline: 10px; }
+.bf .notes-list { overflow: visible; line-height: 1.35; }
+.bf .notes-list section { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--edge); }
+.bf .notes-list b { flex: none; white-space: nowrap; color: var(--sky); font: 600 var(--size-meta)/1.5 var(--mono); }
+.bf .notes-list p { margin: 0; }
+.bf .notes-list p + p { margin-top: 5px; }
+.bf .notes-list small { color: var(--sub); display: block; }
+.bf .notes-list summary { cursor: pointer; line-height: 1.35; padding-block: 11px; color: var(--sky); }
+.bf .notes-list summary small { display: inline-block; margin-left: 6px; font-weight: 500; }
+.bf .notes-list summary:active { color: var(--gold); }
+.bf .setup .setup-options { display: contents; }
+@media (min-width: 785px) and (min-height: 340px) {
+  .bf:not(.keyboard) .setup .window:has(.match-notes) {
+    display: grid;
+    width: min(100%, 838px);
+    grid-template-columns: minmax(398px, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  }
+  .bf:not(.keyboard) .setup .window > .scroll:has(.match-notes) { display: contents; }
+  .bf:not(.keyboard) .setup .setup-options { display: flex; min-width: 0; }
+  .bf:not(.keyboard) .setup .match-notes { grid-column: 2; grid-row: 1 / -1; }
+  .bf:not(.keyboard) .setup .notes-list { overflow: auto; }
+  .bf:not(.keyboard) .setup .notes-list summary small { display: block; margin: 3px 0 0; }
+  .bf:not(.keyboard) .setup .notes-list section { display: block; }
+}

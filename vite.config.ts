@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { checkBeltNotes } from './scripts/check-belt-notes.ts';
 import { planBuild, recordBuild } from './scripts/build-version.ts';
 import { versionLabel } from './src/pwa/version.js';
 import { canSignRelease, finishRelease } from './scripts/release-manifest.ts';
@@ -41,6 +42,7 @@ function offlineGame(): Plugin {
       dev = config.command === 'serve';
       outDir = config.build.outDir;
       if (dev) return;
+      checkBeltNotes(pkg.version);
       const lock = JSON.parse(readFileSync('release-lock.json', 'utf8'));
       release = planBuild(pkg.version, lock, config.mode === 'release', Date.now());
       if (!release.signature && !canSignRelease())
