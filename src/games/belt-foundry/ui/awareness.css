@@ -86,6 +86,24 @@
   .bf .console .draft-back svg { display: none; }
   .bf .console .match-watch button { padding-inline: 6px; }
 }
+/* Leave the status row interactive while the rest of the game is inert. */
+.bf .console:has(> .number-pad[open])::after {
+  content: '';
+  position: absolute;
+  z-index: 8;
+  inset: var(--upper) 0 0;
+  background: #030d20cc;
+}
+.bf .console > .number-pad[open] {
+  position: absolute;
+  z-index: 9;
+  inset: var(--upper) var(--rightPad) var(--bottomPad) var(--leftPad);
+  margin: auto;
+  max-height: calc(100% - var(--upper) - var(--bottomPad));
+}
+@media (max-height: 340px) {
+  .bf .console > .number-pad[open] { padding-block: 2px; gap: 4px; }
+}
 /* A portrait order book and Automation are playable without the turn prompt. */
 @media (orientation: portrait) {
   .bf .console.watching:has(.attack-warning:not(:empty) + .match-status:not(:empty)) {

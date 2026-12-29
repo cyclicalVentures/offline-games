@@ -546,6 +546,11 @@
 .bf .setup .window > .scroll {
   flex-shrink: 1;
 }
+.bf .match-options .mode-note { color: var(--mint); }
+@media (max-height: 369px) {
+  .bf .setup:has(.match-options) .window { gap: 5px; padding-block: 6px; }
+  .bf .setup .match-options { gap: 3px; }
+}
 .bf .setup [role='alert'] {
   max-height: 28dvh;
   overflow: auto;

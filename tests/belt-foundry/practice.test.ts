@@ -4,7 +4,7 @@ import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { defOf } from '../../src/games/belt-foundry/core/hull';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { firingSpot } from '../../src/games/belt-foundry/ui/lesson';
+import { firingSpot, Lesson } from '../../src/games/belt-foundry/ui/lesson';
 import { Scene, at, UNARMED } from './scene';
 
 describe('practice', () => {
@@ -34,6 +34,27 @@ describe('practice', () => {
     scene.ok({ type: 'setRecipe', ship: hull.id, module: fab.id, good: 'steel', limit: null });
     const before = scene.stock(hull, 'steel');
     scene.until(() => scene.stock(hull, 'steel') > before, 1800);
+  });
+  it('reaches the drill in three taps and distinguishes mining and unrelated stops from the beam course', () => {
+    const scene = new Scene({ practice: true, empty: false, seed: 1 });
+    const ship = scene.hull(), s = scene.own(ship), v = scene.view();
+    const lesson = new Lesson(v, s);
+    const coach = () => lesson.html(v, s, false);
+    lesson.next();
+    lesson.next();
+    expect(coach()).toContain('Ship tour');
+    lesson.next();
+    expect(lesson.phase).toBe('drill');
+    lesson.phase = 'target';
+    const route = { x: s.x, y: s.y, heading: 0, target: null, eta: 30 };
+    s.route = [{ ...route, kind: 'mine' }];
+    expect(coach()).toContain('Stop mining &amp; fly');
+    expect(coach()).not.toContain('Course set');
+    s.route = [{ ...route, kind: 'move' }];
+    expect(coach()).toContain('Replace route &amp; fly');
+    s.route = [{ ...route, kind: 'move', ...firingSpot(v, s)! }];
+    expect(coach()).toContain('Course set');
+    expect(coach()).not.toContain('lessonFly');
   });
   it('has no rivals, only a target that never does anything', () => {
     for (let seed = 1; seed <= 12; seed++) {

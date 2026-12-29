@@ -114,7 +114,8 @@ export function mountBelt(root: HTMLElement, name: string) {
     workshop?.close();
     workshop = undefined;
     el.innerHTML = home(
-      `${button('practice', 'Learn to play', 'bot', 'go')}${button('solo', 'Solo game', 'play', 'hot')}
+      `<div class="actions">${button('practice', 'Learn Warp', undefined, 'go')}${button('colonyPractice', 'Learn Colony', undefined, 'go')}</div>
+    ${button('solo', 'Solo game', 'play', 'hot')}
     <div class="actions">${button('host', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
     <div class="actions">${button('slots', 'Resume', 'save')}${button('workshop', 'Blueprints', 'design')}</div>`,
       note,

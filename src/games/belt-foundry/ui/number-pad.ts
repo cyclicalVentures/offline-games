@@ -1,4 +1,5 @@
 import { paint } from './dom';
+import { restBehind } from './picker';
 import { button, esc, tool } from './icons';
 
 export class Entry {
@@ -21,8 +22,8 @@ export class Entry {
   }
 }
 
-/** The draft stays local until Confirm. A modal keeps taps, Tab and map hotkeys
- * inside the keypad even as stock or the order book updates behind it. */
+/** Draft digits stay local until Confirm. Use the same inert siblings as
+ * the picker. A top-layer modal would also block the match and rotation bars. */
 export function numberPad(input: HTMLInputElement, maximum?: () => number) {
   const modal = document.createElement('dialog');
   const title = input.getAttribute('aria-label')!;
@@ -72,6 +73,10 @@ export function numberPad(input: HTMLInputElement, maximum?: () => number) {
   modal.onkeydown = e => {
     e.stopPropagation();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      return modal.close();
+    }
     const digit = e.key === 'Backspace' ? 'back' : e.key === 'Delete' ? 'clear' : e.key;
     if (e.key === 'Enter' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return;
     if (e.key === 'Enter' && !e.repeat) act('acceptDigits');
@@ -82,10 +87,14 @@ export function numberPad(input: HTMLInputElement, maximum?: () => number) {
     else return;
     e.preventDefault();
   };
-  modal.onclose = () => modal.remove();
   input.closest('.console')!.append(modal);
+  const wake = restBehind(modal);
+  modal.onclose = () => {
+    modal.remove();
+    wake();
+  };
   draw();
-  modal.showModal();
+  modal.show();
   modal.querySelector('output')!.focus({ preventScroll: true });
   return () => {
     if (!input.isConnected || !input.getClientRects().length) modal.close();

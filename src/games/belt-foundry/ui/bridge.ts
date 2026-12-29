@@ -383,6 +383,11 @@ export class Bridge {
     window.addEventListener(
       'keydown',
       (e) => {
+        const pad = this.query<HTMLDialogElement>('.number-pad[open]');
+        if (pad) {
+          if (e.key === 'Escape') pad.close();
+          return;
+        }
         if (!e.altKey && !e.ctrlKey && !e.metaKey && e.target instanceof HTMLInputElement && e.target.readOnly && e.target.dataset.do &&
           (e.key === ' ' || e.key === 'Enter' || /^[0-9]$/.test(e.key))) {
           e.preventDefault();
@@ -1513,6 +1518,7 @@ export class Bridge {
     }
     if (key === 'dangerMap') {
       if (!this.saveGrid()) return;
+      this.query<HTMLDialogElement>('.number-pad[open]')?.close();
       if (e && this.ship && (e.plan.touched || e.kind !== 'refit' || e.plan.design)) this.draftBack = { id: e.id, kind: e.kind };
       this.el.querySelector('.console > .ask')?.dispatchEvent(new Event('leave'));
       this.picker.close();
@@ -1537,7 +1543,7 @@ export class Bridge {
     else if (key === 'skip' || key === 'exit') {
       this.exit();
       return;
-    } else if (key === 'nextLesson') this.mission?.next();
+    } else if (key === 'nextLesson' || key === 'lessonTour') this.mission?.next(key === 'lessonTour');
     else if (key === 'debug') debugMenu(this.el.closest<HTMLElement>('.bf')!, this.signal, session);
     else if (key === 'save')
       void session.save().then(
@@ -1740,6 +1746,7 @@ export class Bridge {
           break;
         }
         case 'lessonFly': {
+          if (this.mission?.phase !== 'target' || this.busy) break;
           const spot = firingSpot(v, s);
           if (spot) send({ type: 'move', ship, ...spot, heading: null, queue: false }, done);
           break;

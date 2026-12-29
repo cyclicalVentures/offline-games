@@ -5,14 +5,15 @@ import assert from 'node:assert/strict';
 import { MADE, GOOD_INFO, type Good } from '../src/games/belt-foundry/shared';
 import { film } from './belt-foundry-film';
 import { action, choose, drag, observe, pinch, tap } from './belt-foundry-input';
-import { PRACTICE_CARGO, START_CARGO } from '../src/games/belt-foundry/core/rules';
+import { bag, pour, toStock } from '../src/games/belt-foundry/core/bag';
+import { COURIER_CARGO, PRACTICE_CARGO, START_CARGO } from '../src/games/belt-foundry/core/rules';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
 assert.notEqual(mode, 'contract', 'This test requires a real host');
 const server = await site();
 const url = server.resolvedUrls!.local[0];
 const browser = await (process.argv.includes('--webkit') ? webkit : chromium).launch();
 const context = await browser.newContext({
-  viewport: { width: 956, height: 440 },
+  viewport: { width: 874, height: 402 },
   isMobile: true,
   hasTouch: true,
   serviceWorkers: mode === 'production' ? 'allow' : 'block',
@@ -31,7 +32,8 @@ const step = async (k: string, timeout = 15000) => {
 const seen = new Set<string>();
 async function checkFresh(practice: boolean) {
   await p.locator('.hud').waitFor();
-  const expected = practice ? PRACTICE_CARGO : START_CARGO;
+  // Competitive starts split the allowance between the miner and the Courier.
+  const expected = practice ? PRACTICE_CARGO : toStock(pour(bag(START_CARGO), bag(COURIER_CARGO), -1));
   if (mode === 'production') {
     const sheet = p.locator('.sheet');
     await key('menu');
@@ -79,6 +81,7 @@ async function checkFresh(practice: boolean) {
       tick: view.tick,
       corps: Object.keys(view.corps).length,
       stock: ship.cargo.stock,
+      other: Object.values(view.ships).flatMap(s => s.own && s !== ship ? [s.cargo.stock] : []),
       rooms: Object.values(ship.modules).map((m) => m.type),
       bots: ship.crew.bots,
     };
@@ -92,6 +95,7 @@ async function checkFresh(practice: boolean) {
   assert.equal(state.rooms.includes('drill'), !practice);
   assert(!state.rooms.includes('fab1'));
   assert.deepEqual(state.stock, expected);
+  assert.deepEqual(state.other, practice ? [] : [COURIER_CARGO]);
   assert.equal(state.bots, 10);
   console.log(
     practice ? 'Practice' : 'Race',
@@ -132,18 +136,11 @@ try {
   await capture('practice-tracker');
   await key('close');
   await key('nextLesson');
-  assert.match(await phase('intro').innerText(), /ore[^]*fabricators/);
+  assert.match(await phase('intro').innerText(), /ore[^]*fabricators/i);
   assert.equal(await marked.count(), 0);
   await capture('practice-way');
   await key('nextLesson');
-  const rooms = new Set<string>();
-  for (let i = 0; i < 8; i++) {
-    const title = await phase('tour').locator('b').innerText();
-    rooms.add(title);
-    await key('nextLesson');
-  }
-  assert.equal(rooms.size, 8);
-  console.log('Starter tour', [...rooms].join(', '));
+  // The eight optional ship tour stops are tested in e2e-belt-foundry-goal.ts.
   await step('drill');
   for (const [name, next] of [
     ['drill', 'fab'],
@@ -201,6 +198,14 @@ try {
   }
   await step('done', 90000);
   await action(p, 'newShip').waitFor();
+  await key('nextLesson');
+  await step('target');
+  assert.match(await phase('target').innerText(), /Stop mining & fly/);
+  assert.doesNotMatch(await phase('target').innerText(), /On the way|Course set/);
+  await key('lessonFly');
+  await phase('target').filter({ hasText: 'Course set' }).waitFor();
+  if (mode === 'dev') assert.deepEqual(await p.evaluate(() => window.watchBelt.ship!.route.map(w => w.kind)), ['move']);
+  await capture('practice-leaving-mine');
   await key('skip');
   console.log('Practice reached the first batch of', good);
   await solo(p, 7, 1);
