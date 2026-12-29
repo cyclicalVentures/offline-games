@@ -18,7 +18,7 @@
 // The owner sees shared automation slots, jobs and powered cores.
 export const CONTRACT = 31;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 49;
+export const RULES_VERSION = 51;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
