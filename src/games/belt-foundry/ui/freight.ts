@@ -66,12 +66,15 @@ export function onTheWay(v: View, to?: number, trip?: Trip) {
     .filter(([key, l]) => (to === undefined || l.to === to) && (!trip || (id !== undefined ? Math.floor(+key / GOODS.length) === id : l.due === trip.due && exchangesOf(v).length === 2)))
     .map(([, l]) => l).sort((a, b) => a.due - b.due);
   if (!loads.length) return '';
-  return `<h3>${trip ? 'Yours on board' : 'On the way'}</h3>${loads
+  const list = loads
     .map(({ good, qty, to, due, ready }) => {
       const there = ready ?? due <= v.tick;
       return `<div class="row load">${badge(good)}<span>${qty} ${GOOD_INFO[good].name.toLowerCase()} <small>${there ? 'Ready at' : 'to'} ${stationName(v, to)}</small></span>${there ? icon('check') : '<b>' + countdown(due, v.tick) + '</b>'}</div>`;
     })
-    .join('')}`;
+    .join('');
+  if (!trip && to === undefined)
+    return `<details data-key="order-freight"><summary>On the way · ${loads.reduce((n, l) => n + l.qty, 0)} units</summary>${list}</details>`;
+  return `<h3>${trip ? 'Yours on board' : 'On the way'}</h3>${list}`;
 }
 
 /** Why there is no button to attack it. */

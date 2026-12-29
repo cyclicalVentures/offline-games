@@ -384,6 +384,7 @@ function apply(state: State, seat: number, command: Command): Answer {
         made: {
           type: 'order',
           order: open ? order.id : null,
+          ...(!open && command.destination !== undefined && order.filled > 0 && { purchase: order.id }),
           filled: order.filled,
           cash: order.cash,
           open,

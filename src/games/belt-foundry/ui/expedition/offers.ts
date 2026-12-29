@@ -1,7 +1,8 @@
 import {
-  CREDIT, GOOD_INFO, POINT, SETTLER, TICK_RATE, distance, fareOf, flightTime, goodsIn,
+  CREDIT, FARE_OPEN_MINUTE, GOOD_INFO, POINT, SETTLER, TICK_RATE, fareOf, goodsIn,
   type Good, type OwnShipView, type PersonView, type PriceTier, type TownView, type View,
 } from '../../shared';
+import { directSeconds } from './passage';
 import { badge } from '../atlas';
 import { clock, esc, fmt } from '../icons';
 import { contents, volumeText } from '../presentation';
@@ -36,8 +37,11 @@ export function passengerEstimate(tiers: PriceTier[], people: PersonView[]) {
 }
 
 export const levels = (tiers: PriceTier[]) => tiers.map(([p, n]) => fmt(n) + ' × ' + credits(p)).join(' · ');
-export function fares(tiers: PriceTier[]) {
-  if (!tiers.length) return '<small>No fares offered right now.</small>';
+export function fares(tiers: PriceTier[], tick: number) {
+  const until = FARE_OPEN_MINUTE * 60 - tick / TICK_RATE;
+  if (!tiers.length) return until > 0
+    ? `<b class="gold">Fares open in ${clock(Math.ceil(until))}</b>`
+    : '<small>No funded fares right now.</small>';
   if (tiers.length <= 2) return '<small>Base fares · ' + levels(tiers) + '</small>';
   const [first, count] = tiers[0];
   return `<details><summary>Base fares · Next ${count} × ${credits(first)}</summary><small>${levels(tiers)}</small></details>`;
@@ -46,12 +50,10 @@ export function fares(tiers: PriceTier[]) {
 /** Same from-rest estimate and rounding as the route list. Handling includes cargo and running nozzles. */
 export function directTrip(v: View, s: OwnShipView, station: number) {
   if (!v.colony || v.practice || s.near.station === station) return '';
-  const at = v.map.stations[station];
-  const gap = distance(s.x, s.y, at.x, at.y) - s.radius - at.radius;
-  if (gap <= 0) return '<small>Check airlock range.</small>';
-  const time = flightTime(s.handling, gap);
+  const time = directSeconds(v, s, station);
+  if (time === 0) return '<small>Check airlock range.</small>';
   if (time === null) return '<small>ETA unavailable · Check thrust and power.</small>';
-  return `<small class="direct-trip"><b>Direct flight ≈ ${clock(Math.ceil(time / 5) * 5)}</b> · Current load, from rest. Detours or low power can add time.</small>`;
+  return `<small class="direct-trip"><b>Direct flight ≈ ${clock(time)}</b> · Current load, from rest. Detours or low power can add time.</small>`;
 }
 
 export function quoteTime(v: View) {
@@ -97,12 +99,11 @@ function offers(v: View, side: 'bids' | 'asks', interactive: boolean, open?: Ope
     const content = `<span class="line">${badge(good)}<span>${esc(GOOD_INFO[good].name)}${active ? '' : `<small>${volume}</small>`}</span></span>
       ${ship ? `<span class="town-aboard sky" aria-label="${free} free aboard ${esc(ship.name)}">${free}</span>` : ''}
       <span>${fmt(offered)}</span>
-      ${tiers.length ? `<b class="${buys ? 'mint' : 'coral'}">${fmt(price / CREDIT)}${tiers.length > 1 ? `<small>first ${fmt(count)}</small>` : ''}</b>` : '<small>No current offer</small>'}
-      ${active ? `<small class="deal-volume">${title} · ${volume}</small>` : ''}`;
+      ${tiers.length ? `<b class="${buys ? 'mint' : 'coral'}">${fmt(price / CREDIT)}${tiers.length > 1 ? `<small>first ${fmt(count)}</small>` : ''}</b>` : '<small>No current offer</small>'}`;
     const row = interactive && (offered || active)
       ? `<button type="button" data-do="offer:${good}:${side}" aria-expanded="${active}" class="instrument town-offer">${content}</button>`
       : `<div class="instrument town-offer">${content}</div>`;
-    return `<div data-key="${good}-${side}" class="town-line${active ? ' expanded' : ''}">${row}${active ? open.body : !interactive && tiers.length > 1 ? `<small>${levels(tiers)}</small>` : ''}</div>`;
+    return `<div data-key="${good}-${side}" class="town-line${active ? ' expanded' : ''}">${row}${active ? open.body + `<small class="deal-volume">${title} · ${volume}</small>` : !interactive && tiers.length > 1 ? `<small>${levels(tiers)}</small>` : ''}</div>`;
   }).join('');
   return `<section class="town-book${ship ? ' with-cargo' : ''}"><div class="stockhead"><h3>${title}</h3>
     ${ship ? '<span class="sky">Free aboard</span>' : ''}<span>${buys ? 'Wants (units)' : 'For sale (units)'}</span><span>cr/unit</span></div>
@@ -131,7 +132,7 @@ export function settlement(v: View, interactive = true, open?: OpenOffer, ship?:
     <small>${quoteTime(v)} · Prices and quantities can change until each handover.</small>
     <div class="row"><strong>${fmt(population)} ${population === 1 ? 'settler' : 'settlers'}</strong><span>Colony funds · ${credits(town.cash)}</span></div>
     <div class="row"><span>Target ${fmt(wanted)}</span><b>${wanted > population ? fmt(wanted - population) + ' short' : 'No shortfall'}</b></div>
-    ${fares(town.quotes.fares)}
+    ${fares(town.quotes.fares, v.tick)}
     <small>${waiting.join(' · ')}</small>
     ${deliveries(v)}
     <div class="row"><span>${healthy} fed and housed</span><span>${homes} beds</span></div>

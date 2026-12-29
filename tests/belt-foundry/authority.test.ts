@@ -104,6 +104,30 @@ describe('a phone that closes in the middle of a purchase', () => {
     expect(problems(back.state)).toEqual([]);
   });
 
+  it.each(['legacy', 'tracked', 'wrong key'])('replays an immediate paid pickup with a %s receipt', async (kind) => {
+    const { store, authority } = await shop();
+    const request = envelope(1, { ...buy, destination: null });
+    store.before = (_, write) => {
+      const r = write.journal?.[0]?.action?.receipt;
+      if (!r?.ok || r.made?.type !== 'order') throw Error('Missing order receipt');
+      expect(r.made.purchase).toBe(1);
+      if (kind === 'legacy') delete r.made.purchase;
+      if (kind === 'wrong key') r.made.purchase = 2;
+    };
+    const first = authority.submit(0, request);
+    await authority.flush();
+    await first;
+    if (kind === 'wrong key') {
+      await expect(Authority.restore(store, 'replay')).rejects.toThrow('does not add up');
+      return;
+    }
+    const back = await Authority.restore(store, 'replay');
+    const retry = await back.submit(0, request);
+    if (!retry.ok || retry.made?.type !== 'order') throw Error('Missing retry');
+    expect(retry.made.purchase).toBe(kind === 'legacy' ? undefined : 1);
+    expect(holdings(back)).toEqual(once);
+  });
+
   it('before the commit: nothing happened, and the retry buys once', async () => {
     const { store, authority } = await shop();
     let receipt: unknown = null;

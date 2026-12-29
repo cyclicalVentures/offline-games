@@ -1,5 +1,6 @@
 import { chart, spark } from './chart';
 import { button, clock, esc, fmt, tool } from './icons';
+import { onTheWay } from './freight';
 import { stepper, tabs } from './widgets';
 import { pick } from './picker';
 import { spaceFor, transfers } from './controls';
@@ -78,9 +79,9 @@ export function orders(v: View, collect = false, draft?: PickupDraft, busy = fal
       <div class="row"><b>#${id} ${words(o.side)} · ${GOOD_INFO[o.good].name}</b><span>${progress}${words(o.state)}</span></div>
       <small>${words(o.kind)}${at(o.station)}${o.limit !== null ? ' at ' + fmt(o.limit / CREDIT) : ''}${o.stop ? ' · Trigger ' + fmt(o.stop / CREDIT) : ''} · ${displayTime(o.placed)}</small>
       <div>Filled ${o.filled}/${o.qty} · ${fmt(o.cash / CREDIT)} cr${left && o.why ? ' · ' + left + ' unfilled. ' + UNFILLED_WORDS[o.why] : ''}</div>
+      ${active(o) ? '<div class="actions">' + button('cancelOrder:' + id, v.me.purchases?.[+id] ? 'Cancel unfilled' : 'Cancel') + button('replaceOrder:' + id, 'Cancel & replace') + '</div>' : ''}
       ${purchaseProgress(v, +id, busy)}
       ${detail}
-      ${active(o) ? '<div class="actions">' + button('cancelOrder:' + id, v.me.purchases?.[+id] ? 'Cancel unfilled' : 'Cancel') + button('replaceOrder:' + id, 'Cancel & replace') + '</div>' : ''}
     </div>`;
   };
   const older = Object.keys(v.me.purchases ?? {}).filter((id) => !v.me.orders[+id]).map((id) =>
@@ -89,7 +90,7 @@ export function orders(v: View, collect = false, draft?: PickupDraft, busy = fal
     const p = v.me.purchases?.[+id];
     return active(o) || !!(p && (p.loading || p.transit || p.available.length));
   };
-  return transfers(v, true) + rows.filter(live).map(order).join('') + older +
+  return transfers(v, true) + rows.filter(live).map(order).join('') + older + onTheWay(v) +
     (collect && draft ? draft.html(v, busy) : '') + pickups + rows.filter((row) => !live(row)).map(order).join('') || '<small>No orders yet.</small>';
 }
 const types = { market: 'Market', limit: 'Limit', stop: 'Stop market', stopLimit: 'Stop limit' };
@@ -300,12 +301,16 @@ export class Exchange {
       market && !this.stop
         ? `Estimated fill ${p.size}/${this.qty} · ${fmt(p.cost)} cr${p.avg !== undefined ? ' · avg ' + fmt(p.avg) + ' cr' : ''}${walk.reason ? ' · ' + (this.qty - p.size) + ' unfilled. ' + walk.reason : ''}`
         : this.stop
-          ? 'Waits for a trade to cross ' + fmt(this.trigger) + '. Quotes cannot trigger it.'
+          ? `Triggers on a trade at or ${this.buy ? 'above' : 'below'} ${fmt(this.trigger)} cr.`
           : !p.size
             ? 'No immediate fill. ' +
               (this.resting && !stopsAtOwn ? 'Remainder rests on the book.' : 'Unfilled quantity cancels.')
             : `Estimated ${p.size}/${this.qty} · ${fmt(p.cost)} cr · avg ${fmt(p.avg!)} · ${fmt(diff)}% slippage`;
-    const reserve = this.buy
+    const reserve = this.stop && !problem
+      ? this.buy
+        ? `Reserves ${fmt(locked)} cr now · ${fmt((cents(cash) - cents(locked)) / CREDIT)} cr spendable`
+        : `Reserves ${this.qty} units · ${fmt(cash)} cr spendable`
+      : this.buy
       ? `Max ${fmt(locked)} cr · ${this.qty} space${this.qty === 1 ? '' : 's'}`
       : market
         ? `Sell up to ${this.qty} units at market`
@@ -364,7 +369,7 @@ export class Exchange {
     const { ready, aboard, ship, station } = this.supply(item, stops);
     const inputs = this.review
       ? `<div class="stack trade-intent"><small>${types[this.kind]} order</small><h3>${label} ${this.qty} ${esc(item.label)}</h3><span>${!this.resting ? (this.buy ? 'Budget ' + fmt(this.budget) + ' cr total' : 'At available bids') : (this.buy ? 'At most ' : 'At least ') + fmt(this.price) + ' cr each'}</span>
-      ${this.stop ? '<span>Trigger ' + fmt(this.trigger) + ' cr</span>' : ''}
+      ${this.stop && !problem ? `<span>${summary}</span>` : ''}
       ${stops.length > 1 ? `<span>${this.buy ? 'Fetch at' : 'From'} ${where}${this.buy && place?.far ? ' · ' + place.far : ''}</span>` : ''}</div>`
       : `<div class="stack trade-fields">${field('qty', 'Quantity', this.qty)}
       ${this.shortcuts(item, cash, space, stops)}
@@ -393,10 +398,12 @@ export class Exchange {
     }
     return `<div class="ticket-body" data-key="ticket">${inputs}
     <div class="stack estimate">
+      ${!this.stop || problem ? '' : `<strong class="gold">${reserve}</strong>`}
       ${this.buy ? this.destinationField(item, station) : ''}
-      ${this.buy || this.review ? `<div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : ready + ' to sell'}</span><span>${fmt(space)} / ${fmt(item.capacity)} free</span></div>` : '<span>' + ready + ' to sell</span>'}
-      <strong>${reserve}</strong>
-      ${problem ? '<div role="alert">' + problem + '</div>' : '<span>' + summary + '</span>'}
+      ${this.stop && this.buy && !problem ? `<small>Reserves ${fmt(this.qty)} of ${fmt(space)} free depot spaces.</small>` :
+        this.buy || this.review ? `<div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : ready + ' to sell'}</span><span>${fmt(space)} / ${fmt(item.capacity)} free</span></div>` : '<span>' + ready + ' to sell</span>'}
+      ${this.stop && !problem ? '' : `<strong>${reserve}</strong>`}
+      ${problem ? '<div role="alert">' + problem + '</div>' : this.stop && this.review ? '' : '<span>' + summary + '</span>'}
       ${!this.buy && item.orderLimit ? '<small>Order limit reached.</small>' : ''}
       <small>${this.resting && stopsAtOwn && p.size < this.qty ? (this.buy ? 'Your ask stops the purchase.' : 'Your bid stops the sale.') + ' Unfilled units cancel.' : this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small class="delivery">${this.delivery(p, where, place, stops.length > 1, item)}</small>
     </div></div>`;

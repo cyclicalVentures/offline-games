@@ -1,4 +1,4 @@
-import { COLONY_RECIPES, CREDIT, EXPORTS as EACH, HOME_BOM, SETTLER, TICK_RATE, bomOf, ticks, type Good, type Stock } from '../../../shared';
+import { COLONY_RECIPES, CREDIT, EXPORTS as EACH, FARE_OPEN_MINUTE, HOME_BOM, SETTLER, TICK_RATE, bomOf, ticks, type Good, type Stock } from '../../../shared';
 import { REFERENCE, indexOf } from '../../bag';
 
 /**
@@ -66,7 +66,7 @@ export const FARE = {
   /** People a minute that it wants at most. */
   most: 8,
   /** From this minute on it takes people. */
-  opens: 10,
+  opens: FARE_OPEN_MINUTE,
   /** Cents for a person in full health at which three come in a minute, before it has learned anything, and how far that can go. */
   level: 120 * CREDIT,
   range: [40 * CREDIT, 220 * CREDIT] as const,

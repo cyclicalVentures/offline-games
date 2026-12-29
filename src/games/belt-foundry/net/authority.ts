@@ -95,6 +95,10 @@ export class Authority {
           if (action) {
             const { envelope, receipt } = action;
             const again = authority.apply(envelope);
+            // Older closed buys omitted the display-only parcel key. Keep
+            // their retry receipt byte for byte, including its absence.
+            if (again.ok && again.made?.type === 'order' && receipt.ok && receipt.made?.type === 'order'
+                && receipt.made.purchase === undefined) delete again.made.purchase;
             if (JSON.stringify(again) !== JSON.stringify(receipt))
               throw Error('The saved match does not add up.');
           }

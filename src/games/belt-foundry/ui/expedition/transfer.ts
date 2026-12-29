@@ -9,6 +9,7 @@ import { pick } from '../picker';
 import { depotAt, stationName, stationNear } from '../station';
 import { stepper, tabs } from '../widgets';
 import { colonyVolume, credits, directTrip, estimate, estimateTime, fares, freeAboard, levels, passengerEstimate, quoteTime, settlement, type OpenOffer } from './offers';
+import { boardingNeeds } from './passage';
 import { passengers, quality } from './passengers';
 
 type Tab = 'goods' | 'passengers' | 'colony';
@@ -240,34 +241,37 @@ export class TransferPlan {
     const { good, n, receive } = this.cargo;
     const { price, tiers, capacity, budget, ahead, max, blocked } = this.selection(v, s);
     const offered = total(tiers);
-    const rest = receive ? 0 : capacity - max;
+    const short = max ? Math.max(0, n - price.units) : 0;
     const label = receive ? 'Buy' : 'Sell';
     const stock = receive ? `Room for ${fmt(capacity)} · ${credits(budget)} free${ahead ? ' after pending buys' : ''}`
       : (this.expanded ? '' : `Free aboard ${fmt(capacity)} · `) + `Company owns ${fmt(v.me.owned[good] ?? 0)}`;
-    const partial = !rest ? '' : max && n < max ? `Up to ${fmt(max)} now` :
-      `<span class="gold">${max ? 'Partial · ' : ''}${fmt(rest)} unfilled</span>`;
+    const after = !price.units ? '' : receive ? `${credits(budget - price.cash)} left after purchase` :
+      `${fmt(capacity - price.units)} would remain free aboard`;
+    const partial = short ? ` · <span class="gold">${fmt(short)} unfilled</span>` : '';
     const action = max && valid(n, max) ? `${label} ${fmt(n)} ${GOOD_INFO[good].name}` : `${label} 0 units`;
     const value = price.units ? `${credits(price.cash)} for ${fmt(price.units)} ${price.units === 1 ? 'unit' : 'units'}` : '0 cr';
+    const depth = tiers.length > (this.expanded ? 1 : 0) ? `<small>${this.expanded ? '' : (receive ? 'For sale ' : 'Wants ') + fmt(offered) + ' units · '}${levels(tiers)}</small>` : '';
+    const details = `<small>${stock}${ahead ? ` · ${fmt(ahead)} in earlier trades` : ''}</small>${depth}`;
     const body = `${this.expanded ? '' : `<small class="deal-volume">Colony ${receive ? 'sells' : 'buys'} · ${colonyVolume(v, !receive, good)}</small>`}
       <div class="trade-total">
         <b class="${receive ? 'gold' : 'mint'}">Est. ${receive ? 'cost' : 'payout'} · ${value}</b>
-        <small>${stock}${partial ? ' · ' + partial : ''}${ahead ? ` · ${fmt(ahead)} in earlier trades` : ''}</small>
+        ${after ? `<small>${after}${partial}</small>` : ''}
       </div>
       ${blocked ? `<small class="gold">${blocked}</small>` : ''}
-      ${tiers.length > (this.expanded ? 1 : 0) ? `<small>${this.expanded ? '' : (receive ? 'For sale ' : 'Wants ') + fmt(offered) + ' units · '}${levels(tiers)}</small>` : ''}
+      ${this.expanded ? '' : details}
       ${max ? amount(n, max) : ''}
       ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}`;
-    return { body, action, protect: this.protection(price.last) };
+    return { body, action, details, protect: this.protection(price.last) };
   }
 
   private openOffer(v: View, s: OwnShipView, busy: boolean): OpenOffer | undefined {
     if (!this.expanded) return;
     const { good, receive } = this.cargo;
     this.cargo.sync(this.ship, [{ good, max: this.maximum(v, s) }]);
-    const { body, action, protect } = this.trade(v, s);
+    const { body, action, details, protect } = this.trade(v, s);
     const press = this.near(s) ? button('sendTransfer', action, 'trade', 'go', busy || !this.command(v, s))
       : '<small>Out of range</small>';
-    return { good, side: receive ? 'asks' : 'bids', body: `<div class="stack town-trade">${body}<div class="town-actions">${protect}${press}</div></div>` };
+    return { good, side: receive ? 'asks' : 'bids', body: `<div class="stack town-trade">${body}<div class="town-actions">${protect}${press}</div>${details}</div>` };
   }
 
   private goods(v: View, s: OwnShipView, town: boolean) {
@@ -314,16 +318,15 @@ export class TransferPlan {
       const max = this.maximum(v, s);
       const waitingToBoard = list.some(({ person: p }) => p.state === 'boarding' && p.place === 'depot');
       const needed = life ? Math.max(life.taken, life.people) + Math.min(n, max) : 0;
-      const lowAir = life?.berths && life.air.people < needed;
       return {
         body: `<div class="row"><b>${waiting} waiting</b><b>${life?.free ?? 0} reachable berths</b></div>
+          ${max && valid(n, max) ? boardingNeeds(v, s, needed, this.station!) : ''}
           ${max ? amount(n, max, true) : ''}
-          ${lowAir ? `<b class="coral">Air for ${life.air.people} of ${needed}. Check generator power and water.</b>` : ''}
           ${!life?.berths ? '<p>Fit a cabin with an airlock path before boarding.</p>' :
             `<p>${life.taken}/${life.berths} berths taken · ${life.people} aboard</p>`}
           ${max && !valid(n, max) ? `<span class="coral">Choose 1 to ${max} passengers.</span>` : ''}
           ${waitingToBoard ? button('cancelBoard', 'Call back waiting passengers', 'back') : ''}
-          <small>Stay close while passengers cross. They need air, food and water aboard.</small>`,
+          <small>Stay close while passengers cross. Allow extra supplies for waits, farms and care.</small>`,
         action: max ? 'Board ' + n : '',
       };
     }
@@ -332,10 +335,10 @@ export class TransferPlan {
     const stale = selected.length !== this.selected.size;
     return {
       body: `<div class="row"><b>${aboard.length} aboard</b>${aboard.length || stale ? button('selectAboard', this.selected.size ? 'Clear' : 'Select all') : ''}</div>
-        ${fares(tiers)}
+        ${fares(tiers, v.tick)}
         ${stale ? '<p class="coral">The passenger list changed. Clear your selection and choose again.</p>' :
           fare ? `<b>Estimated payout · ${credits(fare.total)}</b>` :
-          this.selected.size ? `<p class="coral">The colony has fares for ${total(tiers)} ${total(tiers) === 1 ? 'person' : 'people'}. Select fewer passengers.</p>` : ''}
+          this.selected.size && total(tiers) > 0 ? `<p class="coral">The colony has fares for ${total(tiers)} ${total(tiers) === 1 ? 'person' : 'people'}. Select fewer passengers.</p>` : ''}
         ${leaving ? button('recall', 'Recall passengers · ' + leaving, 'back') : ''}
         ${aboard.map(({ id, person: p }) => `<button data-do="traveller:${id}" class="row person" aria-pressed="${this.selected.has(id)}">
           <span>${esc(personName(p.looks))}</span>${this.selected.has(id) ? icon('check') : ''}
