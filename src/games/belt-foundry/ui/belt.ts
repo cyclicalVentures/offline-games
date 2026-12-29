@@ -70,6 +70,8 @@ export type Picked =
   /** Ships of nobody at the table. They can be looked at, and nothing else. */
   | { kind: 'freighter'; id: number }
   | { kind: 'factory'; id: number };
+/** A camera subject outside the active fleet tab. Valid for one sighting only. */
+type Watch = { kind: 'ship'; id: number; sighting: number } | Extract<Picked, { kind: 'freighter' | 'factory' }>;
 /** A place and how far it reaches. */
 type Around = Point & { radius: number };
 export type Course = Point & { heading: number | null };
@@ -83,8 +85,6 @@ export interface SceneState {
   follow: boolean;
   /** Choosing what to attack: every room of a rival ship shows that it can be tapped. */
   aiming?: boolean;
-  /** The rival ship that stays in the middle meanwhile. */
-  watch?: number;
   /** The player points at something for an order. The view does not begin to follow anything then. */
   steady?: boolean;
   /** A panel about the selected room lies beside the map. The room stays in sight. */
@@ -237,7 +237,7 @@ function crosshair(c: Pen, m: Placed, px: number, among: readonly Placed[]) {
 export class Belt {
   readonly cam = new Camera();
   private passengerHits: { p: Point; ship: number; person: number }[] = [];
-  private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
+  private hits: { p: Point; r: number; pick: Picked; pose?: Pose; sighting?: number }[] = [];
   private labels: { x: number; y: number; w: number }[] = [];
   /** At belt scale show one named list instead of a single surviving depot label. */
   groupedDepots = false;
@@ -248,6 +248,7 @@ export class Belt {
   private cameraKey: string;
   /** The whole ship was fitted to the screen, and is again when the screen changes. */
   private centered = false;
+  private watch?: Watch;
   private tracking = new Tracking(this.cam, matchMedia('(prefers-reduced-motion: reduce)').matches);
   /** Two things that were brought into view together, and are again when a panel opens. */
   private pair?: { of: [Around, Around]; center: Point };
@@ -284,19 +285,84 @@ export class Belt {
       else this.pair!.center = cam.center;
       return;
     }
-    this.tracking.covered(state, this.subject(state), !state.steady);
+    const subject = this.subject(state);
+    // Opening a contact sheet on a narrow phone can cover the ship completely.
+    // Keep the newly selected hull in reach of a pinch without locking at map scale.
+    if (subject && this.watch && state.beside && !state.follow && cam.right > right) {
+      const { x, y } = cam.project(subject.middle);
+      if (x > cam.wide - 44 && x <= cam.width && y >= 0 && y <= cam.height) cam.center = { ...subject.middle };
+    }
+    this.tracking.covered(state, subject, this.mayFollow(state));
   }
   private poseOf(id: number, now = performance.now()): Pose | undefined {
     const { session } = this;
     const v = session.view!;
     return (!session.pause && session.poses.at(id, now)) || v.ships[id] || v.rocks[id];
   }
-  private subject(state: SceneState, now?: number): Subject | undefined {
-    const ship = this.session.view!.ships[state.ship];
-    return ship?.own ? subjectOf(ship, this.poseOf(state.ship, now)!) : undefined;
+  /** Selecting a contact changes the camera, never the ship receiving commands. */
+  inspect(state: SceneState, hit?: Picked) {
+    const previous = this.watch;
+    let subject: Subject | undefined;
+    if (hit?.kind === 'ship') {
+      const ship = this.session.view!.ships[hit.id];
+      if (!ship) return;
+      // Selecting another room on this hull keeps the zoom anchor or a deliberate pan.
+      if (ship.own) {
+        if (!previous && hit.id === state.ship) return;
+        this.watch = undefined;
+      } else {
+        if (previous?.kind === 'ship' && previous.id === hit.id && previous.sighting === ship.sighting) return;
+        this.watch = { kind: 'ship', id: hit.id, sighting: ship.sighting };
+      }
+      subject = subjectOf(ship, this.poseOf(hit.id)!);
+    } else if (hit?.kind === 'freighter' || hit?.kind === 'factory') {
+      if (previous?.kind === hit.kind && previous.id === hit.id) return;
+      this.watch = hit;
+      subject = this.subject(state);
+    } else {
+      if (!previous) return;
+      this.watch = undefined;
+    }
+    this.centered = false;
+    this.tracking.select(state, subject);
+  }
+  /** Never substitute the pilot, a remembered contact or a cached pose for a lost target. */
+  checkTarget(state: SceneState) {
+    const w = this.watch;
+    if (!w) return;
+    const v = this.session.view!;
+    if (w.kind === 'ship') {
+      const ship = v.ships[w.id];
+      if (ship && !ship.own && ship.sighting === w.sighting) return;
+    } else if (w.kind === 'freighter' ? v.freighters?.[w.id] : v.factories?.[w.id]) return;
+    if (state.focus?.kind === w.kind && state.focus.id === w.id) state.focus = undefined;
+    this.watch = undefined;
+    this.tracking.select(state);
+  }
+  private mayFollow(state: SceneState) {
+    return !state.steady || !!(state.aiming && this.watch);
+  }
+  private subject(state: SceneState, now = performance.now()): Subject | undefined {
+    const v = this.session.view!, watch = this.watch;
+    if (!watch) {
+      const ship = v.ships[state.ship];
+      return ship?.own ? subjectOf(ship, this.poseOf(state.ship, now)!) : undefined;
+    }
+    this.checkTarget(state);
+    if (!this.watch) return;
+    if (watch.kind === 'ship') return subjectOf(v.ships[watch.id], this.poseOf(watch.id, now)!);
+    if (watch.kind === 'factory') {
+      const factory = v.factories![watch.id];
+      return { middle: factory, span: factory.radius * 2 };
+    }
+    return { middle: placeOf(v.freighters![watch.id], v.map, this.tick(now)), span: FREIGHTER * CELL };
+  }
+  private tick(now: number) {
+    const { tick } = this.session.view!;
+    return this.session.pause ? tick : clamp(this.session.poses.time(now), tick - 3, tick + 1);
   }
   /** The middle of the view closest to this one that has the whole room beside the panel about it. */
-  private beside({ ship, pose }: Subject, room: Placed, center: Point): Point {
+  private beside({ ship, pose }: ReturnType<typeof subjectOf>, room: Placed, center: Point): Point {
     const { cam } = this;
     const { w, h } = boxOf(room);
     const { x, y } = cam.project(toWorld(pose, ship.pivot, centreOf(room)), center);
@@ -315,7 +381,7 @@ export class Belt {
   /** Fingers or a wheel change the size. */
   resizing(state: SceneState) {
     this.centered = false;
-    this.tracking.resizing(state, this.subject(state), !state.steady);
+    this.tracking.resizing(state, this.subject(state), this.mayFollow(state));
   }
   settle(state: SceneState, moved?: number) {
     this.tracking.settle(state, this.subject(state), moved);
@@ -333,7 +399,7 @@ export class Belt {
     try {
       localStorage.setItem(
         this.cameraKey,
-        JSON.stringify({ id, follow, scale, center, centered: this.centered }),
+        JSON.stringify({ id, follow: follow && !this.watch, scale, center, centered: this.centered }),
       );
     } catch {}
   }
@@ -360,12 +426,17 @@ export class Belt {
     const subject = this.subject(state);
     const sight = subject && frameOf(cam, subject).seen;
     const center = subject && (state.follow ? tracking.middleOf(subject) : subject.middle);
-    cam.zoom(factor);
+    // The contact sheet may now cover the point that was tapped. The + button
+    // brings a visible selection into the free area. Pinches keep their own anchor.
+    const at = subject && this.watch && this.mayFollow(state) && !state.follow && factor > 1 && cam.project(subject.middle);
+    if (at && at.x >= 0 && at.x <= cam.width && at.y >= 0 && at.y <= cam.height) cam.zoom(factor, at, cam.middle);
+    else cam.zoom(factor);
     this.centered = false;
-    tracking.resizing(state, subject, !state.steady, sight);
+    tracking.resizing(state, subject, this.mayFollow(state), sight);
     tracking.settle(state, subject, 0, center);
   }
   fit(s?: ShipView) {
+    this.watch = undefined;
     this.centered = !!s;
     this.tracking.jump();
     const cam = this.cam;
@@ -396,8 +467,10 @@ export class Belt {
     return this.cam.scale * CELL > TAP && x > 0 && x < this.cam.wide && y > 0 && y < this.cam.high;
   }
   /** Brings a ship so close that a finger finds its rooms, even one that is larger than the screen. */
-  close(s: ShipView) {
-    this.fit(s);
+  close(state: SceneState, id: number) {
+    this.fit(this.session.view!.ships[id]);
+    this.inspect(state, { kind: 'ship', id });
+    state.follow = true;
     this.centered = false;
     this.cam.scale = Math.max(this.cam.scale, (TAP + 5) / CELL);
   }
@@ -446,7 +519,8 @@ export class Belt {
     for (const h of this.hits) {
       const d = distance(p, h.p);
       if (d > Math.max(22, h.r)) continue;
-      if (h.pick.kind === 'ship' && h.pose && v.ships[h.pick.id] && this.cam.scale * CELL > TAP) {
+      if (h.pick.kind === 'ship' && v.ships[h.pick.id]?.sighting !== h.sighting) continue;
+      if (h.pick.kind === 'ship' && h.pose && this.cam.scale * CELL > TAP) {
         const module = roomAt(v.ships[h.pick.id], h.pose, this.cam.world(p));
         if (module !== undefined) return { ...h.pick, module };
         if (d > 22) continue;
@@ -538,13 +612,12 @@ export class Belt {
     ];
   }
   /** Where the view is for this picture. */
-  private look(state: SceneState, watched: Point | undefined, now: number) {
-    const { cam, tracking } = this;
-    if (watched) cam.center = watched;
-    const subject = !watched && state.follow ? this.subject(state, now) : undefined;
+  private look(state: SceneState, now: number) {
+    const { tracking } = this;
+    const subject = state.follow ? this.subject(state, now) : undefined;
     let middle = subject && tracking.middleOf(subject);
     const { focus } = state;
-    if (subject && state.beside && focus?.kind === 'ship' && focus.id === state.ship && focus.module !== undefined) {
+    if (subject?.ship && state.beside && focus?.kind === 'ship' && focus.id === (this.watch?.id ?? state.ship) && focus.module !== undefined) {
       const room = subject.ship.modules[focus.module] ?? (subject.ship.own ? subject.ship.ghosts[focus.module] : undefined);
       if (room) middle = this.beside(subject, room, middle!);
     }
@@ -557,14 +630,13 @@ export class Belt {
     this.hits = [];
     this.passengerHits.length = 0;
     this.labels = [];
-    const tick = session.pause ? v.tick : clamp(session.poses.time(now), v.tick - 3, v.tick + 1);
+    const tick = this.tick(now);
     const pose = (id: number) => (!session.pause && session.poses.at(id, now)) || v.ships[id] || v.rocks[id];
     this.bays.sample(v);
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
     const contact = pilot && miningContact(pilot);
-    const watched = state.watch === undefined ? undefined : v.ships[state.watch];
-    this.look(state, watched && subjectOf(watched, pose(state.watch!)).middle, now);
+    this.look(state, now);
     ground(c, cam, v);
     // The names of the stations have their places first. The words at the quasar can go to another side of it.
     this.groupedDepots = allowDepotList && !!pilot && !v.practice && !v.result && v.map.stations.some((a, i, map) =>
@@ -738,7 +810,7 @@ export class Belt {
         p = cam.project(where),
         rad = ship.radius * cam.scale;
       if (!onScreen(cam, p, rad + 35)) continue;
-      this.hits.push({ p, r: rad, pick: { kind: 'ship', id }, pose: where });
+      this.hits.push({ p, r: rad, pick: { kind: 'ship', id }, pose: where, sighting: ship.sighting });
       const active = state.ship === id,
         color = active ? mint : ship.own ? frost : coral;
       const angle = toRadians(where.heading);

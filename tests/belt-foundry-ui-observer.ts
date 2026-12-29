@@ -213,6 +213,21 @@ const observe = {
     });
     return { id: +id, px: this.cellSize, rooms };
   },
+  /** Positions in the last rendered frame, including pose smoothing. */
+  picturedShip(id: number) {
+    const { scene, state } = game;
+    const { cam } = scene;
+    const ship = game.session.view!.ships[id];
+    const pose = scene['hits'].find(h => h.pick.kind === 'ship' && h.pick.id === id)?.pose;
+    if (!ship || !pose) return;
+    const middle = toWorld(pose, ship.pivot, pivotOf(Object.values(ship.modules)));
+    const at = cam.project(middle);
+    return { ...screen('map', at), pose, follow: state.follow, pilot: game.id, middle: cam.center,
+      off: Math.hypot(at.x - cam.middle.x, at.y - cam.middle.y), px: cam.scale * CELL,
+      rooms: Object.entries(ship.modules).map(([key, m]) => ({
+        id: +key, type: m.type, ...screen('map', cam.project(toWorld(pose, ship.pivot, centreOf(m)))),
+      })) };
+  },
   get focus() {
     const { focus } = game.state;
     return focus?.kind === 'ship' ? focus : undefined;

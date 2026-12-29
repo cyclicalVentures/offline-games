@@ -158,7 +158,7 @@ export class Pointers {
 export function bindSurface(
   el: HTMLElement,
   cam: Camera,
-  mode: () => Gesture,
+  mode: (at: Point) => Gesture,
   render: (change: Change, moved?: number) => void,
   preview: (a?: Point, b?: Point) => void,
   finish: (mode: Gesture, a: Point, b: Point) => void,
@@ -167,7 +167,8 @@ export function bindSurface(
   el.onpointerdown = (e) => {
     if (e.button !== 0) return;
     el.setPointerCapture(e.pointerId);
-    pointers.down(e.pointerId, local(el, e), mode());
+    const at = local(el, e);
+    pointers.down(e.pointerId, at, mode(at));
   };
   el.onpointermove = (e) => pointers.move(e.pointerId, local(el, e));
   el.onpointerup = (e) => {

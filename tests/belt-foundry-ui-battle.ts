@@ -1,5 +1,8 @@
 /** Test profile only. Puts two ships nose to nose into a saved solo match: the player's with all four guns, and
  * one of a rival without any, with or without shields. The fight itself is the real one, from the rules. */
+import { perform } from '../src/games/belt-foundry/core/orders';
+import { runSight } from '../src/games/belt-foundry/core/sight';
+import { shipOfWave, type PirateMind } from '../src/games/belt-foundry/core/rivals/colony/pirates';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { defOf } from '../src/games/belt-foundry/core/hull';
 import { Authority } from '../src/games/belt-foundry/net/authority';
@@ -75,6 +78,42 @@ export async function saveBattle({ shielded = false, guns, far = 27, health = 10
     for (const hull of [a, b]) for (const part of hull.parts) if (part.type === 'thruster') part.on = false;
     if (health < 100) for (const part of b.parts) if (part.type !== 'command') part.hp = Math.round((defOf(part).integrity * health) / 100);
     await game.flush(true);
+  } finally {
+    unlock();
+  }
+}
+
+/** Place an outbound ship near the starter fleet in a disposable browser save.
+ * From Resume onward the actual pilot, visibility and display code run. */
+export async function saveOutbound(pirate: boolean) {
+  const store = new BrowserStore();
+  const [slot, ...more] = await store.list();
+  if (!slot || more.length || slot.mode !== 'solo') throw Error('Expected an isolated solo test');
+  const unlock = await store.hold(slot.match);
+  try {
+    const game = await Authority.restore(store, slot.match);
+    const { state } = game;
+    const [pilot, courier] = state.hulls.filter(h => h.owner === 0);
+    const x = 330 * CELL, y = 0;
+    Object.assign(pilot, { x, y, heading: 0, stance: 'hold' });
+    Object.assign(courier, { x: x - 21 * CELL, y, heading: 0, stance: 'hold' });
+    state.rocks = state.rocks.filter(r => Math.abs(r.y) > 60 * CELL || r.x < x - 100 * CELL);
+    const side = pirate ? state.corps.find(c => c.raider)! : state.corps[1];
+    const design = shipOfWave(0);
+    const ship = pirate ? assemble(state, side.seat, design.name, design.modules, { steel: 30 }) :
+      state.hulls.find(h => h.owner === side.seat)!;
+    Object.assign(ship, { x: x + 22 * CELL, y, heading: 0, stance: 'hold', vx: CELL, moved: state.tick });
+    if (pirate) {
+      side.mind = { raids: { [ship.id]: { began: state.tick, strength: 1, prey: null, aim: null,
+        since: state.tick, had: 30, leaves: true } } } satisfies PirateMind;
+    } else {
+      side.human = true;
+      if (!perform(state, side.seat, { type: 'move', ship: ship.id, x: x + 70 * CELL, y: y + 26 * CELL, heading: null, queue: false }).ok)
+        throw Error('Failed to start the rival ship');
+    }
+    runSight(state, true);
+    await game.flush(true);
+    return { pilot: pilot.id, courier: courier.id, target: ship.id };
   } finally {
     unlock();
   }

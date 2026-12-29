@@ -38,18 +38,21 @@ export function wholeScale(cam: Camera, parts: readonly Placed[], heading: numbe
 }
 
 /** The selected ship as the player sees it now. */
-export interface Subject {
-  ship: ShipView;
-  pose: Pose;
-  /** The middle of the whole hull. A ship can be long and narrow or have grown away from its first pivot. */
-  middle: Point;
-}
-export function subjectOf(ship: ShipView, pose: Pose): Subject {
+export type Subject = ReturnType<typeof subjectOf> | { ship?: undefined; middle: Point; span: number };
+/** The middle of the whole hull can be far from its original pivot. */
+export function subjectOf(ship: ShipView, pose: Pose) {
   const parts = partsOf(ship);
   return { ship, pose, middle: toWorld(pose, ship.pivot, parts.length ? pivotOf(parts) : ship.pivot) };
 }
 /** How large the ship is, 1 when the whole of it just fills the screen, and the share of it in sight with `center` in the middle. */
-export function frameOf(cam: Camera, { ship, pose }: Subject, center = cam.center) {
+export function frameOf(cam: Camera, subject: Subject, center = cam.center) {
+  if (!subject.ship) {
+    // Public freight and factory markers have no individually selectable rooms.
+    const { x, y } = cam.project(subject.middle, center);
+    const size = (cam.scale * subject.span) / Math.min(cam.wide * 0.73, cam.high * 0.88);
+    return { size, seen: x >= 0 && x <= cam.wide && y >= 0 && y <= cam.high ? 1 : 0 };
+  }
+  const { ship, pose } = subject;
   const parts = partsOf(ship);
   let all = 0,
     seen = 0;
@@ -62,7 +65,7 @@ export function frameOf(cam: Camera, { ship, pose }: Subject, center = cam.cente
   return { size: cam.scale / wholeScale(cam, parts, pose.heading), seen: all ? seen / all : 0 };
 }
 /** How much of the window shows rooms of the ship, from points all over it. */
-function full(cam: Camera, { ship, pose }: Subject, center: Point) {
+function full(cam: Camera, { ship, pose }: ReturnType<typeof subjectOf>, center: Point) {
   const parts = partsOf(ship);
   let on = 0;
   for (let i = 0; i < 45; i++) {
@@ -109,8 +112,14 @@ export class Tracking {
     this.aim = this.change = this.paused = this.anchor = undefined;
   }
   /** What belongs in the middle while this ship is followed. */
-  middleOf({ ship, pose, middle }: Subject): Point {
-    return this.anchor ? toWorld(pose, ship.pivot, this.anchor) : middle;
+  middleOf(subject: Subject): Point {
+    return this.anchor && subject.ship ? toWorld(subject.pose, subject.ship.pivot, this.anchor) : subject.middle;
+  }
+  /** A tap on a different hull at deck scale also selects it for the camera. */
+  select(state: Followed, subject?: Subject) {
+    this.jump();
+    state.follow = false;
+    if (subject && frameOf(this.cam, subject).size >= FILLS) this.engage(state, subject);
   }
   /** Before every picture. `middle` is what belongs in the middle now, if a ship is followed. */
   step(middle: Point | undefined, now: number) {
@@ -148,7 +157,7 @@ export class Tracking {
     this.aim = this.middleOf(subject);
   }
   private inSight(subject: Subject, share: number, center = this.cam.center) {
-    return frameOf(this.cam, subject, center).seen >= share || full(this.cam, subject, center) >= FULL;
+    return frameOf(this.cam, subject, center).seen >= share || (!!subject.ship && full(this.cam, subject, center) >= FULL);
   }
   /**
    * The size changes under fingers or a wheel. Making the ship small lets go of it at once. Once it is large the map goes
@@ -176,9 +185,9 @@ export class Tracking {
     if (moved > Math.max(PUSH, Math.abs(Math.log2(cam.scale / change.scale)) * DOUBLE)) this.release(state);
     if (!state.follow) return;
     if (!this.inSight(subject, ENOUGH, center)) return this.lose(state);
-    const { ship, pose } = subject;
     this.anchor = undefined;
-    if (frameOf(cam, subject, subject.middle).seen < WHOLE) {
+    if (subject.ship && frameOf(cam, subject, subject.middle).seen < WHOLE) {
+      const { ship, pose } = subject;
       const { x, y } = toHull(pose, ship.pivot, center);
       const hull = boundsOf(partsOf(ship));
       this.anchor = { x: clamp(x, hull.x * CELL, (hull.x + hull.w) * CELL), y: clamp(y, hull.y * CELL, (hull.y + hull.h) * CELL) };

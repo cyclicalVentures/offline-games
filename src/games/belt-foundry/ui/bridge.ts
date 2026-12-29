@@ -301,18 +301,23 @@ export class Bridge {
       };
     };
     let prior = this.state.goal;
+    let touched: Picked | undefined, sighting: number | undefined;
     this.pointers = bindSurface(
       surface,
       cam,
-      () => {
-        // The second contact cancels the entire preview, including the first contact.
-        if (!this.pointers.active) prior = this.state.goal;
+      at => {
+        // A moving hull can turn under a finger before it lifts. Remember the
+        // room in the picture that was touched. A drag or pinch never commits it.
+        if (!this.pointers.active) {
+          prior = this.state.goal;
+          touched = !this.moving && !this.positioning ? this.scene.pick(at) : undefined;
+          sighting = touched?.kind === 'ship' ? session.view!.ships[touched.id]?.sighting : undefined;
+        }
         if (this.moving || this.positioning) this.scene.suspend(this.state, 'order');
         return this.moving || this.positioning ? 'order' : 'pan';
       },
       (change, moved) => {
         if (signal.aborted) return;
-        if (change !== 'end') this.state.watch = undefined;
         if (change === 'pan') this.scene.pushed(this.state);
         else if (change === 'zoom') this.scene.resizing(this.state);
         else this.scene.settle(this.state, moved);
@@ -323,8 +328,14 @@ export class Bridge {
         this.draw();
       },
       (mode, a, b) => {
-        if (mode === 'pan') this.attacking ? this.strike(this.scene.pick(a)) : this.pick(this.scene.pick(a));
-        else if (this.moving) this.fly(course(a, b));
+        if (mode === 'pan') {
+          if (touched?.kind === 'ship') {
+            const ship = session.view!.ships[touched.id];
+            if (!ship || ship.sighting !== sighting || (touched.module !== undefined &&
+              !ship.modules[touched.module] && !(ship.own && ship.ghosts[touched.module]))) return;
+          }
+          this.attacking ? this.strike(touched) : this.pick(touched);
+        } else if (this.moving) this.fly(course(a, b));
         else this.state.goal = course(a, b);
         this.render();
       },
@@ -441,7 +452,6 @@ export class Bridge {
         if (e.target === surface && e.key.startsWith('Arrow')) {
           e.preventDefault();
           this.scene.pushed(this.state);
-          this.state.watch = undefined;
           cam.center.x += (({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? 0) * 60) / cam.scale;
           cam.center.y += (({ ArrowDown: 1, ArrowUp: -1 }[e.key] ?? 0) * 60) / cam.scale;
           this.draw();
@@ -487,6 +497,7 @@ export class Bridge {
     showRecording();
     const unsubscribe = session.subscribe((reason) => {
       if (reason === 'lobby') showRecording();
+      if (reason === 'view' && session.view) this.scene.checkTarget(this.state);
       if (reason === 'view' && this.mission && session.view) {
         const s = session.view.ships[this.id];
         if (s?.own) this.mission.update(session.view, s);
@@ -553,6 +564,7 @@ export class Bridge {
         const first = owned(v)[0];
         if (first && !arrival && !this.floor && !this.session.pause && !v.result) this.choose(first.id);
         else {
+          this.scene.inspect(this.state);
           this.state.ship = first?.id ?? -1;
           this.state.focus = undefined;
           this.state.goal = undefined;
@@ -608,6 +620,7 @@ export class Bridge {
       this.sheathe();
       this.state.queue = false;
       this.state.blueprint = this.state.goal = this.state.focus = undefined;
+      this.scene.inspect(this.state);
       // Preserve an in-memory draft if storage is full. It can reopen on extension.
       if (this.editor && this.saveGrid()) this.leaveGrid();
       this.panel = '';
@@ -823,22 +836,28 @@ export class Bridge {
     this.panel = '';
     this.moving = false;
     state.goal = undefined;
+    const selected = state.focus?.kind === 'ship' ? state.focus.id : undefined;
     state.focus = undefined;
-    this.scene.suspend(state, 'order');
     state.aiming = true;
     const { open } = rivalsFor(v, this.id);
+    if (selected !== undefined && open.includes(selected)) {
+      if (!this.scene.reachable(v.ships[selected])) this.approach(selected);
+      else this.scene.inspect(state, { kind: 'ship', id: selected });
+      return;
+    }
+    this.scene.inspect(state);
+    this.scene.suspend(state, 'order');
     // The one it attacks already, or the nearest. A ship that is in view and large enough stays where it is.
     const ordered = aimedAt(s)?.ship;
     const [first] = ordered !== undefined && open.includes(ordered) ? [ordered] : open;
     if (first !== undefined && !open.some((id) => this.scene.reachable(v.ships[id]))) this.approach(first);
   }
   private approach(id: number) {
-    this.scene.close(this.view.ships[id]);
-    this.state.watch = id;
+    this.scene.close(this.state, id);
   }
   private sheathe() {
+    if (this.state.aiming) this.scene.inspect(this.state);
     this.state.aiming = false;
-    this.state.watch = undefined;
   }
   /** A tap while choosing. Only a room of a rival ship is an order. Anything else says what to do and changes nothing. */
   private strike(hit?: Picked) {
@@ -881,7 +900,6 @@ export class Bridge {
     if (!s?.own) return;
     if (id !== this.id) this.haul = new Haul();
     this.state.ship = id;
-    this.state.follow = true;
     this.state.focus = select(id);
     this.place = undefined;
     this.state.goal = undefined;
@@ -891,6 +909,7 @@ export class Bridge {
     this.contact = undefined;
     this.collapsed = false;
     this.scene.fit(s);
+    this.state.follow = true;
     this.panel = '';
   }
   /** The order is given or dropped: back to the ship, if the view had been on it. */
@@ -923,11 +942,12 @@ export class Bridge {
     }
     this.limit = undefined;
     this.panel = '';
+    this.scene.inspect(this.state, hit);
     this.state.focus = hit;
     this.place = hit?.kind === 'depot' ? hit.station : undefined;
     if (!hit) return;
     if (hit.kind === 'ship' && hit.id === this.id) this.resume();
-    else this.scene.suspend(this.state, 'selection');
+    else if (hit.kind === 'site' || hit.kind === 'depot') this.scene.suspend(this.state, 'selection');
     if (hit.kind === 'depot') {
       this.panel = 'depot';
       return;
@@ -951,7 +971,6 @@ export class Bridge {
       if (hit.id !== this.id) {
         this.state.ship = hit.id;
         this.haul = new Haul();
-        this.state.follow = false;
         this.state.queue = false;
       }
       if (hit.person !== undefined) {
@@ -1696,7 +1715,6 @@ export class Bridge {
       if (e) this.leaveGrid();
       this.panel = '';
       this.peeking = !!session.pause;
-      state.watch = undefined;
       if (v.ships[+arg]?.own) this.choose(+arg);
       else if (this.ship) this.choose(this.id);
       else this.scene.fit();
@@ -2620,7 +2638,8 @@ export class Bridge {
   }
   private showWatch() {
     const covered = !!this.floor || (!!this.editor && !this.positioning);
-    const ship = this.ship?.name;
+    const { focus, follow } = this.state;
+    const ship = follow && focus?.kind === 'ship' && focus.id !== this.id ? visibleName(this.view, focus.id) : this.ship?.name;
     const subject = this.floor === 'automation' ? 'Automation' : this.floor ? 'Resources' : this.editor ? 'Builder' : ship ? 'Viewing ' + ship : 'Map';
     this.watch.show(this.session, this.view, this.warning, covered, subject);
   }
@@ -2710,7 +2729,9 @@ export class Bridge {
     const data = this.panels();
     if (this.partsNotice?.panel !== this.panel) this.partsNotice = undefined;
     if (data && this.partsNotice) data.status = this.partsNotice.text;
-    const key = this.panel + '-' + (this.panel === 'person' ? this.person : this.moduleId ?? '');
+    const key = this.panel === 'contact' && this.contact
+      ? 'contact-' + this.contact.target + '-' + (this.contact.module ?? '')
+      : this.panel + '-' + (this.panel === 'person' ? this.person : this.moduleId ?? '');
     paint(
       panel,
       data
@@ -2724,6 +2745,7 @@ export class Bridge {
     if (data && this.scrollKey !== key) {
       panel.querySelector('.scroll')!.scrollTop = 0;
       if (this.panel === 'ships') panel.querySelector('.ship-choice')?.scrollIntoView({ block: 'nearest' });
+      if (this.panel === 'contact') panel.querySelector('button.active')?.scrollIntoView({ block: 'nearest' });
     }
     this.scrollKey = key;
     this.restoreScroll?.();
