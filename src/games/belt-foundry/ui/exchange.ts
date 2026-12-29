@@ -81,12 +81,12 @@ export function orders(v: View, collect = false, draft?: PickupDraft, busy = fal
       <small>${words(o.kind)}${at(o.station)}${o.limit !== null ? ' at ' + fmt(o.limit / CREDIT) : ''}${o.stop ? ' · Trigger ' + fmt(o.stop / CREDIT) : ''} · ${displayTime(o.placed)}</small>
       <div>Filled ${o.filled}/${o.qty} · ${fmt(o.cash / CREDIT)} cr${left && o.why ? ' · ' + left + ' unfilled. ' + UNFILLED_WORDS[o.why] : ''}</div>
       ${active(o) ? '<div class="actions">' + button('cancelOrder:' + id, v.me.purchases?.[+id] ? 'Cancel unfilled' : 'Cancel') + button('replaceOrder:' + id, 'Cancel & replace') + '</div>' : ''}
-      ${purchaseProgress(v, +id, busy)}
+      ${purchaseProgress(v, +id, busy, collect)}
       ${detail}
     </div>`;
   };
   const older = Object.keys(v.me.purchases ?? {}).filter((id) => !v.me.orders[+id]).map((id) =>
-    `<div class="rule" data-key="purchase-${id}"><b>#${id} · ${GOOD_INFO[v.me.purchases![+id].good].name}</b>${purchaseProgress(v, +id, busy)}</div>`).join('');
+    `<div class="rule" data-key="purchase-${id}"><b>#${id} · ${GOOD_INFO[v.me.purchases![+id].good].name}</b>${purchaseProgress(v, +id, busy, collect)}</div>`).join('');
   const live = ([id, o]: [string, OrderView]) => {
     const p = v.me.purchases?.[+id];
     return active(o) || !!(p && (p.loading || p.transit || p.available.length));

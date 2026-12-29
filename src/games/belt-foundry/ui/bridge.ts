@@ -58,7 +58,8 @@ import { Belt, type SceneState, type Picked } from './belt';
 import { factoryInfo, freighterInfo, onTheWay, tripsOf } from './freight';
 import { factoriesOf } from './neutral';
 import { Exchange, orders } from './exchange';
-import { scrollPosition, tradeBanner, type AcceptedTrade, type TicketCommand } from './order-feedback';
+import { pickupFlight } from './pickup-flight';
+import { receiptOrder, scrollPosition, tradeBanner, type AcceptedTrade, type TicketCommand } from './order-feedback';
 import { isPage, outcome, rememberPage, reportPage, type Page } from './outcome';
 import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
@@ -126,6 +127,7 @@ export class Bridge {
   private pickups = new PickupDraft();
   private cart?: Checkout;
   private lastPurchase = -1;
+  private pickupChanged = -1;
   // A guest receipt can precede the projection showing the purchased stock.
   private get buying() {
     return this.busy || this.view.tick <= this.lastPurchase;
@@ -734,6 +736,7 @@ export class Bridge {
         return;
       }
       if (receipt.ok) {
+        if (command.type === 'routePurchase' || command.type === 'visitDepot') this.pickupChanged = receipt.tick;
         accepted?.(receipt.made);
         if (receipt.made?.type === 'transfer' && confirmHaul) {
           confirmHaul(receipt.made.transfer, receipt.tick);
@@ -1263,12 +1266,40 @@ export class Bridge {
       case 'resourcesFilter':
         if (arg === 'all' || arg === 'owned' || arg === 'needed') this.resourceFilter = arg;
         break;
+      case 'flyPurchase': {
+        if (this.busy || this.editor || !this.session.view || this.session.view.tick <= this.pickupChanged) break;
+        const orders = this.floor === 'market' && m.tab === 'orders';
+        const notice = this.tradeNotice;
+        if (!orders && receiptOrder(notice) !== +arg) break;
+        // Reject stale buttons after a fill, reassignment, loss or a new route.
+        const action = 'flyPurchase:' + arg + ':' + at;
+        const flight = pickupFlight(this.session.view, +arg);
+        if (!flight?.command || flight.action !== action || pickupFlight(this.view, +arg)?.action !== action) {
+          this.toast('Pickup changed. Check My orders.');
+          break;
+        }
+        const { command } = flight;
+        void this.send(command, () => {
+          // A late receipt must not close another ticket or a builder draft.
+          if (orders ? this.floor !== 'market' || this.market.tab !== 'orders' : this.tradeNotice !== notice) return;
+          this.leaveFloor(false);
+          this.choose(command.ship);
+        });
+        break;
+      }
       case 'dismissTrade':
         this.tradeNotice = undefined;
         break;
-      case 'showOrders':
-        if (this.tradeNotice) this.enterMarket(this.tradeNotice.command.good, 'orders');
+      case 'showOrders': {
+        if (!this.tradeNotice) break;
+        const id = receiptOrder(this.tradeNotice);
+        this.enterMarket(this.tradeNotice.command.good, 'orders');
+        if (id !== undefined) this.restoreScroll = () => {
+          const target = this.query('.trading-floor').querySelector('[data-key="load-' + id + '"]');
+          target?.querySelector('.actions')?.scrollIntoView({ block: 'nearest' });
+        };
         break;
+      }
       case 'trade':
         if (at && isGood(at)) {
           this.beginTicket();
@@ -2467,7 +2498,7 @@ export class Bridge {
             ...(v.colony && s && !e && { transfer: 'Transfer' }),
             market: 'Market',
             ...(v.colony && { colony: 'Colony' }),
-          }, colonyTab ? 'colony' : open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${money}</span>`}</header>${tradeBanner(v, this.tradeNotice, open === 'market' && m.tab === 'ticket' ? this.tradeError : '', open === 'market' && m.tab === 'orders')}</div>` +
+          }, colonyTab ? 'colony' : open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${money}</span>`}</header>${tradeBanner(v, this.tradeNotice, open === 'market' && m.tab === 'ticket' ? this.tradeError : '', open === 'market' && m.tab === 'orders', this.busy || v.tick <= this.pickupChanged, !e)}</div>` +
           (open === 'rates' && s
             ? shipRates(v, s, this.id, owned(v))
             : open === 'colony'
@@ -2475,7 +2506,7 @@ export class Bridge {
             : open === 'transfer' && s && this.transfer
             ? this.transfer.html(v, s, this.busy)
             : open === 'market'
-            ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? orders(v, !e && !!s, this.pickups.forShip(this.id), this.busy) : '', this.busy, this.stops, v)
+            ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? orders(v, !e && !!s, this.pickups.forShip(this.id), this.busy || v.tick <= this.pickupChanged) : '', this.busy, this.stops, v)
             : inventory(v, this.resource, {
                 craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation,
                 shipId: !e && s ? this.id : undefined, busy: this.busy,
