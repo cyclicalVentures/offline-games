@@ -933,9 +933,7 @@ export class Bridge {
         if (this.editor !== e || this.panel !== 'designs') return;
         this.panel = '';
         e.load(design);
-        // Keep the missing bay instruction clear on small screens.
-        if (hasBotBay(e.pieces)) this.toast(`“${design.name}” is on the grid. Undo brings back what was there.`);
-        else this.query('.toast').textContent = '';
+        this.query('.toast').textContent = '';
       };
       if (e.hasDraft) this.sure({
         title: 'Replace this draft?',
@@ -1008,7 +1006,7 @@ export class Bridge {
       const issue = e.issue;
       if (issue) return this.toast(issue);
       // What is not in reach yet is on the list of parts.
-      if (e.short) this.panel = 'materials';
+      if (e.short) { e.scope = 'core'; this.panel = 'materials'; }
       else this.placeHull();
       return;
     }
@@ -1537,7 +1535,8 @@ export class Bridge {
         const station = key === 'pickupParts' ? +arg : this.panel === 'buyMissing' ? this.cart?.station : undefined;
         const selection = this.panel === 'partInfo' && this.info ? e?.selection(this.info, this.selectedInfo) :
           this.panel === 'buyMissing' ? this.cart?.selection : undefined;
-        this.cart = review(v, ship, e?.plan, station, selection);
+        const scope = this.panel === 'buyMissing' ? this.cart?.scope : this.panel === 'materials' ? e?.purchaseScope : undefined;
+        this.cart = review(v, ship, e?.plan, station, selection, scope);
         this.panel = 'buyMissing';
       }
     } else if (key === 'confirmParts' && this.panel === 'buyMissing' && this.cart) void this.buyParts(this.cart);
@@ -1593,8 +1592,13 @@ export class Bridge {
       if (key === 'partInfo') {
         this.info = arg as ModuleType;
         this.panel = 'partInfo';
-      } else if (key === 'materials' || key === 'capacity') this.panel = key;
-      else if (key === 'designs') {
+      } else if (key === 'partsScope' && this.panel === 'materials' && (arg === 'core' || arg === 'whole')) {
+        e.scope = arg;
+        this.partsNotice = undefined;
+      } else if (key === 'materials' || key === 'capacity') {
+        if (key === 'materials') e.scope = e.purchaseScope && e.short ? 'whole' : 'core';
+        this.panel = key;
+      } else if (key === 'designs') {
         this.shelf.open(e);
         this.panel = key;
       } else if (this.shelve(key, arg)) {
@@ -2026,7 +2030,7 @@ export class Bridge {
       case 'materials':
         if (this.editor) {
           const t = this.panel === 'partInfo' ? this.info : undefined;
-          const buy = purchaseButton(v, id, this.buying, this.editor.plan, t && this.editor.selection(t, this.selectedInfo));
+          const buy = purchaseButton(v, id, this.buying, this.editor.plan, t && this.editor.selection(t, this.selectedInfo), t ? undefined : this.editor.purchaseScope);
           return {
             title: t ? MODULES[t].name : 'Construction parts',
             body: this.editor.panel(t, this.selectedInfo),

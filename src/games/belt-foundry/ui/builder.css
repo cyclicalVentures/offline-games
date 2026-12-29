@@ -599,3 +599,31 @@
 .bf .build-queue dd {
   margin: 0;
 }
+
+.bf .part-scopes,
+.bf .purchase-decision,
+.bf .part-scopes + .decision-summary {
+  display: flex;
+  gap: 4px;
+}
+.bf .part-scopes > button { flex: 1; }
+.bf .purchase-decision, .bf .part-scopes + .decision-summary { flex-direction: column; }
+.bf .part-detail summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--sky);
+  cursor: pointer;
+}
+.bf .part-detail summary::before { content: '+ '; }
+.bf .part-detail[open] summary::before { content: '− '; }
+
+/* The two readouts share one touch target without taking more grid space. */
+.bf .console .drawing:has(.trip-time) .capacity button {
+  height: calc(24px + var(--trip-height));
+  padding-bottom: var(--trip-height);
+}
+.bf .drawing .trip-time {
+  z-index: 1;
+  pointer-events: none;
+}

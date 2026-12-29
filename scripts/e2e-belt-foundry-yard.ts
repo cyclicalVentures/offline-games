@@ -64,10 +64,12 @@ try {
   await key('newShip');
   // Not in reach, so this does not go on to a place for it. It says what the core lacks, and what the whole ship takes.
   await key('apply');
-  await core.filter({ hasText: 'Not yet' }).waitFor();
+  await core.filter({ hasText: 'Core needs' }).waitFor();
   await shortage.first().waitFor();
   await snap('missing');
-  const needs = await tables();
+  const initial = await tables();
+  await key('partsScope:whole');
+  const needs = [...initial, ...await tables()];
   assert.equal(needs.length, 2);
   console.log('Core', needs[0], 'Whole ship', needs[1]);
   const cost = (t: number) => Object.fromEntries(Object.entries(needs[t]).map(([good, [n]]) => [good, n]));
@@ -80,8 +82,10 @@ try {
   console.log('Bought through the draft', Object.fromEntries(bought));
   await snap('owned');
   // The depot is close, so its goods are in reach of bots as well.
-  await core.filter({ hasText: /Ready/ }).waitFor({ timeout: 150000 });
-  const now = await tables();
+  const paid = await tables();
+  await key('partsScope:core');
+  await core.filter({ hasText: /Core ready/ }).waitFor({ timeout: 150000 });
+  const now = [...await tables(), ...paid];
   for (const [good, [need, available, owned, missing]] of Object.entries(now[0]))
     assert(need <= available && available <= owned && missing === 0, good);
   const later = Object.values(now[1]).reduce((sum, [, , , missing]) => sum + missing, 0);

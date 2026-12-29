@@ -60,7 +60,7 @@ import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atl
 import { button, icon, tool, esc } from './icons';
 import { contents, moduleText, shortName } from './presentation';
 import { paint } from './dom';
-import { bill, budget, deliveries, planBill, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
+import { bill, budget, deliveries, planBill, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch, type LaunchScope } from './parts';
 import { DRAFT, freeName, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsKey, pathsOn } from './paths';
@@ -135,6 +135,16 @@ export class Editor {
   private observer: ResizeObserver;
   private controller = new AbortController();
   private folded = false;
+  private keepOpen = false;
+  private framed?: { x: number; y: number; scale: number };
+  scope: LaunchScope = 'core';
+  get purchaseScope() {
+    return this.kind === 'ship' || this.kind === 'station' ? this.scope : undefined;
+  }
+  /** Leave repeated painting and explicit palette choices alone. */
+  private giveSpace() {
+    if (!this.practice && !this.keepOpen && this.el.clientWidth <= 740) this.folded = true;
+  }
   /** Places that a stroke leaves out, or rooms that hold up the group. */
   private marks: readonly Piece[] = [];
   /** The box that is drawn, as two corners on the grid. */
@@ -204,7 +214,14 @@ export class Editor {
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
     this.holding = dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
-    this.observer = new ResizeObserver(() => this.camera());
+    this.observer = new ResizeObserver(() => {
+      const { framed, cam } = this;
+      // Rotation and restoring the viewport after a sheet can shrink the grid.
+      // Preserve an intentional pan or zoom, including one mid-gesture.
+      if (framed && !this.holding() && cam.scale === framed.scale && cam.center.x === framed.x && cam.center.y === framed.y)
+        this.frameHull();
+      this.camera();
+    });
     this.observer.observe(this.canvas);
     if (preferred) for (const key of pathTo(preferred.type, foldersIn(this.mode ?? 'warp'))) opened.add(key);
     this.refresh(view);
@@ -227,8 +244,10 @@ export class Editor {
     const { x, y, w, h } = boundsOf(this.connecting ? this.corridors!.layout : [...this.pieces, ...(this.ghost ? [this.ghost] : [])]);
     cam.min = 3;
     cam.max = 144;
-    cam.scale = clamp(Math.min((cam.width - 24) / (w + 2), (cam.height - 32) / (h + 1.7)), 3, 82);
-    cam.center = { x: x + w / 2, y: y + h / 2 + 0.3 };
+    const hint = Math.min(38, cam.height * 0.25);
+    cam.scale = clamp(Math.min((cam.width - 24) / (w + 2), (cam.height - hint - 12) / (h + 0.8)), 3, 82);
+    cam.center = { x: x + w / 2, y: y + h / 2 + hint / (2 * cam.scale) };
+    this.framed = { ...cam.center, scale: cam.scale };
   }
   /** What a new ship cannot work without. A ship that stands already has none to pay for. */
   private get core() {
@@ -404,6 +423,7 @@ export class Editor {
     ring.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%)`;
   }
   commit(next: Piece[], focus?: Piece) {
+    if (focus && next.length > this.pieces.length && !brush(focus.type)) this.giveSpace();
     this.plan.edit(next);
     this.choice = focus;
     this.ghost = undefined;
@@ -425,6 +445,7 @@ export class Editor {
       design: d.id,
       name: editing ? plan.name : d.name,
     });
+    this.giveSpace();
     this.choose();
     this.fit();
   }
@@ -539,6 +560,7 @@ export class Editor {
         return;
       case 'fold':
         this.folded = !this.folded;
+        this.keepOpen = !this.folded;
         break;
       case 'category':
       case 'family': {
@@ -662,7 +684,7 @@ export class Editor {
     const varies = warp ? '<p>The warp modules take different parts in every match.</p>' : '';
     if (!t && this.kind !== 'refit') {
       // What it takes to place it is what one comes here for.
-      const list = view ? launchBill(view, this.id, this.core, data, order!.funds) : launchNeeds(this.core, data);
+      const list = view ? launchBill(view, this.id, this.core, data, order!.funds, this.scope) : launchNeeds(this.core, data);
       return list + varies + about + button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger');
     }
     return (
@@ -670,7 +692,7 @@ export class Editor {
       (view
         ? bill(view, this.id, data, order?.funds) +
           (!t && this.ship ? deliveries(plan.pieces.flatMap((p) => p.id !== undefined && this.ship!.ghosts[p.id] ? [this.ship!.ghosts[p.id]] : [])) : '') +
-          (!t && plan.touched ? '<p>Apply once to commit this draft. Bots finish connected rooms as supplies arrive.</p>' : '') +
+          (!t && plan.touched ? this.issue ? `<p class="gold">${esc(this.issue)}</p>` : '<p>Apply once to commit this draft. Bots finish connected rooms as supplies arrive.</p>' : '') +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
         : needs(data)) +
       varies +
@@ -747,17 +769,17 @@ export class Editor {
     const subtitle = pending ? 'Preview only' : home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid');
     paint(
       this.el.querySelector('header')!,
-      `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
+      `${this.folded ? button('fold', 'Parts', 'layers', 'active') : tool('fold', 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       ${tool('connect', 'Connect corridors', 'connect', pending ? 'active' : '')}
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
-      <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
-      ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
+      <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship · ' + esc(plan.name) : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
+      ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', this.purchaseScope && this.short ? 'Whole bill' : this.purchaseScope ? 'Materials' : missing ? missing + ' missing' : this.folded ? 'Bill' : 'Parts', 'cargo', !this.purchaseScope && missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'Blueprints', 'design', '', !!pending)}
       ${this.ship && (!this.ship.still || this.ship.launchBlocked) ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
           ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))
-          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!pending || !!issue || !changed || (!!ghost && !this.laid) || busy)
+          : button('apply', this.kind === 'refit' ? 'Apply' : this.short ? 'Core parts' : 'Position', 'check', this.short ? 'warn' : 'hot', !!pending || !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
     // Delete stays far from Place and Done, where a quick second tap would hit it.
@@ -903,7 +925,8 @@ export class Editor {
     const output = this.el.querySelector('output')!;
     const fault = report.bots ? problem : LAYOUT_WORDS.noQuarters;
     const slow = this.ship?.launchBlocked && this.kind !== 'refit' && !this.hover;
-    const warning = this.tip || (slow ? REASONS.launchSpeed : '') || (this.suppressWarnings || pending ? '' : fault || (this.hint ? warn : this.issue || warn) || turnAdvice(report));
+    const warning = this.tip || (slow ? REASONS.launchSpeed : '') || (this.suppressWarnings || pending ? '' : fault || (this.hint ? warn : this.issue || warn));
+    const advice = this.suppressWarnings || pending ? '' : turnAdvice(report);
     const short = pending || warning || this.hint || this.current || this.select ? '' : this.short;
     output.classList.toggle('error', !!warning);
     // The text gives way to a part that is dragged to where it is.
@@ -925,7 +948,7 @@ export class Editor {
               : 'Tap rooms or draw a box around them'
             : short
               ? 'To place it, bots still need ' + short.replaceAll(' · ', ', ')
-              : this.pan
+              : advice ? 'Flight advice · ' + advice : this.pan
                 ? 'Drag to pan'
                 : 'Drag a room · Pinch to zoom');
     if (ghost) output.title = contents(bomOf(ghost.type, (this.view ?? HOME).project));

@@ -1,10 +1,10 @@
 import {
-  CREDIT, GOOD_INFO, UNFILLED_WORDS, exchanges, quote, reasonFor, suppliers, usedDepot,
+  CELL, CREDIT, GOOD_INFO, distance, materials, UNFILLED_WORDS, exchanges, quote, reasonFor, suppliers, usedDepot,
   type Command, type Good, type Receipt, type View,
 } from '../shared';
 import { badge } from './atlas';
 import { button, esc, fmt } from './icons';
-import { fundsOf, lacking, onOrder, outstanding, planBill, shares, type Selection } from './parts';
+import { fundsOf, lacking, onOrder, outstanding, planBill, launchOf, shares, type LaunchScope, type Selection } from './parts';
 import type { Plan } from './plan';
 import { exchangesOf, stationName, stationNear } from './station';
 import type { SheetData } from './widgets';
@@ -13,10 +13,12 @@ const credits = (n: number) => fmt(n / CREDIT) + ' cr';
 const freeCash = (v: View) => v.me.cash - v.me.cashHeld;
 const freeRoom = (v: View) => Math.max(0, v.me.depot.capacity - usedDepot(v.me.depot));
 
-export function shortages(v: View, id: number, draft?: Plan, room?: Selection) {
+export function shortages(v: View, id: number, draft?: Plan, room?: Selection, scope?: LaunchScope) {
   const s = v.ships[id];
   if (!s?.own || v.practice || v.result) return [];
-  const { cost, funds } = draft ? planBill(v, id, draft, room) : {
+  const { cost, funds } = draft && scope === 'core' && !room && draft.kind !== 'refit'
+    ? { cost: launchOf(draft.pieces, v.project)?.cost ?? {}, funds: fundsOf(v, id) }
+    : draft ? planBill(v, id, draft, room) : {
     cost: outstanding(s),
     funds: shares([
       ...Object.values(s.ghosts).map(g => g.supply),
@@ -30,10 +32,10 @@ export function shortages(v: View, id: number, draft?: Plan, room?: Selection) {
   });
 }
 
-export function purchaseButton(v: View, id: number, busy: boolean, plan?: Plan, room?: Selection) {
-  const rows = shortages(v, id, plan, room);
+export function purchaseButton(v: View, id: number, busy: boolean, plan?: Plan, room?: Selection, scope?: LaunchScope) {
+  const rows = shortages(v, id, plan, room, scope);
   if (!rows.length) return '';
-  return rows.some(r => r.need) ? button('buyMissing', 'Buy missing', 'trade', 'go', busy)
+  return rows.some(r => r.need) ? button('buyMissing', scope === 'core' ? 'Review core purchase' : scope === 'whole' ? 'Review whole ship purchase' : 'Buy missing', 'trade', 'go', busy)
     : '<small>All missing parts on order or in transit</small>';
 }
 
@@ -52,18 +54,18 @@ function price(v: View, station: number, good: Good, need: number, cash: number,
   return { ...q, short, why, best: levels[0]?.[0] ?? 0 };
 }
 
-export function review(v: View, ship: number, draft?: Plan, station?: number, selection?: Selection) {
+export function review(v: View, ship: number, draft?: Plan, station?: number, selection?: Selection, scope?: LaunchScope) {
   const pickup = station ?? suppliers(v, ship).stations.find(i => i < exchanges(v.map)) ?? stationNear(v, ship);
   let cash = freeCash(v);
   let room = freeRoom(v);
-  const rows = shortages(v, ship, draft, selection).map(row => {
+  const rows = shortages(v, ship, draft, selection, scope).map(row => {
     const q = price(v, pickup, row.good, row.need, cash, room);
     cash -= q.cash;
     room -= q.filled;
     return { ...row, ...q };
   });
   return {
-    ship, station: pickup, draft, selection, rows,
+    ship, station: pickup, draft, selection, scope, rows,
     total: freeCash(v) - cash, units: freeRoom(v) - room,
     short: rows.reduce((n, r) => n + r.short, 0),
   };
@@ -80,7 +82,7 @@ export interface Checkout extends Review {
  * never increase its quantity, spend cap or change its destination. */
 export function orderFor(v: View, cart: Review, row: Review['rows'][number]): Command | undefined {
   const { good } = row;
-  const live = shortages(v, cart.ship, cart.draft, cart.selection).find(r => r.good === good);
+  const live = shortages(v, cart.ship, cart.draft, cart.selection, cart.scope).find(r => r.good === good);
   if (!live?.need || !row.filled) return;
   const q = price(v, cart.station, good, Math.min(row.filled, live.need), Math.min(row.cash, freeCash(v)), freeRoom(v));
   if (!q.filled) return;
@@ -132,6 +134,25 @@ export function purchaseSummary(cart: Checkout) {
   return n ? `${n < need ? 'Partial' : 'Filled'} ${n}/${need} · ${credits(cost)}` : undefined;
 }
 
+/** Only the actual stock in bot range makes the core placeable. Open buys,
+ * freight and quoted fills are separate, conditional sources of coverage. */
+export function placementForecast(v: View, cart: Review) {
+  if (!cart.scope || !cart.draft) return;
+  const core = launchOf(cart.draft.pieces, v.project);
+  if (!core) return;
+  const { near, all } = fundsOf(v, cart.ship);
+  const pending = onOrder(v);
+  let bring = 0, waiting = 0;
+  const left = materials(core.cost, near, all).flatMap(m => {
+    bring += m.bring;
+    const incoming = Math.min(m.missing, pending[m.good] ?? 0);
+    waiting += incoming;
+    const need = m.missing - incoming - (cart.rows.find(r => r.good === m.good)?.filled ?? 0);
+    return need > 0 ? [GOOD_INFO[m.good].name + ' × ' + need] : [];
+  });
+  return { left, bring, waiting };
+}
+
 export function checkoutPanel(v: View, cart: Checkout, busy: boolean): SheetData {
   const { ship, station, rows, results, total, units, short } = cart;
   const done = Object.values(results ?? {});
@@ -139,23 +160,34 @@ export function checkoutPanel(v: View, cart: Checkout, busy: boolean): SheetData
   const received = done.reduce((n, r) => n + r.filled, 0);
   const here = suppliers(v, ship).stations.includes(station);
   const places = exchangesOf(v);
-  const current = review(v, ship, cart.draft, station, cart.selection);
+  const current = review(v, ship, cart.draft, station, cart.selection, cart.scope);
   const changed = !results && JSON.stringify(current.rows) !== JSON.stringify(rows);
   const left = current.rows.some(r => r.need);
   const building = cart.selection && !cart.selection.included && cart.selection.id === undefined
     ? 'Parts for one room. Add it to the draft to build it.'
     : cart.draft && cart.selection?.id === undefined ? 'Apply the draft separately.' : 'Bots finish committed work as parts arrive.';
   const extra = rows.reduce((n, r) => n + r.cash - r.filled * r.best, 0);
+  const target = places[station], builder = v.ships[ship];
+  const range = target && builder ? fmt(Math.round(distance(builder.x, builder.y, target.x, target.y) / CELL)) + ' cells · ' : '';
+  const forecast = !results && !changed && placementForecast(v, cart);
+  const core = forecast && (forecast.left.length ? 'Core short after delivery · ' + forecast.left.join(', ')
+    : 'Core covered after delivery');
+  const timing = forecast && [forecast.bring && 'Bring ' + forecast.bring + ' owned', forecast.waiting && forecast.waiting + ' on order or in transit']
+    .filter(Boolean).join(' · ');
+  const scope = cart.scope === 'core' ? 'Placement core' : 'Whole ship';
   const heading = results ? `Bought ${received} of ${units} · ${credits(spent)}` :
     `${units} units · ${credits(total)} max${short ? ' · ' + short + ' short' : ''}`;
   return {
-    title: results ? busy ? 'Placing orders…' : 'Purchase results' : 'Buy missing parts',
+    title: results ? busy ? 'Placing orders…' : 'Purchase results' : cart.scope ? scope + ' · Quote' : 'Buy missing parts',
     wide: true,
-    body: `<div class="row"><b>${heading}</b><small>${credits(freeCash(v))} free · ${freeRoom(v)} spaces</small></div>
+    body: `${!results && cart.scope ? `<div class="decision-summary purchase-decision">
+      <b class="${changed || !forecast || forecast.left.length ? 'gold' : 'mint'}">${changed ? 'Quote changed. Refresh before buying.' : core || 'No connected core yet.'}</b>
+      <small>${range}${here ? 'In bot range' : 'Out of bot range · Collect at ' + stationName(v, station)}${timing ? ' · ' + timing : ''}</small></div>` : ''}
+      <div class="row"><b>${heading}</b><small>${credits(freeCash(v))} free · ${freeRoom(v)} spaces</small></div>
       ${results && cart.stopped ? `<b class="coral">${esc(cart.stopped)}</b>` : ''}
       ${results || places.length < 2 ? `<b>Pickup · ${stationName(v, station)}</b>` :
         `<div class="tabs">${places.map((_, i) => button('pickupParts:' + i, stationName(v, i), 'depot', station === i ? 'active' : '')).join('')}</div>`}
-      <small>${here ? 'Within bot range' : 'Out of bot range · Bring the parts to your ship'}. ${building}</small>
+      <small>${cart.scope && !results ? 'If filled, collect the parts before placing the ship.' : (here ? 'Within bot range' : 'Out of bot range · Bring the parts to your ship') + '. ' + building}</small>
       ${rows.map(r => {
         const fill = results?.[r.good];
         const bought = results ? fill?.filled ?? 0 : r.filled;
@@ -172,6 +204,7 @@ export function checkoutPanel(v: View, cart: Checkout, busy: boolean): SheetData
       <small>${results ? 'See My orders for fills and freight.' : (extra ? credits(extra) + ' above the best asking prices. ' : '') + 'Prices can move. Each market order is capped at the line total and can fill partially.'}</small>`,
     foot: button('close', busy && results ? 'Stop after order' : 'Back', 'back') +
       (results ? left ? button('buyMissing', 'Review remaining', 'trade', 'go', busy) : ''
+        : changed && cart.scope ? button('buyMissing', 'Refresh quote', 'trade', 'go', busy)
         : (changed ? button('buyMissing', 'Refresh quote') : '') +
           button('confirmParts', 'Confirm · ' + credits(total), 'check', 'go', busy || !units)),
   };
