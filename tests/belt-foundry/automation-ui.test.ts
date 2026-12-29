@@ -79,6 +79,28 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     expect(manager.plan(v)).toBeUndefined();
   });
 
+  it('waits for pickup by default, distinguishes returning routes and never substitutes a lost destination', () => {
+    const { manager, view, own, ship, tap, html } = factory(mode);
+    const v = view();
+    manager.act(v, own(), 'autoType', 'mine', '');
+    const wait = { kind: 'mine', ore: 'iron', region: 0, to: null };
+    expect(manager.plan(v)).toEqual(wait);
+    expect(html()).toContain('Wait for pickup');
+    const other = destinations(v, ship).find(o => o.value.startsWith('s'))!;
+    manager.pick('autoMineTo', other.value);
+    expect(manager.plan(v)).toEqual({ ...wait, to: { ship: +other.value.slice(1) } });
+    expect(html()).toContain('Unload at ' + other.label + ', then return');
+    manager.pick('autoMineTo', 'd2');
+    expect(manager.plan(v)).toEqual({ ...wait, to: { station: 2 } });
+    manager.pick('autoMineTo', 's' + ship);
+    expect(manager.plan(v)).toBeUndefined();
+    manager.pick('autoMineTo', 'wait');
+    expect(tap('submit')).toEqual({ type: 'automate', ship, plan: wait });
+    expect(own().automation!.jobs[0].plan).toEqual(wait);
+    expect(html()).toContain('Starting zone · Wait for pickup');
+    expect(jobStatus({ ...own().automation!.jobs[0], status: 'cargoFull' })).toBe('Full · Waiting for pickup');
+  });
+
   it('follows actual power, active work, shortage discs and manual override independently', () => {
     const { state, own, ship, core, fab, manager, tap, mark, send, view, html } = factory(mode);
     manager.pick('autoProduct', 'wire');

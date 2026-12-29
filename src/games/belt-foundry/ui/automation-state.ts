@@ -11,7 +11,7 @@ const message: Record<AutomationStatus, string> = {
   noOre: 'No known deposit here', noSource: 'Source unavailable', noDestination: 'Destination unavailable',
   noDrill: 'Needs a working drill', minCargo: 'Below minimum shipment', busy: 'Ship busy',
   manualRoute: 'Manual route · Resume when ready', threat: 'Danger nearby', depleted: 'Deposit exhausted',
-  destinationFull: 'Destination full', sourceLow: 'Source at reserve',
+  destinationFull: 'Destination full', sourceLow: 'Source at reserve', cargoFull: 'Full · Waiting for pickup',
 };
 
 export const jobStatus = (job: Job) =>

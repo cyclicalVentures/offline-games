@@ -25,9 +25,12 @@ export function destinations(v: View, id: number): Option[] {
     +k !== id && h.own ? [{ value: 's' + k, label: h.name, icon: icon('ship') }] : []));
 }
 
+const afterMining = (name?: string) => name === undefined ? 'Wait for pickup' : 'Unload at ' + name + ', then return';
+
 function summary(v: View, p: Plan) {
   if (p.kind === 'industry') return p.target === 'maintain' ? 'Keep ' + p.qty + ' aboard' : 'Produce ' + p.qty + ' units';
-  return (p.kind === 'mine' ? regionName(v, p.region) : endLabel(v, p.from)) + ' → ' + endLabel(v, p.to);
+  if (p.kind === 'mine') return regionName(v, p.region) + ' · ' + afterMining(p.to ? endLabel(v, p.to) : undefined);
+  return endLabel(v, p.from) + ' → ' + endLabel(v, p.to);
 }
 
 function field(text: string, widget: string) {
@@ -78,7 +81,7 @@ export class Automation {
   private freight: Good = 'steel';
   private from = '';
   private to = '';
-  private mineTo = '';
+  private mineTo = 'wait';
   private reserve = 0;
   private minimum = 1;
   room?: number;
@@ -86,7 +89,7 @@ export class Automation {
 
   constructor(v: View, readonly ship: number, start?: string) {
     const stops = destinations(v, ship);
-    this.mineTo = this.from = 'd' + stationNear(v, ship);
+    this.from = 'd' + stationNear(v, ship);
     this.to = stops.find(o => o.value !== this.from)?.value ?? '';
     this.qty = RECIPES[this.product].output;
     const s = v.ships[ship];
@@ -132,8 +135,9 @@ export class Automation {
     const has = (key: string) => destinations(v, this.ship).some(o => o.value === key);
     if (this.kind === 'industry') return { kind: 'industry', good: this.product, target: this.target, qty: this.qty };
     if (this.kind === 'mine') {
-      if (!has(this.mineTo) || this.region > (v.map.regions?.length ?? 0)) return;
-      return { kind: 'mine', ore: this.ore, region: this.region, to: endpoint(this.mineTo) };
+      const wait = this.mineTo === 'wait';
+      if ((!wait && !has(this.mineTo)) || this.region > (v.map.regions?.length ?? 0)) return;
+      return { kind: 'mine', ore: this.ore, region: this.region, to: wait ? null : endpoint(this.mineTo) };
     }
     if (this.from !== this.to && has(this.from) && has(this.to))
       return { kind: 'freight', good: this.freight, from: endpoint(this.from), to: endpoint(this.to),
@@ -186,10 +190,13 @@ export class Automation {
     if (this.kind === 'mine') {
       const regions = [{ label: regionName(v, 0), value: '0' },
         ...(v.map.regions ?? []).map((r, i) => ({ label: r.name, value: String(i + 1) }))];
+      const actions = [{ value: 'wait', label: afterMining(), icon: icon('cargo') },
+        ...stops.map(stop => ({ ...stop, label: afterMining(stop.label) }))];
       return field('Ore', pick('autoOre', 'Ore', RAW.map(material), this.ore)) +
         field('Region', pick('autoRegion', 'Region', regions, String(this.region))) +
-        field('Deliver to', pick('autoMineTo', 'Mining destination', stops, this.mineTo)) +
-        '<small>Known deposits only. The drill also cuts rock and other ore in its path.</small>';
+        field('When full', pick('autoMineTo', 'When full', actions, this.mineTo)) +
+        (this.mineTo === 'wait' ? '<small>Wait at the asteroid. Mining resumes when there’s room.</small>' :
+          '<small>Only known deposits. The drill also cuts rock and other ore in its path.</small>');
     }
     return field('Cargo', pick('autoGood', 'Cargo', goodsIn(v.mode).map(material), this.freight)) +
       '<div class="auto-pair">' + field('From', pick('autoFrom', 'Freight source', stops, this.from)) +
