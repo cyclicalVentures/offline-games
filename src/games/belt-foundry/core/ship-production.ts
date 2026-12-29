@@ -1,4 +1,4 @@
-import { GOODS, canFabricate, type Command, type FabGood, type ProductionView, type RejectCode } from '../shared';
+import { GOODS, canFabricate, type Command, type FabGood, type ProductionView, type RejectCode, type Stock } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, pour, toStock, total, type Bag } from './bag';
 import { buildAllocations } from './build-order';
 import { chooseJobs, dispatchJob } from './automation';
@@ -18,6 +18,7 @@ import { energySupply, linked, reachable } from './status';
 type Instruction = Extract<Command, { type: 'produce' | 'productionOrder' | 'setFabAuto' }>;
 type Assignment = { order: ProductionOrder; good: number };
 type Reason = ProductionView['status'];
+type OwnerOrders = { rows: ProductionView[]; remaining?: Map<number, Stock> };
 const tier = (p: Part) => defOf(p).fab!.tier;
 const done = (o: ProductionOrder) => o.kind === 'make' && o.made >= o.qty;
 export const opted = (p: Part) => {
@@ -266,7 +267,7 @@ function reason({ state, claims }: Materials, hull: Hull, order: ProductionOrder
 
 /** Pure proposal used by both the host scheduler and owner-only views.
  * No cached quantities survive an order, a lost room or a save boundary. */
-function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
+function plan(materials: Materials, views?: Map<Hull, OwnerOrders>) {
   const { state, claims } = materials;
   const assignments = new Map<Part, Assignment>();
   const held = new Map<Place, Bag>();
@@ -305,6 +306,7 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       if (f.left && !f.work?.paused && !f.queue?.paused) future[f.good!] += f.yields ?? BATCHES[f.good!]!.output;
     }
     const list: ProductionView[] = [];
+    const remaining = views && hull.automation ? new Map<number, Stock>() : undefined;
     const propose = (order: ProductionOrder, allowed: boolean) => {
       if (!views && !allowed) return false;
       const { good, kind, qty, made, job } = order;
@@ -326,6 +328,9 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       const count = assignments.size;
       let bill = canPlan ? forecast(order, goal, take, future, machines, claims) :
         { batches: bag(), missing: bag(), available: bag() };
+      // Preserve this exact forecast only in the owner's projection. Later
+      // trials still determine the runnable lot and its immediate blockers.
+      if (remaining && canPlan && job !== undefined) remaining.set(job, toStock(bill.missing));
       // When the whole target is not possible, budget complete lots for
       // the available machines. Search by room count, never by user quantity.
       if (job !== undefined && goal > batch.output && total(bill.missing)) {
@@ -374,7 +379,7 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
     for (const order of basic) {
       if ((legacy || !running.has(order.id)) && propose(order, legacy || !occupied)) occupied = true;
     }
-    if (views) views.set(hull, list.sort((a, b) => a.id - b.id));
+    if (views) views.set(hull, { rows: list.sort((a, b) => a.id - b.id), remaining });
   }
   for (const [hull, flight] of flights) dispatchJob(state, hull, flight, held);
   return { assignments, held };
@@ -382,7 +387,7 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
 
 export function orderViews(materials: Materials) {
   if (!materials.state.hulls.some(h => h.owner === materials.corp.seat && h.production?.orders.length)) return;
-  const views = new Map<Hull, ProductionView[]>();
+  const views = new Map<Hull, OwnerOrders>();
   const { held } = plan(materials, views);
   return { views, held };
 }

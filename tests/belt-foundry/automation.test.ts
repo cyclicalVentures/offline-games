@@ -271,7 +271,7 @@ it.each(['warp', 'colony'] as const)('%s guest alone owns the queue across a dro
   });
   const view = () => (table.guest.view!.ships[ship] as OwnShipView).automation!;
   const pause = { type: 'automationJob', ship, job: 1, action: 'pause' } as const;
-  for (const c of [job(ship, 'wire', 8), pause]) {
+  for (const c of [job(ship, 'wire', 24), pause]) {
     const other = table.host.send(c);
     const sent = table.guest.send(c);
     await table.advance(6);
@@ -294,6 +294,8 @@ it.each(['warp', 'colony'] as const)('%s guest alone owns the queue across a dro
   const resumedReceipt = await resumed;
   expect(resumedReceipt, JSON.stringify(resumedReceipt)).toMatchObject({ ok: true });
   expect(view()).toMatchObject({ used: 1, jobs: [{ id: 1, paused: false, active: true }] });
+  expect(view().jobs[0].remainingMissing).toEqual({ copper: 8 });
+  expect((table.host.view!.ships[ship] as OwnShipView | undefined)?.automation).toBeUndefined();
   const cancel = table.guest.send({ ...pause, action: 'cancel' });
   await table.advance(6);
   expect(await cancel).toMatchObject({ ok: true });
@@ -358,11 +360,14 @@ it('uses the available complete lots in parallel for a larger shortage without c
   order('wire', 100000);
   run(1);
   expect(view().jobs[0].modules).toHaveLength(2);
+  expect(view().jobs[0].missing).toEqual({});
+  expect(view().jobs[0].remainingMissing).toEqual({ copper: 49992 });
   expect(view().used).toBe(1);
   expect(fabs.filter(p => p.fab!.work)).toHaveLength(2);
   until(() => cargoOf(h)[g('wire')] === 16);
   run(3);
   expect(view()).toMatchObject({ used: 0, jobs: [{ progress: 16, status: 'inputs', missing: { copper: 4 } }] });
+  expect(view().jobs[0].remainingMissing).toEqual({ copper: 49992 });
   check(state);
 });
 
@@ -458,4 +463,18 @@ it('admits quantity only on the exact industry edit and rejects stale or movemen
   const before = hashOf(state);
   expect(perform(state, 0, c)).toMatchObject({ ok: false, code: 'nothingToDo' });
   expect(hashOf(state)).toBe(before);
+});
+
+it.each(['warp', 'colony'] as const)('%s reports whole-target shortages before choosing a feasible motor lot', mode => {
+  const { state, h, order, ok, own, view, act } = setup(mode, { iron: 6, carbon: 4, copper: 4, silica: 4 });
+  order('motor', 20);
+  const before = hashOf(state);
+  expect(view().jobs[0].missing).toEqual({});
+  expect(view().jobs[0].remainingMissing).toEqual({ iron: 6, carbon: 4, copper: 16, silica: 4 });
+  expect(own().production![0]).not.toHaveProperty('remainingMissing');
+  expect(hashOf(state)).toBe(before);
+  ok({ type: 'automationJob', ship: h.id, job: 1, action: 'quantity', qty: 4 });
+  expect(view().jobs[0].remainingMissing).toEqual({});
+  act(1, 'pause');
+  expect(view().jobs[0]).not.toHaveProperty('remainingMissing');
 });

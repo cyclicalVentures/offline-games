@@ -1,6 +1,6 @@
 import {
   AUTOMATION_SLOTS, MAX_AUTOMATION_JOBS, type AutomationStatus, type AutomationView, type Command,
-  type ProductionView, type RejectCode,
+  type ProductionView, type RejectCode, type Stock,
 } from '../shared';
 import { movementView, runMovement, stopMovement, validateMovement } from './automation-movement';
 import { BATCHES, type Bag } from './bag';
@@ -173,7 +173,8 @@ export function limitJobs(state: State, hull: Hull) {
   }
 }
 
-export function automationView(state: State, hull: Hull, work: ProductionView[] = [], held?: Held): AutomationView | undefined {
+export function automationView(state: State, hull: Hull, work: ProductionView[] = [], held?: Held,
+  remaining?: ReadonlyMap<number, Stock>): AutomationView | undefined {
   const counts = capacity(hull);
   if (!counts.cores && !hull.automation?.jobs.length && !hull.ghosts.some(p => p.type === 'automationCore')) return;
   const view: AutomationView = { ...counts, used: 0, jobs: [] };
@@ -193,11 +194,13 @@ export function automationView(state: State, hull: Hull, work: ProductionView[] 
       else if (!active && (travel?.runnable || status === 'waiting' || status === 'hauling' || status === 'working' ||
         status === 'setup')) status = 'queued';
     }
+    const remainingMissing = remaining?.get(id);
     view.jobs.push({
       id, plan: structuredClone(plan), paused, active, status,
       progress: row ? (row.kind === 'make' ? row.made : row.aboard) : travel?.progress ?? 0,
       modules: row?.machines ?? travel?.modules ?? [],
       ...(row && { order: row.id, missing: row.missing }),
+      ...(remainingMissing && { remainingMissing }),
     });
   }
   return view;
