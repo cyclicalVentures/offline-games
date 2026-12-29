@@ -20,7 +20,7 @@ const errors: string[] = [];
 const table = await phones(2, errors, ['chromium', 'webkit'], { width: 568, height: 320 });
 const [host, guest] = table.map(({ page }) => page);
 const both = (task: (p: Page, i: number) => Promise<void>) => Promise.all([host, guest].map(task));
-const sizes = [{ width: 568, height: 320 }, { width: 956, height: 440 }];
+const sizes = [{ width: 568, height: 320 }, { width: 874, height: 402 }];
 
 async function check(p: Page) {
   const row = await p.locator('.hud').evaluate((hud) => {
@@ -32,7 +32,9 @@ async function check(p: Page) {
     const rect = (el: Element) => Math.round(el.getBoundingClientRect().left);
     return {
       selected, label: current.textContent, name: ship!.name,
-      peers: names.map((b) => b.dataset.do),
+      order: names.map((b) => b.dataset.ship), expectedOrder: hulls.map(([id]) => id),
+      active: names.filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.dataset.ship),
+      peers: names.filter((b) => b !== current).map((b) => b.dataset.do),
       expected: hulls.filter(([id]) => id !== selected).map(([id]) => 'switchShip:' + id),
       count: hulls.length,
       truncated: [...hud.querySelectorAll('.vessel .cut, .ship-tabs .cut')].some((el) => el.scrollWidth > el.clientWidth + 1),
@@ -45,6 +47,8 @@ async function check(p: Page) {
   });
   assert.equal(row.label, row.name);
   assert(!row.truncated);
+  assert.deepEqual(row.order, row.expectedOrder);
+  assert.deepEqual(row.active, [row.selected]);
   assert.deepEqual(row.peers, row.expected);
   assert.equal(row.overflow, 0);
   assert.equal(row.visible.length, 4);
@@ -115,12 +119,12 @@ async function overflow() {
     const row = p.locator('.hud .ship-tabs');
     await row.waitFor();
     const expected = await p.evaluate(() => Object.values(window.beltTable.view.ships).filter((s) => s.own).length);
-    assert.equal(await row.locator('button').count(), expected - 1);
+    assert.equal(await row.locator('button').count(), expected);
     const twins = await row.locator('button').filter({ hasText: /Tender$/ }).allTextContents();
     assert.equal(new Set(twins).size, 2);
     assert(twins.every((t) => /^#\d+ Tender$/.test(t)));
     const fixed = () => p.locator('.hud').evaluate((hud) => {
-      const bounds = ['.vessel', '.new-ship', '[data-do="resources"]', '[data-do="race"]'].map((q) => {
+      const bounds = ['.ship-tabs', '.new-ship', '[data-do="resources"]', '[data-do="race"]'].map((q) => {
         const { left, right } = hud.querySelector(q)!.getBoundingClientRect();
         return [left, right];
       });
@@ -188,6 +192,12 @@ async function fresh() {
     await tap(host, 'rivals:0');
     for (const p of [host, guest]) await tap(p, 'ready');
     await host.locator('[data-do=start]:enabled').waitFor();
+    await both(async (p, i) => {
+      const setup = await p.locator('.bf').innerText();
+      assert.match(setup, /Recording on/i);
+      assert.match(setup, /Local recording includes .*visible match IPs or hostnames and host device details/i);
+      if (mode === 'colony') await shot(p, 'participant-setup-' + i);
+    });
     await tap(host, 'start');
     await both(seat);
     for (const p of [guest, host]) {
