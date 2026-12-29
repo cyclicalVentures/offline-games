@@ -88,7 +88,9 @@ export function damage(c: Pen, health: number, w: number, h: number) {
 
 export function drive(m: Room, tick: number) {
   const own = 'status' in m ? m : null;
-  const running = 'status' in m ? m.status.state === 'running' : m.running;
+  const running = 'status' in m
+    ? m.type === 'automationCore' ? !!m.automationPowered : m.status.state === 'running'
+    : m.running;
   const progress = own?.drill?.cut ?? own?.fab?.batch;
   const cycle = !!MODULES[m.type].drill || !!MODULES[m.type].fab;
   const powered = own?.energy ? own.energy.stored > 0 : running;
@@ -193,6 +195,13 @@ const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
   reactor({ c, t }) {
     for (let j = 0; j < 3; j++) arc(c, 117, 100, 37, t * 0.135 + (j * tau) / 3, 0.9, white, 6);
     for (const y of [25, 167]) box(c, 51 + ((t * 3) % 58), y, 12, 8, white, 2);
+  },
+  automationCore({ p, t }) {
+    // Clocked by simulation time. A stopped or unpowered processor stays dark.
+    p.path('M100 78L122 100L100 122L78 100Z', '#64deff', 2);
+    p.dot(100, 100, 7, white);
+    for (const x of [16, 183]) for (let i = 0; i < 3; ++i)
+      p.rect(x - 5, 74 + i * 21, 10, 10, i === Math.floor(t / 3) % 3 ? white : frost, 2);
   },
   reactionWheel({ p, c, t }) {
     wheel(p, 100, 100, 22, t * 0.17, frost, 8);

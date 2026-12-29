@@ -55,7 +55,7 @@ import { LEAST, WORDS, drawDanger, drawDisc, rose } from './quasar';
 import { drawClearance, drawReach } from './reach';
 import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
-import { drawSigns } from './signs';
+import { drawAutomation, drawSigns } from './signs';
 import { placeOf, tripsOf } from './freight';
 import { FREIGHTER, NEUTRAL, factoriesOf, factory, freighter, shopSign } from './neutral';
 import { contains } from './plan';
@@ -798,7 +798,10 @@ export class Belt {
             this.passengerHits.push({ p: cam.project(at), ship: id, person: f.id });
           }
         }
-        if (ship.own) drawSigns(c, Object.values(ship.modules), px, angle, tick);
+        if (ship.own) {
+          drawAutomation(c, ship, px, angle);
+          drawSigns(c, Object.values(ship.modules), px, angle, tick);
+        }
       }
       c.restore();
       if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);

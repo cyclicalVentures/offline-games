@@ -1,3 +1,5 @@
+import { chipFor } from './automation-state';
+import type { OwnShipView } from '../shared';
 import { MODULES, boxOf, quiet, reasonsOf, spotIn, type Blocker, type Good, type OwnModuleView, type Spot } from '../shared';
 import { changingUntil } from './changeover';
 import { countdown } from './freight';
@@ -262,6 +264,34 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     const [left, up] = beside(m, [at, ...shown.flatMap((_, i) => (i === noted ? [] : place(i)))].map((p) => ({ x: p.x / s, y: p.y / s })), s, turn, size, w);
     box(c, left - w / 2, up - 6.5, w, 13, ink, 4);
     print(c, left, up, note, shown[noted].color, lettering.compact);
+    c.restore();
+  }
+}
+
+// A square chip in the corner belongs to the owner. Shortage discs stay in
+// their normal positions and draw last. Never put an assignment on a contact.
+export function drawAutomation(c: Pen, ship: OwnShipView, s: number, turn: number) {
+  if (s < 10 || !ship.automation?.cores) return;
+  const size = Math.max(9, Math.min(17, s * 0.62));
+  for (const key in ship.modules) {
+    const m = ship.modules[key];
+    const chip = chipFor(ship, +key, m);
+    if (!chip) continue;
+    const d = MODULES[m.type];
+    const pos = spotIn(m, { x: m.type === 'fab1' ? d.w - 0.38 : 0.38, y: d.h - 0.38 });
+    const color = chip === 'waiting' ? '#ffc25d' : '#69c5ff';
+    c.save();
+    c.translate(pos.x * s, pos.y * s);
+    c.rotate(-turn);
+    c.scale(size / 16, size / 16);
+    box(c, -8, -8, 16, 16, '#071628', 3);
+    for (const i of [-2.5, 2.5]) {
+      box(c, -7, i - 1, 14, 2, color);
+      box(c, i - 1, -7, 2, 14, color);
+    }
+    box(c, -5, -5, 10, 10, color, 1);
+    if (chip === 'automated') poly(c, ink, 0, -3.5, 3.5, 0, 0, 3.5, -3.5, 0);
+    else for (const i of [-3, 1]) box(c, i, -3, 2, 6, ink);
     c.restore();
   }
 }

@@ -46,6 +46,36 @@ function bridge(p: Shop) {
   p.rect(111, 85, 10, 29, gold, 3, 2);
   for (const y of [17, 175]) p.stud(54, y);
 }
+// A replaceable NIU seated in a ceramic socket. Twin cooling blocks and
+// two independent buses leave the four doorways in the hull skin clear.
+function automationCore(p: Shop) {
+  p.plate(15, 15, 170, 170, p.ramp(15, 170, steel, slate, navy), 22, 4);
+  p.rect(25, 25, 150, 150, '#113545', 17, 4);
+  for (let i = 0; i < 2; ++i) p.at(100, 100, i * Math.PI, () => {
+    p.conduit('M-81 -22V-62Q-81 -81 -64 -81H-14', turquoise, 8);
+    p.conduit('M84 -12V-65Q84 -82 64 -82H49', orange, 8);
+    p.plate(-47, -91, 94, 31, p.ramp(-91, 31, ivory, steel), 8, 3);
+    p.grille(-38, -84, 76, 17, 10);
+    for (const x of [-35, -13, 9, 31]) {
+      p.stroke(`M${x} -61V-45`, navy, 9);
+      p.stroke(`M${x} -61V-45`, gold, 4);
+    }
+    for (const y of [-39, -13, 13, 39]) {
+      p.rect(-77, y - 6, 36, 12, gold, 3, 3);
+      p.rect(-72, y - 4, 14, 5, ivory, 1);
+    }
+    p.plate(-93, -35, 19, 70, enamel, 5, 3);
+    for (const y of [-21, 0, 21]) p.rect(-88, y - 5, 9, 10, '#255471', 2, 1);
+    p.stud(-63, -61, 6);
+    p.stud(63, -61, 6);
+  });
+  p.plate(48, 48, 104, 104, p.ramp(48, 104, '#fff2ad', gold, '#ce7439'), 14, 5);
+  p.rect(58, 58, 84, 84, navy, 9, 3);
+  p.path('M100 53L147 100L100 147L53 100Z', p.ramp(53, 94, '#76cde2', cobalt, '#203855'), 4);
+  p.stroke('M66 100L100 66L134 100M72 105L100 133L128 105', ice, 3);
+  p.path('M100 75L125 100L100 125L75 100Z', '#11364e', 3);
+  for (const x of [64, 136]) for (const y of [64, 136]) p.dot(x, y, 4, gold);
+}
 function reactionWheel(p: Shop) {
   p.plate(8, 8, 184, 184, p.ramp(8, 184, pale, slate, shadow), 24, 4);
   for (const x of [23, 177]) for (const y of [23, 177]) p.stud(x, y, 7);
@@ -421,6 +451,7 @@ const bells: Partial<Record<ModuleType, (p: Shop) => void>> = {
 const drawings: Record<Exclude<ModuleType, Drawn>, (p: Shop) => void> = {
   command: bridge,
   reactionWheel,
+  automationCore,
   reactor,
   thruster: engine,
   mediumThruster: mediumEngine,

@@ -1,0 +1,54 @@
+import {
+  type AutomationJobView as Job, type AutomationStatus, type OwnModuleView, type OwnShipView,
+  GOOD_INFO, MODULES, reasonsOf,
+} from '../shared';
+import { reasons } from './ship-production';
+
+const message: Record<AutomationStatus, string> = {
+  ...reasons,
+  queued: 'Waiting for a slot', noCore: 'Needs an Automation Core', corePower: 'Core needs power',
+  moving: 'In flight', mining: 'Mining', loading: 'Loading', unloading: 'Unloading',
+  noOre: 'No known deposit here', noSource: 'Source unavailable', noDestination: 'Destination unavailable',
+  noDrill: 'Needs a working drill', minCargo: 'Below minimum shipment', busy: 'Ship busy',
+  manualRoute: 'Manual route · Resume when ready', threat: 'Danger nearby', depleted: 'Deposit exhausted',
+  destinationFull: 'Destination full', sourceLow: 'Source at reserve',
+};
+
+export const jobStatus = (job: Job) =>
+  job.status === 'manualRoute' && !job.paused ? 'Waiting for the manual route' :
+    job.paused && job.status !== 'manualRoute' && job.status !== 'threat' ? 'Paused' : message[job.status];
+
+export const jobTitle = ({ plan: p }: Job) =>
+  p.kind === 'mine' ? 'Mine ' + GOOD_INFO[p.ore].name :
+    (p.kind === 'freight' ? 'Haul ' : p.target === 'make' ? 'Make ' : 'Maintain ') + (p.good === 'niu' ? 'NIU' : GOOD_INFO[p.good].name);
+
+export function progress({ plan: p, progress: n }: Job) {
+  return (p.kind === 'industry' ? n + '/' + p.qty : n) + (p.kind === 'industry' && p.target === 'make' ? ' made' : ' aboard');
+}
+
+export type Chip = 'waiting' | 'automated';
+export function jobChip(j: Job): Chip {
+  return j.active && ['working', 'setup', 'hauling', 'moving', 'mining', 'loading', 'unloading', 'stocked'].includes(j.status)
+    ? 'automated' : 'waiting';
+}
+
+export function assigned(ship: OwnShipView, id: number) {
+  const m = ship.modules[id];
+  if (!m) return;
+  const jobs = ship.automation?.jobs;
+  if (m.fab?.work?.job !== undefined) return jobs?.find(j => j.id === m.fab!.work!.job);
+  return jobs?.find(j => j.active && (j.modules.includes(id) || (m.type === 'command' && j.plan.kind !== 'industry')));
+}
+
+/** Projected opt-in alone is also used for free production. Never mark an ordinary manual
+ * recipe, a ship with no automation equipment, or a paused movement assignment. */
+export function chipFor(ship: OwnShipView, id: number, m: OwnModuleView): Chip | undefined {
+  const a = ship.automation;
+  if (!a?.cores || m.leaving) return;
+  if (!m.fab && !MODULES[m.type].drill && m.type !== 'command' && m.type !== 'automationCore') return;
+  if (m.type === 'automationCore') return m.automationPowered ? 'automated' : 'waiting';
+  const job = assigned(ship, id);
+  if (m.fab ? !m.fab.auto : !job) return;
+  if (!a.powered || !m.on || reasonsOf(m).some(b => b.code !== 'noTarget' && b.code !== 'stockTarget')) return 'waiting';
+  return job ? jobChip(job) : 'automated';
+}

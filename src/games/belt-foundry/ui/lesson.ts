@@ -247,7 +247,7 @@ export class Lesson {
       ],
       done: [
         'First batch complete',
-        'Next come Fabricators II and III. They make the advanced parts for the three warp drive rooms. Use + New Ship for a second ship.',
+        'Fabricators II and III make advanced parts. Later, an Automation Core can queue jobs. Make and Maintain are free in Resources.',
       ],
       target: fights
         ? [

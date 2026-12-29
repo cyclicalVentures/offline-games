@@ -63,6 +63,9 @@ const paths = {
   help: '<circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v1m0 3h0"/>',
   clear: '<path d="M3 6h18M9 3h6M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
   jobs: '<path d="M4 5h16M4 12h16M4 19h16"/><path d="M8 3v4m8 3v4m-6 3v4" stroke-width="4"/>',
+  automation: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3M12 8l4 4-4 4-4-4Z"/>',
+  raise: '<path d="m5 12 7-7 7 7M12 5v15"/>',
+  lower: '<path d="m5 12 7 7 7-7M12 19V4"/>',
   chart: '<path d="M3 3v18h18M6 15l5-6 4 2 6-7"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
 };
