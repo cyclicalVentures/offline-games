@@ -288,7 +288,7 @@ export class Automation {
       ${p.kind === 'industry' ? meter(Math.min(p.qty, j.progress), p.qty, 'Units') : ''}
       ${parts}
       <div class="auto-ops">${j.status === 'done' ? '' : button('auto:' + (j.paused ? 'resume:' : 'pause:') + j.id,
-        j.paused ? 'Resume' : 'Pause', j.paused ? 'play' : 'pause', j.paused ? 'go' : '', busy)}
+        j.paused ? 'Resume job' : 'Pause job', j.paused ? 'play' : 'pause', j.paused ? 'go' : '', busy)}
         ${button('auto:cancel:' + j.id, j.status === 'done' ? 'Remove' : 'Cancel job', 'clear', 'plain coral', busy)}</div>
       <small>${esc(estimate.key)}</small>
       <small>${state}${rooms.length ? ' · ' + esc(rooms.join(', ')) : ''}</small>

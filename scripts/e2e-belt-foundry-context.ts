@@ -34,6 +34,7 @@ try {
       await key('resources');
       await key('floor:colony');
       await key('offer:wafer:bids');
+      assert.match(await p.locator('.trade-top .funds').innerText(), /^Cash 1,000 cr$/);
       const selected = action(p, 'pick:transferShip');
       const id = await selected.getAttribute('data-value');
       assert(id);

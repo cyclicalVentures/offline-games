@@ -129,6 +129,7 @@ try {
     };
     await add(1);
     await snap('first', 'auto:pause:1');
+    assert.equal(await action(p, 'auto:pause:1').innerText(), 'Pause job');
     assert.deepEqual((await jobs(p, ship))[0].plan, { kind: 'industry', good: 'wire', target: 'maintain', qty: 300 });
     await key('digits:autoGoal-1');
     await snap('quantity', 'acceptDigits');
@@ -218,6 +219,7 @@ try {
     await p.waitForFunction(() => document.querySelector('.auto-rank')?.textContent?.includes('2 of 3'));
     await key('auto:pause:3');
     await action(p, 'auto:resume:3').waitFor();
+    assert.equal(await action(p, 'auto:resume:3').innerText(), 'Resume job');
     await key('auto:resume:3');
     await action(p, 'auto:pause:3').waitFor();
     await key('auto:list');

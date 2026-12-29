@@ -2397,6 +2397,10 @@ export class Bridge {
     const workshop = this.query('.workshop'),
       floor = this.query('.trading-floor');
     const editing = !!e && !positioning && !open && !v.result;
+    const colonyTab = open === 'colony' || (open === 'transfer' && this.transfer?.tab === 'colony');
+    // Colony handovers settle later. The selected offer shows the amount
+    // spendable after earlier buys. Keep total company cash distinct here.
+    const money = colonyTab ? 'Cash ' + fmt(v.me.cash / CREDIT) + ' cr' : fmt(this.cash) + ' cr free';
     this.upright.hidden = !s || !!(this.panel || open || e || this.session.pause || v.practice || v.result);
     if (s && !this.upright.hidden) {
       this.upright.disabled = !s.automation?.cores;
@@ -2427,7 +2431,7 @@ export class Bridge {
             ...(v.colony && s && !e && { transfer: 'Transfer' }),
             market: 'Market',
             ...(v.colony && { colony: 'Colony' }),
-          }, open === 'transfer' && this.transfer?.tab === 'colony' ? 'colony' : open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>${tradeBanner(v, this.tradeNotice, open === 'market' && m.tab === 'ticket' ? this.tradeError : '', open === 'market' && m.tab === 'orders')}</div>` +
+          }, colonyTab ? 'colony' : open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${money}</span>`}</header>${tradeBanner(v, this.tradeNotice, open === 'market' && m.tab === 'ticket' ? this.tradeError : '', open === 'market' && m.tab === 'orders')}</div>` +
           (open === 'rates' && s
             ? shipRates(v, s, this.id, owned(v))
             : open === 'colony'
