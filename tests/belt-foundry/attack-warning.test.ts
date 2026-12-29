@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TICK_RATE, type OwnShipView } from '../../src/games/belt-foundry/shared';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { attackWarning } from '../../src/games/belt-foundry/ui/attack';
-import { newAttack } from '../../src/games/belt-foundry/ui/match';
+import { newAttack, noticeTarget, noticeText } from '../../src/games/belt-foundry/ui/match';
 import { visibleName } from '../../src/games/belt-foundry/ui/identity';
 import { duel } from './alert-duel';
 
@@ -37,6 +37,14 @@ describe.each(['warp', 'colony'] as const)('%s private warnings', (mode) => {
     expect(attackWarning(copy, names)).toBe(first);
     const lost = sink();
     expect(lost.ships[target.id]).toBeUndefined();
+    const command = Object.values(lost.feed).find(n => n.code === 'moduleLost' && n.type === 'command')!;
+    expect(noticeText(command, lost, names)).toBe('Romik & Co · Command module lost');
+    expect(noticeText(command, lost)).toBe('Ship #' + target.id + ' · Command module lost');
+    expect(noticeTarget(command, before, true)).toBe('module');
+    expect(noticeTarget(command, other, true)).toBeUndefined();
+    expect(noticeTarget(command, lost, true)).toBeUndefined();
+    expect(noticeTarget(newAttack(before, hit)!, hit, true)).toBe('ship');
+    expect(noticeTarget(newAttack(before, hit)!, lost, true)).toBeUndefined();
     expect(attackWarning(lost, names)).toContain('Ship lost');
     expect(attackWarning(lost, names)).toContain('Show map');
     expect(attackWarning(lost, names)).not.toContain('Go to ship');

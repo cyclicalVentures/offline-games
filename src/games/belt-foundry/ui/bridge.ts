@@ -59,13 +59,13 @@ import { factoryInfo, freighterInfo, onTheWay, tripsOf } from './freight';
 import { factoriesOf } from './neutral';
 import { Exchange, orders } from './exchange';
 import { scrollPosition, tradeBanner, type AcceptedTrade, type TicketCommand } from './order-feedback';
-import { isPage, outcome, type Page } from './outcome';
+import { isPage, outcome, rememberPage, reportPage, type Page } from './outcome';
 import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
-import { Alerts, arrived, message, newAttack, noticeText, reliefTime, replacement } from './match';
+import { Alerts, arrived, message, newAttack, noticeTarget, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
@@ -138,6 +138,7 @@ export class Bridge {
   private transfer?: TransferPlan;
   /** The page about the end of the match that is open over everything else. */
   private page: Page | '' = '';
+  private lastPage: Page = 'overall';
   /** The panel that was open before it, to come back to. */
   private under = '';
   private panelBack?: () => void;
@@ -587,7 +588,7 @@ export class Bridge {
       // Preserve an in-memory draft if storage is full. It can reopen on extension.
       if (this.editor && this.saveGrid()) this.leaveGrid();
       this.panel = '';
-      this.page = 'overall';
+      this.page = this.lastPage = reportPage(v);
       this.ended = true;
     } else if (!v.result && this.ended) {
       const preview = this.query<HTMLDialogElement>('.report-view');
@@ -1581,9 +1582,11 @@ export class Bridge {
       send({ type: 'extend' });
     } else if (key === 'result') {
       this.panel = '';
-      this.page = 'overall';
-    } else if (key === 'page' && isPage(arg)) this.page = arg;
-    else if (key === 'seeMap') this.page = '';
+      this.page = this.lastPage;
+    } else if (key === 'page' && isPage(arg)) {
+      this.page = this.lastPage = arg;
+      rememberPage(v, arg);
+    } else if (key === 'seeMap') this.page = '';
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);
@@ -1669,24 +1672,29 @@ export class Bridge {
     else if (key === 'notice') {
       const a = v.feed[+arg];
       if (!a) return;
-      if (a.code === 'delivered' && a.seat !== undefined && v.colony && s) {
+      const target = noticeTarget(a, v, !!s);
+      if (!target) return;
+      if (target === 'delivery' && v.colony && s) {
         this.openTransfer('colony', v.colony.station);
         return;
       }
-      if (v.colony && a.code === 'contractPosted' && a.good) {
+      if (target === 'contract' && a.good) {
         this.enterMarket(a.good, 'book');
         this.market.focus = true;
         return;
       }
-      if (a.order && a.good) {
+      if (target === 'order' && a.good) {
         this.enterMarket(a.good, 'orders');
         this.market.focus = true;
         return;
       }
-      if (a.ship && v.ships[a.ship]?.own) this.choose(a.ship);
-      if (a.module !== undefined && a.ship) this.pick({ kind: 'ship', id: a.ship, module: a.module });
-      else if (a.rock) this.pick({ kind: 'site', id: a.rock });
-      else this.panel = 'systems';
+      if (target === 'site') this.pick({ kind: 'site', id: a.rock! });
+      else if (target === 'depot') this.pick({ kind: 'depot', station: a.station! });
+      else {
+        this.choose(a.ship!);
+        if (target === 'module') this.pick({ kind: 'ship', id: a.ship!, module: a.module });
+        else this.panel = 'systems';
+      }
     } else if (s) {
       switch (key) {
         case 'build':
@@ -2026,14 +2034,12 @@ export class Bridge {
         body:
           Object.entries(v.feed)
             .reverse()
-            .map(([key, n]) =>
-              button(
-                'notice:' + key,
-                displayTime(n.tick) + ' · ' + noticeText(n, v),
-                n.order ? 'trade' : n.urgent ? 'alert' : undefined,
-                'plain',
-              ),
-            )
+            .map(([key, n]) => {
+              const label = displayTime(n.tick) + ' · ' + noticeText(n, v, this.shipNames);
+              return noticeTarget(n, v, !!s)
+                ? button('notice:' + key, label, n.order ? 'trade' : n.urgent ? 'alert' : undefined, 'plain')
+                : '<p class="notice-history">' + esc(label) + '</p>';
+            })
             .join('') || 'No alerts.',
       };
     if (this.panel === 'portfolio') {

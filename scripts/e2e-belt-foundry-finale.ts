@@ -178,10 +178,9 @@ async function read(p: Page, who: string) {
   await tap(p, 'seeMap');
   await page.waitFor({ state: 'hidden' });
   await tap(p, 'menu');
-  await tap(p, 'result');
-  await page.waitFor();
-  good('turning the phone keeps the page, the map is one tap away, and the menu leads back');
-  await tap(p, 'page:overall');
+  await tap(p, 'result', '.sheet');
+  await page.locator('[data-key=page-ships]').waitFor();
+  good('turning the phone and returning from the final map keep the selected report');
   return { overview, map, title: await page.locator('h2').innerText() };
 }
 type Read = Awaited<ReturnType<typeof read>>;
@@ -192,6 +191,8 @@ async function again(p: Page, who: string, before: Read) {
   const page = p.locator('.outcome');
   await page.waitFor({ timeout: 20000 });
   assert.equal(await page.locator('h2').innerText(), before.title);
+  await page.locator('[data-key=page-ships]').waitFor();
+  await tap(p, 'page:overall');
   assert.equal(await page.locator('.scroll').innerText(), before.overview);
   await tap(p, 'startingMap');
   assert.deepEqual(await p.evaluate(() => window.watchBelt.view.report!.startingMap), before.map);

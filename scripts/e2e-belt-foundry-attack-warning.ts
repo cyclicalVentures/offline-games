@@ -136,6 +136,14 @@ async function play(p: Page, mode: GameMode, seat: number, name: string) {
     await shot(p, name + '-loss');
   }
   await go.tap();
+  await tap(p, 'menu');
+  await tap(p, 'alerts', '.sheet');
+  const history = p.locator('.sheet .notice-history');
+  await history.filter({ hasText: 'Romik & Co · Ship lost' }).waitFor();
+  await history.filter({ hasText: 'Romik & Co · Command module lost' }).first().tap();
+  assert(await p.locator('.sheet .notice-history').first().isVisible());
+  assert.equal(await p.locator('.sheet button').filter({ hasText: 'Romik & Co' }).count(), 0);
+  await shot(p, name + '-alerts');
   const saved = await p.evaluate(() => window.fight.saved());
   assert.equal(saved.length, 1);
   assert.deepEqual(saved[0].pieces, draft.map(({ type, x, y, rot }) => ({ type, x, y, rot })));
