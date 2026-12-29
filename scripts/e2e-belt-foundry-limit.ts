@@ -119,6 +119,7 @@ try {
 
     // A higher limit is typed while batches start and end. The field stays, and so does the in-game keypad.
     await room(p, 0);
+    await p.locator('.sheet .advanced summary').tap();
     const field = p.locator('[name=limit]');
     await field.scrollIntoViewIfNeeded();
     await enterAmount(p, 'limit', '46');

@@ -178,6 +178,7 @@ try {
     .tap();
   await choose(p, 'recipe', good);
   await step('output');
+  await p.locator('.sheet .advanced summary').tap();
   await p.locator('[name=limit]').waitFor();
   // No limit by itself, and one can still be set.
   assert.equal(await p.locator('[name=limit]').inputValue(), '');

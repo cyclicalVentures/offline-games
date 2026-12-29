@@ -66,7 +66,7 @@ type Point = Pick<OwnShipView, 'x' | 'y' | 'radius'>;
 function flight(s: OwnShipView, a: Point, b: Point) {
   const gap = distance(a.x, a.y, b.x, b.y) - a.radius - b.radius;
   const seconds = flightTime(s.handling, gap);
-  return seconds === null ? 'Check thrust and power' : '≈ ' + duration(seconds);
+  return seconds === null ? 'ETA unavailable' : seconds <= 0 ? 'nearby' : '≈ ' + duration(seconds);
 }
 
 // Match the host's region search using only rocks already on this seat's chart.
@@ -96,8 +96,8 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
   let key = '', warning = false;
   if (p.kind === 'mine') {
     const { nearest, count } = known(v, s, p);
-    const target = nearest ? `${count} known · Nearest ${flight(s, s, nearest)}` : 'No known deposit here';
-    if (nearest && to) detail.push('Nearest deposit to unload point ' + flight(s, nearest, to));
+    const target = nearest ? `${count} known · ${flight(s, s, nearest)}` : 'No known deposit here';
+    if (nearest && to) detail.push('Deposit to unload point · ' + flight(s, nearest, to));
     detail.push(target);
     if (nearest && !nearest.live) detail.push('Last sighting only. Ore may have changed.');
     const observed = output(s, g, true).label;
@@ -115,7 +115,11 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
     const ready = maximum >= p.minCargo;
     detail.unshift(`Source free ${fmt(source)} · Keep ${fmt(p.minStock)} · Min load ${fmt(p.minCargo)}`);
     if (shared) detail.push('Both depots share space. Loading frees room for delivery.');
-    if (from && to) detail.push(`To source ${flight(s, s, from)} · Source to destination ${flight(s, from, to)}`);
+    if (from && to) {
+      const first = flight(s, s, from), second = flight(s, from, to);
+      detail.push(first === 'ETA unavailable' && first === second ? 'Flight ETA unavailable. Check thrust and power.' :
+        `To source · ${first} / Delivery · ${second}`);
+    }
     detail.push('New loads only. Existing cargo stays aboard. Other jobs may reserve stock.');
     key = active || (ready ? `Est. next load ≤ ${fmt(maximum)} · Fits ${fmt(room)}` :
       source - p.minStock < p.minCargo ? `Source short ${fmt(p.minCargo + p.minStock - source)} for pickup` :
@@ -126,9 +130,12 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
   return { key, detail, warning };
 }
 
-export function more(plan: Plan, data: Estimate, controls = '') {
-  const title = plan.kind === 'industry' ? 'Materials &amp; timing' : plan.kind === 'mine' ? 'Flight &amp; capacity' : 'Load limits &amp; flight';
-  return `<details class="auto-more" data-key="more-${plan.kind}"><summary>${title}</summary>
-    <div class="auto-readings">${controls}${data.detail.map(line => `<small>${esc(line)}</small>`).join('')}</div></details>`;
+export function readings(data: Estimate, controls = '') {
+  return `<div class="auto-readings">${controls}${data.detail.map(line => `<small>${esc(line)}</small>`).join('')}</div>`;
 }
 
+export function more(plan: Plan, data: Estimate) {
+  const title = plan.kind === 'industry' ? 'Materials &amp; timing' : plan.kind === 'mine' ? 'Flight &amp; capacity' : 'Load limits &amp; flight';
+  return `<details class="auto-more" data-key="more-${plan.kind}"><summary>${title}</summary>
+    ${readings(data)}</details>`;
+}

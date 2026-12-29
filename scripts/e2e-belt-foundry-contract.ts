@@ -68,10 +68,12 @@ try {
     .first()
     .tap();
   await snap('contract-storage');
+  await p.locator('.sheet .advanced summary').tap();
   await key('filter');
   await key('none');
   await key('allow:iron');
   await key('setFilter');
+  await p.locator('.sheet .advanced summary').tap();
   await key('priority:high');
   await key('close');
   await key('build');

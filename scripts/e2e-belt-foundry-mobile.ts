@@ -91,6 +91,7 @@ try {
             .first()
             .tap();
           await check('storage', 'close');
+          await p.locator('.sheet .advanced summary').tap();
           await key('filter');
           await check('filter', 'setFilter');
           await key('close');

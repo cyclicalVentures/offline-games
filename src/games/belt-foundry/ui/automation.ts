@@ -4,7 +4,7 @@ import {
   type Command, type FabGood, type Good, type OwnShipView, type RawGood, type View,
 } from '../shared';
 import { badge } from './atlas';
-import { forecast, more } from './automation-estimate';
+import { forecast, more, readings } from './automation-estimate';
 import { assigned, chipFor, jobChip, jobStatus, jobTitle, progress } from './automation-state';
 import { button, esc, icon, tool } from './icons';
 import { recipesIn, fabFor } from './goods';
@@ -85,6 +85,7 @@ export class Automation {
   private mineTo = 'wait';
   private reserve = 0;
   private minimum = 1;
+  private expanded = false;
   room?: number;
   error = '';
 
@@ -148,10 +149,15 @@ export class Automation {
   act(v: View, s: OwnShipView, key: string, arg: string, n: string, qty?: number): Command | undefined {
     const ship = this.ship, jobs = s.automation?.jobs ?? [];
     this.error = '';
+    if (key === 'autoType' && arg !== this.kind) this.expanded = false;
     if (key === 'autoType' && (arg === 'industry' || arg === 'mine' || arg === 'freight')) this.kind = arg;
     if (key === 'autoTarget' && (arg === 'make' || arg === 'maintain')) this.target = arg;
     if (key !== 'auto') return;
-    if (arg === 'list' || arg === 'rooms' || arg === 'add') this.page = arg;
+    if (arg === 'list' || arg === 'rooms' || arg === 'add') {
+      this.page = arg;
+      this.expanded = false;
+    }
+    if (arg === 'details') this.expanded = !this.expanded;
     if (arg === 'job') {
       this.selected = +n;
       this.page = 'job';
@@ -178,6 +184,7 @@ export class Automation {
       return;
     }
     if (command.type !== 'automate') return;
+    this.expanded = false;
     this.addingAfter = new Set(before.automation?.jobs.map(j => j.id));
     this.page = 'list';
   }
@@ -209,7 +216,7 @@ export class Automation {
     return field('Cargo', pick('autoGood', 'Cargo', goodsIn(v.mode).map(material), this.freight)) +
       '<div class="auto-pair">' + field('From', pick('autoFrom', 'Freight source', stops, this.from)) +
       field('To', pick('autoTo', 'Freight destination', stops.filter(o => o.value !== this.from), this.to)) +
-      '</div><small>Fly between these stops. Only new loads leave this ship.</small>';
+      '</div><small>Fly between stops. Existing cargo stays aboard.</small>';
   }
 
   private limits() {
@@ -224,11 +231,17 @@ export class Automation {
     const existing = plan?.kind === 'industry' && s.production?.some(o => o.good === plan.good && o.status !== 'done');
     const fail = !a?.cores ? 'Add an Automation Core.' : a.jobs.length >= MAX_AUTOMATION_JOBS ?
       'Remove a job before adding another.' : existing ? 'This product already has an order.' : !plan ? 'Choose a valid route.' : '';
+    const showing = !!(this.expanded && plan && estimate);
+    const label = showing ? 'Back to settings' : this.kind === 'industry' ? 'Materials &amp; timing' :
+      this.kind === 'mine' ? 'Flight &amp; capacity' : 'Load limits &amp; flight';
     return `<div class="auto-form" data-key="config">
       ${tabs('autoType', kinds, this.kind)}
-      <div class="auto-fields scroll" data-key="${this.kind}">${this.fields(v, s)}
-        ${estimate && plan ? more(plan, estimate, plan.kind === 'freight' ? this.limits() : '') : ''}</div>
-      <div class="auto-submit"><small class="${estimate?.warning || fail ? 'gold' : ''}">${esc(fail || estimate?.key || '')}</small>
+      <div class="auto-fields scroll" data-key="${this.kind}-${showing}">
+        ${showing && estimate ? readings(estimate, this.kind === 'freight' ? this.limits() : '') : this.fields(v, s)}
+      </div>
+      <div class="auto-submit">${estimate ? `<button type="button" class="auto-summary" data-do="auto:details" aria-expanded="${showing}">
+          <span><b class="${estimate.warning || fail ? 'gold' : ''}">${esc(fail || estimate.key)}</b><small>${label}</small></span>
+          ${icon(showing ? 'back' : 'next')}</button>` : `<small>${esc(fail)}</small>`}
       ${button('auto:submit', 'Queue job', 'check', 'go', busy || !!fail)}</div></div>`;
   }
 

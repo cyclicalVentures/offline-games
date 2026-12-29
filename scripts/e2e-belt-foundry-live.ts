@@ -41,11 +41,13 @@ try {
   assert(Math.abs((await size(p)) - start) < 1);
   const bin = await p.evaluate(() => window.watchBelt.room('smallStorage'));
   await p.touchscreen.tap(bin.x, bin.y);
+  await p.locator('.sheet .advanced summary').tap();
   await action(p, 'filter').waitFor();
   await key('filter');
   await key('allow:ice');
   await key('setFilter');
   await p.getByText(/All except Ice/).waitFor();
+  await p.locator('.sheet .advanced summary').tap();
   await key('priority:high');
   await p.locator('[data-do="priority:high"].active').waitFor();
   await snap('bins');

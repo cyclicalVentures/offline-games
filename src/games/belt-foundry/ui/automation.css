@@ -91,14 +91,16 @@
 }
 .bf .auto-nav {
   display: grid;
-  grid-template-columns: 1fr 1fr minmax(44px, auto);
+  grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr) minmax(44px, auto);
   gap: 4px;
   padding: 6px;
 }
 .bf .auto-launch:not(:empty) + .paths-key { top: calc(var(--upper) + 101px + var(--lesson)); }
 .bf .console.inspecting .auto-tool span,
 .bf .console.training .auto-tool span { display: none; }
-.bf .console .auto-nav button { padding-inline: 6px; }
+.bf .console .auto-nav button { padding-inline: 4px; white-space: nowrap; }
+.bf .auto-nav button[data-do="auto:add"] { gap: 3px; }
+.bf .auto-nav button[data-do="auto:add"] span { white-space: nowrap; }
 @media (min-width: 541px) and (max-width: 825px) and (orientation: landscape), (max-width: 335px) {
   .bf .auto-nav button[data-do="auto:add"] span { display: none; }
 }
@@ -188,7 +190,19 @@
   padding-top: 6px;
   border-top: 1px solid var(--edge);
 }
-.bf .auto-submit button { flex: none; }
+.bf .auto-submit button.go { flex: none; }
+.bf .console .auto-submit .auto-summary {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 7px;
+  text-align: left;
+  background: #10283a;
+}
+.bf .auto-summary span { display: grid; gap: 2px; flex: 1; }
+.bf .auto-summary b { font-size: var(--size-meta); }
+.bf .auto-summary small { color: #98dafe; }
+.bf .auto-summary .bf-icon { width: 16px; }
+.bf .auto-summary:active { border-color: var(--mint); }
 .bf .auto-readings {
   display: grid;
   gap: 6px;
@@ -196,6 +210,10 @@
 }
 .bf .auto-more { min-width: 0; }
 .bf .auto-submit small { overflow-wrap: anywhere; }
+@media (max-height: 345px) {
+  .bf .auto-fields > small { margin-top: 10px; }
+  .bf .console .auto-submit .auto-summary { padding-block: 2px; }
+}
 .bf .auto-detail,
 .bf .auto-machines {
   display: grid;
@@ -244,7 +262,7 @@
   .bf .auto-field { gap: 4px; grid-template-columns: minmax(84px, 29%) minmax(0, 1fr); }
   .bf .auto-console .auto-list button { gap: 6px; padding: 8px 4px; }
   .bf .auto-nav { padding: 4px; }
-  .bf .auto-submit button .bf-icon { display: none; }
+  .bf .auto-submit button.go .bf-icon { display: none; }
 }
 @media (max-width: 540px), (orientation: portrait) {
   .bf .console .auto-console header {

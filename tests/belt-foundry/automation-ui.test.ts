@@ -5,6 +5,7 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { bomOf, parseCommand, type Command, type GameMode, type OwnShipView } from '../../src/games/belt-foundry/shared';
 import { Automation, automationAction, destinations, lockedAutomation } from '../../src/games/belt-foundry/ui/automation';
+import { forecast } from '../../src/games/belt-foundry/ui/automation-estimate';
 import { chipFor, jobStatus } from '../../src/games/belt-foundry/ui/automation-state';
 import { recipesIn } from '../../src/games/belt-foundry/ui/goods';
 import { roomInfo } from '../../src/games/belt-foundry/ui/inspection';
@@ -99,6 +100,53 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     expect(own().automation!.jobs[0].plan).toEqual(wait);
     expect(html()).toContain('Starting zone · Wait for pickup');
     expect(jobStatus({ ...own().automation!.jobs[0], status: 'cargoFull' })).toBe('Full · Waiting for pickup');
+  });
+
+  it('offers the in-game keypad for existing targets and retains identity, pause and priority', () => {
+    const { manager, own, view, tap, send, html } = factory(mode);
+    manager.input('autoQty', 60);
+    tap('submit');
+    expect(html()).toContain('name="autoGoal-1"');
+    tap('pause', '1');
+    const change = (id: number, qty: number) => manager.act(view(), own(), 'auto', 'quantity', String(id), qty);
+    for (const qty of [0, 1.1, 60, 100001]) expect(change(1, qty)).toBeUndefined();
+    expect(change(2, 24)).toBeUndefined();
+    const before = own().automation!.jobs[0];
+    send(change(1, 12)!);
+    expect(own().automation!.jobs[0]).toMatchObject({
+      id: 1, order: before.order, progress: before.progress, paused: true, plan: { qty: 12 },
+    });
+    expect(html()).toContain('value="12"');
+    expect(html()).not.toContain('≈');
+  });
+
+  it('previews whole batches, distinguishes the observed rate and counts reachable inputs just once', () => {
+    const { manager, own, ship, view, html, tap } = factory(mode);
+    manager.input('autoQty', 601);
+    const plan = manager.plan(view())!;
+    const data = forecast(view(), ship, own(), plan);
+    expect(data.detail[0]).toMatch(/101 batches.*606 units/);
+    expect(data.key).toMatch(/short.*iron ore.*carbon/);
+    expect(html()).toContain('aria-expanded="false"');
+    manager.act(view(), own(), 'auto', 'details', '');
+    expect(html()).toContain('Needed / free in reach');
+    expect(html()).toMatch(/Iron ore · 606 \/ \d+/);
+    tap('submit');
+    expect(own().automation!.jobs[0].remainingMissing?.iron).toBeGreaterThan(0);
+    expect(html()).toContain('Target short');
+    expect(html()).not.toContain('left at this rate');
+  });
+
+  it('keeps freight capacity specific to the good and pickup estimates inside the charted region', () => {
+    const { view, ship, own } = factory(mode);
+    const s = own(), v = view();
+    const f = forecast(v, ship, s, { kind: 'freight', good: 'wire', from: { station: 0 }, to: { station: 1 }, minStock: 4, minCargo: 5 });
+    expect(f.key).toContain('short 9');
+    expect(f.detail.join(' ')).toContain('Destination fits 2,000');
+    expect(f.detail.join(' ')).toContain('share space');
+    const p = forecast({ ...v, rocks: {} }, ship, s, { kind: 'mine', ore: 'iron', region: 0, to: null });
+    expect(p.key).toContain('No known deposit');
+    expect(p.detail.join(' ')).not.toContain('Destination');
   });
 
   it('follows actual power, active work, shortage discs and manual override independently', () => {

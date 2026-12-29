@@ -79,7 +79,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'transfer-far', open: async () => (await near(false), await key('transfer')), see: ['text=/Out of range/', doing('approach'), doing('sendTransfer')] },
     { name: 'transfer-near', open: async () => (await near(true), await key('transfer'), await key('direction:receive')), see: [doing('direction:receive'), doing('sendTransfer')], order: [doing('direction:send'), '[name=amount]', doing('cargoItem:steel'), doing('cancelTransfer:1')] },
     { name: 'jettison', open: async () => (await key('cargo'), await key('jettison')), see: [old ? 'select' : doing('pick:discardKind'), '[name=discard]', doing('releaseCargo')] },
-    { name: 'filter', open: async () => (await room('storage')(), await key('filter')), see: [doing('all'), doing('allow:iron'), doing('setFilter')] },
+    { name: 'filter', open: async () => (await room('storage')(), await p.locator('.sheet .advanced summary').tap(), await key('filter')), see: [doing('all'), doing('allow:iron'), doing('setFilter')] },
     { name: 'waypoints', open: () => key('route'), see: ['text=/Move/', doing('move'), doing('stop')], order: ['.row', doing('pop'), doing('stance:attack')] },
     { name: 'resources', open: () => key('resources'), see: [doing('resource:iron'), doing('floor:market')], root: '.trading-floor' },
     { name: 'good', open: async () => (await key('resources'), await key('resource:steel')), see: ['.where', '.formula', doing('exchange:steel')], order: ['.where', '.formula', '.rooms-with', '.ore-cost'], root: '.inventory .detail' },
@@ -153,6 +153,11 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
         // The smallest phones may need a little scrolling for the second thing, never for the first.
         else if (!at.seen && !(small && what !== see[0])) wrong.push(scene + ' hides ' + what);
       }
+      if (order.includes('.advanced')) {
+        const more = p.locator('.sheet .advanced');
+        assert.equal(await more.getAttribute('open'), null);
+        await more.locator('summary').tap();
+      }
       let last = -Infinity;
       for (const what of order) {
         const at = await spots(what);
@@ -180,6 +185,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
   };
   await near(true);
   await room('fab1')();
+  await p.locator('.sheet .advanced summary').tap();
   assert.equal((await sent('setPriority', () => key('priority:high'))).priority, 'high');
   assert.equal((await sent('setActive', () => key('power'))).on, false);
   await enterAmount(p, 'limit', '35');
@@ -190,6 +196,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
   assert.equal((await sent('setActive', () => key('power'))).on, true);
   await key('close');
   await room('storage')();
+  await p.locator('.sheet .advanced summary').tap();
   await key('filter');
   await key('none');
   await key('allow:iron');
