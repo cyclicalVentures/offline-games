@@ -1,6 +1,6 @@
 import { buildAllocations } from './build-order';
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
-import { BATCHES, BINS, KINDS, SHELF, STEEL, bag, total, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, SHELF, STEEL, indexOf, bag, total, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, type Place } from './building';
 import { colonyAt, dealLeft } from './colony/deals';
 import { peopleOn } from './colony/folk';
@@ -395,7 +395,12 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   // Loose goods
   const loose: { pile: Pile; left: number }[] = [];
   const salvage = !replaying42(state) && !hull.foundation && hull.ghosts.some(g => !g.lost);
-  if ((hull.collect || salvage) && still && portsOf(hull, state).length) {
+  // A mining mission explicitly requests just this ore. Do not switch on
+  // general salvage or bypass the ordinary path, reservation and slot checks.
+  const mission = hull.automation?.jobs.find(j => j.active && !j.paused && j.plan.kind === 'mine' &&
+    (j.movement?.leg === 'mine' || j.movement?.gathering));
+  const ore = mission?.plan.kind === 'mine' ? indexOf[mission.plan.ore] : undefined;
+  if ((hull.collect || salvage || ore !== undefined) && still && portsOf(hull, state).length) {
     const rooms = new Map<number, ReturnType<typeof bestStore>>();
     for (const pile of state.piles) {
       const x = pile.x - hull.x,
@@ -407,7 +412,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       const gap = lockGap(hull, pile, state);
       if (gap > BOT_RANGE) continue;
       loose.push({ pile, left });
-      if (!hull.collect) continue;
+      if (!hull.collect && pile.good !== ore) continue;
       if (!rooms.has(pile.good)) rooms.set(pile.good, bestStore(hull, claims, pile.good, carriedIn(hull, undefined, 'bot', state)));
       const room = rooms.get(pile.good);
       if (!room) continue;
