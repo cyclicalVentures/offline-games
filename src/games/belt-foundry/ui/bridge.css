@@ -384,13 +384,13 @@
 }
 .bf .sheet .advanced {
   margin-top: 4px;
-  padding-top: 9px;
   border-top: 1px solid var(--edge);
 }
-.bf .sheet .advanced h3 {
-  color: var(--sub);
-  font-size: var(--size-meta);
-  font-weight: 600;
+.bf .sheet .advanced summary, .bf .auto-more summary {
+  min-height: 44px;
+  cursor: pointer;
+  color: #92d9ff;
+  font-size: var(--size-control);
 }
 .bf .readings {
   gap: 4px 14px;

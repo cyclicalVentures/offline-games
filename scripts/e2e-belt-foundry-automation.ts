@@ -51,12 +51,19 @@ try {
     await observe(p);
     await p.waitForFunction(() => { try { return !!window.watchBelt.ship; } catch { return false; } });
     const cdp = seat ? undefined : await p.context().newCDPSession(p);
-    const landscape = () => seat ? viewport(p, cdp, 956, 440, 62, 0) : viewport(p, cdp, 568, 320, 0);
+    // Safe insets are simulated. Test both the notch and home indicator.
+    const landscape = () => seat ? viewport(p, cdp, 874, 402, 62) : viewport(p, cdp, 568, 320, 0);
+    const portrait = () => seat ? viewport(p, cdp, 402, 874, 62) : viewport(p, cdp, 360, 800, 24);
     let area = await landscape();
     const snap = async (stage: string, primary = '') => {
       await p.waitForTimeout(160);
       await shot(p, prefix + stage);
       const issues = await flaws(p, area, primary);
+      const clipped = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(
+        '.auto-console, .auto-fields, .auto-nav, .auto-focus, .auto-list, .auto-ops, .auto-more, .auto-reading, .sheet>.scroll, .picker, .picker .scroll, .number-pad, .trade-top'
+      )].filter(e => e.clientWidth && !e.closest('[inert]') && e.scrollWidth > e.clientWidth + 1)
+        .map(e => e.className + ' clips ' + (e.scrollWidth - e.clientWidth)));
+      issues.push(...clipped);
       errors.push(...issues.map(issue => prefix + stage + ' ' + issue));
       console.log(prefix + stage, issues);
     };
@@ -76,7 +83,12 @@ try {
     await sheet.locator('.materials tbody tr').last().evaluate(el => el.scrollIntoView({ block: 'end' }));
     await snap('missing', 'close');
     await key('close');
-    await key('switchShip:' + ship);
+    await key('fit');
+    await snap('belt', 'center');
+    await key('center');
+    await key('ships');
+    await snap('fleet', 'rename');
+    await key('choose:' + ship, '.sheet');
     await p.waitForFunction(id => {
       const s = window.beltTable.view.ships[id];
       return s?.own && s.automation?.powered === 1;
@@ -88,9 +100,11 @@ try {
     await camera(p, 'automationCore');
     await snap('room', 'close');
     assert.match(await sheet.innerText(), /Powered/);
+    assert.equal(await sheet.locator('.advanced[open]').count(), 0);
     await key('automation', '.sheet');
     await snap('industry', 'auto:submit');
     await key('pick:autoProduct');
+    await snap('recipes', 'unpick');
     assert.equal(await p.locator('.picker [data-value=niu]').count(), mode === 'warp' ? 1 : 0);
     await p.locator('.picker [role=option][data-value=wire]').tap();
     await key('autoTarget:maintain');
@@ -103,11 +117,28 @@ try {
     await add(1);
     await snap('first', 'auto:pause:1');
     assert.deepEqual((await jobs(p, ship))[0].plan, { kind: 'industry', good: 'wire', target: 'maintain', qty: 300 });
+    await key('digits:autoGoal-1');
+    await snap('quantity', 'acceptDigits');
+    await key('digit:4', '.number-pad');
+    await key('digit:00', '.number-pad');
+    await key('acceptDigits');
+    await p.waitForFunction(id => {
+      const s = window.beltTable.view.ships[id];
+      return s.own && s.automation!.jobs.some(j => j.id === 1 && j.plan.kind === 'industry' && j.plan.qty === 400);
+    }, ship);
+    await snap('retargeted');
     await key('auto:rooms');
     await snap('modules');
     await p.locator('.auto-machines button').filter({ hasText: 'Fabricator I ' }).first().tap();
     await action(p, 'fabAuto').waitFor();
     await snap('fabricator', 'close');
+    const advanced = sheet.locator('details.advanced');
+    assert.equal(await advanced.getAttribute('open'), null);
+    await advanced.locator('summary').tap();
+    await action(p, 'priority:high').scrollIntoViewIfNeeded();
+    await p.waitForTimeout(450);
+    await snap('advanced', 'priority:high');
+    await advanced.locator('summary').tap();
     await key('fabAuto');
     await p.locator('[data-do=fabAuto][aria-pressed=false]').waitFor();
     await key('fabAuto');
@@ -130,6 +161,12 @@ try {
     await key('close');
     await camera(p, 'command');
     await key('automation:mine');
+    assert.match(await action(p, 'pick:autoMineTo').innerText(), /Wait for pickup/);
+    await snap('pickup', 'auto:submit');
+    await key('pick:autoMineTo');
+    await snap('destinations', 'unpick');
+    assert.match(await p.locator('.picker').innerText(), /Unload at Courier, then return/);
+    await key('unpick');
     await choose(p, 'autoOre', 'copper');
     await choose(p, 'autoRegion', '1');
     await choose(p, 'autoMineTo', 'd2');
@@ -144,10 +181,14 @@ try {
     assert(!endpoints.some(t => /Colony|Depot 1|Northwind|Blue Horizon/.test(t)));
     assert(endpoints.some(t => /Depot 3/.test(t)) && endpoints.some(t => /Courier/.test(t)));
     await p.locator('.picker [role=option][data-value=d2]').tap();
+    const more = p.locator('.auto-form details.auto-more');
+    assert.equal(await more.getAttribute('open'), null);
+    await snap('freight-simple', 'auto:submit');
+    await more.locator('summary').tap();
     await enterAmount(p, 'autoReserve', '4');
     await enterAmount(p, 'autoMin', '5');
     await snap('freight', 'auto:submit');
-    area = await viewport(p, cdp, 390, 844, 47);
+    area = await portrait();
     await snap('portrait', 'auto:submit');
     assert(!await p.locator('.turn').isVisible());
     await add(3);
@@ -176,7 +217,8 @@ try {
     await key('close');
     await key('center');
     await snap('working');
-    area = await viewport(p, cdp, 360, 740, 24);
+    area = await portrait();
+    await shot(p, prefix + 'turn');
     await p.locator('.turn-automation').tap();
     await snap('upright', 'auto:rooms');
     await key('auto:rooms');
@@ -188,6 +230,7 @@ try {
     area = await landscape();
     await p.locator('.turn').waitFor({ state: 'hidden' });
     await key('resources');
+    await snap('inventory', 'leaveMarket');
     await key('resource:niu');
     await snap('niu');
     assert.equal(await action(p, 'produce:make').count(), mode === 'warp' ? 1 : 0);
@@ -195,6 +238,7 @@ try {
     await key('build');
     await p.locator('[data-do="category:Command"]').waitFor();
     if (await action(p, 'category:Command').getAttribute('aria-expanded') === 'false') await key('category:Command');
+    await snap('editor', 'leaveGrid');
     await key('partInfo:automationCore');
     await action(p, 'use:automationCore').waitFor();
     await snap('builder', 'close');
@@ -208,6 +252,17 @@ try {
     assert.match(await sheet.innerText(), /2 × 2 cells/);
     await key('close');
     await key('leaveGrid');
+    await key('automation');
+    await key('auto:add');
+    await key('autoType:mine');
+    area = await portrait();
+    await snap('portrait-pickup', 'auto:submit');
+    await key('auto:submit');
+    await action(p, 'auto:pause:4').waitFor();
+    assert.deepEqual((await jobs(p, ship)).at(-1)!.plan, { kind: 'mine', ore: 'iron', region: 0, to: null });
+    await snap('wait-job');
+    await key('leaveMarket');
+    area = await landscape();
   });
   const expected = await each((p, i) => jobs(p, ids[i]));
   const match = await host.evaluate(() => window.beltTable.state!.match);

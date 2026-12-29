@@ -189,13 +189,34 @@
   border-top: 1px solid var(--edge);
 }
 .bf .auto-submit button { flex: none; }
+.bf .auto-readings {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+.bf .auto-more { min-width: 0; }
+.bf .auto-submit small { overflow-wrap: anywhere; }
 .bf .auto-detail,
 .bf .auto-machines {
   display: grid;
   gap: 12px;
   overflow-wrap: anywhere;
 }
-.bf .auto-heading .packet { width: 32px; height: 32px; }
+.bf .auto-heading .packet { flex: none; width: 32px; height: 32px; }
+.bf .auto-heading h2 { flex: 1; min-width: 0; }
+.bf .auto-goal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sub);
+}
+.bf .console .auto-goal input {
+  width: 72px;
+  padding-inline: 3px;
+  text-align: center;
+  color: var(--mint);
+  border-color: #60ad9d;
+}
 .bf .auto-reading {
   justify-content: space-between;
   flex-wrap: wrap;

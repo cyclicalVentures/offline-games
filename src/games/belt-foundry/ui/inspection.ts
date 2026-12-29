@@ -293,6 +293,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.set ? ' for ' + GOOD_INFO[fab.set].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
     ${slot(steered && !m.on ? toggle : '')}
     ${slot(own ? automationPanel(m, own) : '')}
+    ${slot(steered && m.type === 'automationCore' && m.on ? toggle : '')}
     ${slot(livingRoom(v, id, m))}
     <div class="wrap readings">
     ${d.thrust ? `<b class="does">${fmt(burn * d.thrust.main)} / ${fmt(d.thrust.main)} push</b><span>Nozzle ${swing > 0 ? '+' : ''}${fmt(swing * d.thrust.tilt)}°</span>` : ''}
@@ -327,7 +328,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${advanced(`${m.storage ? button('filter', 'Storage filter', 'jobs') : ''}
       ${m.storage ? `<button class="row" data-do="first" aria-pressed="${!!m.storage.first}"><span>Fill first</span><b>${m.storage.first ? 'On' : 'Off'}</b></button><small>Applies to incoming goods. Existing stacks stay in place.</small>` : ''}
       ${fab ? stopAt(fab, limit) : ''}
-      ${steered ? '<span>Bot priority</span>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority) + (m.on ? toggle : '') : ''}`)}`;
+      ${steered ? '<span>Bot priority</span>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority) + (m.on && m.type !== 'automationCore' ? toggle : '') : ''}`)}`;
 }
 
 function breakdown(bill: Stock, supply?: BuildSupply) {

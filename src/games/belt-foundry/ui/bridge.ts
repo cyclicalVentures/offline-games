@@ -145,6 +145,7 @@ export class Bridge {
   private haul = new Haul();
   private stores = new Stores();
   private automation?: Automation;
+  private automationBack?: { floor: 'inventory' | 'rates'; scroll: () => void };
   private readonly upright = document.createElement('button');
   private shelf = new Shelf();
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
@@ -348,7 +349,11 @@ export class Bridge {
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
         this.shelf.input(t.name, t.value);
-        if (this.floor === 'automation') this.automation?.input(t.name, t.valueAsNumber);
+        if (this.floor === 'automation') {
+          // The game's keypad emits input only on Confirm. Bind it to the job opened, even after a reorder.
+          if (t.name.startsWith('autoGoal-')) this.manage('auto', 'quantity', t.name.slice(9), t.valueAsNumber);
+          else this.automation?.input(t.name, t.valueAsNumber);
+        }
         if (t.name === 'craft') this.craft = Math.min(100000, Math.max(1, Math.floor(t.valueAsNumber) || 1));
         if (t.name === 'limit') this.limit = t.valueAsNumber;
         if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
@@ -906,7 +911,7 @@ export class Bridge {
     this.state.follow = false;
     this.scene.both(s, d);
   }
-  private edit(kind: Kind) {
+  private edit(kind: Kind, part?: ModuleType) {
     if (!this.ship) return;
     this.panel = '';
     this.moving = false;
@@ -916,6 +921,7 @@ export class Bridge {
     const target = this.query('.workshop');
     target.hidden = false;
     this.editor = new Editor(target, this.view, this.id, kind, this.view.practice, this.mission?.suggested);
+    if (part) this.editor.pickPart(part, false);
   }
   private shelve(key: string, arg: string) {
     const e = this.editor!;
@@ -1089,7 +1095,7 @@ export class Bridge {
     this.tradeError = '';
     this.restoreScroll = back ? this.panelBack : undefined;
     this.panelBack = undefined;
-    this.automation = undefined;
+    this.automation = this.automationBack = undefined;
     this.floor = '';
     const { focus } = this.state;
     this.place = focus?.kind === 'depot' ? focus.station : undefined;
@@ -1404,12 +1410,16 @@ export class Bridge {
         break;
     }
   }
-  private manage(key: string, arg: string, n: string) {
+  private manage(key: string, arg: string, n: string, qty?: number) {
     const manager = this.automation;
     const s = this.ship;
     if (!manager || !s || this.id !== manager.ship) return;
     if (key === 'leaveMarket') {
-      this.leaveFloor();
+      if (this.automationBack) {
+        this.floor = this.automationBack.floor;
+        this.restoreScroll = this.automationBack.scroll;
+        this.automation = this.automationBack = undefined;
+      } else this.leaveFloor();
       return;
     }
     if (key === 'autoRoom') {
@@ -1421,7 +1431,7 @@ export class Bridge {
       return;
     }
     if (this.busy) return;
-    const command = manager.act(this.view, s, key, arg, n);
+    const command = manager.act(this.view, s, key, arg, n, qty);
     if (!command) return;
     const send = () => {
       if (this.automation !== manager || this.id !== manager.ship) return;
@@ -1551,9 +1561,13 @@ export class Bridge {
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);
+    } else if (key === 'buildCore' && this.panel === 'automationLocked' && !e && s && !v.result) {
+      this.edit('refit', 'automationCore');
     } else if (key === 'automation' && s && !e && !v.result) {
       if (!s.automation?.cores && !(arg && s.automation?.jobs.length)) this.panel = 'automationLocked';
       else {
+        if (this.floor === 'inventory' || this.floor === 'rates')
+          this.automationBack = { floor: this.floor, scroll: scrollPosition(this.query('.trading-floor')) };
         this.automation = new Automation(v, ship, arg);
         this.enter('automation');
       }
