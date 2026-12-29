@@ -57,6 +57,19 @@ import { knownRock } from './sight';
 import { operating, piloted } from './staff';
 import type { Hull, Part, Rock, State, Waypoint } from './state';
 
+// Old command journals finish with their original braking behaviour. This
+// switch applies only during synchronous replay, including old mid-burn saves.
+let oldApproach = false;
+export function withApproach50<T>(play: () => T): T {
+  const before = oldApproach;
+  oldApproach = true;
+  try {
+    return play();
+  } finally {
+    oldApproach = before;
+  }
+}
+
 const PI = 3.141592653589793;
 /** Pilots brake a little earlier than they have to. */
 const CARE = 0.7;
@@ -1356,7 +1369,14 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
   let last: Course | null = null,
     ready = false;
   if (course?.braking) {
-    if (speed >= REST_SPEED && (on || course.vx * hull.vx + course.vy * hull.vy > 0)) last = ending(back!, true);
+    const forward = course.vx * hull.vx + course.vy * hull.vy > 0;
+    // Once past a final stop and receding, lateral correction against the
+    // old line can keep opposing jets fighting for steering authority.
+    // Brake the actual velocity, then re-approach with the requested heading.
+    if (!oldApproach && point.kind === 'move' && !on && forward && speed >= REST.slow &&
+        closingOn(aim, hull) <= 0 && aim.x * course.vx + aim.y * course.vy <= 0)
+      return halt(hull, handling, null);
+    if (speed >= REST_SPEED && (on || forward)) last = ending(back!, true);
     // Most of the time is left before it brakes, so it may still be worth it to correct its way.
     if (last?.wait && last.wait > 3 && (state.tick + hull.id) % 10 === 0 && setOuts().seconds * 1.3 + 3 < last.seconds) last = null;
     if (!last) course = undefined;
