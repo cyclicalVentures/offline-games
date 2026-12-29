@@ -44,4 +44,3 @@ for (const mode of ['warp', 'colony'] as const) {
     expect((viewFor(state, 0).ships[ship] as OwnShipView).automation?.jobs).toHaveLength(1);
   });
 }
-

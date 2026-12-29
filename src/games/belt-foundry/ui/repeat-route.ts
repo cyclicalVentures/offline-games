@@ -47,4 +47,3 @@ export function repeatRoute(v: View, id: number, good: Good, selected: number) {
   manager.act(v, carrier, 'auto', 'details', '');
   return manager;
 }
-

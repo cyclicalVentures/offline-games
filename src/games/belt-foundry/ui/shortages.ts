@@ -116,4 +116,3 @@ export function shortageActions(v: View, ship: number, ref: string) {
   return transit + `<details class="need-inputs" data-key="needs-${ship}-${ref}">
     <summary>${title} · ${esc(contents(missing))}</summary>${rows}</details>`;
 }
-

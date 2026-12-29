@@ -63,4 +63,3 @@ for (const mode of ['warp', 'colony'] as const) {
     scene.check();
   });
 }
-
