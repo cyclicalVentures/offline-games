@@ -122,7 +122,7 @@
       preparing = m.version;
       watchdog();
       const canPause = m.protocol === 2 && offlineFallback;
-      set('downloading', 'Downloading ' + versionLabel(m.version), canPause ? 'Cancel' : 'Downloading…', !canPause, m.done, m.total);
+      set('downloading', 'Preparing ' + versionLabel(m.version), canPause ? 'Cancel' : 'Preparing…', !canPause, m.done, m.total);
     } else if (m.phase === 'failed') {
       preparing = '';
       if (!navigator.onLine) offline();
@@ -249,6 +249,7 @@
     else void check();
   }
   function bytes(n) {
+    if (n < 1024) return n + ' B';
     return n >= 1048576 ? (n/1048576).toFixed(2)+' MiB' : Math.floor(n/1024)+' KiB';
   }
   class AppUpdate extends HTMLElement {
@@ -276,8 +277,8 @@
       if (!bar.hidden) {
         bar.max = status.total;
         bar.value = status.done;
-        const sizes = received?.totalBytes ? ' · ' + bytes(received.savedBytes) + ' of ' + bytes(received.totalBytes) : '';
-        count.textContent = status.done + ' of ' + status.total + ' files' + sizes;
+        const fetched = received?.fetchedBytes ? ' · ' + bytes(received.fetchedBytes) + ' downloaded this run' : '';
+        count.textContent = status.done + ' of ' + status.total + ' files verified' + fetched;
         bar.setAttribute('aria-valuetext',count.textContent);
       }
       const fallback = document.querySelector('[data-play-offline]');

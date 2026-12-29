@@ -21,7 +21,7 @@ let readyCache;
 let peerRelease;
 let running, transfer;
 const totalBytes = PLAN.reduce((sum, file) => sum + file.size, 0);
-let savedBytes = 0;
+let savedBytes = 0, fetchedBytes;
 let status = { phase: 'available', done: 0, total: PLAN.length };
 
 async function installedCaches() {
@@ -66,7 +66,8 @@ function lastComplete() {
 let fallbackAvailable = false, previousVersion;
 const summary = () => ({
   type:'last-light-update', version:VERSION, protocol:2, fallback:fallbackAvailable, previousVersion,
-  ...status, savedBytes, totalBytes,
+  // Legacy pages label the whole offline set as a download if sent totalBytes.
+  ...status, fetchedBytes,
   ...(peerRelease ? {version:peerRelease.version,peer:true,phase:'ready'} : {})
 });
 async function windows() {
@@ -124,6 +125,13 @@ async function fetchBytes(file, signal, range) {
     const bytes = new Uint8Array(await response.arrayBuffer());
     const expected = range ?? file;
     if (bytes.length !== expected.size || await hashBytes(bytes) !== expected.hash) throw Error(file.path);
+    // Fetch decodes gzip before arrayBuffer(). Count only verified HTTP bodies
+    // from this attempt. If a length is unavailable, show file progress alone.
+    const length = Number(response.headers.get('content-length'));
+    if (fetchedBytes !== undefined) {
+      if (length > 0 && Number.isSafeInteger(length)) fetchedBytes += length;
+      else fetchedBytes = undefined;
+    }
     return bytes;
   } finally {
     clearTimeout(timer);
@@ -167,6 +175,7 @@ async function download(signal) {
   }
   let next = 0, done = 0, failed = '';
   savedBytes = 0;
+  fetchedBytes = 0;
   await report('downloading', 0);
   const partial = await caches.open(partialName);
   await partial.delete(pausedURL);

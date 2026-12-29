@@ -133,12 +133,14 @@ for (const engine of [chromium, webkit]) {
           const body = (modern && upgrading && fixture.files.get(name)) || (await readFile(join(dir, name)));
           const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '');
           if (range) res.setHeader('content-range', 'bytes ' + range[1] + '-' + range[2] + '/' + body.length);
+          const payload = range ? body.subarray(+range[1], +range[2] + 1) : body;
+          if (modern) res.setHeader('content-length', payload.length);
           res
             .writeHead(range ? 206 : 200, {
               'cache-control': 'no-store',
               'content-type': content[extname(name)] ?? 'application/octet-stream',
             })
-            .end(range ? body.subarray(+range[1], +range[2] + 1) : body);
+            .end(payload);
         } catch {
           res.writeHead(404).end();
         }
@@ -219,7 +221,7 @@ for (const engine of [chromium, webkit]) {
             await phase(p, 'downloading');
             await p
               .locator('.pwa-count')
-              .filter({ hasText: /[1-9]\d* of \d+ files.*[KM]iB/ })
+              .filter({ hasText: /[1-9]\d* of \d+ files verified · [\d.]+ (?:[KM]iB|B) downloaded this run/ })
               .waitFor();
             assert.equal(await p.locator('app-update').count(), 1);
             assert.equal(await p.locator('dialog[open]').count(), 1);
