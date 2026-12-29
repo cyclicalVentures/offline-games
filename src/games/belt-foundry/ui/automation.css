@@ -164,6 +164,21 @@
   gap: 8px;
   grid-template-columns: minmax(95px, 31%) minmax(0, 1fr);
 }
+.bf .auto-pair { display: contents; }
+@media (min-width: 600px) and (orientation: landscape) {
+  .bf .auto-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .bf .auto-pair .auto-field {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 3px;
+  }
+  .bf .auto-pair .step input { padding-inline: 1px; }
+}
+.bf .turn-automation { max-width: 100%; overflow-wrap: anywhere; }
 .bf .auto-field > span { color: var(--sub); }
 .bf .auto-field .pick > span { overflow-wrap: anywhere; min-width: 0; }
 .bf .auto-field .step { width: min(100%, 245px); }

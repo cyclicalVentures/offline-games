@@ -46,6 +46,7 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
   };
   // Browsers scroll even here to show a text field, and would leave it like that.
   shell.addEventListener('scroll', () => shell.scrollTo(0, 0), { signal });
+  stage.addEventListener('automation-opened', look, { signal });
   for (const event of ['resize', 'orientationchange', 'pageshow']) window.addEventListener(event, look, { signal });
   matchMedia('(orientation: portrait)').addEventListener('change', look, { signal });
   document.addEventListener('focusout', () => requestAnimationFrame(look), { signal });

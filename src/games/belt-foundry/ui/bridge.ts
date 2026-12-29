@@ -145,6 +145,7 @@ export class Bridge {
   private haul = new Haul();
   private stores = new Stores();
   private automation?: Automation;
+  private readonly upright = document.createElement('button');
   private shelf = new Shelf();
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
   private mission?: Lesson;
@@ -200,6 +201,7 @@ export class Bridge {
     return s?.own ? s : undefined;
   }
   get moduleId() {
+    if (this.floor === 'automation' && this.panel === 'module') return this.automation?.room;
     const f = this.state.focus;
     return f?.kind === 'ship' && f.id === this.id ? f.module : undefined;
   }
@@ -255,6 +257,16 @@ export class Bridge {
       <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div>
       <div class="attack-warning" role="alert" aria-atomic="true"></div></main>`;
     this.picker = new Picker(this.query('.chooser'), (name, value) => this.picked(name, value), signal);
+    // The chart needs landscape. The queue can be opened upright without turning twice.
+    el.closest('.bf')?.querySelector('.turn')?.append(this.upright);
+    this.upright.className = 'turn-automation';
+    this.upright.hidden = true;
+    this.upright.addEventListener('click', () => {
+      if (this.upright.hidden || !this.ship?.automation?.cores) return;
+      this.run('automation');
+      el.dispatchEvent(new Event('automation-opened'));
+    }, { signal });
+    signal.addEventListener('abort', () => this.upright.remove(), { once: true });
     const surface = this.query<HTMLCanvasElement>('canvas');
     const free = this.query('.view-field');
     this.scene = new Belt(surface, session, free);
@@ -1402,8 +1414,9 @@ export class Bridge {
     }
     if (key === 'autoRoom') {
       if (s.modules[+arg]) {
-        this.leaveFloor(false);
-        this.pick({ kind: 'ship', id: this.id, module: +arg });
+        manager.room = +arg;
+        this.limit = undefined;
+        this.panel = 'module';
       }
       return;
     }
@@ -1544,8 +1557,8 @@ export class Bridge {
         this.automation = new Automation(v, ship, arg);
         this.enter('automation');
       }
-    } else if (this.floor === 'automation') this.manage(key, arg, n);
-    else if (this.floor) this.trade(key, arg, n);
+    } else if (this.floor === 'automation' && !this.panel) this.manage(key, arg, n);
+    else if (this.floor && this.floor !== 'automation') this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
     else if (key === 'coverage') switchCoverage();
     else if (key === 'apply') this.apply();
@@ -2320,6 +2333,12 @@ export class Bridge {
     const workshop = this.query('.workshop'),
       floor = this.query('.trading-floor');
     const editing = !!e && !positioning && !open;
+    this.upright.hidden = !s || !!(this.panel || open || e || this.session.pause || v.practice || v.result);
+    if (s && !this.upright.hidden) {
+      this.upright.disabled = !s.automation?.cores;
+      const title = this.upright.disabled ? 'Automation needs a Core' : 'Automation · ' + s.name;
+      if (this.upright.textContent !== title) this.upright.textContent = title;
+    }
     this.query('.flight-ui').hidden = editing || !!open;
     workshop.hidden = !editing;
     floor.hidden = !open;

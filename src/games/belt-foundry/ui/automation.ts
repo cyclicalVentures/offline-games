@@ -81,6 +81,7 @@ export class Automation {
   private mineTo = '';
   private reserve = 0;
   private minimum = 1;
+  room?: number;
   error = '';
 
   constructor(v: View, readonly ship: number, start?: string) {
@@ -191,11 +192,11 @@ export class Automation {
         '<small>Known deposits only. The drill also cuts rock and other ore in its path.</small>';
     }
     return field('Cargo', pick('autoGood', 'Cargo', goodsIn(v.mode).map(material), this.freight)) +
-      field('From', pick('autoFrom', 'Freight source', stops, this.from)) +
+      '<div class="auto-pair">' + field('From', pick('autoFrom', 'Freight source', stops, this.from)) +
       field('To', pick('autoTo', 'Freight destination', stops.filter(o => o.value !== this.from), this.to)) +
-      field('Leave at source', stepper('autoReserve', 'Units kept at source', this.reserve, 0, 100000)) +
+      '</div><div class="auto-pair">' + field('Leave at source', stepper('autoReserve', 'Units kept at source', this.reserve, 0, 100000)) +
       field('Min. shipment', stepper('autoMin', 'Minimum shipment', this.minimum, 1, 100000)) +
-      '<small>Only new loads from the source count. Existing cargo stays aboard.</small>';
+      '</div><small>Only new loads from the source count. Existing cargo stays aboard.</small>';
   }
 
   private form(v: View, s: OwnShipView, busy: boolean) {
