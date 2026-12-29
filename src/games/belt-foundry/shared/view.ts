@@ -228,6 +228,8 @@ export interface ProductionView {
   paused: boolean;
   batches: Stock;
   missing: Stock;
+  /** Uncovered inputs for one more output batch, if the host could forecast. */
+  nextMissing?: Stock;
   machines: ModuleId[];
   status: 'done' | 'paused' | 'stocked' | 'building' | 'setup' | 'working' | 'hauling' | 'waiting' |
     'tier' | 'manual' | 'off' | 'route' | 'power' | 'crew' | 'storage' | 'inputs';
@@ -484,6 +486,8 @@ export interface GhostView {
   supply?: BuildSupply;
   /** The owner's current construction order. Recomputed from physical stock and jobs. */
   build?: { rank: number; priority: Priority; status: 'ready' | 'hauling' | 'waiting' | 'short' | 'blocked' };
+  /** Owner-only explanation for an uncovered ingredient on a real hull. */
+  blocker?: { ship: ShipId; good: Good; reason: 'reserved' | 'sharing' | 'motion' | 'port' | 'range' | 'path' | 'crew' | 'store' };
   /** What holds it up. `support` waits for the module that will connect it. */
   waits: 'materials' | 'support' | 'space' | 'stop';
 }

@@ -1,7 +1,7 @@
 import { GOOD_INFO, type View, type ProductionView, type Recipe } from '../shared';
 import { button, esc } from './icons';
 import { pick } from './picker';
-import { contents } from './presentation';
+import { shortageActions } from './shortages';
 import { stepper } from './widgets';
 
 export const reasons: Record<ProductionView['status'], string> = {
@@ -33,16 +33,16 @@ export function productionControls(v: View, id: number, recipe: Recipe, qty: num
   if (order && order.status !== 'done') {
     if (order.job !== undefined) return `<section class="ship-work">${title}
       <div class="row">${button('automation:' + order.job, 'Manage job', 'automation')}<span>${orderLabel(order)}</span></div></section>`;
-    const { paused, machines, id, missing } = order;
+    const { paused, machines, id: orderId } = order;
     const active = machines.map(m => ship.modules[m]?.fab?.good).filter(g => !!g);
     const making = [...new Set(active)].map(g => GOOD_INFO[g].name).join(', ');
-    return `<section class="ship-work" data-key="work-${id}">${title}
+    return `<section class="ship-work" data-key="work-${orderId}">${title}
       <div class="row"><b class="mint">${order.kind === 'make' ? 'Make' : 'Maintain'} ${order.qty}</b>
         <span>${orderLabel(order)}</span></div>
       ${making ? `<small>${active.length} assigned · ${esc(making)}</small>` : ''}
-      ${Object.keys(missing).length ? `<small class="gold">Short ${esc(contents(missing))}</small>` : ''}
-      <div class="work-actions">${button('work:' + (paused ? 'resume' : 'pause') + ':' + id, paused ? 'Resume' : 'Pause', undefined, '', busy)}
-      ${button('work:cancel:' + id, 'Cancel', undefined, '', busy)}${inspect}</div></section>`;
+      ${shortageActions(v, id, 'p' + orderId)}
+      <div class="work-actions">${button('work:' + (paused ? 'resume' : 'pause') + ':' + orderId, paused ? 'Resume' : 'Pause', undefined, '', busy)}
+      ${button('work:cancel:' + orderId, 'Cancel', undefined, '', busy)}${inspect}</div></section>`;
   }
   return `<section class="ship-work" data-key="produce-${recipe.good}">${title}
     ${order ? '<small class="mint">' + orderLabel(order) + '</small>' : ''}

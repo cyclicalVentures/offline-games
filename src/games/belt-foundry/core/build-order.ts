@@ -15,7 +15,7 @@ import { calm, replaying47, together } from './worksite';
 
 type Lot = { from: Spot; hull?: Hull; part?: Part; pile?: State['piles'][number]; place?: Place; stock: Bag; core: Bag; held: Bag };
 type Pickup = { lot: Lot; home?: Hull; good: number; n: number; core: boolean };
-type Stage = {
+export type Stage = {
   ghost: Ghost; site: Hull; goal: Ghost; priority: number; rank: number;
   left: Bag; loads: Pickup[]; status: NonNullable<GhostView['build']>['status'];
 };

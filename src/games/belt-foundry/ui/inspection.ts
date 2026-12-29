@@ -344,10 +344,24 @@ function repairText(m: OwnModuleView) {
   return '<p>Auto repair · ' + (details.join(' · ') || 'Materials available') + '</p>';
 }
 
-function waitReason(g: GhostView) {
+function buildReason(g: GhostView, v?: View) {
+  if (!g.blocker) return '';
+  const { ship, good, reason } = g.blocker;
+  const text = {
+    reserved: 'Stock committed to other work', sharing: 'Share spare materials is off',
+    motion: 'Slow both ships and match their speed', port: 'No usable bot hatch',
+    range: 'Outside bot range', path: 'No bot path to the site',
+    crew: 'No bot can reach this stock', store: 'Storage unavailable',
+  }[reason];
+  const donor = v?.ships[ship];
+  return GOOD_INFO[good].name + (donor?.own ? ' · ' + donor.name : '') + ' · ' + text;
+}
+
+function waitReason(g: GhostView, v?: View) {
   if (g.waits === 'support') return 'Waiting for a connecting room';
   if (g.waits === 'space') return 'Waiting for clear space';
   if (g.waits === 'stop') return 'Stop the ship to finish';
+  if (g.blocker) return buildReason(g, v);
   if (!units(g.wanting)) return 'All parts on site';
   if (g.build?.status === 'hauling') return 'Bots delivering parts';
   if (g.build?.status === 'waiting') return 'Reserved · Waiting for a bot';
@@ -357,19 +371,22 @@ function waitReason(g: GhostView) {
 }
 export function plannedRoom(g: GhostView) {
   const { missing, bring } = breakdown(ghostBill(g), g.supply);
-  const detail = units(missing) ? 'Missing ' + contents(missing) : units(bring) ? 'Bring ' + contents(bring) : '';
+  const detail = units(missing) ? 'Missing ' + contents(missing) : units(bring) ?
+    (g.blocker && g.blocker.reason !== 'range' ? 'Unavailable ' : 'Bring ') + contents(bring) : '';
+  const reason = detail && g.blocker ? ' · ' + waitReason(g) : '';
   const order = g.build ? '#' + g.build.rank + ' ' : '';
   const priority = g.build && g.build.priority !== 'medium' ? ' · ' + words(g.build.priority) : '';
-  return order + MODULES[g.type].name + priority + ' · ' + (detail || waitReason(g));
+  return order + MODULES[g.type].name + priority + ' · ' + (detail || waitReason(g)) + reason;
 }
-export function ghostInfo(g: GhostView, mode: GameMode = 'warp') {
+export function ghostInfo(g: GhostView, mode: GameMode = 'warp', v?: View, actions = '') {
   const { missing, bring } = breakdown(ghostBill(g), g.supply);
   const ready = addStock({ ...g.core }, g.supply?.available ?? {});
-  return `<b class="gold">${g.build ? '#' + g.build.rank + ' · ' : ''}${waitReason(g)}</b>
+  return `<b class="gold">${g.build ? '#' + g.build.rank + ' · ' : ''}${esc(waitReason(g, v))}</b>
     ${g.build ? '<h3>Build priority</h3>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, g.build.priority) : ''}
     <h3>Still needed</h3>${stocks(missing, 'Nothing to buy or make')}
-    ${units(bring) ? '<p>Bring into range · ' + contents(bring) + '</p>' : ''}
+    ${units(bring) ? '<p>Owned but unavailable · ' + contents(bring) + '</p>' : ''}
     <p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}${units(ready) ? '<br>Available · ' + contents(ready) : ''}</p>
+    ${actions}
     <small>Connected rooms finish automatically when supplied.</small>
     ${facts(g.type, true, mode)}${button('construction', 'All construction', 'build')}`;
 }

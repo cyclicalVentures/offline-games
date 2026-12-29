@@ -1,11 +1,13 @@
-import { buildAllocations } from './build-order';
-import { addStock, type BuildSupply, type GhostView, type OwnShipView, type View } from '../shared';
+import { buildAllocations, type Stage } from './build-order';
+import { GOODS, addStock, type BuildSupply, type GhostView, type OwnShipView, type View } from '../shared';
 import { bag, pour, toStock, type Bag } from './bag';
 import { atStation, open, queueOf, type Place } from './building';
-import { freeAboard, lacks, neighbours, queued, stationBy, wanting } from './claims';
-import { cellNumbers, defOf, hullsOf, planOf } from './hull';
-import { atExchange, linkedShips, type Materials } from './materials';
-import { calm } from './moves';
+import { freeAboard, lacks, neighbours, queued, sources, stationBy, takeable, wanting } from './claims';
+import { cellNumbers, defOf, hullsOf, planOf, sound } from './hull';
+import { atExchange, doors, linkedShips, type Materials } from './materials';
+import { between, calm, timeTo } from './moves';
+import { FAR } from './floor';
+import { opens } from './store';
 import { fitsNow, isStill } from './refit';
 import { replaying46, together } from './worksite';
 import type { Ghost, Hull, State } from './state';
@@ -143,6 +145,56 @@ export function construction(materials: Materials) {
   return result;
 }
 
+/** Diagnose the first uncovered ingredient from actual owner stock. This is
+ * read only. In particular, a job cannot count its own reserved units again
+ * as a blocked donor, or borrow a different construction site's allocation. */
+function blocker(materials: Materials, plan: NonNullable<ReturnType<typeof buildAllocations>>,
+  stage: Stage, hulls: Hull[]): GhostView['blocker'] {
+  const { site, ghost } = stage;
+  const { state, corp, claims } = materials;
+  let held: GhostView['blocker'];
+  // Prefer a donor in bot range, even when another ship with the same
+  // ingredient appears first in the fleet (often the older starter).
+  let far: GhostView['blocker'];
+  const near = new Set(neighbours(state, site));
+  for (let g = 0; g < stage.left.length; g++) {
+    if (!stage.left[g]) continue;
+    for (const hull of hulls) {
+      for (const part of sources(hull)) {
+        const n = takeable(part, g);
+        if (!n) continue;
+        const from = { hull: hull.id, part: part.id };
+        const info = { ship: hull.id, good: GOODS[g] };
+        if (part.leaving || !sound(part) || (part.store && !opens(part))) {
+          held ??= { ...info, reason: 'store' };
+          continue;
+        }
+        if (!plan.remaining(part, g)) {
+          const here = stage.loads.reduce((sum, l) => sum + (l.lot.part === part && l.good === g ? l.n : 0), 0);
+          if (n > here && !claims.into.get(ghost.id)?.[g]) held ??= { ...info, reason: 'reserved' };
+          continue;
+        }
+        if (hull === site) return { ...info, reason: 'path' };
+        if (!near.has(hull) && together(hull, site) && doors(hull, undefined, state).length &&
+            doors(site, undefined, state).length) {
+          far ??= { ...info, reason: 'range' };
+          continue;
+        }
+        if (hull.privateStock) return { ...info, reason: 'sharing' };
+        if (!together(hull, site)) return { ...info, reason: 'motion' };
+        if (!doors(hull, undefined, state).length || !doors(site, undefined, state).length)
+          return { ...info, reason: 'port' };
+        if (!linkedShips(hull, site, undefined, undefined, state)) return { ...info, reason: 'range' };
+        if (!linkedShips(hull, site, part, undefined, state) ||
+            between(state, from, { hull: site.id, ghost: ghost.id }) >= FAR) return { ...info, reason: 'path' };
+        if (!corp.bots.some(b => (b.home === hull.id || b.home === site.id) && timeTo(state, b.at, from) < FAR))
+          return { ...info, reason: 'crew' };
+      }
+    }
+  }
+  return held ?? far;
+}
+
 export function constructionView(materials: Materials, ships: View['ships'], me: View['me']) {
   const { hulls, jobs, previews, pool, places } = construction(materials);
   const order = buildAllocations(materials);
@@ -158,6 +210,10 @@ export function constructionView(materials: Materials, ships: View['ships'], me:
       const ghost = ship.ghosts[id];
       ghost.supply = supply;
       const stage = order?.stages.get(id);
+      if (order && stage?.status === 'short' && !site.foundation && !site.launching) {
+        const reason = blocker(materials, order, stage, hulls);
+        if (reason) ghost.blocker = reason;
+      }
       if (stage) ghost.build = { rank: stage.rank, priority: stage.ghost.priority, status: stage.status };
     }
   }
