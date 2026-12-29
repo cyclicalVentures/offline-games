@@ -4,6 +4,7 @@ import {
   UNFILLED_WORDS,
   CREDIT,
   GOOD_INFO,
+  MODULES,
   reasonFor,
   type Notice,
   type Command,
@@ -40,20 +41,43 @@ export function arrived(previous: View, v: View) {
     'personDied', 'delivered', 'turnedBack', 'dealDone', 'rescued', 'boarded', 'quarrel', 'raidersSighted'].includes(n.code)
     && !isDelivery(n))?.[1];
 }
-function title(n: Notice, v?: View) {
+/** Alerts are history. A row is actionable only while its actual target is available. */
+export function noticeTarget(n: Notice, v: View, hasShip: boolean) {
+  if (v.result) return;
+  if (isDelivery(n) && v.colony) return hasShip ? 'delivery' : undefined;
+  if (v.colony && n.code === 'contractPosted' && n.good) return 'contract';
+  if (n.order && n.good) return 'order';
+  if (n.ship !== undefined) {
+    const ship = v.ships[n.ship];
+    if (!ship?.own || n.code === 'shipLost') return;
+    if (n.module !== undefined) return ship.modules[n.module] || ship.ghosts[n.module] ? 'module' : undefined;
+    return 'ship';
+  }
+  if (n.rock !== undefined && v.rocks[n.rock] && hasShip) return 'site';
+  if (n.station !== undefined && v.map.stations[n.station] && hasShip) return 'depot';
+}
+
+function title(n: Notice, v?: View, names?: ReadonlyMap<number, string>) {
   const { code } = n;
   switch (code) {
+    case 'moduleLost':
+    case 'shipLost': {
+      const ship = n.ship === undefined ? undefined : v?.ships[n.ship];
+      const name = ship?.own ? ship.name : n.ship === undefined ? 'Your ship' : names?.get(n.ship) ?? 'Ship #' + n.ship;
+      const lost = code === 'shipLost' ? 'Ship lost' : (n.type ? MODULES[n.type].name : 'Module') + ' lost';
+      return name + ' · ' + lost;
+    }
     case 'attacked': {
       const ship = n.ship !== undefined && v?.ships[n.ship];
       const rival = n.seat === undefined ? undefined : v?.corps[n.seat]?.name ?? (v?.colony ? 'pirates' : undefined);
       return (
-        (ship && ship.own ? ship.name : 'Your ship') +
+        (ship && ship.own ? ship.name : (n.ship !== undefined && names?.get(n.ship)) || 'Your ship') +
         (rival ? ' attacked by ' + rival : ' under attack')
       );
     }
     case 'quasarHit': {
       const ship = n.ship !== undefined && v?.ships[n.ship];
-      return (ship && ship.own ? ship.name : 'Your ship') + ' hit by a quasar bolt';
+      return (ship && ship.own ? ship.name : (n.ship !== undefined && names?.get(n.ship)) || 'Your ship') + ' hit by a quasar bolt';
     }
     case 'boarded':
       return n.n === 1 ? 'Passenger aboard' : 'Passengers aboard';
@@ -227,9 +251,9 @@ function deliveryText(n: Notice, v?: View) {
   const paid = n.seat === v?.seat && n.price !== undefined ? ' · ' + credits(n.price) : '';
   return who + ' delivered ' + n.n + (n.n === 1 ? ' settler' : ' settlers') + paid;
 }
-export const noticeText = (n: Notice, v?: View) => orderText(n) ?? deliveryText(n, v) ??
+export const noticeText = (n: Notice, v?: View, names?: ReadonlyMap<number, string>) => orderText(n) ?? deliveryText(n, v) ??
   [
-    title(n, v),
+    title(n, v, names),
     n.code === 'minutesLeft' || n.code === 'extended' ? '' : n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
     n.code !== 'supplyLow' && n.good && GOOD_INFO[n.good].name,
     n.price && fmt(n.price / CREDIT) + ' cr',

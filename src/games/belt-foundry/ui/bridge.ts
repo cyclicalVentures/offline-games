@@ -65,7 +65,7 @@ import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
-import { Alerts, arrived, message, newAttack, noticeText, reliefTime, replacement } from './match';
+import { Alerts, arrived, message, newAttack, noticeTarget, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
@@ -1649,24 +1649,29 @@ export class Bridge {
     else if (key === 'notice') {
       const a = v.feed[+arg];
       if (!a) return;
-      if (a.code === 'delivered' && a.seat !== undefined && v.colony && s) {
+      const target = noticeTarget(a, v, !!s);
+      if (!target) return;
+      if (target === 'delivery' && v.colony && s) {
         this.openTransfer('colony', v.colony.station);
         return;
       }
-      if (v.colony && a.code === 'contractPosted' && a.good) {
+      if (target === 'contract' && a.good) {
         this.enterMarket(a.good, 'book');
         this.market.focus = true;
         return;
       }
-      if (a.order && a.good) {
+      if (target === 'order' && a.good) {
         this.enterMarket(a.good, 'orders');
         this.market.focus = true;
         return;
       }
-      if (a.ship && v.ships[a.ship]?.own) this.choose(a.ship);
-      if (a.module !== undefined && a.ship) this.pick({ kind: 'ship', id: a.ship, module: a.module });
-      else if (a.rock) this.pick({ kind: 'site', id: a.rock });
-      else this.panel = 'systems';
+      if (target === 'site') this.pick({ kind: 'site', id: a.rock! });
+      else if (target === 'depot') this.pick({ kind: 'depot', station: a.station! });
+      else {
+        this.choose(a.ship!);
+        if (target === 'module') this.pick({ kind: 'ship', id: a.ship!, module: a.module });
+        else this.panel = 'systems';
+      }
     } else if (s) {
       switch (key) {
         case 'build':
@@ -2006,14 +2011,12 @@ export class Bridge {
         body:
           Object.entries(v.feed)
             .reverse()
-            .map(([key, n]) =>
-              button(
-                'notice:' + key,
-                displayTime(n.tick) + ' · ' + noticeText(n, v),
-                n.order ? 'trade' : n.urgent ? 'alert' : undefined,
-                'plain',
-              ),
-            )
+            .map(([key, n]) => {
+              const label = displayTime(n.tick) + ' · ' + noticeText(n, v, this.shipNames);
+              return noticeTarget(n, v, !!s)
+                ? button('notice:' + key, label, n.order ? 'trade' : n.urgent ? 'alert' : undefined, 'plain')
+                : '<p class="notice-history">' + esc(label) + '</p>';
+            })
             .join('') || 'No alerts.',
       };
     if (this.panel === 'portfolio') {
