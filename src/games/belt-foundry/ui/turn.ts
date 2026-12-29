@@ -9,9 +9,9 @@ const isField = (e: Element | null) => e instanceof HTMLInputElement || e instan
  * Its line `[data-turn-status]` can say something short, for example that the match is paused. */
 export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
   shell.innerHTML = `<div class="stage"></div>
-    <section class="turn" role="status" aria-live="assertive" hidden>
+    <section class="turn" aria-label="Portrait view" hidden>
       <svg viewBox="0 0 120 120" aria-hidden="true"><path d="M22 43A43 43 0 0 1 91 27M91 12V28H75M98 77A43 43 0 0 1 29 93M29 108V92H45"/><rect x="40" y="24" width="40" height="72" rx="7"/></svg>
-      <h2>Turn your phone sideways</h2><p data-turn-status></p></section>`;
+      <h2>Turn your phone sideways</h2><p data-turn-status role="status"></p></section>`;
   const [stage, sign] = shell.children as unknown as [HTMLElement, HTMLElement];
   let width = 0;
   let left: Element | null = null;
@@ -41,6 +41,7 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
     }
     sign.hidden = !upright;
     stage.inert = upright;
+    stage.dispatchEvent(new Event('turn-change'));
     shell.scrollTo(0, 0);
     if (!upright && left instanceof HTMLElement && left.isConnected) left.focus({ preventScroll: true });
   };

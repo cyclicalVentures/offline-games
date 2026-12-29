@@ -1,5 +1,5 @@
 import { TICK_RATE, hasBotBay, type View } from '../shared';
-import { button, esc, icon } from './icons';
+import { esc, icon } from './icons';
 import { company } from './identity';
 import { DRAFT, begun, designs, freeName, newId, readDraft, sameRooms, writeDesign } from './designs';
 import { Plan, renew } from './plan';
@@ -29,8 +29,8 @@ export function attackWarning(v: View, names: ReadonlyMap<number, string>) {
   const attacker = company(v, hit?.seat);
   const extra = danger.size > 1 ? ' + ' + (danger.size - 1) : '';
   return icon('alert') + '<strong>' + (danger.size ? 'Under attack' + extra : 'Ship lost') + '</strong>' +
-    '<span class="cut">' + (attacker && danger.size ? esc(attacker) + ' → ' : '') + esc(name) + '</span>' +
-    button('dangerMap:' + id, danger.size ? 'Go to ship' : 'Show map', 'next');
+    '<span class="cut"><span class="threat-source">' + (attacker && danger.size ? esc(attacker) + ' → ' : '') + '</span>' + esc(name) + '</span>' +
+    `<button data-do="dangerMap:${id}" aria-label="${danger.size ? 'Go to ship' : 'Show map'} · ${esc(name)}">${icon('next')}${danger.size ? 'Go to ship' : 'Show map'}</button>`;
 }
 
 /** A lost hull can no longer be selected to reopen its device drafts. Keep a

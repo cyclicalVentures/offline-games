@@ -71,7 +71,7 @@ export function holdOf(session: BeltSession, view: View): Hold | null {
       };
     }
     case 'host':
-      return mine
+      return mine && mode !== 'guest'
         ? { ...hold, text: mode === 'solo' ? '' : 'Everyone waits for you.', resume: true }
         : { ...hold, title: `${nameOf(0)} paused the match`, text: `It goes on when ${nameOf(0)} is ready.` };
     default:

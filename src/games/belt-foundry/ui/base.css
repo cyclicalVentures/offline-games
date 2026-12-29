@@ -777,7 +777,7 @@
   background: #06112b;
   text-align: center;
 }
-.bf .turn svg {
+.bf .turn > svg {
   width: 132px;
   height: 132px;
   fill: none;
@@ -786,7 +786,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.bf .turn rect {
+.bf .turn > svg rect {
   fill: #1c4578;
   stroke: #f3f8ff;
   transform-origin: 60px 60px;
@@ -821,7 +821,7 @@
     justify-content: flex-start;
     gap: 4px;
   }
-  [data-mending] .bf .turn svg {
+  [data-mending] .bf .turn > svg {
     width: 64px;
     height: 64px;
   }
