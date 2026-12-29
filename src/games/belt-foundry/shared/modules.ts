@@ -1,4 +1,4 @@
-import type { Stock, Tier } from './goods';
+import { ROOM_PRICES, type Stock, type Tier } from './goods';
 import { CELL, TURN } from './units';
 
 export const GROUPS = [
@@ -208,6 +208,12 @@ export const CARGO_MASS = 0.1;
 const cells = (n: number) => n * CELL;
 const grid = (xs: readonly number[], ys: readonly number[]): Spot[] =>
   ys.flatMap((y) => xs.map((x) => ({ x, y })));
+
+// A match keeps its room catalogue, including partly damaged guns, wrecks
+// and future builds. Use the same selection as massOf, including in the UI.
+export const WEAPON_CATALOGUE = 10;
+const weaponIntegrity = (current: number, previous: number) =>
+  (ROOM_PRICES ?? WEAPON_CATALOGUE) < WEAPON_CATALOGUE ? previous : current;
 
 const catalogue = {
   corridor: {
@@ -515,7 +521,7 @@ const catalogue = {
     floor: 'room',
     storage: { slots: 12, size: 20 },
   },
-  // The heavy ones keep the ratios to the light ones that they had in the 0.6 catalogue.
+  // Two direct light cannon hits disable an exposed light gun before destroying it.
   cannon: {
     name: 'Light cannon',
     about: 'Turns all the way round. Each shot uses 1 steel. Interceptors can stop it.',
@@ -526,7 +532,7 @@ const catalogue = {
     h: 1,
     bom: { steel: 16, motor: 4 },
     mass: 9,
-    integrity: 160,
+    get integrity() { return weaponIntegrity(112, 160); },
     floor: 'machine',
     posts: [{ x: 0.4, y: 0.5 }],
     clear: 1,
@@ -553,7 +559,7 @@ const catalogue = {
     h: 2,
     bom: { steel: 40, truss: 4, motor: 6, radar: 4, powerAssembly: 2 },
     mass: 28,
-    integrity: 450,
+    get integrity() { return weaponIntegrity(340, 450); },
     floor: 'machine',
     posts: [
       { x: 0.4, y: 0.4 },
@@ -583,7 +589,7 @@ const catalogue = {
     h: 1,
     bom: { steel: 8, control: 4, battery: 4 },
     mass: 8,
-    integrity: 140,
+    get integrity() { return weaponIntegrity(105, 140); },
     floor: 'machine',
     posts: [{ x: 0.4, y: 0.5 }],
     clear: 1,
@@ -600,7 +606,7 @@ const catalogue = {
     h: 2,
     bom: { steel: 16, battery: 14, radar: 4, powerAssembly: 4 },
     mass: 24,
-    integrity: 370,
+    get integrity() { return weaponIntegrity(280, 370); },
     floor: 'machine',
     posts: [
       { x: 0.4, y: 0.4 },
@@ -618,7 +624,7 @@ const catalogue = {
     h: 1,
     bom: { steel: 8, motor: 2, control: 2 },
     mass: 5,
-    integrity: 120,
+    get integrity() { return weaponIntegrity(90, 120); },
     floor: 'machine',
     posts: [{ x: 0.5, y: 0.5 }],
     energy: { store: 200, use: 0 },
