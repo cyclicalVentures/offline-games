@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.37', 'Bots compare the trips to reactors and battery rooms before they collect energy.',
+    'Bots use the shortest available route to supply a module.'),
   release('0.22.36', 'On a clear final approach, the pilot can plan turns and braking from farther away.',
     'The pilot checks the previous plan before using it again.',
     'Some moves use more energy.'),
