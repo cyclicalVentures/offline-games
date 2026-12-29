@@ -59,7 +59,7 @@ import { factoryInfo, freighterInfo, onTheWay, tripsOf } from './freight';
 import { factoriesOf } from './neutral';
 import { Exchange, orders } from './exchange';
 import { scrollPosition, tradeBanner, type AcceptedTrade, type TicketCommand } from './order-feedback';
-import { isPage, outcome, type Page } from './outcome';
+import { isPage, outcome, rememberPage, reportPage, type Page } from './outcome';
 import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
@@ -138,6 +138,7 @@ export class Bridge {
   private transfer?: TransferPlan;
   /** The page about the end of the match that is open over everything else. */
   private page: Page | '' = '';
+  private lastPage: Page = 'overall';
   /** The panel that was open before it, to come back to. */
   private under = '';
   private panelBack?: () => void;
@@ -581,7 +582,7 @@ export class Bridge {
       this.panel = '';
       this.floor = '';
       this.query<HTMLDialogElement>('.number-pad')?.close();
-      this.page = 'overall';
+      this.page = this.lastPage = reportPage(v);
       this.ended = true;
     } else if (!v.result && this.ended) {
       const preview = this.query<HTMLDialogElement>('.report-view');
@@ -1566,9 +1567,11 @@ export class Bridge {
       send({ type: 'extend' });
     } else if (key === 'result') {
       this.panel = '';
-      this.page = 'overall';
-    } else if (key === 'page' && isPage(arg)) this.page = arg;
-    else if (key === 'seeMap') this.page = '';
+      this.page = this.lastPage;
+    } else if (key === 'page' && isPage(arg)) {
+      this.page = this.lastPage = arg;
+      rememberPage(v, arg);
+    } else if (key === 'seeMap') this.page = '';
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);

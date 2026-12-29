@@ -11,6 +11,23 @@ const EXPEDITION_PAGES = { ...PAGES, colony: 'Colony' };
 export type Page = keyof typeof EXPEDITION_PAGES;
 export const isPage = (s: string): s is Page => Object.hasOwn(EXPEDITION_PAGES, s);
 
+/** Navigation only. A host extension creates a different result even in the same match. */
+const pageKey = (v: View) => 'belt-foundry.report.' + JSON.stringify([v.match, v.seat]);
+export function reportPage(v: View): Page {
+  if (v.result && v.report) {
+    try {
+      const [tick, page] = JSON.parse(localStorage.getItem(pageKey(v)) ?? '[]');
+      if (tick === v.result.tick && typeof page === 'string' && isPage(page) &&
+        (page !== 'colony' || v.report.colony)) return page;
+    } catch { /* An invalid local preference must never block the report. */ }
+  }
+  return 'overall';
+}
+export function rememberPage(v: View, page: Page) {
+  if (!v.result || !v.report) return;
+  try { localStorage.setItem(pageKey(v), JSON.stringify([v.result.tick, page])); } catch {}
+}
+
 /** Whole credits. A loss is rounded like a profit, so that it goes with the sums above it. */
 const cr = (cents: number) => fmt(Math.sign(cents) * Math.round(Math.abs(cents) / CREDIT)) + ' cr';
 const signed = (cents: number) => (cents > 0 ? '+' : '') + cr(cents);
