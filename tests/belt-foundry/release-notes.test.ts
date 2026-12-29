@@ -27,6 +27,16 @@ it('has one entry per public release, including the early minor versions and exc
   expect(shown()).toEqual(shipped.reverse());
 });
 
+it('shows the new ship, docking and bot instructions once after .33', () => {
+  store('0.22.33');
+  expect(shown(5, '0.22.34')).toEqual(['0.22.34']);
+  const notes = new MatchNotes('0.22.34', 5);
+  for (const text of ['follow any visible ship', 'final heading', 'reserved for construction', 'operate a ready fabricator'])
+    expect(notes.html).toContain(text);
+  notes.started();
+  expect(shown(5, '0.22.34')).toEqual([]);
+});
+
 it('explains the upload action on the first new match after .32', () => {
   store('0.22.32');
   expect(shown(5, '0.22.33')).toEqual(['0.22.33']);

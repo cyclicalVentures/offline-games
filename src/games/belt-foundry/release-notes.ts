@@ -3,6 +3,10 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.34', 'Zoom in to follow any visible ship that you select.',
+    'When you tap near a depot, the pilot checks the final heading for clearance.',
+    'Bots can move finished goods reserved for construction to storage on the same ship.',
+    'If a construction order blocks a delivery, a bot can operate a ready fabricator.'),
   release('0.22.33', 'Hosts and solo players can upload a match log without a token.',
     'In Debug, select a log and tap Upload.'),
   release('0.22.32', 'The update screen shows how many files the app checked.',
