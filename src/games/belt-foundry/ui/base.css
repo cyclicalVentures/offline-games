@@ -786,7 +786,7 @@
   background: #06112b;
   text-align: center;
 }
-.bf .turn svg {
+.bf .turn > svg {
   width: 132px;
   height: 132px;
   fill: none;
@@ -795,7 +795,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.bf .turn rect {
+.bf .turn > svg rect {
   fill: #1c4578;
   stroke: #f3f8ff;
   transform-origin: 60px 60px;
@@ -830,7 +830,7 @@
     justify-content: flex-start;
     gap: 4px;
   }
-  [data-mending] .bf .turn svg {
+  [data-mending] .bf .turn > svg {
     width: 64px;
     height: 64px;
   }
@@ -867,4 +867,39 @@
 }
 .bf.keyboard .sheet .detail-field {
   max-width: 48%;
+}
+
+/* A saved seat is a shortcut into the existing authenticated match flow. */
+.bf .menu-bg:has(.rejoin) { position: relative; }
+.bf .rejoin.hot {
+  width: min(42vw, 315px);
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+  padding: 12px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.bf .menu-bg > .rejoin {
+  position: absolute;
+  top: 56%;
+  right: max(5vw, var(--rightPad));
+  transform: translateY(-50%);
+}
+.bf .rejoin strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--size-section);
+}
+.bf .rejoin > * { max-width: 100%; color: inherit; }
+.bf .turn-home { display: none; }
+.bf:has(.stage .home) .turn-home { display: grid; justify-items: center; gap: 10px; }
+.bf .turn-home .rejoin { width: min(100%, 315px); }
+.bf .home .actions button.hot { font-size: var(--size-section); }
+@media (max-width: 620px) {
+  .bf .home .actions button { padding-inline: 5px; font-size: var(--size-control); }
+  .bf .home .actions [data-do="workshop"] svg { display: none; }
+  .bf .menu-bg > .rejoin { width: min(40vw, calc(100% - 255px - var(--leftPad) - var(--rightPad))); }
 }

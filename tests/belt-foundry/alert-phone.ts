@@ -1,6 +1,6 @@
 /** Browser fixture. Host projections come from the duel, with the existing
  * session double recording every command the player UI tries to send. */
-import { PoseBuffer, type GameMode, type View } from '../../src/games/belt-foundry/shared';
+import { TICK_RATE, PoseBuffer, type GameMode, type View } from '../../src/games/belt-foundry/shared';
 import { Bridge } from '../../src/games/belt-foundry/ui/bridge';
 import { designs } from '../../src/games/belt-foundry/ui/designs';
 import type { Editor } from '../../src/games/belt-foundry/ui/editor';
@@ -11,7 +11,10 @@ export async function mount(mode: GameMode, seat: number) {
   const fight = duel(mode, seat);
   const spy = await openSession({ mode: seat ? 'guest' : 'host', name: 'Pilot' });
   await spy.start();
-  const session = { ...spy, seat, view: fight.view(), match: fight.state.match, poses: new PoseBuffer() };
+  const session = {
+    ...spy, seat, view: fight.view(), match: fight.state.match, poses: new PoseBuffer(),
+    get pause() { return spy.pause && { ...spy.pause, reason: 'host' as const }; },
+  };
   session.poses.sync(session.view, performance.now());
   const bridge = new Bridge(document.querySelector('.bf .stage')!, new AbortController().signal, () => {}, session);
   const show = (view: View) => {
@@ -22,6 +25,9 @@ export async function mount(mode: GameMode, seat: number) {
   const grid = () => Reflect.get(bridge, 'editor') as Editor;
   return {
     fire: () => show(fight.fire()),
+    hostPause: (on: boolean) => on ? spy.askPause() : spy.resume(),
+    hostPaused: () => !!spy.pause,
+    remaining: () => session.view.colony ? Math.ceil((session.view.colony.clock.ends - session.view.tick) / TICK_RATE) : null,
     sink: () => show(fight.sink()),
     selectCommand: () => grid().choose(grid().pieces.find(p => p.type === 'command')),
     pieces: () => grid().pieces,

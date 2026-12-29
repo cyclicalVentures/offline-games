@@ -1,0 +1,134 @@
+/* Share one safe row between an urgent event and the match clock. */
+.bf .console.watching {
+  --upper: calc(var(--safe-top) + 44px);
+}
+.bf .console.watching :is(.chooser, .ask) {
+  padding-top: var(--upper);
+}
+.bf .console .match-watch {
+  position: absolute;
+  inset: var(--safe-top) 0 auto;
+  z-index: 10;
+  display: flex;
+  padding-inline: var(--leftPad) var(--rightPad);
+  background: #0b1927;
+  box-shadow: inset 0 -1px var(--edge);
+}
+.bf .match-watch :is(.attack-warning, .match-status):not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+}
+.bf .match-watch .attack-warning:not(:empty) {
+  flex: 1;
+  background: #7a2129;
+  color: #fff5ef;
+  padding-inline: 6px 2px;
+}
+.bf .match-watch .attack-warning strong {
+  color: #ffe097;
+  white-space: nowrap;
+}
+.bf .attack-warning .cut,
+.bf .console .match-status .match-state {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bf .attack-warning .cut { flex: 1; container-type: inline-size; }
+@container (width < 120px) {
+  .bf .console .attack-warning .threat-source { display: none; }
+}
+.bf .match-watch .attack-warning button {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 9px;
+  background: #fff4e6;
+  color: #531722;
+  border-color: #ffceac;
+}
+.bf .match-time {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: var(--size-meta);
+  color: var(--sky);
+}
+.bf .match-time.soon { color: var(--gold); }
+.bf .match-time.final { color: #ffac97; }
+.bf .console .match-status:not(:empty) {
+  padding-left: 6px;
+  flex: 1;
+}
+.bf .console .attack-warning:not(:empty) + .match-status:not(:empty) {
+  flex: 0 1 auto;
+  max-width: 45%;
+}
+.bf .console .match-status .match-state { margin-right: auto; }
+.bf .console .match-status button { flex: none; }
+.bf .console .watch-subject { color: var(--sub); }
+.bf .console .attack-warning:not(:empty) + .match-status .match-state {
+  max-width: 12em;
+}
+@media (max-width: 720px) {
+  .bf .console .match-watch .attack-warning:not(:empty) {
+    gap: 4px;
+    font-size: var(--size-meta);
+  }
+  .bf .console .attack-warning > svg,
+  .bf .console .attack-warning button svg,
+  .bf .console .attack-warning:not(:empty) + .match-status svg,
+  .bf .console .draft-back svg { display: none; }
+  .bf .console .match-watch button { padding-inline: 6px; }
+}
+/* A portrait order book and Automation are playable without the turn prompt. */
+@media (orientation: portrait) {
+  .bf .console.watching:has(.attack-warning:not(:empty) + .match-status:not(:empty)) {
+    --upper: calc(var(--safe-top) + 88px);
+  }
+  .bf .console .match-watch { flex-direction: column; }
+  .bf .console .attack-warning:not(:empty) + .match-status:not(:empty) { max-width: none; }
+  .bf .console .watch-subject { display: none; }
+}
+.bf .turn .match-watch {
+  order: 1;
+  width: min(100%, 360px);
+  overflow-wrap: anywhere;
+}
+.bf .turn .match-status:not(:empty),
+.bf .turn .attack-warning:not(:empty) {
+  background: var(--deep);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.bf .turn .attack-warning:not(:empty) {
+  margin-bottom: 8px;
+  border-color: var(--coral);
+}
+.bf .turn .attack-warning .cut {
+  flex: none;
+  width: 100%;
+  white-space: normal;
+}
+.bf .turn .match-status button,
+.bf .turn .watch-subject { width: 100%; }
+.bf .turn .watch-subject { color: var(--sub); }
+.bf .turn .turn-automation { order: 2; }
+.bf .turn:has(.match-watch) {
+  overflow: auto;
+  justify-content: safe center;
+  gap: 10px;
+}
+.bf .turn:has(.match-watch) > svg { height: 78px; width: 78px; }
+.bf .turn:has(.match-watch) h2 { font-size: 23px; }
+.bf .turn [data-turn-status]:empty { display: none; }
+[data-mending] .bf .turn:has(.match-watch) { justify-content: flex-start; }
+[data-mending] .bf .turn .match-watch { display: none; }

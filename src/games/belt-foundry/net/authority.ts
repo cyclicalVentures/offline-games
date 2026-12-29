@@ -261,6 +261,7 @@ export class Authority {
       write.slot = this.slot = {
         ...this.slot,
         rules: RULES,
+        game: this.state.mode, practice: this.state.practice, seat: 0, ends: this.state.colony?.clock.ends,
         tick,
         updated: Date.now(),
         phase: this.state.result ? 'over' : 'playing',

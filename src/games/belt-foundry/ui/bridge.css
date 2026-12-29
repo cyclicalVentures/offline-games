@@ -1206,39 +1206,3 @@
 html[data-mending] .bf .console .holding {
   visibility: hidden;
 }
-
-.bf .console:has(.attack-warning:not(:empty)) {
-  --upper: calc(var(--safe-top) + 44px);
-}
-.bf .console:has(.attack-warning:not(:empty)) :is(.chooser, .ask) {
-  padding-top: var(--upper);
-}
-.bf .console .attack-warning:not(:empty) {
-  position: absolute;
-  inset: var(--safe-top) 0 auto;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  height: 44px;
-  gap: 8px;
-  padding: 0 var(--rightPad) 0 var(--leftPad);
-  background: #7a2129;
-  color: #fff5ef;
-  border-bottom: 2px solid #ff9274;
-  box-shadow: 0 2px 5px #080d1680;
-}
-.bf .attack-warning strong {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.bf .attack-warning .cut {
-  flex: 1;
-  min-width: 0;
-}
-.bf .console .attack-warning button {
-  min-height: 38px;
-  flex: none;
-  background: #fff4e6;
-  color: #531722;
-  border-color: #ffceac;
-}

@@ -84,6 +84,7 @@ import { holdCard, holdOf, roster } from './hold';
 import { Lesson, firingSpot, nextBatch } from './lesson';
 import { ColonyLesson } from './expedition/lesson';
 import { displayTime, contents, words, instruments, shortName } from './presentation';
+import { MatchWatch } from './awareness';
 import { attackWarning, keepBlueprint, recoverDrafts } from './attack';
 import { checkoutPanel, purchase, purchaseButton, purchaseSummary, review, type Checkout } from './procurement';
 import { siteBill } from './parts';
@@ -146,6 +147,8 @@ export class Bridge {
   private stores = new Stores();
   private automation?: Automation;
   private automationBack?: { floor: 'inventory' | 'rates'; scroll: () => void };
+  private readonly watch: MatchWatch;
+  private draftBack?: { id: number; kind: Kind };
   private readonly upright = document.createElement('button');
   private shelf = new Shelf();
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
@@ -256,7 +259,9 @@ export class Bridge {
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="auto-launch"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
       <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div>
-      <div class="attack-warning" role="alert" aria-atomic="true"></div></main>`;
+      </main>`;
+    this.watch = new MatchWatch(el, signal, action => this.run(action));
+    el.addEventListener('turn-change', () => this.showWatch(), { signal });
     this.picker = new Picker(this.query('.chooser'), (name, value) => this.picked(name, value), signal);
     // The chart needs landscape. The queue can be opened upright without turning twice.
     el.closest('.bf')?.querySelector('.turn')?.append(this.upright);
@@ -600,11 +605,8 @@ export class Bridge {
   }
   private watchAttack(v: View) {
     for (const { id, s } of owned(v)) this.shipNames.set(id, s.name);
-    const warning = attackWarning(v, this.shipNames);
-    if (warning !== this.warning) {
-      paint(this.query('.attack-warning'), warning);
-      this.warning = warning;
-    }
+    this.warning = attackWarning(v, this.shipNames);
+    if (this.draftBack && !v.ships[this.draftBack.id]?.own) this.draftBack = undefined;
     // Also recover device drafts if the ship was lost after the player
     // jumped to the map, or while this phone was disconnected.
     for (const { code, ship } of Object.values(v.feed)) {
@@ -913,6 +915,7 @@ export class Bridge {
   }
   private edit(kind: Kind, part?: ModuleType) {
     if (!this.ship) return;
+    if (this.draftBack?.id === this.id && this.draftBack.kind === kind) this.draftBack = undefined;
     this.panel = '';
     this.moving = false;
     this.sheathe();
@@ -1497,6 +1500,7 @@ export class Bridge {
     }
     if (key === 'dangerMap') {
       if (!this.saveGrid()) return;
+      if (e && this.ship && (e.plan.touched || e.kind !== 'refit' || e.plan.design)) this.draftBack = { id: e.id, kind: e.kind };
       this.el.querySelector('.console > .ask')?.dispatchEvent(new Event('leave'));
       this.picker.close();
       this.pointers.cancel();
@@ -1508,6 +1512,12 @@ export class Bridge {
       if (v.ships[+arg]?.own) this.choose(+arg);
       else if (this.ship) this.choose(this.id);
       else this.scene.fit();
+    } else if (key === 'draftBack' && this.draftBack && !e && !this.floor && !v.result) {
+      const { id, kind } = this.draftBack;
+      if (v.ships[id]?.own) {
+        this.choose(id);
+        this.edit(kind);
+      }
     } else if (key === 'close') this.closePanel();
     else if (key === 'stores') this.stores.toggle();
     else if (key === 'hide' || key === 'hold') this.peeking = key === 'hide';
@@ -1522,8 +1532,9 @@ export class Bridge {
         (err) => this.toast(String(err)),
       );
     else if (key === 'pair') void session.pair().catch((err) => this.toast(String(err)));
-    else if (key === 'pause') session.askPause();
+    else if (key === 'pause' && !session.pause && session.phase === 'playing') session.askPause();
     else if (key === 'resume') {
+      if (!holdOf(session, v)?.resume) return;
       session.resume();
       if (this.panel === 'menu') this.panel = '';
     } else if (key === 'concede') {
@@ -2293,7 +2304,8 @@ export class Bridge {
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
     return `${menu}
       ${s ? this.fleet() : ''}
-      ${s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
+      ${this.draftBack && !v.result ? button('draftBack', 'Back to draft', 'back', 'go draft-back')
+        : s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${v.colony && s ? passengerHud(s) : ''}
       ${button('resources', 'Resources', 'cargo', 'plain')}
@@ -2343,8 +2355,15 @@ export class Bridge {
       ${tool('route', 'Waypoints and combat', weapon(s) ? 'shield' : 'route')}
     `;
   }
+  private showWatch() {
+    const covered = !!this.floor || (!!this.editor && !this.positioning);
+    const ship = this.ship?.name;
+    const subject = this.floor === 'automation' ? 'Automation' : this.floor ? 'Resources' : this.editor ? 'Builder' : ship ? 'Viewing ' + ship : 'Map';
+    this.watch.show(this.session, this.view, this.warning, covered, subject);
+  }
   render() {
     if (this.signal.aborted) return;
+    this.showWatch();
     freshMenus();
     const { ship: s, editor: e, market: m, floor: open, positioning, view: v } = this;
     if (this.colonyLesson && s) {
@@ -2433,7 +2452,7 @@ export class Bridge {
     );
     paint(
       this.query('.holding'),
-      this.session.pause && !this.peeking && !this.view.result ? holdCard(this.session, this.view, editing || !!open || !!data) : '',
+      this.session.pause && !this.peeking && !this.view.result && !editing && !open ? holdCard(this.session, v, !!data) : '',
     );
     if (data && this.scrollKey !== key) {
       panel.querySelector('.scroll')!.scrollTop = 0;

@@ -7,8 +7,8 @@ import { allows } from '../../../lobby/role';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { defaultNotice, disclosure } from './debug';
 import { Bridge } from './bridge';
+import { interrupted, saveRow, trackSeat } from './continuation';
 import { button, esc, tool } from './icons';
-import { displayTime, words } from './presentation';
 import { paint } from './dom';
 import { tabs } from './widgets';
 import { ask, askName } from './ask';
@@ -79,6 +79,16 @@ export class Launcher {
     private name: string,
     private home: (note?: string) => void,
   ) {}
+  /** Read only an interrupted seat on the title page. Revalidate on open through
+   * the normal host/guest path, including match, device key and version checks. */
+  async interruptedSeat() {
+    const match = interrupted();
+    if (!match) return;
+    try {
+      const slots = await (await sessions()).listSaves();
+      return slots.find(s => s.match === match && !s.problem && s.mode !== 'solo' && s.phase === 'playing');
+    } catch { return; }
+  }
   async close() {
     if (this.busy && this.seat === undefined) this.scope?.abort();
     this.unsubscribe?.();
@@ -141,8 +151,7 @@ export class Launcher {
           this.slots
             .map(
               (s, i) => `<div class="save"><button class="row" data-do="slot:${i}" ${s.problem ? 'disabled' : ''}>
-          <span>${esc(s.title)} · ${words(s.mode)}<br><small>${esc(s.names.join(' · '))}</small></span>
-          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || s.note || new Date(s.updated).toLocaleString())}</small></span></button>${button('renameSlot:' + i, 'Rename')}</div>${s.problem ? button('deleteSlot:' + i, 'Delete incompatible save…', undefined, 'danger') : ''}`,
+          ${saveRow(s)}</button>${button('renameSlot:' + i, 'Rename')}</div>${s.problem ? button('deleteSlot:' + i, 'Delete incompatible save…', undefined, 'danger') : ''}`,
             )
             .join('') || '<p>No matches saved on this phone.</p>',
         );
@@ -176,6 +185,7 @@ export class Launcher {
     if (!session || !scope || this.launched || scope.signal.aborted) return;
     if (session.view && ['playing', 'over'].includes(session.phase)) {
       this.launched = true;
+      trackSeat(session);
       this.unsubscribe?.();
       this.unsubscribe = undefined;
       this.el.onclick = this.el.oninput = null;
@@ -199,6 +209,10 @@ export class Launcher {
     const free = MAX_HUMANS - 1 - guests.length;
     const hint = solo || link.problem
       ? ''
+      : this.restoredGuest && (link.state === 'syncing' || link.state === 'connected')
+        ? 'Connected · Waiting for the host’s match state.'
+        : this.restoredGuest && link.state === 'reconnecting'
+          ? 'Seat saved · Reconnecting to the host…'
       : centre && !guests.length
         ? `${centre.name} hosts this lobby. Go back and tap Join.`
         : host
@@ -269,7 +283,9 @@ export class Launcher {
       if (this.busy && this.launched) return;
       this.busy = true;
       try {
+        const leaving = this.seat;
         if (await this.close()) {
+          if (leaving) trackSeat(leaving, true);
           this.el.oninput = null;
           this.home();
         }

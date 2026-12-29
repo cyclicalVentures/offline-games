@@ -9,11 +9,27 @@ const server = await site('dev');
 const errors: string[] = [];
 
 async function play(p: Page, mode: GameMode, seat: number, name: string) {
+  await p.addInitScript(() => {
+    // The entire recovery has to work with no audio or microphone.
+    window.AudioContext = class { constructor() { throw Error('Unexpected sound'); } } as unknown as typeof AudioContext;
+  });
   await launch(p, server.resolvedUrls!.local[0], errors);
   await p.evaluate(async ({ path, mode, seat }) => {
     window.fight = await (await import(path)).mount(mode, seat);
   }, { path: '/tests/belt-foundry/alert-phone.ts', mode, seat });
   await p.addStyleTag({ content: '.bf .console { --safe-top: 12px; --leftPad: 40px; --rightPad: 40px; }' });
+  const landscape = p.viewportSize()!;
+  const turn = async (width?: number) => {
+    await p.setViewportSize(width ? { width, height: width === 402 ? 874 : 800 } : landscape);
+    await p.locator('.turn').waitFor({ state: width ? 'visible' : 'hidden' });
+  };
+  const status = p.locator('.match-status');
+  const time = async () => {
+    const seconds = await p.evaluate(() => window.fight.remaining());
+    const text = await status.locator('.match-time').innerText();
+    if (seconds !== null) assert.equal(text.trim(), Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left');
+    else assert.match(text, /played/);
+  };
   const warning = p.locator('.attack-warning:not(:empty)');
   const go = warning.locator('button');
   const editor = p.locator('.workshop');
@@ -22,7 +38,7 @@ async function play(p: Page, mode: GameMode, seat: number, name: string) {
     assert.match(await warning.innerText(), /Romik & Co/);
     assert(await go.evaluate(b => {
       const r = b.getBoundingClientRect();
-      return r.y >= 12 && r.right <= innerWidth - 39 && r.height >= 36 &&
+      return r.y >= 12 && r.right <= innerWidth - (innerWidth > innerHeight ? 39 : 8) && r.height >= 44 &&
         b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }));
   };
@@ -41,21 +57,56 @@ async function play(p: Page, mode: GameMode, seat: number, name: string) {
   assert.equal(await p.locator('.toast').textContent(), '');
   assert(await editor.locator('header').evaluate(e => e.getBoundingClientRect().top >= 55));
   await shot(p, name + '-editor');
+  await time();
+  await turn(402);
+  await verify();
+  await time();
+  assert(await p.locator('.stage').evaluate(el => el.hasAttribute('inert')));
+  assert.equal(await status.locator('[data-do=pause]').count(), seat ? 0 : 1);
+  if (seat) await p.evaluate(() => window.fight.hostPause(true));
+  else await tap(p, 'pause', '.turn');
+  assert(await p.evaluate(() => window.fight.hostPaused()));
+  await verify();
+  await shot(p, name + '-portrait-paused');
+  if (seat) {
+    assert.match(await status.innerText(), /Host paused/);
+    assert.equal(await status.locator('button').count(), 0);
+    await p.evaluate(() => window.fight.hostPause(false));
+  } else await tap(p, 'resume', '.turn');
+  await turn();
+  assert.deepEqual(await pieces(), draft);
   const original = await go.elementHandle();
   await tap(p, 'materials');
   await p.evaluate(() => window.fight.fire());
   assert(await original!.evaluate(b => b.isConnected));
   await verify();
   await shot(p, name + '-materials');
+  await turn(360);
+  await verify();
+  await time();
+  await shot(p, name + '-portrait-attack');
   await go.tap();
+  assert.match(await status.innerText(), /Viewing Romik & Co/);
+  await turn();
   assert(await editor.isHidden());
   assert.equal(await p.evaluate(() => window.fight.selected()), id);
   assert.equal(await p.locator('.sheet').count(), 0);
+  await tap(p, 'draftBack');
+  assert.deepEqual(await pieces(), draft);
+  assert.deepEqual(await p.evaluate(() => window.fight.sent()), []);
+  await go.tap();
   await tap(p, 'resources');
   await verify();
+  await time();
   await tap(p, 'floor:market');
   await verify();
   await shot(p, name + '-market');
+  await time();
+  await turn(402);
+  await verify();
+  await time();
+  await turn();
+  assert(await p.locator('.trading-floor [data-do="floor:market"].active').isVisible());
   await go.tap();
   await tap(p, 'menu');
   await tap(p, 'alerts');
@@ -97,9 +148,9 @@ try {
     if (process.env.ENGINE && process.env.ENGINE !== engine.name()) continue;
     const browser = await engine.launch();
     try {
-      for (const [mode, seat, width, height] of [['warp', 0, 568, 320], ['colony', 1, 844, 390]] as const) {
+      for (const [mode, seat, width, height] of [['warp', 0, 568, 320], ['colony', 1, 874, 402], ['colony', 1, 568, 320]] as const) {
         const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
-        const name = engine.name() + '-' + width;
+        const name = engine.name() + '-' + mode + '-' + width;
         try {
           await play(page, mode, seat, name);
         } catch (e) {

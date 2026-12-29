@@ -40,13 +40,13 @@ export const listSaves = (): Promise<SaveSlot[]> => savesIn(here().store);
 export async function savesIn(store: Store): Promise<SaveSlot[]> {
   const slots = (await store.list()).sort((a, b) => b.updated - a.updated);
   return Promise.all(
-    slots.map(async ({ match, title, mode, names, updated, tick, phase, rules }) => {
+    slots.map(async ({ match, title, mode, names, game, practice, seat, ends, updated, tick, phase, rules }) => {
       // Only a match from another version needs a closer look.
       const row = mode === 'guest' || rules === RULES ? null : await store.load(match);
       const problem = row ? problemOf(row) : '';
       const back = row && !problem ? goesBack(row) : 0;
       const note = back ? `Goes back ${Math.ceil(back / TICK_RATE)} s, to the last full save before the update` : '';
-      return { match, title, mode, names, updated, tick, phase, problem, note };
+      return { match, title, mode, names, game, practice, seat, ends, updated, tick, phase, problem, note };
     }),
   );
 }

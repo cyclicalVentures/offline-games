@@ -152,6 +152,11 @@ export interface SaveSlot {
   match: string;
   title: string;
   mode: BeltSession['mode'];
+  /** Optional local presentation details. Older phone slots may have none. */
+  game?: GameMode;
+  practice?: boolean;
+  seat?: Seat;
+  ends?: Tick;
   /** Everyone at the table, by seat. */
   names: string[];
   /** Milliseconds since 1970. */
