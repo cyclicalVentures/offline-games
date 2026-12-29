@@ -13,6 +13,7 @@ import type {
   ProjectSpec,
   ResultView,
   RivalDifficulty,
+  PirateDifficulty,
   Rot,
   Side,
   Stance,
@@ -60,6 +61,8 @@ export interface State {
   practice: boolean;
   /** Which game it is, for good. */
   mode: GameMode;
+  /** Absence preserves pre-raid Warp and the original steel-only Colony schedule. */
+  pirates?: PirateDifficulty;
   /** Only in a colony match: the clock, everybody who is no bot, and what the colony remembers. */
   colony?: ColonyState;
   streams: Streams;
@@ -146,7 +149,7 @@ export interface Corp {
   /** Only stored for nonstandard rivals. Older saves retain their original decisions. */
   difficulty?: RivalDifficulty;
   conceded: boolean;
-  /** The pirates of a colony match. They are no company, but have a seat after all of them. */
+  /** The pirates of a match. They are no company, but have a seat after all of them. */
   raider?: true;
   offersDraw: boolean;
   /** Nobody can fire at its ships before this tick, nor they at anyone. */

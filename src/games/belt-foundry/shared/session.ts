@@ -7,6 +7,17 @@ import type { View } from './view';
 
 export const RIVAL_NAMES = ['Solar Forge', 'Deepfield', 'Arc Freight', 'Kestrel Works'] as const;
 export const MAX_RIVALS = RIVAL_NAMES.length;
+/** The host chooses one raid schedule for the belt, even with zero rivals. */
+export const PIRATE_LEVELS = ['easy', 'standard', 'hard'] as const;
+export type PirateDifficulty = (typeof PIRATE_LEVELS)[number];
+/** In match minutes. The limit applies only to raids, never to the game. */
+export const PIRATE_SCHEDULE = {
+  easy: { first: 8, every: 12, waves: 4 },
+  standard: { first: 6, every: 8, waves: 6 },
+  hard: { first: 5, every: 7, waves: 7 },
+} as const;
+export const isPirateLevel = (v: unknown): v is PirateDifficulty => PIRATE_LEVELS.some(level => level === v);
+export const pirateLevelOf = (v: unknown): PirateDifficulty => isPirateLevel(v) ? v : 'standard';
 export const DIFFICULTIES = ['relaxed', 'standard'] as const;
 export type RivalDifficulty = (typeof DIFFICULTIES)[number];
 export const isDifficulty = (value: unknown): value is RivalDifficulty => DIFFICULTIES.some((level) => level === value);
@@ -24,6 +35,8 @@ export interface MatchOptions {
   rivals: number;
   /** An absent entry uses the original Standard controller. */
   difficulties?: readonly RivalDifficulty[];
+  /** Absent in lessons and matches started before selectable raids. */
+  pirates?: PirateDifficulty;
   /** The short solo lesson for the chosen mode, without rivals. */
   practice: boolean;
   /** Which game it is. The host chooses, and everybody who joins plays that one. */
@@ -31,7 +44,7 @@ export interface MatchOptions {
   /** How long a colony match lasts. The warp race has no clock. */
   minutes: MatchMinutes;
 }
-export const DEFAULT_OPTIONS: MatchOptions = { seed: null, rivals: 3, practice: false, mode: 'warp', minutes: 40 };
+export const DEFAULT_OPTIONS: MatchOptions = { seed: null, rivals: 3, pirates: 'standard', practice: false, mode: 'warp', minutes: 40 };
 
 /** Where the phone of a seat is right now, as far as the host knows. */
 export type Presence =

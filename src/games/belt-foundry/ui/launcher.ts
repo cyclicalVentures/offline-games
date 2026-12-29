@@ -1,4 +1,5 @@
 import {
+  PIRATE_LEVELS, PIRATE_SCHEDULE, isPirateLevel, pirateLevelOf, type PirateDifficulty,
   DIFFICULTIES, MATCH_MINUTES, MAX_HUMANS, MAX_RIVALS, RIVAL_NAMES, isDifficulty, isGameMode, isMatchMinutes, rivalLevels,
   type BeltSession, type GameMode, type LobbySeat, type MatchOptions, type RivalDifficulty, type SaveSlot,
 } from '../shared';
@@ -36,6 +37,22 @@ function preferredLevels(mode: GameMode) {
   } catch {
     return rivalLevels(null);
   }
+}
+
+const pirateKey = (mode: GameMode) => 'belt-foundry:pirates:' + mode;
+const pirateNames: Record<PirateDifficulty, string> = { easy: 'Easy', standard: 'Standard', hard: 'Hard' };
+function preferredPirates(mode: GameMode): PirateDifficulty {
+  try { return pirateLevelOf(localStorage.getItem(pirateKey(mode))); }
+  catch { return 'standard'; }
+}
+function pirateControls({ pirates }: MatchOptions, host: boolean) {
+  if (!pirates) return '';
+  if (!host) return `<span>Pirates · ${pirateNames[pirates]}</span>`;
+  const { first, every } = PIRATE_SCHEDULE[pirates];
+  return `<div class="row" role="group" aria-label="Pirate difficulty">Pirates
+    <div class="tabs">${PIRATE_LEVELS.map(level => `<button type="button" data-do="pirates:${level}"
+      aria-pressed="${level === pirates}" class="${level === pirates ? 'active' : ''}">${pirateNames[level]}</button>`).join('')}</div></div>
+    <small class="mode-note">First raid at ${first} min, then every ${every} min. Tougher ships carry better salvage.</small>`;
 }
 
 function rivalControls({ rivals, difficulties }: MatchOptions, host: boolean) {
@@ -166,7 +183,9 @@ export class Launcher {
       }
       this.seat = seat;
       this.seed = String(seat.lobby.options.seed ?? '');
-      if (!practice && !match && mode !== 'guest') seat.configure({ difficulties: preferredLevels(seat.lobby.options.mode) });
+      if (!practice && !match && mode !== 'guest') seat.configure({
+        difficulties: preferredLevels(seat.lobby.options.mode), pirates: preferredPirates(seat.lobby.options.mode),
+      });
       if (practice) {
         await startLesson(seat, practice);
         if (scope.signal.aborted) return;
@@ -235,9 +254,10 @@ export class Launcher {
       ${game === 'colony' ? `<div class="row">Time ${tabs('minutes', lengths, String(minutes))}</div>` : ''}
       <div class="row">Rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
       ${rivalControls(l.options, true)}
+      ${pirateControls(l.options, true)}
       <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label></div>`
       : paired
-        ? `<span>${modes[game]}${game === 'colony' ? ' · ' + minutes + ' min' : ''} · ${rivals} ${rivals === 1 ? 'rival' : 'rivals'}</span><small class="mode-note">${objective}</small>${rivalControls(l.options, false)}`
+        ? `<span>${modes[game]}${game === 'colony' ? ' · ' + minutes + ' min' : ''} · ${rivals} ${rivals === 1 ? 'rival' : 'rivals'}</span><small class="mode-note">${objective}</small>${rivalControls(l.options, false)}${pirateControls(l.options, false)}`
         : '';
     const adding = host && !solo && free > nearby.length;
     // Why it cannot start yet, and who everybody waits for.
@@ -350,7 +370,12 @@ export class Launcher {
     try {
       if (s.mode !== 'guest') {
         if (key === 'rivals') s.configure({ rivals: Number(arg) });
-        if (key === 'mode' && isGameMode(arg) && arg !== s.lobby.options.mode) s.configure({ mode: arg, difficulties: preferredLevels(arg) });
+        if (key === 'mode' && isGameMode(arg) && arg !== s.lobby.options.mode) s.configure({ mode: arg, difficulties: preferredLevels(arg), pirates: preferredPirates(arg) });
+        if (key === 'pirates' && isPirateLevel(arg)) {
+          s.configure({ pirates: arg });
+          try { localStorage.setItem(pirateKey(s.lobby.options.mode), arg); }
+          catch { /* The authoritative setting is in the match. */ }
+        }
         if (key === 'difficulty' && isDifficulty(level)) {
           const i = Number(arg);
           const { mode, rivals, difficulties } = s.lobby.options;

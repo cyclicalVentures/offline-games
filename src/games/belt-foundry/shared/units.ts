@@ -16,9 +16,10 @@
 // Owners also see when a new hull would be moving too fast to start.
 // Owners see the material priority and build order of their planned rooms.
 // The owner sees shared automation slots, jobs and powered cores.
-export const CONTRACT = 32;
+// Lobby options include a host-selected pirate level for new matches.
+export const CONTRACT = 33;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 50;
+export const RULES_VERSION = 51;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

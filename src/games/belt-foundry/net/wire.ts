@@ -14,6 +14,7 @@ import {
   canonical,
   hashText,
   isDifficulty,
+  isPirateLevel,
   type LobbyView,
   type PauseView,
   type PoseFrame,
@@ -92,6 +93,7 @@ const isTable = (v: unknown) =>
   (v.lobby.recording === undefined || typeof v.lobby.recording === 'boolean') &&
   Array.isArray(v.lobby.seats) &&
   isRecord(v.lobby.options) &&
+  (v.lobby.options.pirates === undefined || isPirateLevel(v.lobby.options.pirates)) &&
   (v.lobby.options.difficulties === undefined ||
     (Array.isArray(v.lobby.options.difficulties) && v.lobby.options.difficulties.length <= MAX_RIVALS && v.lobby.options.difficulties.every(isDifficulty))) &&
   count(v.saved);

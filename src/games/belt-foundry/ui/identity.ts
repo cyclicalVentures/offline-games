@@ -4,7 +4,7 @@ import type { View } from '../shared';
  * of identity. A contact track or a projectile is never a substitute. */
 export function company(v: View, owner?: number) {
   if (owner === undefined || owner < 0) return;
-  return v.corps[owner]?.name || (v.colony && !v.corps[owner] ? 'Pirates' : undefined);
+  return v.corps[owner]?.name || (owner === v.pirateSeat || (v.colony && !v.corps[owner]) ? 'Pirates' : undefined);
 }
 
 export function visibleName(v: View, id: number) {

@@ -5,10 +5,10 @@ import { openFixture, openTable } from '../../src/games/belt-foundry/net/fixture
 import { Authority, RULES } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
-import { payloadHash, type Command, type GameMode } from '../../src/games/belt-foundry/shared';
+import { payloadHash, type Command, type GameMode, type PirateDifficulty } from '../../src/games/belt-foundry/shared';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { deviceInfo, selectedPair } from '../../src/games/belt-foundry/debug/connection';
-import { safeCommand, decode, validEvent } from '../../src/games/belt-foundry/debug/format';
+import { safeCommand, decode, validHeader, validEvent } from '../../src/games/belt-foundry/debug/format';
 import * as storage from '../../src/games/belt-foundry/debug/store';
 import { replayLog } from '../../scripts/belt-debug-replay';
 
@@ -37,8 +37,8 @@ const capture = () => {
   return () => text;
 };
 
-async function example(mode: GameMode) {
-  const state = newMatch({ match: privateText, mode, minutes: 30, seed: 7, players: [
+async function example(mode: GameMode, pirates?: PirateDifficulty) {
+  const state = newMatch({ match: privateText, mode, pirates, minutes: 30, seed: 7, players: [
     { name: 'Test Étoile', human: true }, { name: 'Test Moon', human: false, difficulty: 'relaxed' },
   ] });
   const seats = [{ last: 0, receipts: [] }, { last: 0, receipts: [] }];
@@ -132,6 +132,25 @@ describe('host-only debug recording', () => {
     const missing = text.split('\n').filter(l => !l.includes('"rename"')).join('\n');
     expect(() => replayLog(missing)).toThrow(/Missing|missing/);
     console.log(mode, new TextEncoder().encode(text).byteLength, 'bytes in 400 ticks', report);
+  });
+
+  it.each(['warp', 'colony'] as const)('replays the independent %s raid schedule and rejects unknown levels', async mode => {
+    const read = capture();
+    const { host } = await example(mode, 'hard');
+    for (let i = 0; i < 20; i++) host.tick();
+    await host.flush(true);
+    host.record(false);
+    await storage.settled();
+    const text = read();
+    const { header } = decode(text);
+    expect(header.pirates).toBe('hard');
+    expect(header.players).toEqual(['human', 'relaxed']);
+    expect(validHeader({ ...header, pirates: 'relaxed' })).toBe(false);
+    expect(validHeader({ ...header, extra: true })).toBe(false);
+    const { state } = replayLog(text);
+    expect(state.pirates).toBe('hard');
+    expect(state.corps.at(-1)?.raider).toBe(true);
+    expect(state.corps[1].difficulty).toBe('relaxed');
   });
 
   it('reports speculative commands and refuses incomplete replay', async () => {

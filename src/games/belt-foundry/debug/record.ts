@@ -45,6 +45,7 @@ export class Recorder {
     this.header = {
       format: 2, names: players.map(c => loggedName(c.name)), build: build || 'development', rules, schema: state.schema, mode: state.mode,
       role, practice: state.practice, seed: state.seed, minutes: state.colony?.clock.minutes ?? 0,
+      ...(state.pirates && { pirates: state.pirates }),
       players: players
         .map(c => c.human ? 'human' : c.difficulty ?? 'standard'),
       start: state.tick, time: Date.now(),
