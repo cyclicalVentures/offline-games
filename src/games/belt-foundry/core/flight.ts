@@ -51,7 +51,8 @@ import { timeTo } from './moves';
 import { notify } from './notices';
 import { rockShape, shove, wallsOf } from './physics';
 import { goodIn } from './rocks';
-import { bendSpeed, lengthOf, wayAround, type Round } from './route';
+import { solvePose, type Axis, type Burn, type Clear } from './pose';
+import { bendSpeed, gap, lengthOf, wayAround, type Round } from './route';
 import { ARRIVE, HANDLE, HELD, PASS, REST } from './rules';
 import { knownRock } from './sight';
 import { operating, piloted } from './staff';
@@ -79,6 +80,18 @@ export function withDocking53<T>(play: () => T): T {
     return play();
   } finally {
     previousDocking = before;
+  }
+}
+
+// Finish saved trajectories with the pilot that issued the original impulses.
+let previousPose = false;
+export function withPose54<T>(play: () => T): T {
+  const before = previousPose;
+  previousPose = true;
+  try {
+    return play();
+  } finally {
+    previousPose = before;
   }
 }
 
@@ -300,6 +313,8 @@ export function runFlight(state: State) {
 }
 
 interface Wish {
+  /** A coupled final approach chooses the actual actuators over a horizon. */
+  burn?: Burn[];
   /** World acceleration, in world units a second squared. */
   ax: number;
   ay: number;
@@ -318,6 +333,7 @@ function steer(state: State, hull: Hull, thrusters: Part[]) {
     return;
   }
   const wish = point ? follow(state, hull, point, handling) : settleDown(hull, handling);
+  if (wish?.burn) return applyPose(state, hull, handling, thrusters, wish.burn);
   if (!wish && !hull.spin) {
     for (const t of thrusters) t.push = t.swing = 0;
     return;
@@ -635,6 +651,77 @@ function drive(
   );
 }
 
+/** The optimiser works in continuous nozzle vectors. Only a paid throttle
+ * and a real, discrete gimbal stop can contribute to the actual impulse. */
+function applyPose(state: State, hull: Hull, handling: Handling, thrusters: Part[], plan: Burn[]) {
+  for (const p of thrusters) p.push = p.swing = 0;
+  let fx = 0, fy = 0, ft = 0;
+  for (const { axis: a, u, v } of plan) {
+    const p = a.part;
+    if (!p) {
+      ft += u * a.t;
+      continue;
+    }
+    const push = Math.min(a.high, Math.sqrt(u * u + v * v));
+    if (!push || (push < 0.01 && a.high >= 0.01)) continue;
+    const angle = turnBetween(0, headingTo(u, v));
+    const stop = a.slope ? clamp(Math.round(angle * STOPS / nozzleLimit(p.type)), -STOPS, STOPS) : 0;
+    const { cos, sin } = travelOf(p).arc[STOPS + stop];
+    p.push = push;
+    p.swing = stop / STOPS;
+    sip(state, hull, p, defOf(p).energy!.use * push);
+    fx += (a.x * cos - a.y * sin) * push;
+    fy += (a.y * cos + a.x * sin) * push;
+    ft += (a.t * cos + a.cross * sin) * push;
+  }
+  const co = cosine(hull.heading), si = sine(hull.heading);
+  shove(hull, (fx * co - fy * si) * CELL, (fx * si + fy * co) * CELL, ft / armOf(handling) * TURN / (2 * PI));
+}
+
+/** Keep route planning, avoidance and automatic docking in charge until
+ * the last, unrestricted leg. Only tackle coupled manoeuvres in local range. */
+function finalPose(state: State, hull: Hull, handling: Handling, point: Waypoint, goal: Cell, aim: Aim): Wish | null {
+  if (previousPose || previousDocking || oldApproach || replayingSteering43() ||
+      point.kind !== 'move' || point.free || point.autoHeading || point.tight || point.off ||
+      hull.route.length !== 1 || !state.corps[hull.owner]?.human || hull.automation?.jobs.some(j => j.movement?.leg) ||
+      aim.on || aim.after === null || aim.most !== Infinity ||
+      !handling.ahead || !handling.astern || planOf(hull).thrusters.length > 6 ||
+      aim.x * aim.x + aim.y * aim.y > (32 * CELL) ** 2 || hull.vx ** 2 + hull.vy ** 2 > (6 * CELL) ** 2) return null;
+
+  // A one-dimensional accelerate/brake has no cross-axis problem to solve.
+  const co = cosine(hull.heading), si = sine(hull.heading);
+  if (!point.slide && Math.abs(turnBetween(hull.heading, aim.after)) < REST.turned && Math.abs(hull.spin) < REST.spin &&
+      Math.abs(aim.y * co - aim.x * si) < REST.near && Math.abs(hull.vy * co - hull.vx * si) < REST.slow) return null;
+
+  // Same conservative bounds as route planning. An already overlapping
+  // envelope may only be left, never entered further. Physics still checks
+  // the actual moving shapes every tick, including between samples.
+  const obstacles = solids(state, hull, 0);
+  const radius = planOf(hull).radius;
+  const { quasar } = state.world;
+  if (quasar) obstacles.push({ x: quasar.x, y: quasar.y, r: quasar.reach + radius });
+  for (const o of obstacles) {
+    if (distance(o.x, o.y, point.x, point.y) < o.r) return null;
+    o.r = Math.min(o.r, distance(hull.x, hull.y, o.x, o.y));
+  }
+  const edge = (state.world.reach ?? state.world.radius) - radius;
+  const clear: Clear = (from, to) => distance(to.x, to.y, 0, 0) < edge &&
+    obstacles.every(o => gap(from, to, o.x, o.y) >= o.r);
+
+  const bank = actsOf(hull, handling, state).map((a): Axis => {
+    const p = a.part;
+    if (!p) return { ...a, slope: 0, high: 1, ramp: 0, seconds: Infinity };
+    const d = defOf(p);
+    return { ...a, slope: travelOf(p).slope, high: availablePush(p),
+      ramp: TICK_RATE / d.thrust!.rampTicks, seconds: Math.max(0, (p.energy - p.drain) / d.energy!.use) };
+  });
+  const burn = solvePose(hull, handling, aim, aim.after, bank, goal, clear);
+  if (!burn) return null;
+  delete point.course;
+  point.slide = true;
+  return { ax: 0, ay: 0, heading: aim.after, burn };
+}
+
 // --- Orders ---
 
 /** World place of a hull's centre of mass, now or in another pose. */
@@ -792,7 +879,10 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     // angle before discarding the final heading.
     const spin = Math.abs(hull.spin);
     const settle = spin * (1 / TICK_RATE + spin / (2 * handling.turn));
-    if (last && far < near && rests < near && turned + settle < REST.turned && still) {
+    // Do not release a sliding ship with a residual translation above
+    // the physics sleep threshold. A later turn can carry it out of range.
+    const stopped = !point.slide || previousPose || Math.abs(hull.vx) + Math.abs(hull.vy) < REST_SPEED;
+    if (last && far < near && rests < near && turned + settle < REST.turned && still && stopped) {
       if (hull.route.length === 1) notify(state, hull.owner, { code: 'arrived', urgent: false, ship: hull.id });
       next(state, hull);
       return settleDown(hull, handling);
@@ -813,8 +903,12 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   }
   if (stuck(state, hull, point, far)) return giveUp(state, hull);
 
-  // At its place it first stops, whichever way that takes, and only then turns the way it should lie.
+  // Keep the coupled solve through braking. The fallback stops first, then turns.
   if (last && far < near && (speed < SLOW || (far < near * 0.85 && !point.course?.braking))) {
+    const plan = finalPose(state, hull, handling, point, goal, {
+      x: goal.x - now.x, y: goal.y - now.y, after: heading, on: null, most: Infinity, near,
+    });
+    if (plan) return plan;
     delete point.way;
     delete point.tight;
     delete point.course;
@@ -1383,6 +1477,8 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
     return { ax: 0, ay: 0, heading };
   }
   const { on } = aim;
+  const plan = finalPose(state, hull, handling, point, goal, aim);
+  if (plan) return plan;
   // So slow that it may as well drift the rest of the way, and turn meanwhile.
   if (!on && (!point.course || point.course.braking) && Math.abs(aim.x * hull.vy - aim.y * hull.vx) < speed * aim.near * 0.7 && closingOn(aim, hull) > 0 && speedAfter(far, speed) <= SLOW && drifting(far - aim.near * 0.7, speed) < Math.max(6, aim.after === null ? 0 : turnTo(hull, aim.after, turn))) {
     delete point.course;

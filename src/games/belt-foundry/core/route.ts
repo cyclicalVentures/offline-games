@@ -17,7 +17,7 @@ const OUT = 1 / cosine(Math.round(TURN / BENDS / 2)) + 0.005;
 const MOST = 9;
 
 /** How near a straight way comes to a point. */
-function gap(a: Cell, b: Cell, x: number, y: number): number {
+export function gap(a: Cell, b: Cell, x: number, y: number): number {
   const dx = b.x - a.x,
     dy = b.y - a.y;
   const long = dx * dx + dy * dy;
