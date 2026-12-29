@@ -24,7 +24,7 @@ import { colonyOrder, extend, isColonyOrder } from './colony/orders';
 import { besideOf, inReach } from './claiming';
 import { claimsFor, freeAboard, freeIn, neighbours, queued, sources, stationBy } from './claims';
 import { pickup, releaseSale, unload } from './delivery';
-import { collectPurchases, routePurchase, stopTransfer } from './purchases';
+import { collectPurchases, pickupFlightProblem, routePurchase, stopTransfer } from './purchases';
 import { takeFrom } from './crew';
 import { cancelProduction, queueParts, setProduct } from './production';
 import { automationCommand, limitJobs } from './automation';
@@ -129,6 +129,11 @@ function apply(state: State, seat: number, command: Command): Answer {
       const problem = grounded(hull) ?? full(hull!, command.queue);
       if (problem) return no(problem);
       if (command.station !== null && !state.world.stations[command.station]) return no('noTarget');
+      if (command.purchase !== undefined) {
+        if (command.queue || command.station === null) return no('malformed');
+        const changed = pickupFlightProblem(state, corp, hull!, command.purchase, command.station);
+        if (changed) return no(changed);
+      }
       const from = (command.queue ? hull!.route.at(-1) : undefined) ?? hull!;
       head(hull!, { kind: 'depot', ...depotSpot(state, hull!, from, command.station), target: null }, command.queue);
       return done;

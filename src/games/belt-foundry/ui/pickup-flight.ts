@@ -42,7 +42,7 @@ export function pickupFlight(v: View, order: number) {
     alternate, note: fits < pending ? fits + ' of ' + pending + ' fit' : '',
     action: 'flyPurchase:' + order + ':' + ship + '-' + station,
     label: 'Fly ' + s.name + ' to ' + depot, eta,
-    command: { type: 'visitDepot', ship, station, queue: false } satisfies Flight,
+    command: { type: 'visitDepot', ship, station, queue: false, purchase: order } satisfies Flight,
   };
 }
 

@@ -114,6 +114,65 @@ describe.each(['warp', 'colony'] as const)('%s receipt flight', mode => {
     expect(tradeBanner(v, { command, made: null })).not.toContain('flyPurchase');
   });
 
+  it('rejects a stale guest tap on the host without clearing a newer course or pausing automation', () => {
+    const { state, miner, courier } = solo(mode);
+    const send = (command: Command) => {
+      expect(perform(state, 0, command)).toMatchObject({ ok: true });
+    };
+    send(request(miner.id));
+    const tap = pickupFlight(viewFor(state, 0), 1)!.command!;
+    expect(tap.purchase).toBe(1);
+    const unchanged = (command = tap) => {
+      const before = hashOf(state);
+      expect(perform(state, 0, command).ok).toBe(false);
+      expect(hashOf(state)).toBe(before);
+    };
+    unchanged({ ...tap, station: 0 });
+    unchanged({ ...tap, purchase: 2 });
+    send({ type: 'routePurchase', order: 1, ship: courier.id });
+    unchanged();
+    send({ type: 'routePurchase', order: 1, ship: miner.id });
+    send({ type: 'move', ship: miner.id, queue: false, x: 500, y: 90, heading: null });
+    unchanged();
+    expect(miner.route[0].kind).toBe('move');
+    send({ type: 'stop', ship: miner.id });
+    send({ type: 'automate', ship: miner.id, plan: { kind: 'freight', from: { station: 0 },
+      to: { station: 1 }, good: 'steel', minCargo: 1, minStock: 0 } });
+    unchanged();
+    const job = miner.automation!.jobs[0];
+    expect(job.paused).toBeUndefined();
+    const s = viewFor(state, 0).ships[miner.id] as OwnShipView;
+    expect(s.automation!.jobs[0].paused).toBe(false);
+    send({ type: 'automationJob', ship: miner.id, job: job.id, action: 'pause' });
+    const bins = miner.parts.filter(p => p.store);
+    expect(bins.length).toBeGreaterThan(0);
+    for (const bin of bins) send({ type: 'setStorage', ship: miner.id, module: bin.id, allow: ['iron'] });
+    unchanged();
+    for (const bin of bins) send({ type: 'setStorage', ship: miner.id, module: bin.id, allow: null });
+    send(tap);
+    unchanged();
+    expect(miner.route).toHaveLength(1);
+    expect(state.accounts[0].cash).toBe(98700);
+  });
+
+  it('allows the original depot orders, but binds a pickup to an explicit immediate visit', () => {
+    const direct = { type: 'visitDepot', station: 2, ship: 12, queue: false } as const;
+    expect(parseCommand({ ...direct, station: null, queue: true })).toBeTruthy();
+    const guarded = { ...direct, purchase: 1 };
+    expect(parseCommand(guarded)).toEqual(guarded);
+    for (const bad of [{ queue: true }, { station: null }, { purchase: 0 }, { purchase: '1' }, { extra: 1 }])
+      expect(parseCommand({ ...guarded, ...bad })).toBeNull();
+
+    const { state, miner } = solo(mode);
+    const empty = { ...request(miner.id), kind: 'limit', maxSpend: null, limit: 1 } as const;
+    const r = perform(state, 0, empty);
+    if (!r.ok) throw Error(r.code);
+    const v = viewFor(state, 0);
+    expect(tradeBanner(v, { command: empty, made: r.made })).not.toContain('flyPurchase');
+    expect(perform(state, 0, { ...guarded, ship: miner.id }).ok).toBe(false);
+    expect(miner.route).toEqual([]);
+  });
+
   it('uses the guest\'s own receipt and never the host ship or the ship currently selected', async () => {
     const table = openTable();
     let ship = -1;

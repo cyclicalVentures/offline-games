@@ -32,8 +32,9 @@ export type Command =
   | { type: 'move'; ship: ShipId; x: number; y: number; heading: number | null; queue: boolean }
   /** Fly up to a rock and stay with it until nothing is left that its drills can reach. */
   | { type: 'mine'; ship: ShipId; rock: RockId; queue: boolean }
-  /** Fly to a free spot where bots can cross to a station. Null takes the nearest. */
-  | { type: 'visitDepot'; ship: ShipId; station: number | null; queue: boolean }
+  /** Fly to a free spot where bots can cross to a station. Null takes the nearest.
+   * A purchase pins the trip to a paid pickup and requires an idle route. */
+  | { type: 'visitDepot'; ship: ShipId; station: number | null; queue: boolean; purchase?: OrderId }
   | { type: 'undoWaypoint'; ship: ShipId }
   /** Clears the route and comes to rest. */
   | { type: 'stop'; ship: ShipId }
@@ -215,7 +216,7 @@ const load = (v: unknown) => record(v) && Object.keys(v).length === 2 && id(v.sh
 
 type Checks = {
   [T in CommandType]: {
-    [K in Exclude<keyof Extract<Command, { type: T }>, 'type' | (T extends 'placeOrder' ? 'destination' : never)>]: (v: unknown) => boolean;
+    [K in Exclude<keyof Extract<Command, { type: T }>, 'type' | (T extends 'placeOrder' ? 'destination' : T extends 'visitDepot' ? 'purchase' : never)>]: (v: unknown) => boolean;
   };
 };
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
@@ -309,6 +310,10 @@ export function parseCommand(value: unknown): Command | null {
   const fields = Object.entries(checks[value.type as CommandType]) as [string, (v: unknown) => boolean][];
   if (value.type === 'automationJob' && value.action === 'quantity')
     fields.push(['qty', n => whole(n, 1, MAX_QTY)]);
+  if (value.type === 'visitDepot' && Object.hasOwn(value, 'purchase')) {
+    if (value.queue !== false || value.station === null) return null;
+    fields.push(['purchase', n => whole(n, 1, 1_000_000_000)]);
+  }
   const routed = value.type === 'placeOrder' && Object.hasOwn(value, 'destination');
   if (routed && (value.side !== 'buy' || !orNull(value.destination, id))) return null;
   if (Object.keys(value).length !== fields.length + (routed ? 2 : 1)) return null;
