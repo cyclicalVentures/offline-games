@@ -164,6 +164,8 @@ export class Bridge {
   private opened = false;
   private info?: ModuleType;
   private shipNames = new Map<number, string>();
+  private currentTab?: HTMLElement;
+  private tabResize = new ResizeObserver(() => this.revealTab());
   private recovered = new Set<number>();
   private warning = '';
   private selectedInfo = false;
@@ -490,6 +492,7 @@ export class Bridge {
         unsubscribe();
         observer.disconnect();
         covered.disconnect();
+        this.tabResize.disconnect();
         clearTimeout(this.dismiss);
         this.editor?.close();
       },
@@ -2317,7 +2320,9 @@ export class Bridge {
   }
   /** Two builds from one design can share a name. Keep the same short label in both selectors. */
   private shipList() {
-    const ships = owned(this.view);
+    // newHull assigns the next body ID to both builds and claims. It survives
+    // renames, saves and fresh guest projections independently of selection.
+    const ships = owned(this.view).sort((a, b) => a.id - b.id);
     const counts = new Map<string, number>();
     for (const { s } of ships) counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
     return ships.map(({ id, s }) => ({ id, s, label: counts.get(s.name)! > 1 ? '#' + id + ' ' + s.name : s.name }));
@@ -2325,14 +2330,35 @@ export class Bridge {
   /** The selected hull opens the full list, even if the other names overflow. */
   private fleet() {
     const ships = this.shipList();
-    const name = esc(ships.find(({ id }) => id === this.id)!.label);
-    const current = `<button class="vessel active" data-do="ships" aria-current="true" aria-label="${name} · Your ships">${icon('ship')}<span class="cut">${name}</span>${icon('next')}</button>`;
-    if (ships.length === 1) return current;
-    const peers = ships.filter(({ id }) => id !== this.id).map(({ id, label }) => {
+    const tabs = ships.map(({ id, label }) => {
       const text = esc(label);
-      return `<button data-do="switchShip:${id}" title="${text}" aria-label="Switch to ${text}"><span class="cut">${text}</span></button>`;
+      const choice = id === this.id
+        ? `class="vessel active" data-do="ships" aria-current="true" aria-label="${text} · Your ships"`
+        : `data-do="switchShip:${id}" aria-label="Switch to ${text}"`;
+      return `<button data-ship="${id}" title="${text}" ${choice}>${ships.length === 1 ? icon('ship') : ''}<span class="cut">${text}</span>${icon('next')}</button>`;
     });
-    return `<div class="fleet" role="group" aria-label="Your ships">${current}<div class="ship-tabs">${peers.join('')}</div></div>`;
+    return `<div class="fleet" role="group" aria-label="Your ships"><div class="ship-tabs">${tabs.join('')}</div></div>`;
+  }
+  /** Scroll only the strip, and only on selection or resize. A live tick must
+   * not pull a player back while they are browsing the rest of the fleet. */
+  private revealTab() {
+    const tab = this.currentTab;
+    const strip = tab?.parentElement;
+    if (!tab || !strip?.clientWidth) return;
+    const edge = strip.getBoundingClientRect(), item = tab.getBoundingClientRect();
+    if (item.left < edge.left) strip.scrollLeft += item.left - edge.left;
+    else if (item.right > edge.right) strip.scrollLeft += item.right - edge.right;
+  }
+  private watchTab() {
+    const tab = this.el.querySelector<HTMLElement>('.hud .ship-tabs .vessel') ?? undefined;
+    if (tab === this.currentTab) return;
+    this.tabResize.disconnect();
+    this.currentTab = tab;
+    if (tab) {
+      this.tabResize.observe(tab.parentElement!);
+      this.tabResize.observe(tab);
+      this.revealTab();
+    }
   }
   private hud(s?: OwnShipView) {
     const v = this.view,
@@ -2479,6 +2505,7 @@ export class Bridge {
       );
     else {
       paint(this.query('.hud'), this.hud(s));
+      this.watchTab();
       paint(
         this.query('.tools'),
         `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${s ? `<button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>` : ''}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}`,

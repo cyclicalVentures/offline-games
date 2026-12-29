@@ -5,7 +5,7 @@ import {
 import { COLONY_LESSON_SEED } from '../shared/colony-practice';
 import { allows } from '../../../lobby/role';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
-import { defaultNotice, disclosure } from './debug';
+import { disclosure } from './debug';
 import { Bridge } from './bridge';
 import { interrupted, saveRow, trackSeat } from './continuation';
 import { button, esc, tool } from './icons';
@@ -112,10 +112,14 @@ export class Launcher {
     return true;
   }
   private window(body: string, actions = '', problem = '') {
+    // A guest needs the host's lobby snapshot before we can report an off state.
+    const seat = this.seat;
+    const status = seat?.lobby.recording ? '<small class="gold">Recording on</small>'
+      : seat && (seat.mode !== 'guest' || seat.link.state === 'connected') ? '<small>Recording off</small>' : '';
     paint(
       this.el,
       `<main class="menu-bg setup"><section class="window pad stack">
-      <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? { solo: 'Solo game', host: 'Host a match', guest: 'Join a match' }[this.seat.mode] : 'Saved matches'}</h2>${this.seat?.lobby.recording ? '<small class="gold">Recording on</small>' : ''}${tool('back', 'Back', 'close')}</div>
+      <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? { solo: 'Solo game', host: 'Host a match', guest: 'Join a match' }[this.seat.mode] : 'Saved matches'}</h2>${status}${tool('back', 'Back', 'close')}</div>
       <div class="stack scroll">${body}</div>
       <div role="alert">${esc(this.error || problem)}</div>${actions}</section></main>`,
     );
@@ -260,7 +264,7 @@ export class Launcher {
       ${adding && !guests.length && !nearby.length ? add('Add a phone', '') : ''}
       ${options}
       ${adding && (guests.length || nearby.length) ? add('Add another phone', '') : ''}
-      ${l.recording ? '<small class="gold">' + (host ? defaultNotice() : '') + disclosure + '</small>' : ''}`,
+      ${!solo && l.recording ? '<small class="gold">' + disclosure + '</small>' : ''}`,
       `${wait ? `<small class="wait" role="status">${esc(wait)}</small>` : ''}<div class="actions">${
         solo
           ? (game === 'colony' ? button('colonyPractice', 'Colony practice', 'people', 'go', this.busy) : '') +

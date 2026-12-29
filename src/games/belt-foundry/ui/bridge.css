@@ -178,11 +178,7 @@
   flex: none;
   padding-inline: 8px;
 }
-.bf .console .hud .vessel {
-  max-width: 24%;
-  flex-shrink: 1;
-}
-/* Only the other hulls scroll. New Ship and the right-hand controls stay put. */
+/* All ships share one scroll strip. Selection never changes a tab's width. */
 .bf .hud .fleet,
 .bf .hud .ship-tabs {
   display: flex;
@@ -190,14 +186,9 @@
   gap: 4px;
   flex: 0 1 auto;
 }
-.bf .console .hud .fleet .vessel {
-  flex: none;
-  max-width: min(180px, 100% - 48px);
-}
 .bf .hud .ship-tabs {
   overflow: auto hidden;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
   touch-action: pan-x;
   scrollbar-width: none;
 }
@@ -208,12 +199,16 @@
 }
 .bf .console .hud .ship-tabs button {
   max-width: min(160px, 100%);
-  scroll-snap-align: start;
+}
+.bf .console .hud .ship-tabs button:not(.vessel) {
   color: var(--sub);
   background: var(--deep);
 }
+.bf .hud .ship-tabs button:not(.vessel) svg:last-child {
+  visibility: hidden;
+}
 @container flight (max-width: 740px) {
-  .bf .hud .vessel svg:first-child {
+  .bf .hud .ship-tabs .vessel svg:first-child {
     display: none;
   }
   .bf .hud .fleet,
@@ -229,7 +224,7 @@
     display: none;
   }
 }
-.bf .hud .vessel svg:last-child {
+.bf .hud .ship-tabs button svg:last-child {
   width: 14px;
   transform: rotate(90deg);
   color: var(--mint);
@@ -618,9 +613,6 @@
   }
   .bf .console .orders:has([data-do='relief']) {
     gap: 2px;
-  }
-  .bf .console .hud .vessel {
-    max-width: 22%;
   }
   .bf .console .hud .link-state {
     padding: 0;

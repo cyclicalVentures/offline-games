@@ -65,7 +65,7 @@ try {
     await tap(p, 'leaveMarket');
   });
   await viewport(guest, cdp[1], 874, 402, 0, 59);
-  await guest.locator('.ship-tabs button').first().tap();
+  await guest.locator('.ship-tabs [data-do^="switchShip:"]').first().tap();
   await tap(guest, 'in');
   const camera = () => guest.evaluate(() => [window.watchBelt.ship!.name, window.watchBelt.cellSize]);
   const before = await camera();
