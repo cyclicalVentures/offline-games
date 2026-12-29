@@ -1,7 +1,7 @@
 import { GOODS, type Command, type FabGood, type ProductionView, type RejectCode } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, kindsIn, pour, toStock, total, type Bag } from './bag';
 import { buildAllocations } from './build-order';
-import { chooseJobs } from './automation';
+import { chooseJobs, dispatchJob } from './automation';
 import { replaying47, replaying48 } from './worksite';
 import type { Place } from './building';
 import { claimsFor, freeIn, sources, stationBy, storeFrom, type Claims } from './claims';
@@ -12,7 +12,7 @@ import { atExchange, batchShort, linkedShips, Materials } from './materials';
 import { releaseWork, setProduct } from './production';
 import { BATCHES_KEPT } from './rules';
 import { crewOf, operating } from './staff';
-import type { Corp, Hull, Part, ProductionOrder, State } from './state';
+import type { AutomationJob, Corp, Hull, Part, ProductionOrder, State } from './state';
 import { energySupply, linked, reachable } from './status';
 
 type Instruction = Extract<Command, { type: 'produce' | 'productionOrder' | 'setFabAuto' }>;
@@ -69,11 +69,10 @@ export function productionCommand(state: State, corp: Corp, hull: Hull, c: Instr
 /** A short-lived debit per physical origin, shared by every order of the seat.
  * Construction, repair, committed transfers and carriers have already taken
  * their shares. Only real bot jobs can move material from these places. */
-function supplies(materials: Materials) {
+function supplies(materials: Materials, spent: Map<Place, Bag>) {
   const { state, claims } = materials;
   const { pool, places } = construction(materials);
   const allocation = buildAllocations(materials);
-  const spent = new Map<Place, Bag>();
   return (hull: Hull, eligible: Part[]) => {
     const locations = places(hull).map(place => {
       const cap = pool(hull, [place]);
@@ -269,11 +268,17 @@ function reason({ state, claims }: Materials, hull: Hull, order: ProductionOrder
 function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
   const { state, claims } = materials;
   const assignments = new Map<Part, Assignment>();
-  const takeFrom = supplies(materials);
+  const held = new Map<Place, Bag>();
+  const takeFrom = supplies(materials, held);
+  const flights = new Map<Hull, AutomationJob>();
+  const choose = (hull: Hull, industry: (o: ProductionOrder, allowed: boolean) => boolean) => {
+    const flight = chooseJobs(state, hull, !views, held, industry);
+    if (flight) flights.set(hull, flight);
+  };
   for (const hull of construction(materials).hulls) {
     const orders = hull.production?.orders;
     if (!orders?.length || (!views && orders.every(o => o.paused || done(o)))) {
-      if (!views && hull.automation) chooseJobs(state, hull, true, () => false);
+      if (!views && hull.automation) choose(hull, () => false);
       continue;
     }
     const { fabs, stores } = planOf(hull);
@@ -328,7 +333,8 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       if (allowed && canPlan && (!views || restore) && (job === undefined || !total(bill.missing)))
         schedule(hull, order, bill, machines, claims, assignments);
       const claimed = assignments.size > count;
-      if (!claimed && (!legacy || total(bill.missing))) rollback();
+      // A paid intermediate still needs its siblings to finish the product.
+      if (!claimed && (total(bill.missing) || (!legacy && !(allowed && paid)))) rollback();
       if (views) {
         const aboard = haveOf(state, hull, good) - fabs.reduce((n, p) =>
           n + (p.fab!.left && p.fab!.good === good ? p.fab!.yields ?? BATCHES[good]!.output : 0), 0);
@@ -351,17 +357,18 @@ function plan(materials: Materials, views?: Map<Hull, ProductionView[]>) {
       basic.sort((a, b) => Number(running.has(b.id)) - Number(running.has(a.id)));
     }
     for (const order of basic) if (propose(order, legacy || !occupied)) occupied = true;
-    if (hull.automation) chooseJobs(state, hull, !views, propose);
+    if (hull.automation) choose(hull, propose);
     if (views) views.set(hull, list.sort((a, b) => a.id - b.id));
   }
-  return assignments;
+  for (const [hull, flight] of flights) dispatchJob(state, hull, flight, held);
+  return { assignments, held };
 }
 
 export function orderViews(materials: Materials) {
   if (!materials.state.hulls.some(h => h.owner === materials.corp.seat && h.production?.orders.length)) return;
   const views = new Map<Hull, ProductionView[]>();
-  plan(materials, views);
-  return views;
+  const { held } = plan(materials, views);
+  return { views, held };
 }
 
 export function runShipOrders(state: State) {
@@ -380,7 +387,7 @@ export function runShipOrders(state: State) {
     }
   }
   for (const corp of active) {
-    const tasks = plan(new Materials(state, corp, claimsFor(state, corp)));
+    const { assignments: tasks } = plan(new Materials(state, corp, claimsFor(state, corp)));
     for (const hull of state.hulls) {
       if (hull.owner !== corp.seat) continue;
       for (const part of planOf(hull).fabs) {

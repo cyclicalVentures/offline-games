@@ -3,8 +3,15 @@ import {
   type ProductionView, type RejectCode,
 } from '../shared';
 import { movementView, runMovement, stopMovement, validateMovement } from './automation-movement';
+import type { Bag } from './bag';
+import type { Place } from './building';
 import { planOf, working } from './hull';
 import type { AutomationJob, Hull, Part, ProductionOrder, State } from './state';
+
+type Held = ReadonlyMap<Place, Bag>;
+type MovementHook<T> = (state: State, hull: Hull, job: AutomationJob, held?: Held) => T;
+const inspect: MovementHook<ReturnType<typeof movementView>> = movementView;
+const dispatch: MovementHook<void> = runMovement;
 
 export const corePowered = (p: Part) =>
   p.type === 'automationCore' && !p.leaving && working(p) && p.energy > 0;
@@ -73,7 +80,7 @@ export function automationCommand(state: State, hull: Hull, command: Manage,
 /** One allocator for industry, mining and freight. Keep productive jobs
  * first, then visit the queue in player order. Looking at a ship never
  * starts work or edits its queue. */
-export function chooseJobs(state: State, hull: Hull, apply: boolean,
+export function chooseJobs(state: State, hull: Hull, apply: boolean, held: Held,
   industry: (o: ProductionOrder, allowed: boolean) => boolean) {
   const jobs = hull.automation?.jobs;
   if (!jobs?.length) return;
@@ -86,7 +93,7 @@ export function chooseJobs(state: State, hull: Hull, apply: boolean,
     if (job.plan.kind === 'industry') {
       const order = hull.production?.orders.find(o => o.id === job.order && o.job === job.id);
       if (order && industry(order, allowed) && allowed) selected.add(job);
-    } else if (allowed && !flight && movementView(state, hull, job).runnable) {
+    } else if (allowed && !flight && inspect(state, hull, job, held).runnable) {
       selected.add(job);
       flight = job;
     }
@@ -99,7 +106,17 @@ export function chooseJobs(state: State, hull: Hull, apply: boolean,
       delete job.active;
     }
   }
-  if (flight) runMovement(state, hull, flight);
+  return flight;
+}
+
+/** Recheck at dispatch after the entire company has budgeted its inputs.
+ * No carrier may lift ingredients between planning and the first bot claim. */
+export function dispatchJob(state: State, hull: Hull, job: AutomationJob, held: Held) {
+  if (inspect(state, hull, job, held).runnable) dispatch(state, hull, job, held);
+  else {
+    stopMovement(state, hull, job);
+    delete job.active;
+  }
 }
 
 /** Reconcile a lost core before the next movement or industrial step.
@@ -119,14 +136,14 @@ export function limitJobs(state: State, hull: Hull) {
   }
 }
 
-export function automationView(state: State, hull: Hull, work: ProductionView[] = []): AutomationView | undefined {
+export function automationView(state: State, hull: Hull, work: ProductionView[] = [], held?: Held): AutomationView | undefined {
   const counts = capacity(hull);
   if (!counts.cores && !hull.automation?.jobs.length && !hull.ghosts.some(p => p.type === 'automationCore')) return;
   const view: AutomationView = { ...counts, used: 0, jobs: [] };
   for (const job of hull.automation?.jobs ?? []) {
     const { id, plan, order } = job;
     const row = order === undefined ? undefined : work.find(o => o.id === order);
-    const travel = plan.kind === 'industry' ? undefined : movementView(state, hull, job);
+    const travel = plan.kind === 'industry' ? undefined : inspect(state, hull, job, held);
     let status: AutomationStatus = row?.status ?? travel?.status ?? 'waiting';
     const paused = !!job.paused;
     const done = status === 'done' || status === 'stocked';
