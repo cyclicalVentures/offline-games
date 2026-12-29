@@ -3,7 +3,7 @@ import { noteFailure } from '../debug/store';
 import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
-import { withTransfers49 } from '../core/transfer-history';
+import { withTransfers49, withTransferCrews52 } from '../core/transfer-history';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
@@ -110,7 +110,8 @@ export class Authority {
       };
       // Only new ticks can pull loose parts directly into a planned build.
       // Preserve earlier movement and engine rules for their journals too.
-      const raids = () => rules <= 51 ? withPirates51(play) : play();
+      const crews = () => rules <= 52 ? withTransferCrews52(play) : play();
+      const raids = () => rules <= 51 ? withPirates51(crews) : crews();
       const approach = () => rules <= 50 ? withApproach50(raids) : raids();
       const resume = () => underRules ? underRules(approach) : approach();
       const steering = () => rules <= 43 ? withSteering43(() => rules <= 42 ? withCrew42(state, resume) : resume()) : resume();
@@ -317,7 +318,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '28.52' || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

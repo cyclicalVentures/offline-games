@@ -76,7 +76,8 @@ import { opens } from './store';
 import { colonyAt, dealLeft } from './colony/deals';
 import { launchSlow, replaying46 } from './worksite';
 import { isStill } from './refit';
-import { Materials } from './materials';
+import { Materials, transferPath } from './materials';
+import { replaying52 } from './transfer-history';
 import { productionView } from './production';
 import { automationView, corePowered } from './automation';
 import { opted, orderViews } from './ship-production';
@@ -403,7 +404,10 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
     const ship = source ?? target;
     let how: TransferView['state'] = 'moving';
     if (ship && !claims.fetching.has(id) && !claims.carried.has(id)) {
-      const reach = source && target ? neighbours(state, source).includes(target) : stationBy(state, ship) === station;
+      const pair = source && target && !replaying52();
+      const reach = source && target
+        ? pair ? transferPath(source, target, undefined, undefined, state) : neighbours(state, source).includes(target)
+        : stationBy(state, ship) === station;
       const goods = left.flatMap((n, g) => (n ? [g] : []));
       const has = (g: number) =>
         source
@@ -411,7 +415,8 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
           : !!colony || state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
       const fits = (g: number) => transfer.pickup ? !!claims.loads?.get(id)?.size :
         (target ? !!bestStore(target, claims, g, carriedIn(target, undefined, 'bot', state)) : true);
-      if (![source, target].some((h) => h && portsOf(h, state).length)) how = 'noAirlock';
+      const access = (h: Hull | undefined | null) => h && portsOf(h, state).length;
+      if (!(pair ? [source, target].every(access) : [source, target].some(access))) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
       else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
       else if (!goods.some(has)) how = 'noStock';

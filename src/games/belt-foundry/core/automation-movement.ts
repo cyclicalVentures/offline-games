@@ -15,6 +15,7 @@ import { calm, lockGap } from './moves';
 import { grounded, movementOrder } from './orders';
 import { portsOf } from './ports';
 import { stopTransfer } from './purchases';
+import { replaying52 } from './transfer-history';
 import { isStill } from './refit';
 import { oreIn, rockOf } from './rocks';
 import { crewOf, inFight } from './staff';
@@ -180,7 +181,9 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
   const load = !plan.to || m?.keep === undefined ? 0 : Math.min(cargo(hull), Math.max(0, cargoOf(hull)[g] - m.keep));
   const space = room(hull, claims, g);
   const destination = !plan.to ? 0 : target ? room(target, claims, g) : freeSpace(state, hull.owner);
-  const crossing = crew.some(b => b.at.on !== 'hull' || b.at.hull !== hull.id);
+  // Let visiting carriers walk back out before an automated departure.
+  const crossing = crew.some(b => b.at.on !== 'hull' || b.at.hull !== hull.id) ||
+    (!replaying52() && corp.bots.some(b => b.home !== hull.id && b.at.on === 'hull' && b.at.hull === hull.id));
   const travel = (leg: Leg, order: Order): Decision => {
     if (grounded(hull)) return wait('route');
     if (m?.leg === leg && hull.route.length) return keep(leg === 'mine' && planOf(hull).drills.some(d => d.dig) ? 'mining' : 'moving');

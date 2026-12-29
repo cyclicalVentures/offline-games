@@ -20,7 +20,7 @@
 // Both phones must agree on the weapon catalogue used to display damage.
 export const CONTRACT = 34;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 52;
+export const RULES_VERSION = 53;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

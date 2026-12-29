@@ -15,6 +15,20 @@ export function withTransfers49<T>(play: () => T): T {
   }
 }
 
+// Only during synchronous journal replay. Live ticks (even on an upgraded
+// match) share the same transfer between both endpoint crews.
+let singleCrew = false;
+export const replaying52 = () => singleCrew;
+export function withTransferCrews52<T>(play: () => T): T {
+  const previous = singleCrew;
+  singleCrew = true;
+  try {
+    return play();
+  } finally {
+    singleCrew = previous;
+  }
+}
+
 /** Called only for a successful manual transfer, never a market receipt or a shuttle leg. */
 export function rememberLoad(corp: Corp, first: number) {
   if (old || !corp.human) return;

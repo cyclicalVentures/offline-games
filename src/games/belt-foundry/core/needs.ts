@@ -21,14 +21,15 @@ import {
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, underLimit } from './industry';
 import { storedBy } from './market';
-import { batchShort, Materials } from './materials';
+import { replaying52 } from './transfer-history';
+import { batchShort, Materials, transferPath } from './materials';
 import { inPieces } from './floor';
 import { inReach, sent } from './claiming';
 import { calm, carriedIn, gets, lockGap, salvageRoute, serviceOf } from './moves';
 import { portsOf } from './ports';
 import { rockOf } from './rocks';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
-import { braced, inFight } from './staff';
+import { braced, crewOf, inFight } from './staff';
 import { accepts } from './store';
 import { together } from './worksite';
 import { waitsFor } from './construction';
@@ -574,46 +575,52 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
     }
   }
 
-  // Transfers the player asked for. The bots of the ship that has the goods carry them, or the other one's.
+  // Both crews read the same transfer. The next hull's claims already
+  // include every bot dispatched by the first, regardless of its home.
   for (const transfer of corp.transfers) {
     const { from, to, id, left } = transfer;
-    const carrier = [from, to].find((end) => end !== 'depot' && corp.bots.some((b) => b.home === end));
-    if (carrier !== hull.id) continue;
+    if (hull.id !== from && hull.id !== to) continue;
+    const pair = from !== 'depot' && to !== 'depot' && !replaying52();
+    if (replaying52() && [from, to].find(end => end !== 'depot' && corp.bots.some(b => b.home === end)) !== hull.id) continue;
     const source = from === 'depot' ? null : hullOf(state, from);
     const target = to === 'depot' ? null : hullOf(state, to);
+    if (pair && (!source || !target || !together(source, target))) continue;
     const other = source === hull ? target : source;
     const there = transfer.station ?? null;
     const colony = transfer.deal ? colonyAt(state, there) : null;
     if (other ? !near.includes(other) : station === null || station !== there) continue;
     const going = claims.fetching.get(id);
+    const trips = pair ? crewOf(state, hull).length : 6;
     for (let g = 0; g < KINDS; g++) {
       const want = left[g] - (going?.[g] ?? 0);
       if (want <= 0) continue;
       const deal = colony ? dealLeft(state, colony, corp, claims, transfer, g) : null;
       if (deal === 0) continue;
+      const stores = source ? sources(source).filter(p =>
+        forJob(claims, p, g, id) > 0 && (!pair || (!p.leaving && sound(p)))) : [];
+      const linked = (s: Part, p: Part) => !p.leaving && transferPath(source!, target!, s, p, state);
+      const room = pair ? bestStore(target!, claims, g, p => stores.some(s => linked(s, p))) : null;
       const from: Spot[] = source
-        ? sources(source)
-            .filter((p) => forJob(claims, p, g, id) > 0)
-            .map((p) => at(source, p))
+        ? stores.filter(p => !pair || (room && linked(p, room.part))).map(p => at(source, p))
         : there !== null && (transfer.pickup || (deal ?? freeAtDepot(state, corp, claims, there, g)) > 0)
           ? [{ station: there }]
           : [];
       if (!from.length) continue;
       const reserved = claims.loads?.get(id);
       const part = transfer.pickup && target ? planOf(target).stores.find((p) => reserved?.get(p.id)?.[g]) : null;
-      const room = transfer.pickup ? (part ? { part, room: reserved!.get(part.id)![g] } : null)
+      const receiving = pair ? room : transfer.pickup ? (part ? { part, room: reserved!.get(part.id)![g] } : null)
         : target ? bestStore(target, claims, g, carriedIn(target, undefined, 'bot', state)) : null;
-      const space = transfer.unload ? want : Math.min(target ? (room?.room ?? 0) : (deal ?? freeSpaceAt(state, corp, claims)), deal ?? Infinity);
+      const space = transfer.unload ? want : Math.min(target ? (receiving?.room ?? 0) : (deal ?? freeSpaceAt(state, corp, claims)), deal ?? Infinity);
       if (space <= 0) continue;
-      for (let i = 0; i < 6 && i * CARRY < Math.min(want, space); i++)
+      for (let i = 0; i < trips && i * CARRY < Math.min(want, space); i++)
         list.push({
           key: `t${id}.${g}.${i}`,
           task: 'transfer',
-          score: 440 - i * 10,
+          score: 440 - Math.min(i, 5) * 10,
           good: g,
           n: Math.min(CARRY, want - i * CARRY),
           from: null,
-          to: target ? at(target, room!.part) : { station: there! },
+          to: target ? at(target, receiving!.part) : { station: there! },
           sources: from,
           transfer: id,
         });

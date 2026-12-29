@@ -50,7 +50,13 @@ export function doors(hull: Hull, part?: Part, state?: State) {
     !door.leaving && (!goals || walks(hull, door, goals)) ? [at] : []);
 }
 export function linkedShips(a: Hull, b: Hull, source?: Part, target?: Part, state?: State) {
-  if (a.owner !== b.owner || a.privateStock || !together(a, b)) return false;
+  return !a.privateStock && transferPath(a, b, source, target, state);
+}
+
+/** Explicit transfers may use the owner's private stores. The route itself
+ * must meet the same door, walkway and relative speed checks as supply. */
+export function transferPath(a: Hull, b: Hull, source?: Part, target?: Part, state?: State) {
+  if (a.owner !== b.owner || !together(a, b)) return false;
   const ends = doors(b, target, state);
   return doors(a, source, state).some((x) => ends.some((y) => distance(x.x, x.y, y.x, y.y) <= BOT_RANGE));
 }
