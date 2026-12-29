@@ -149,8 +149,10 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
   const live = m?.transfer === undefined ? undefined : corp.transfers.find(t => t.id === m.transfer);
   if (live) {
     const endpoint = live.from === hull.id ? target : plan.kind === 'freight' && peer(state, hull, plan.from);
-    if (endpoint && !neighbours(state, hull).includes(endpoint)) return wait('route');
-    if (live.station !== undefined && stationBy(state, hull) !== live.station) return wait('route');
+    if (live.station === undefined) {
+      if (!endpoint || !portsOf(endpoint, state).length) return wait('noSource');
+      if (!together(hull, endpoint) || !neighbours(state, hull).includes(endpoint)) return wait('route');
+    } else if (stationBy(state, hull) !== live.station) return wait('route');
     return keep(live.from === hull.id ? 'unloading' : 'loading');
   }
   // Never leave an explicit delivery or its bot behind to start a new leg.
@@ -185,9 +187,12 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
   const visit = (leg: 'from' | 'to', end: AutomationEndpoint, qty: number): Decision => {
     const other = peer(state, hull, end);
     if (other && ((other.route.length && other.route[0].kind !== 'mine') || !calm(other))) return wait('busy');
+    // The chosen berth belongs to the pilot until it arrives or gives up.
+    // Replanning it on every tick can conflict with the current approach.
+    if (hull.route.length && m?.leg === leg) return grounded(hull) ? wait('route') : keep('moving');
     const here = 'station' in end ? stationBy(state, hull) === end.station
       : other && together(hull, other) && neighbours(state, hull).includes(other);
-    if (!here || (hull.route.length && m?.leg === leg)) {
+    if (!here) {
       const move: Order | undefined = 'station' in end
         ? { type: 'visitDepot', ship: hull.id, station: end.station, queue: false }
         : other && berth(state, hull, other);
@@ -308,6 +313,20 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
   if (d.hold) {
     if (m.leg === 'mine' && d.status === 'hauling') m.gathering = true;
     park(hull, m);
+    // A pile within range can still be unreachable. Do not hold a slot
+    // forever if a blocked entrance or a missing bot stops the last haul.
+    if (m.gathering && job.plan.kind === 'mine') {
+      const aboard = cargoOf(hull)[indexOf[job.plan.ore]];
+      if (m.moved !== aboard) {
+        m.moved = aboard;
+        m.since = state.tick;
+      } else if (state.tick - m.since! > 60 * TICK_RATE) {
+        delete m.gathering;
+        if (aboard > (m.keep ?? 0)) m.returning = true;
+        rest('route');
+        return;
+      }
+    }
   }
   const { order, leg } = d;
   if (!order || !leg) return;
@@ -329,6 +348,8 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
     }
   }
   delete m.gathering;
+  delete m.moved;
+  delete m.since;
   if (leg === 'to') m.returning = true;
   else delete m.returning;
   if (answer.made?.type === 'transfer') {
@@ -366,7 +387,13 @@ export function manualMovement(state: State, seat: number, command: Command, pre
   }
   function pause(h: Hull, job: AutomationJob) {
     job.paused = true;
-    (job.movement ??= {}).pause = 'manualRoute';
+    const m = job.movement ??= {};
+    m.pause = 'manualRoute';
+    // A manual detour can take the ship far from the former pile.
+    if (m.gathering) {
+      delete m.gathering;
+      m.returning = true;
+    }
     stopMovement(state, h, job);
     delete job.active;
   }

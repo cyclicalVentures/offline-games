@@ -31,6 +31,7 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' movement decis
     expect(validateMovement(s, miner, { ...mine, to: { ship: miner.id } })).toBe('noTarget');
     expect(validateMovement(s, miner, { ...mine, to: { station: 3 } })).toBe('noTarget');
     expect(validateMovement(s, miner, { ...mine, region: 10000 })).toBe('noTarget');
+    expect(validateMovement(s, miner, { ...mine, region: 1 })).toBeNull();
     expect(validateMovement(s, courier, { ...carry, from: carry.to })).toBe('nothingToDo');
     expect(validateMovement(s, courier, { ...carry, minCargo: 0 })).toBe('malformed');
     for (const good of goodsIn(mode)) expect(validateMovement(s, courier, { ...carry, good })).toBeNull();
@@ -44,6 +45,7 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' movement decis
     s.corps[0].finds = [];
     expect(movementView(s, miner, j).status).toBe('noOre');
     expect(s.rocks.length).toBeGreaterThan(0);
+    expect(movementView(s, miner, { ...j, movement: { rock: known[0].rock } }).status).toBe('depleted');
     s.corps[0].finds = known;
     expect(movementView(s, miner, job({ ...mine, region: 1 })).status).toBe('noOre');
     runMovement(s, miner, j);
@@ -71,6 +73,22 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' movement decis
     stopMovement(s, courier, j);
     expect(s.corps[0].transfers).toHaveLength(0);
     expect([...problems(s), ...tallyProblems(s)]).toEqual([]);
+  });
+
+  it('honors destination filters and a prior manual transfer, without changing either', () => {
+    const { s, miner, courier, mine, carry } = setup(mode);
+    const target = job({ ...mine, to: { ship: courier.id } });
+    for (const p of courier.parts.filter(p => p.store))
+      expect(perform(s, 0, { type: 'setStorage', ship: courier.id, module: p.id, allow: ['wire', 'steel'] }).ok).toBe(true);
+    expect(movementView(s, miner, target).status).toBe('destinationFull');
+    const pending = perform(s, 0, { type: 'transfer', from: miner.id, to: courier.id, goods: { steel: 1 } });
+    expect(pending.ok).toBe(true);
+    const hash = hashOf(s);
+    const j = job(carry);
+    expect(movementView(s, courier, j).status).toBe('busy');
+    runMovement(s, courier, j);
+    stopMovement(s, courier, j);
+    expect(hashOf(s)).toBe(hash);
   });
 
   it('stops only its own leg on a real manual order or engagement, retaining the new waypoint', () => {
