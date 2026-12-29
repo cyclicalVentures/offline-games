@@ -6,6 +6,7 @@ import { farmsRun, grow, moveIn, workers } from './economy/growth';
 import { fareNow, type Outlook } from './economy/model';
 import { EXPORTS, FARM, HOME, IMPORTS, MINUTE, OPENING, PLAN, WHOLE, type Bill } from './economy/numbers';
 import { costNow, fareAfter, faresNow, purse, tiersNow, trade, type Offer } from './economy/offers';
+import { NIU, openElectronics, planElectronics, runElectronics, shipElectronics } from './economy/neural';
 import { mostIn, planFrom, useIn } from './economy/plan';
 import { KEPT, learn, newLearned, newMinute } from './economy/response';
 import { settle } from './economy/settle';
@@ -22,6 +23,7 @@ import type { Town } from './town-state';
 export function startTown(state: State, account: Account, index: number): Town {
   bag(OPENING.stock).forEach((n, good) => (account.stock[account.stock.length - 1][good] += n));
   return {
+    ...(!state.practice && { electronics: openElectronics(state, account) }),
     account: index,
     homes: OPENING.homes,
     farms: OPENING.farms,
@@ -50,9 +52,12 @@ const hereOf = (state: State, { town, station }: ColonyState): Here => ({ state,
 export function runTown(state: State, colony: ColonyState) {
   const { town } = colony;
   const here = hereOf(state, colony);
+  const busy = town.electronics && town.work.some((n) => n !== null);
   grow(here);
+  if (town.electronics && !busy) runElectronics(here, town.electronics);
   if (state.tick % MINUTE === 0) turnMinute(here);
   if (!town.plan || state.tick % PLAN.every === 0) replan(state, colony, here);
+  if (town.electronics) shipElectronics(state, here, town.electronics);
 }
 
 function turnMinute(here: Here) {
@@ -128,8 +133,10 @@ function replan(state: State, colony: ColonyState, here: Here) {
   };
   if (SUPPLY.holds) followSupply(state, colony, outlook);
   const plan = planFrom(outlook, state.tick);
-  if (plan) town.plan = plan;
-  else if (town.plan) {
+  if (plan) {
+    town.plan = plan;
+    if (town.electronics) planElectronics(here, town.electronics, plan, outlook.base);
+  } else if (town.plan) {
     // The old one stays for a while. After that it buys and builds nothing until it knows better, and goes on eating.
     town.plan.failed++;
     if (state.tick - town.plan.tick > PLAN.stale) town.plan = { ...town.plan, offers: [], homes: 0, farms: 0, makes: EXPORTS.map(() => false) };
@@ -204,7 +211,7 @@ function quotesNow(here: Here): ColonyQuotes {
   const made = town.plan?.tick ?? 0;
   return {
     bids: list(IMPORTS, 'buy'),
-    asks: list(EXPORTS.map((e) => e.good), 'sell'),
+    asks: list([...EXPORTS.map((e) => e.good), NIU], 'sell'),
     fares: faresNow(here),
     made,
     next: state.tick - (state.tick % PLAN.every) + PLAN.every,
@@ -241,7 +248,7 @@ export function townView(state: State, colony: ColonyState): TownView {
       ...(plan?.homes ? [works('homes', HOME)] : []),
       ...(plan?.farms ? [works('farm', FARM.bill)] : []),
     ],
-    makes: Object.fromEntries(EXPORTS.flatMap(({ good }, i) => (town.lately[i] ? [[GOODS[good], town.lately[i]]] : []))),
+    makes: Object.fromEntries([...EXPORTS, { good: NIU }].flatMap(({ good }, i) => (town.lately[i] ? [[GOODS[good], town.lately[i]]] : []))),
     short: IMPORTS.filter((g) => !stockOf(here, g) && plan?.offers.some((o) => o.good === g && o.tiers.length)).map((g) => GOODS[g]),
     quotes: quotesOf(state, colony),
   };

@@ -48,4 +48,4 @@ export function awayFrom(state: State, one: Transfer): boolean {
   return !ship || stationBy(state, ship) !== one.station;
 }
 /** Whether the colony ever sells or buys this good. */
-export const trades = (side: 'buy' | 'sell', good: number) => (good === indexOf.cultures || good === indexOf.lattice) === (side === 'buy');
+export const trades = (side: 'buy' | 'sell', good: number) => (good === indexOf.cultures || good === indexOf.lattice || good === indexOf.niu) === (side === 'buy');

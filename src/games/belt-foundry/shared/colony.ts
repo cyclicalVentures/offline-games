@@ -85,7 +85,7 @@ export const SETTLER = { food: 1, water: 0.5 } as const;
 /** Built for each new settler's home. */
 export const HOME_BOM: Stock = { steel: 4, wire: 2, polymer: 1, truss: 1 };
 /** The most that ten healthy settlers with a home make in a minute, when the goods for it are there. See `COLONY_RECIPES`. */
-export const EXPORTS = { cultures: 2, lattice: 1 } as const;
+export const EXPORTS = { cultures: 2, lattice: 1, niu: 4 } as const;
 
 /** What the colony pays for somebody who gets off alive, in cents: `base` for full health, and half as much again for full happiness. */
 export const fareOf = (base: number, health: number, happiness: number) =>

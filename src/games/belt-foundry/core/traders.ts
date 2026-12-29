@@ -84,7 +84,10 @@ export function traderAccounts(stations = 1, more: Stock = {}, outside = 0, stee
 
 export function runTraders(state: State) {
   runContracts(state);
-  const kinds = kindsIn(state);
+  // The appended NIU book has no seeded dealer inventory. Only paid,
+  // landed shipments are quoted there. Keep the other books on the
+  // original rotation, including during a saved journal replay.
+  const kinds = kindsIn(state) - 1;
   state.accounts.forEach((account, owner) => {
     // Everyone looks at a few books each second, never at all of them at once.
     if (account.kind === 'maker' && state.tick % 2 === owner % 2)
