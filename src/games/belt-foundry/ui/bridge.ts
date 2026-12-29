@@ -1,4 +1,4 @@
-import { Automation, automationAction, lockedAutomation } from './automation';
+import { Automation, automationAction } from './automation';
 import { jobTitle } from './automation-state';
 import './automation.css';
 import { visibleName } from './identity';
@@ -269,7 +269,7 @@ export class Bridge {
     this.upright.className = 'turn-automation';
     this.upright.hidden = true;
     this.upright.addEventListener('click', () => {
-      if (this.upright.hidden || !this.ship?.automation?.cores) return;
+      if (this.upright.hidden || !this.ship) return;
       this.run('automation');
       el.dispatchEvent(new Event('automation-opened'));
     }, { signal });
@@ -524,6 +524,10 @@ export class Bridge {
         this.market.destination = prior ? prior.ship : this.ship ? this.id : null;
         this.resource = order.good;
       }
+    }
+    if (this.floor === 'automation' && !this.ship?.automation?.cores) {
+      this.picker.close();
+      this.query<HTMLDialogElement>('.number-pad[open]')?.close();
     }
     if (!this.ship) {
       if (this.floor === 'transfer' || this.floor === 'rates' || this.floor === 'automation') this.leaveFloor(false);
@@ -1460,6 +1464,7 @@ export class Bridge {
       } else this.leaveFloor();
       return;
     }
+    if (!s.automation?.cores) return;
     if (key === 'autoRoom') {
       if (s.modules[+arg]) {
         manager.room = +arg;
@@ -1472,7 +1477,7 @@ export class Bridge {
     const command = manager.act(this.view, s, key, arg, n, qty);
     if (!command) return;
     const send = () => {
-      if (this.automation !== manager || this.id !== manager.ship) return;
+      if (this.automation !== manager || this.id !== manager.ship || !this.ship?.automation?.cores) return;
       void this.send(command, () => {
         manager.accepted(s, command);
       }, error => { manager.error = error; });
@@ -1614,16 +1619,11 @@ export class Bridge {
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);
-    } else if (key === 'buildCore' && this.panel === 'automationLocked' && !e && s && !v.result) {
-      this.edit('refit', 'automationCore');
     } else if (key === 'automation' && s && !e && !v.result) {
-      if (!s.automation?.cores && !(arg && s.automation?.jobs.length)) this.panel = 'automationLocked';
-      else {
-        if (this.floor === 'inventory' || this.floor === 'rates')
-          this.automationBack = { floor: this.floor, scroll: scrollPosition(this.query('.trading-floor')) };
-        this.automation = new Automation(v, ship, arg);
-        this.enter('automation');
-      }
+      if (this.floor === 'inventory' || this.floor === 'rates')
+        this.automationBack = { floor: this.floor, scroll: scrollPosition(this.query('.trading-floor')) };
+      this.automation = new Automation(v, ship, arg);
+      this.enter('automation');
     } else if (this.floor === 'automation' && !this.panel) this.manage(key, arg, n);
     else if (this.floor && this.floor !== 'automation') this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
@@ -2140,9 +2140,6 @@ export class Bridge {
       case 'person':
       case 'passengers':
         return passengerSheet(v, id, s, this.panel === 'person' ? this.person : undefined);
-      case 'automationLocked':
-        if (s) return lockedAutomation(v, id);
-        break;
       case 'module':
         if (mod && mid !== undefined)
           return { title: MODULES[mod.type].name, body: roomInfo(v, id, mid, mod, this.limit) };
@@ -2439,8 +2436,7 @@ export class Bridge {
     const money = colonyTab ? 'Cash ' + fmt(v.me.cash / CREDIT) + ' cr' : fmt(this.cash) + ' cr free';
     this.upright.hidden = !s || !!(this.panel || open || e || this.session.pause || v.practice || v.result);
     if (s && !this.upright.hidden) {
-      this.upright.disabled = !s.automation?.cores;
-      const title = this.upright.disabled ? 'Automation needs a Core' : 'Automation · ' + s.name;
+      const title = 'Automation · ' + s.name;
       if (this.upright.textContent !== title) this.upright.textContent = title;
     }
     this.query('.flight-ui').hidden = editing || !!open;

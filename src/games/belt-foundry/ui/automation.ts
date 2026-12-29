@@ -1,5 +1,5 @@
 import {
-  AUTOMATION_SLOTS, MAX_AUTOMATION_JOBS, MODULES, GOOD_INFO, RAW, RECIPES, bomOf, goodsIn, units,
+  MAX_AUTOMATION_JOBS, MODULES, GOOD_INFO, RAW, RECIPES, goodsIn, units,
   type AutomationEndpoint as End, type AutomationJobView as Job, type AutomationPlan as Plan,
   type Command, type FabGood, type Good, type OwnShipView, type RawGood, type View,
 } from '../shared';
@@ -8,7 +8,6 @@ import { forecast, more, readings } from './automation-estimate';
 import { assigned, chipFor, jobChip, jobStatus, jobTitle, progress } from './automation-state';
 import { button, esc, fmt, icon, tool } from './icons';
 import { recipesIn, fabFor } from './goods';
-import { bill, fundsOf, lacking } from './parts';
 import { pick, type Option } from './picker';
 import { contents } from './presentation';
 import { exchangesOf, stationName, stationNear } from './station';
@@ -47,31 +46,9 @@ export function automationAction(s: OwnShipView) {
   const a = s.automation;
   const state = !a?.cores ? 'Needs Automation Core' : !a.powered ? 'Core offline' : slots(s);
   const label = 'Automation · ' + state;
-  // Keep the reason touch-accessible. The locked control can only show the build requirements.
   return `<button type="button" data-do="automation" class="auto-tool" aria-label="${label}" title="${label}"
-    ${!a?.cores ? 'aria-disabled="true"' : ''}>${icon('automation')}<span>Automation</span>
+    data-locked="${!a?.cores}">${icon('automation')}<span>Automation</span>
     ${!a?.cores ? '<i class="auto-lock"></i>' : `<i class="${!a.powered ? 'waiting' : 'automated'}"></i>`}</button>`;
-}
-
-export function lockedAutomation(v: View, ship: number) {
-  const h = v.ships[ship];
-  const cost = bomOf('automationCore', v.project), funds = fundsOf(v, ship);
-  const { missing, bring } = lacking(cost, funds);
-  const parts = (list: typeof missing) => list.map(([g, n]) =>
-    n + ' ' + (g === 'niu' ? 'NIU' : g === 'control' && n > 1 ? 'control assemblies' : GOOD_INFO[g].name.toLowerCase())).join(' · ');
-  const shortage = missing.length ? 'Missing ' + parts(missing) : bring.length ? 'Bring ' + parts(bring) : '';
-  return {
-    title: 'Automation Core required',
-    foot: (v.practice ? '' : button('resource:niu', 'NIU sources', 'info')) + button('buildCore', 'Build Core', 'build', 'go'),
-    wide: true,
-    body: `<div class="decision-summary"><b class="${shortage ? 'gold' : 'mint'}">${esc(shortage || 'All parts in reach')}</b>
-      <small>Build → Command · One powered 2×2 Core runs ${AUTOMATION_SLOTS} jobs on ${esc(h.name)}.</small></div>
-      <div class="auto-heading">${badge('niu')}<span>${v.mode === 'warp' ? 'Make an NIU in Fabricator III or buy one on the Market.' :
-        'Buy an NIU at the Colony or on the Market when a delivery lands.'}</span></div>
-      ${h.own && h.automation?.jobs.length ? button('automation:list', 'Review waiting jobs', 'jobs') : ''}
-      ${bill(v, ship, cost, funds)}
-      <small>Basic Make and Maintain in Resources work without a Core.</small>`,
-  };
 }
 
 /** The queue is owned by the host. Only the unfinished form and the selected row live here. */
@@ -153,7 +130,8 @@ export class Automation {
   }
 
   act(v: View, s: OwnShipView, key: string, arg: string, n: string, qty?: number): Command | undefined {
-    const ship = this.ship, jobs = s.automation?.jobs ?? [];
+    if (!s.automation?.cores) return;
+    const ship = this.ship, jobs = s.automation.jobs;
     this.error = '';
     if (key === 'autoType' && arg !== this.kind) this.expanded = false;
     if (key === 'autoType' && (arg === 'industry' || arg === 'mine' || arg === 'freight')) this.kind = arg;
@@ -241,12 +219,12 @@ export class Automation {
   private form(v: View, s: OwnShipView, busy: boolean) {
     const a = s.automation;
     const plan = this.plan(v);
-    const estimate = plan && forecast(v, this.ship, s, plan);
+    const estimate = a?.cores && plan ? forecast(v, this.ship, s, plan) : undefined;
     const existing = plan?.kind === 'industry' && s.production?.some(o => o.good === plan.good && o.status !== 'done');
-    const fail = !a?.cores ? 'Add an Automation Core.' : a.jobs.length >= MAX_AUTOMATION_JOBS ?
+    const fail = !a?.cores ? '' : a.jobs.length >= MAX_AUTOMATION_JOBS ?
       'Remove a job before adding another.' : existing ? 'This product already has an order.' : !plan ? 'Choose a valid route.' : '';
     const showing = !!(this.expanded && plan && estimate);
-    const wait = !fail && plan && (this.requirement(s, plan) || estimate?.wait);
+    const wait = !!a?.cores && !fail && plan && (this.requirement(s, plan) || estimate?.wait);
     const reason = fail || wait || estimate?.key || '';
     const cargo = plan && (plan.kind === 'mine' ? plan.ore : plan.good);
     const name = cargo === 'niu' ? 'NIU' : cargo ? GOOD_INFO[cargo].name : '';
@@ -266,7 +244,7 @@ export class Automation {
       </div>
       <div class="auto-submit">${estimate ? `<button type="button" class="auto-summary" data-do="auto:details" aria-expanded="${showing}">
           <span class="decision-summary"><b class="${estimate.warning || wait || fail ? 'gold' : ''}">${esc(reason)}</b><small>${label}</small></span>
-          ${icon(showing ? 'back' : 'next')}</button>` : `<small>${esc(fail)}</small>`}
+          ${icon(showing ? 'back' : 'next')}</button>` : fail ? `<small>${esc(fail)}</small>` : ''}
       ${button('auto:submit', wait ? 'Queue & wait' : 'Queue job', wait ? undefined : 'check', wait ? 'warn' : 'go', busy || !!fail)}</div></div>`;
   }
 
@@ -326,29 +304,31 @@ export class Automation {
     }
     if (!jobs.length && this.page !== 'rooms') this.page = 'add';
     const current = jobs.find(j => j.id === this.selected) ?? jobs[0];
-    const detail = this.page === 'rooms' ? this.rooms(s) :
+    const locked = !a?.cores;
+    const detail = locked ? this.form(v, s, true) : this.page === 'rooms' ? this.rooms(s) :
       this.page === 'add' || !current ? this.form(v, s, busy) : this.job(v, s, current, jobs.indexOf(current) + 1, busy);
     const row = (j: Job, index: number) => `<button data-do="auto:job:${j.id}" data-key="job-row-${j.id}"
         aria-pressed="${current === j && this.page !== 'add' && this.page !== 'rooms'}">
         <span class="auto-index">${index + 1}</span><span class="auto-label"><b>${esc(jobTitle(j))}</b>
         <small class="${j.paused ? '' : j.status === 'done' || j.status === 'stocked' ? 'mint' : jobChip(j)}">${esc(jobStatus(j))}</small></span>
         ${j.active ? icon('automation') : icon(j.paused ? 'pause' : 'next')}</button>`;
-    const power = a?.cores ? a.powered + '/' + a.cores + ' powered' : 'Core required';
-    return `<section class="auto-console" aria-label="Automation" data-page="${this.page}">
+    const power = a?.cores ? a.powered + '/' + a.cores + ' powered' : '';
+    return `<section class="auto-console" aria-label="Automation" data-page="${locked ? 'add' : this.page}">
       <header>${button('leaveMarket', 'Back', 'back')}<h2>Automation</h2><strong class="cut">${esc(s.name)}</strong>
-        <span class="auto-power ${a?.powered ? 'mint' : 'gold'}">${icon('power')}${power}</span>
-        <span class="auto-slots">${icon('automation')}${slots(s)}</span></header>
-      <div class="auto-body">
+        ${locked ? '' : `<span class="auto-power ${a?.powered ? 'mint' : 'gold'}">${icon('power')}${power}</span>
+        <span class="auto-slots">${icon('automation')}${slots(s)}</span>`}</header>
+      ${locked ? `<div class="auto-unlock" role="status">${icon('automation')}<span>Automations are unlocked by adding an Automation Core to your ship</span></div>` : ''}
+      <fieldset class="auto-body"${locked ? ' disabled' : ''}>
         <div class="auto-queue">
           <div class="auto-nav">${button('auto:list', 'Jobs ' + jobs.length, undefined, this.page === 'list' || this.page === 'job' ? 'active' : '')}
             ${button('auto:rooms', 'Modules', undefined, this.page === 'rooms' ? 'active' : '')}
             ${button('auto:add', 'Add job', 'plus', 'go', busy || !a?.cores || jobs.length >= MAX_AUTOMATION_JOBS)}</div>
           <div class="auto-list scroll">${jobs.length ? jobs.map(row).join('') : '<h3>No jobs yet</h3>'}
-            <small>Running jobs keep their slots. Ready jobs start in order. One flight at a time.</small>
-            ${jobs.length >= MAX_AUTOMATION_JOBS ? '<small class="gold">Queue full. Remove a job to add another.</small>' : ''}
+            ${locked ? '' : '<small>Running jobs keep their slots. Ready jobs start in order. One flight at a time.</small>'}
+            ${!locked && jobs.length >= MAX_AUTOMATION_JOBS ? '<small class="gold">Queue full. Remove a job to add another.</small>' : ''}
           </div>
         </div>
-        <div class="auto-focus scroll" data-key="focus-${this.page}-${this.page === 'job' ? current?.id : ''}">${this.error ? `<p class="coral" role="alert">${esc(this.error)}</p>` : ''}${detail}</div>
-      </div></section>`;
+        <div class="auto-focus scroll" data-key="focus-${this.page}-${this.page === 'job' ? current?.id : ''}">${!locked && this.error ? `<p class="coral" role="alert">${esc(this.error)}</p>` : ''}${detail}</div>
+      </fieldset></section>`;
   }
 }

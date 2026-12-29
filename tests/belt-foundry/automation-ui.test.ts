@@ -4,7 +4,7 @@ import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { bomOf, parseCommand, type Command, type GameMode, type OwnShipView } from '../../src/games/belt-foundry/shared';
-import { Automation, automationAction, destinations, lockedAutomation } from '../../src/games/belt-foundry/ui/automation';
+import { Automation, automationAction, destinations } from '../../src/games/belt-foundry/ui/automation';
 import { forecast } from '../../src/games/belt-foundry/ui/automation-estimate';
 import { chipFor, jobStatus } from '../../src/games/belt-foundry/ui/automation-state';
 import { recipesIn } from '../../src/games/belt-foundry/ui/goods';
@@ -42,18 +42,23 @@ function factory(mode: GameMode) {
 }
 
 describe.each(['warp', 'colony'] as const)('%s automation presentation', mode => {
-  it('explains the lock with the real shortage and keeps basic work available', () => {
+  it('opens the regular disabled view on ships without a Core and distinguishes a power loss', () => {
     const { view, state } = factory(mode);
     const v = view();
     const first = state.hulls.find(h => h.owner === 0)!.id;
     const ship = v.ships[first] as OwnShipView;
-    expect(automationAction(ship)).toContain('aria-disabled="true"');
-    const panel = lockedAutomation(v, first);
+    expect(automationAction(ship)).toContain('data-locked="true"');
+    const manager = new Automation(v, first);
+    const panel = manager.html(v, ship, false);
     expect(bomOf('automationCore', v.project)).toEqual({ steel: 8, wire: 4, control: 2, wafer: 2, niu: 1 });
-    expect(panel.body).toContain('Basic Make and Maintain');
-    expect(panel.body).toMatch(/Missing [^<]*1 NIU/);
-    expect(panel.body).toMatch(/Neural Intelligence Unit<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td class="coral">1/);
-    expect(panel.body).toContain(mode === 'warp' ? 'Fabricator III' : 'Colony');
+    expect(panel).toContain('<fieldset class="auto-body" disabled>');
+    expect(panel).toContain('data-do="autoType:freight"');
+    expect(panel).toContain('Automations are unlocked by adding an Automation Core to your ship');
+    expect(panel).not.toMatch(/Build Core|NIU sources|class="materials"|Power the Automation Core/);
+    const off = { ...ship, automation: { cores: 1, powered: 0, slots: 0, jobs: [], used: 0 } };
+    expect(manager.html(v, off, false)).toContain('Power the Automation Core');
+    expect(manager.html(v, off, false)).not.toMatch(/auto-unlock|auto-body" disabled/);
+    expect(manager.act(v, off, 'auto', 'submit', '')).toMatchObject({ type: 'automate', ship: first });
     expect(recipesIn(mode).some(r => r.good === 'niu')).toBe(mode === 'warp');
     expect(new Automation(v, first).act(v, ship, 'auto', 'submit', '')).toBeUndefined();
   });

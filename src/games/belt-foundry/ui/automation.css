@@ -11,7 +11,7 @@
   font-size: var(--size-meta);
   color: #81d2ff;
 }
-.bf .console .auto-launch .auto-tool[aria-disabled] {
+.bf .console .auto-launch .auto-tool[data-locked="true"] {
   color: #a7bdcc;
 }
 .bf .auto-tool > i {
@@ -75,7 +75,38 @@
   gap: 7px;
 }
 .bf .auto-slots { color: #90d6ff; }
+.bf .auto-console:has(.auto-unlock) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.bf .auto-unlock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px calc(var(--rightPad) + 8px) 7px calc(var(--leftPad) + 8px);
+  gap: 8px;
+  color: var(--gold);
+  background: #2b2921;
+  font-size: var(--size-body);
+  line-height: 1.25;
+}
+.bf .auto-unlock svg { flex: none; }
+.bf .console .auto-body:disabled :is(button, input) {
+  background: #162a39;
+  color: #acbfcb;
+  border-color: #324b5e;
+  opacity: .8;
+}
+.bf .auto-body:disabled .auto-submit { justify-content: end; }
+@media (orientation: landscape) {
+  .bf .auto-body:disabled .auto-form { height: auto; }
+  .bf .auto-body:disabled .auto-fields { overflow: visible; }
+}
 .bf .auto-body {
+  margin: 0;
+  border: 0;
+  padding-block: 0;
+  min-width: 0;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(204px, 36%) minmax(0, 1fr);
   padding-inline: var(--leftPad) var(--rightPad);
