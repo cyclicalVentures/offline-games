@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, TURN, type Command, type Placed } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, inspect, type Command, type Placed } from '../../src/games/belt-foundry/shared';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
-import { partCentre } from '../../src/games/belt-foundry/core/hull';
+import { partCentre, sound } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { Scene, at, g, UNARMED } from './scene';
 
@@ -66,8 +66,25 @@ describe('fighting', () => {
     expect(state.ledger.energyUsed).toBeGreaterThan(energyUsed + 25);
   });
 
-  it('answers whoever fires first while it defends, and never while it holds', () => {
+  it('disables an exposed light cannon with two direct hits before it breaks', () => {
     const { scene, state, a, b } = duel(armed(at('cannon', 3, 0)), armed(at('cannon', 3, 0)));
+    const gun = scene.part(b, 'cannon');
+    scene.ok(attack(a, b, 'cannon'));
+    scene.until(() => gun.hp < 112, 300);
+    expect(gun.hp).toBe(72);
+    expect(sound(gun)).toBe(true);
+    scene.until(() => !sound(gun), 40);
+    expect(gun.hp).toBe(32);
+    expect(state.ledger.fired[g('steel')]).toBe(2);
+    expect(b.parts).toContain(gun);
+  });
+
+  it('answers whoever fires first while it defends, and never while it holds', () => {
+    // Leave the muzzle clear to the side. Bow plating keeps the gun
+    // operational through the two volleys it must hold its fire for.
+    const defender = armed(at('cannon', 3, -1, 1), at('plating', 4, -1), at('plating', 4, 0));
+    expect(inspect(defender).issues).toEqual([]);
+    const { scene, state, a, b } = duel(armed(at('cannon', 3, 0)), defender);
     const fromB = () => state.shots.some((s) => s.owner === 1 && s.weapon === 'cannon');
     b.stance = 'hold';
     a.stance = 'attack';
@@ -76,6 +93,8 @@ describe('fighting', () => {
       scene.run(1);
       expect(fromB()).toBe(false);
     }
+    expect(b.parts.some((p) => p.type === 'plating' && p.hp < 200)).toBe(true);
+    expect(sound(scene.part(b, 'cannon'))).toBe(true);
     b.stance = 'defend';
     scene.until(fromB, 400);
   });
