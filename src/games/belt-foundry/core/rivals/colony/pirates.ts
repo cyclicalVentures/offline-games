@@ -1,4 +1,5 @@
 import {
+  CELL,
   MODULES,
   PIRATE_SCHEDULE,
   replayingFlight39,
@@ -21,6 +22,7 @@ import {
   type RivalShipView,
   type View,
 } from '../../../shared';
+import { streamSeed } from '../../random';
 import { down, put } from '../growth';
 import { armed, healthOf } from '../war';
 
@@ -44,7 +46,7 @@ export function waveAt(tick: number, ends: number, level?: PirateDifficulty): nu
   return schedule && wave >= schedule.waves ? null : wave;
 }
 
-/** Difficulty changes actual equipment and timing, never health, vision or firing rules. */
+/** Difficulty changes equipment, timing and decisions. All crews use the same physics and weapons. */
 export function raidTier(wave: number, level: PirateDifficulty): 0 | 1 | 2 {
   if (level === 'easy') return wave < 2 ? 0 : 1;
   if (level === 'hard') return wave === 0 ? 1 : 2;
@@ -139,8 +141,38 @@ function aimAt(view: View, id: number, ship: RivalShipView): number | null {
   return holds.length ? Number(holds[0][0]) : null;
 }
 
+/** Look for damage, full holds and retreat every two seconds. Less experienced
+ * crews take longer to pick a target or correct a bad approach. */
+export const PIRATE_LOOK = ticks(2);
+// One wide pass every 24 s on Easy or 32 s on Standard during a sustained
+// chase. Different crews start at different points in that cycle.
+const PURSUIT = {
+  easy: { looks: 3, every: 4, wide: 20 * CELL },
+  standard: { looks: 2, every: 8, wide: 14 * CELL },
+};
+
+/** Occasionally commit to the wrong side of the last sighting instead of
+ * tracking a moving hold. A normal Move replaces Attack for one decision.
+ * Seed the phase per hull without drawing from any saved random stream. */
+function widePass(view: View, ship: OwnShipView, id: number, target: number, seed: number, turn: number,
+  style: (typeof PURSUIT)[keyof typeof PURSUIT]): Command | undefined {
+  const phase = streamSeed(seed, 'pirateApproach' + id);
+  if ((turn + phase) % style.every) return;
+  const prey = view.ships[target];
+  const direction = headingTo(prey.x - ship.x, prey.y - ship.y);
+  const side = (Math.floor((turn + phase) / style.every) % 2 ? -1 : 1) * style.wide;
+  // Aim for a flanking position inside a light beam's range, using only
+  // the visible position at the time the captain ordered the turn.
+  const back = 32 * CELL;
+  const x = Math.round(prey.x - back * cosine(direction) - side * sine(direction));
+  const y = Math.round(prey.y - back * sine(direction) + side * cosine(direction));
+  if (distance(x, y, 0, 0) > view.map.radius || isProtected(view.map, { x, y })) return;
+  return { type: 'move', ship: id, x, y, heading: headingTo(prey.x - x, prey.y - y), queue: false };
+}
+
 /** Orders for the ships of the pirates, and which of them are out at the edge and can be taken off the map. */
-export function decidePirates(view: View, mind: PirateMind): { orders: Command[]; gone: number[] } {
+export function decidePirates(view: View, mind: PirateMind, level?: PirateDifficulty, seed = 0): { orders: Command[]; gone: number[] } {
+  const style = level && level !== 'hard' ? PURSUIT[level] : undefined;
   const orders: Command[] = [];
   const gone: number[] = [];
   // A disabled helm can recover. Keep the original retreat deadline even
@@ -155,6 +187,7 @@ export function decidePirates(view: View, mind: PirateMind): { orders: Command[]
     if (ship.derelict) continue;
     if (ship.stance !== 'defend') orders.push({ type: 'setStance', ship: id, stance: 'defend' });
     if (!ship.collect) orders.push({ type: 'setCollect', ship: id, on: true });
+    const alreadyLeaving = raid.leaves;
     if (!raid.leaves && (view.tick - raid.began > STAYS || healthOf(ship) < raid.strength * HURT || hold - raid.had >= ENOUGH || !guns(ship))) {
       raid.leaves = true;
       raid.prey = null;
@@ -163,13 +196,25 @@ export function decidePirates(view: View, mind: PirateMind): { orders: Command[]
       const out = headingTo(ship.x, ship.y);
       const away = distance(ship.x, ship.y, 0, 0);
       if (away > view.map.radius - EDGE) gone.push(id);
-      else if (!ship.route.length || ship.route[0].kind !== 'move') orders.push({ type: 'move', ship: id, x: Math.round(cosine(out) * (view.map.radius - EDGE / 2)), y: Math.round(sine(out) * (view.map.radius - EDGE / 2)), heading: out, queue: false });
+      // A retreat immediately supersedes any flanking Move.
+      else if ((style && !alreadyLeaving) || ship.route[0]?.kind !== 'move') {
+        const rim = view.map.radius - EDGE / 2;
+        orders.push({ type: 'move', ship: id, x: Math.round(cosine(out) * rim), y: Math.round(sine(out) * rim), heading: out, queue: false });
+      }
       continue;
     }
+    const look = 1 + Math.floor((view.tick - raid.began) / PIRATE_LOOK);
+    if (style && look % style.looks) continue;
+    const engage = (target: number, aim: number, changed: boolean) => {
+      const pass = style && widePass(view, ship, id, target, seed, look / style.looks, style);
+      if (pass) orders.push(pass);
+      else if (changed || ship.target !== target || (style && ship.route[0]?.kind !== 'attack'))
+        orders.push({ type: 'attack', ship: id, target, module: aim });
+    };
     const prey = raid.prey === null ? undefined : view.ships[raid.prey];
     const after = prey && !prey.own && !prey.derelict && view.tick - raid.since < CHASE ? aimAt(view, raid.prey!, prey) : null;
     if (after !== null) {
-      if (ship.target !== raid.prey || raid.aim !== after) orders.push({ type: 'attack', ship: id, target: raid.prey!, module: after });
+      engage(raid.prey!, after, raid.aim !== after);
       raid.aim = after;
       continue;
     }
@@ -186,10 +231,11 @@ export function decidePirates(view: View, mind: PirateMind): { orders: Command[]
       raid.prey = found.k;
       raid.aim = found.aim;
       raid.since = view.tick;
-      orders.push({ type: 'attack', ship: id, target: found.k, module: found.aim! });
+      engage(found.k, found.aim!, true);
       continue;
     }
-    if (ship.route.length) continue;
+    // Drop the old intercept when the ship escapes or enters protection.
+    if (ship.route.length && !(style && last !== null)) continue;
     // Nobody in sight: along the outer rocks, always round the same way, and never through a safe zone.
     const round = headingTo(ship.x, ship.y);
     for (const step of [1, 2, 3]) {

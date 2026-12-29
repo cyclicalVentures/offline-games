@@ -8,7 +8,7 @@ import { notify } from '../notices';
 import { perform } from '../orders';
 import { blockedAt, shapeOf } from '../physics';
 import { below, streamSeed } from '../random';
-import { GIVES_UP, RAIDS, decidePirates, entries, newPirateMind, raidTier, shipOfWave, waveAt, type PirateMind } from '../rivals/colony/pirates';
+import { GIVES_UP, PIRATE_LOOK, RAIDS, decidePirates, entries, newPirateMind, raidTier, shipOfWave, waveAt, type PirateMind } from '../rivals/colony/pirates';
 import { viewFor } from '../seat';
 import type { Corp, State } from '../state';
 import { countGift } from '../tally';
@@ -23,8 +23,19 @@ import type { ColonyState } from './state';
  * any pirates have no such seat and go on without them.
  */
 
-/** Ticks between two looks at the view, as for every rival. */
-const LOOK = 20;
+// A saved journal is synchronous. Its last ticks must use the original
+// target choices even if the next live tick will use the new pursuit policy.
+let oldPursuit = false;
+export function withPirates51<T>(play: () => T): T {
+  const previous = oldPursuit;
+  oldPursuit = true;
+  try {
+    return play();
+  } finally {
+    oldPursuit = previous;
+  }
+}
+
 /** Steel for the guns. */
 const AMMO: Stock = { steel: 30 };
 
@@ -43,9 +54,10 @@ export function runRaiders(state: State, colony?: ColonyState) {
   if (!corp) return;
   const wave = waveAt(state.tick, colony?.clock.ends ?? Infinity, state.pirates);
   if (wave !== null) come(state, corp, wave);
-  if ((state.tick + corp.seat * 7) % LOOK || !hullsOf(state, corp.seat).length) return;
+  if ((state.tick + corp.seat * 7) % PIRATE_LOOK || !hullsOf(state, corp.seat).length) return;
   const mind = (corp.mind ??= newPirateMind()) as PirateMind;
-  const { orders, gone } = decidePirates(viewFor(state, corp.seat), mind);
+  const level = oldPursuit ? undefined : state.pirates;
+  const { orders, gone } = decidePirates(viewFor(state, corp.seat), mind, level, state.seed);
   for (const order of orders) perform(state, corp.seat, order);
   for (const id of gone) leave(state, corp, id);
   // A stranded patrol must not donate an intact ship for waiting by a station.
