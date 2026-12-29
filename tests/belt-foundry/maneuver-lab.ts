@@ -1,5 +1,5 @@
 /**
- * node --import tsx tests/belt-foundry/maneuver-lab.ts [--held-out]
+ * node --import tsx tests/belt-foundry/maneuver-lab.ts [--held-out] [--long]
  * Run the same fixtures with each pilot. No input from a benchmark feeds back into the game.
  * One length is the longer side of the fitted footprint. Positions and velocities
  * use lengths and lengths/s. Angles and angular velocities use degrees and deg/s.
@@ -36,6 +36,29 @@ export const maneuvers: Maneuver[] = [
   { id: 'depot', heading: 36, station: true, goals: [[3, -.7, 270]] },
   { id: 'fast', velocity: [.265, -.015], spin: 5, goals: [[.66, .06, 12]] },
   { id: 'short', goals: [[.21, .012, 0]] },
+];
+
+// Longer single-leg transfers. New paths were kept separate until after
+// freezing the optimizer. The fixture reflects y, heading and spin on Courier.
+const transfers: Maneuver[] = [
+  { id: 'run', goals: [[12, 0, 0]] },
+  { id: 'cross', goals: [[6, 5, 90]] },
+  { id: 'across', goals: [[0, 8, 0]] },
+  { id: 'brake', goals: [[11, 1, 180]], velocity: [.75, -.06], spin: 3 },
+  { id: 'rear', goals: [[-9, -2, 35]] },
+  { id: 'redirectFar', goals: [[14, -5, 95]], velocity: [.46, .42], heading: 28 },
+  { id: 'haul', goals: [[31, 2, 160]] },
+  { id: 'fastFar', goals: [[6, .13, 0]], velocity: [.92, .05], spin: 5 },
+];
+const heldTransfers: Maneuver[] = [
+  { id: 'b0', goals: [[10, 0, 0]] },
+  { id: 'b1', goals: [[7.9, -3.6, 245]], spin: -4 },
+  { id: 'b2', goals: [[-.35, 9.8, 12]] },
+  { id: 'b3', goals: [[14, -2, 190]], velocity: [.64, .04], spin: 6 },
+  { id: 'b4', goals: [[-8.3, 3.7, 345]] },
+  { id: 'b5', goals: [[9.5, 5.5, 275]], velocity: [.36, -.37], heading: -21 },
+  { id: 'b6', goals: [[28.3, 5.7, 193]] },
+  { id: 'b7', goals: [[7.5, -.18, 5]], velocity: [.81, -.15], spin: 1 },
 ];
 
 type Rig = 'wheel' | 'loaded' | 'offset' | 'low' | 'side' | 'without' | 'oneWay';
@@ -187,8 +210,11 @@ export function measure(s: State, h: Hull, goal: { x: number; y: number; heading
 
 if (process.argv[1]?.endsWith('maneuver-lab.ts') || process.argv[1]?.endsWith('bench.mjs')) {
   const held = process.argv.includes('--held-out');
-  for (const rig of rigs) for (const test of maneuvers) {
-    const mode = (rigs.indexOf(rig) + maneuvers.indexOf(test)) % 2 ? 'warp' : 'colony';
+  const long = process.argv.includes('--long');
+  const trials = long ? (held ? heldTransfers : transfers) : maneuvers;
+  const hulls: Rig[] = long ? ['wheel', 'loaded', 'offset', 'without'] : rigs;
+  for (const rig of hulls) for (const test of trials) {
+    const mode = (hulls.indexOf(rig) + trials.indexOf(test)) % 2 ? 'warp' : 'colony';
     const {s,h,setup} = fixture(test, rig, mode, held);
     const stats = measure(s,h,setup.goals.at(-1)!,1800);
     console.log(JSON.stringify({ id: test.id, setup, ...stats }));

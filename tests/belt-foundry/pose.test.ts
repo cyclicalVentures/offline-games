@@ -42,6 +42,28 @@ describe.each(['warp', 'colony'] as const)('%s coupled poses', mode => {
     expect(Math.min(...now.through)).toBeGreaterThan(0);
   });
 
+  it('optimizes a coasting transfer from dispatch, through braking and into the requested pose', () => {
+    const run = (legacy: boolean) => {
+      const { s, h, setup } = fixture({ id: 'coast', heading: 28, velocity: [.46, .42],
+        goals: [[14, -5, 95]] }, 'wheel', mode);
+      const start = s.tick, goal = setup.goals[0];
+      expect(Math.hypot(goal.x - h.x, goal.y - h.y)).toBeGreaterThan(150 * CELL);
+      expect(Math.hypot(h.vx, h.vy)).toBeGreaterThan(6 * CELL);
+      return measure(s, h, goal, 600, () => {
+        step(s);
+        if (s.tick === start + 1) expect(!!h.route[0]?.slide).toBe(!legacy);
+        if (h.route.length) expect(h.route[0].heading).toBe(goal.heading);
+      });
+    };
+    const before = withPose54(() => run(true)), after = run(false);
+    expect([before.result, after.result]).toEqual(['ok', 'ok']);
+    expect(after.seconds!).toBeLessThan(before.seconds!);
+    expect(after.overshoot).toBeLessThan(REST.near / CELL);
+    expect(after.error).toBeLessThan(REST.near / CELL);
+    expect(after.angleError).toBeLessThan(REST.turned * 360 / TURN);
+    expect([after.speed, after.spin, after.touches]).toEqual([0, 0, 0]);
+  });
+
   it('preserves the axial response and fallback on a one-way bank', () => {
     for (const [id, rig] of [['straight', 'wheel'], ['lateral', 'oneWay']] as const) {
       const data = () => {

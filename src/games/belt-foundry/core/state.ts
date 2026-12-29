@@ -311,7 +311,18 @@ export interface Hull extends Body {
   air?: Air;
 }
 
+/** Host simulation state only. An initial guess, never a pending thrust command. */
+export interface PoseSeed {
+  tick: number;
+  /** Hull/goal, actuator order and the expected paid state of its jets. */
+  key: number[];
+  /** Positive for a terminal dual, zero for the four-second input grid. */
+  time: number;
+  values: number[];
+}
+
 export interface Waypoint {
+  prediction?: PoseSeed;
   kind: 'move' | 'mine' | 'depot' | 'attack';
   x: number;
   y: number;

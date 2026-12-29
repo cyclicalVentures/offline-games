@@ -56,7 +56,7 @@ import { bendSpeed, gap, lengthOf, wayAround, type Round } from './route';
 import { ARRIVE, HANDLE, HELD, PASS, REST } from './rules';
 import { knownRock } from './sight';
 import { operating, piloted } from './staff';
-import type { Hull, Part, Rock, State, Waypoint } from './state';
+import type { Hull, Part, PoseSeed, Rock, State, Waypoint } from './state';
 
 // Old command journals finish with their original braking behaviour. This
 // switch applies only during synchronous replay, including old mid-burn saves.
@@ -92,6 +92,18 @@ export function withPose54<T>(play: () => T): T {
     return play();
   } finally {
     previousPose = before;
+  }
+}
+
+// Rules 55 used the local six-stage controller without saved solver state.
+let localPose = false;
+export function withPose55<T>(play: () => T): T {
+  const before = localPose;
+  localPose = true;
+  try {
+    return play();
+  } finally {
+    localPose = before;
   }
 }
 
@@ -158,17 +170,21 @@ function availablePush(p: Part): number {
   return replayingEngines40() ? paid : Math.min(paid, p.push + 1 / defOf(p).thrust!.rampTicks);
 }
 
+function wheelPower(wheels: Part[], state?: State): number {
+  let gyro = 0;
+  for (const p of wheels) if (state ? operating(state, p) : running(p))
+    gyro += defOf(p).gyro! * (state ? powerLeft(p) : 1);
+  return gyro;
+}
+
 function actsOf(hull: Hull, handling: Handling, state?: State): Act[] {
   const { mass, inertia, centre } = handling;
   const arm = armOf(handling);
   const { thrusters, wheels } = planOf(hull);
   const acts: Act[] = [];
   // The flywheels come first, because they turn the ship without moving it.
-  let gyro = 0;
-  // A wheel has no lever bonus. arm converts rotation to the allocator's
-  // units and is divided out again before the impulse reaches the hull.
-  for (const p of wheels) if (state ? operating(state, p) : running(p))
-    gyro += defOf(p).gyro! * (state ? powerLeft(p) : 1);
+  // A wheel has no lever bonus. arm converts rotation to allocator units.
+  const gyro = wheelPower(wheels, state);
   if (gyro) acts.push({ part: null, x: 0, y: 0, t: (gyro * arm) / inertia, cross: 0, low: -1 });
   for (const part of thrusters) {
     if (!running(part)) continue;
@@ -291,9 +307,13 @@ export function runFlight(state: State) {
   if (replayingFlight39()) return previous.runFlight(state);
   for (const hull of state.hulls) {
     if (!hull.parts.length) continue;
+    const saved = hull.route[0]?.prediction;
+    if (saved && (saved.tick !== state.tick - 1 || hull.route.length !== 1 || hull.touched === saved.tick))
+      delete hull.route[0].prediction;
     const { thrusters, choked } = planOf(hull);
     for (const t of choked) t.push = t.swing = 0;
     if (!thrusters.length) {
+      if (saved) delete hull.route[0].prediction;
       if (!replaying46() && hull.ghosts.some((g) => defOf(g).thrust)) continue;
       if (hull.route[0]?.kind !== 'attack') hull.route = hull.route.filter((w) => w.kind === 'attack');
       continue;
@@ -302,6 +322,7 @@ export function runFlight(state: State) {
     // Time without a pilot or without energy says nothing about what is in the way.
     if (hull.route.length && !(manned && thrusters.some(running))) delete hull.route[0].held;
     if (!manned) {
+      if (saved) delete hull.route[0].prediction;
       for (const t of thrusters) t.push = t.swing = 0;
       continue;
     }
@@ -309,12 +330,13 @@ export function runFlight(state: State) {
     if (point?.kind === 'move' && thrusters.some(t => working(t) && t.energy <= 0)) point.dry = state.tick;
     if (point?.dry !== undefined && state.tick - point.dry > 10 * TICK_RATE) delete point.dry;
     steer(state, hull, thrusters);
+    if (point?.prediction && point.prediction.tick !== state.tick) delete point.prediction;
   }
 }
 
 interface Wish {
   /** A coupled final approach chooses the actual actuators over a horizon. */
-  burn?: Burn[];
+  burn?: Impulse;
   /** World acceleration, in world units a second squared. */
   ax: number;
   ay: number;
@@ -333,7 +355,7 @@ function steer(state: State, hull: Hull, thrusters: Part[]) {
     return;
   }
   const wish = point ? follow(state, hull, point, handling) : settleDown(hull, handling);
-  if (wish?.burn) return applyPose(state, hull, handling, thrusters, wish.burn);
+  if (wish?.burn) return applyPose(state, hull, thrusters, wish.burn);
   if (!wish && !hull.spin) {
     for (const t of thrusters) t.push = t.swing = 0;
     return;
@@ -653,8 +675,8 @@ function drive(
 
 /** The optimiser works in continuous nozzle vectors. Only a paid throttle
  * and a real, discrete gimbal stop can contribute to the actual impulse. */
-function applyPose(state: State, hull: Hull, handling: Handling, thrusters: Part[], plan: Burn[]) {
-  for (const p of thrusters) p.push = p.swing = 0;
+function paidImpulse(hull: Hull, handling: Handling, plan: Burn[]) {
+  const jets: { part: Part; push: number; swing: number }[] = [];
   let fx = 0, fy = 0, ft = 0;
   for (const { axis: a, u, v } of plan) {
     const p = a.part;
@@ -667,26 +689,99 @@ function applyPose(state: State, hull: Hull, handling: Handling, thrusters: Part
     const angle = turnBetween(0, headingTo(u, v));
     const stop = a.slope ? clamp(Math.round(angle * STOPS / nozzleLimit(p.type)), -STOPS, STOPS) : 0;
     const { cos, sin } = travelOf(p).arc[STOPS + stop];
-    p.push = push;
-    p.swing = stop / STOPS;
-    sip(state, hull, p, defOf(p).energy!.use * push);
+    jets.push({ part: p, push, swing: stop / STOPS });
     fx += (a.x * cos - a.y * sin) * push;
     fy += (a.y * cos + a.x * sin) * push;
     ft += (a.t * cos + a.cross * sin) * push;
   }
   const co = cosine(hull.heading), si = sine(hull.heading);
-  shove(hull, (fx * co - fy * si) * CELL, (fx * si + fy * co) * CELL, ft / armOf(handling) * TURN / (2 * PI));
+  return { plan, jets, ax: (fx * co - fy * si) * CELL, ay: (fx * si + fy * co) * CELL,
+    turn: ft / armOf(handling) * TURN / (2 * PI) };
+}
+type Impulse = ReturnType<typeof paidImpulse>;
+
+/** Check the actual quantized first tick from the measured pose before
+ * paying. Free-flight prediction only. Physics still resolves contacts. */
+function clearFirst(h: Hull, handling: Handling, after: number, burn: Impulse, clear: Clear) {
+  const dt = 1 / TICK_RATE;
+  let vx = h.vx + dt * burn.ax, vy = h.vy + dt * burn.ay;
+  const kept = 1 - dt * dragAt(Math.sqrt(vx * vx + vy * vy));
+  vx *= kept;
+  vy *= kept;
+  if (!burn.jets.length && Math.abs(vx) + Math.abs(vy) < REST_SPEED) vx = vy = 0;
+  let spin = clamp((h.spin + dt * burn.turn) * (1 - dt / SPIN_DRAG), -TOP_SPIN, TOP_SPIN);
+  // Mirror runPhysics sleep rules for a Move with no course.
+  if (Math.abs(spin) < 20 && Math.abs(turnBetween(h.heading, after)) <= REST.turned) spin = 0;
+  const centre = middleOf(h, h, handling);
+  const dx = h.pivot.x - handling.centre.x * CELL, dy = h.pivot.y - handling.centre.y * CELL;
+  const c = cosine(h.heading + dt * spin), s = sine(h.heading + dt * spin);
+  return clear(h, { x: centre.x + dt * vx + dx * c - dy * s, y: centre.y + dt * vy + dx * s + dy * c });
+}
+
+function applyPose(state: State, hull: Hull, thrusters: Part[], burn: Impulse) {
+  for (const p of thrusters) p.push = p.swing = 0;
+  for (const { part, push, swing } of burn.jets) {
+    part.push = push;
+    part.swing = swing;
+    sip(state, hull, part, defOf(part).energy!.use * push);
+  }
+  // Record post-payment availability. A power delivery, removal or change
+  // in paid throttle before the next tick requires a fresh solve.
+  const seed = hull.route[0]?.prediction;
+  if (seed) for (const { axis: { part } } of burn.plan)
+    if (part) seed.key.push(part.energy, part.drain, part.push, part.swing);
+  shove(hull, burn.ax, burn.ay, burn.turn);
+}
+
+// handlingNow replaces its value on a revision, load or running-mask
+// change. Only body-frame columns and module constants survive a tick.
+// The WeakMap is dispensable even midway through a serialized trajectory.
+type Mount = Omit<Axis, 'high' | 'seconds'> & { part: Part; use: number };
+const mounts = new WeakMap<Handling, Mount[]>();
+function poseBank(hull: Hull, handling: Handling, state: State) {
+  let fixed = mounts.get(handling);
+  if (!fixed) {
+    fixed = [];
+    for (const a of actsOf(hull, handling)) {
+      const part = a.part;
+      if (!part) continue;
+      const d = defOf(part);
+      fixed.push({ ...a, part, slope: travelOf(part).slope, ramp: TICK_RATE / d.thrust!.rampTicks, use: d.energy!.use });
+    }
+    mounts.set(handling, fixed);
+  }
+  const bank: Axis[] = [];
+  const gyro = wheelPower(planOf(hull).wheels, state);
+  if (gyro) bank.push({ part: null, x: 0, y: 0, t: gyro * armOf(handling) / handling.inertia,
+    cross: 0, slope: 0, high: 1, ramp: 0, seconds: Infinity });
+  for (const a of fixed) {
+    const p = a.part;
+    bank.push({ ...a, high: availablePush(p), seconds: Math.max(0, (p.energy - p.drain) / a.use) });
+  }
+  return bank;
+}
+
+function usable(old: PoseSeed | undefined, seed: PoseSeed, bank: Axis[]) {
+  if (!old || old.tick !== seed.tick - 1 || !seed.key.every((v, i) => v === old.key[i])) return false;
+  let j = seed.key.length;
+  for (const { part: p } of bank) {
+    if (p && (p.energy !== old.key[j++] || p.drain !== old.key[j++] ||
+        p.push !== old.key[j++] || p.swing !== old.key[j++])) return false;
+  }
+  return old.key.length === j;
 }
 
 /** Keep route planning, avoidance and automatic docking in charge until
- * the last, unrestricted leg. Only tackle coupled manoeuvres in local range. */
+ * the last, unrestricted leg. Only tackle coupled manoeuvres with reversible thrust. */
 function finalPose(state: State, hull: Hull, handling: Handling, point: Waypoint, goal: Cell, aim: Aim): Wish | null {
   if (previousPose || previousDocking || oldApproach || replayingSteering43() ||
       point.kind !== 'move' || point.free || point.autoHeading || point.tight || point.off ||
       hull.route.length !== 1 || !state.corps[hull.owner]?.human || hull.automation?.jobs.some(j => j.movement?.leg) ||
       aim.on || aim.after === null || aim.most !== Infinity ||
-      !handling.ahead || !handling.astern || planOf(hull).thrusters.length > 6 ||
-      aim.x * aim.x + aim.y * aim.y > (32 * CELL) ** 2 || hull.vx ** 2 + hull.vy ** 2 > (6 * CELL) ** 2) return null;
+      !handling.ahead || !handling.astern || planOf(hull).thrusters.length > 6) return null;
+
+  if (localPose && (aim.x * aim.x + aim.y * aim.y > (32 * CELL) ** 2 ||
+      hull.vx ** 2 + hull.vy ** 2 > (6 * CELL) ** 2)) return null;
 
   // A one-dimensional accelerate/brake has no cross-axis problem to solve.
   const co = cosine(hull.heading), si = sine(hull.heading);
@@ -708,15 +803,20 @@ function finalPose(state: State, hull: Hull, handling: Handling, point: Waypoint
   const clear: Clear = (from, to) => distance(to.x, to.y, 0, 0) < edge &&
     obstacles.every(o => gap(from, to, o.x, o.y) >= o.r);
 
-  const bank = actsOf(hull, handling, state).map((a): Axis => {
-    const p = a.part;
-    if (!p) return { ...a, slope: 0, high: 1, ramp: 0, seconds: Infinity };
-    const d = defOf(p);
-    return { ...a, slope: travelOf(p).slope, high: availablePush(p),
-      ramp: TICK_RATE / d.thrust!.rampTicks, seconds: Math.max(0, (p.energy - p.drain) / d.energy!.use) };
-  });
-  const burn = solvePose(hull, handling, aim, aim.after, bank, goal, clear);
-  if (!burn) return null;
+  const bank = poseBank(hull, handling, state);
+  const key = [hull.id, hull.revision, handling.mass, handling.inertia, point.x, point.y, aim.after, bank.length];
+  for (const a of bank) key.push(a.part ? a.part.id : -a.t);
+  const seed: PoseSeed = { tick: state.tick, key, time: 0, values: [] };
+  const old = point.prediction;
+  delete point.prediction;
+  const prior = !localPose && usable(old, seed, bank) ? old : undefined;
+  const plan = solvePose(hull, handling, aim, aim.after, bank, goal, clear, seed, prior, localPose);
+  if (!plan) return null;
+  const burn = paidImpulse(hull, handling, plan);
+  if (!localPose) {
+    if (!clearFirst(hull, handling, aim.after, burn, clear)) return null;
+    point.prediction = seed;
+  }
   delete point.course;
   point.slide = true;
   return { ax: 0, ay: 0, heading: aim.after, burn };
