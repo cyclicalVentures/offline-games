@@ -1,5 +1,6 @@
 import { Automation, automationAction } from './automation';
 import { jobTitle } from './automation-state';
+import { FleetAttention } from './fleet-attention';
 import './automation.css';
 import { visibleName } from './identity';
 import { AirlockHelp, stranded } from './airlock';
@@ -9,6 +10,7 @@ import {
   CREDIT,
   MAX_NAME,
   PROJECT,
+  isProject,
   MODULES,
   hasBotBay,
   exchanges,
@@ -176,6 +178,7 @@ export class Bridge {
   private rename = '';
   private renameFor?: number;
   private alerts: Alerts;
+  private attention = new FleetAttention();
   private airlock = new AirlockHelp();
   private lastSave = 0;
   private original?: HTMLElement;
@@ -252,6 +255,7 @@ export class Bridge {
     this.view = session.view!;
     playBy(this.view.project);
     this.alerts = new Alerts(this.view);
+    this.attention.update(this.view);
     const first = owned(this.view)[0];
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
     if (this.view.practice && this.view.colony) this.colonyLesson = new ColonyLesson();
@@ -515,6 +519,7 @@ export class Bridge {
     // together after the host responds, whichever arrives first.
     const trade = this.sending && (this.ticket || this.cart) && live ? undefined : this.alerts.update(v, live);
     this.view = v;
+    this.attention.update(v);
     // A guest can receive the cancellation receipt before its final order snapshot.
     if (this.replacing !== undefined) {
       const order = v.me.orders[this.replacing];
@@ -1696,7 +1701,28 @@ export class Bridge {
       this.pointers.cancel();
       this.choose(+arg);
     } else if (key === 'collapse') this.collapsed = !this.collapsed;
-    else if (key === 'notice') {
+    else if (key === 'reviewFare' && s && +arg === ship && v.colony && !v.result && !e) {
+      this.openTransfer('passengers', v.colony.station);
+    } else if (key === 'checkWarp' && !v.result && !v.colony && !e) {
+      const hull = v.ships[+arg];
+      const part = hull?.own && hull.modules[+n];
+      if (!part || !isProject(part.type)) return;
+      this.pointers.cancel();
+      if (+arg !== ship) this.choose(+arg);
+      this.pick({ kind: 'ship', id: +arg, module: +n });
+    } else if (key === 'checkWork' && !v.result && !e) {
+      const hull = v.ships[+arg];
+      const link = this.attention.target(+arg, n);
+      if (!link || !hull?.own) return;
+      this.pointers.cancel();
+      if (+arg !== ship) this.choose(+arg);
+      if ('room' in link && hull.modules[link.room]) this.pick({ kind: 'ship', id: +arg, module: link.room });
+      else if ('job' in link && hull.automation?.jobs.some(j => j.id === link.job)) {
+        this.automation = new Automation(v, +arg, String(link.job));
+        this.enter('automation');
+      } else if ('good' in link) this.inspect(link.good);
+      else if ('people' in link && hull.life) this.panel = 'passengers';
+    } else if (key === 'notice') {
       const a = v.feed[+arg];
       if (!a) return;
       const target = noticeTarget(a, v, !!s);
@@ -2058,21 +2084,21 @@ export class Bridge {
         foot: button('exit', 'Save & exit', 'back'),
       };
     }
-    if (this.panel === 'race') return v.colony ? guide(v) : { title: 'Race to a warp drive', body: project(v) };
-    if (this.panel === 'alerts')
-      return {
-        title: 'Alerts',
-        body:
-          Object.entries(v.feed)
-            .reverse()
-            .map(([key, n]) => {
-              const label = displayTime(n.tick) + ' · ' + noticeText(n, v, this.shipNames);
-              return noticeTarget(n, v, !!s)
-                ? button('notice:' + key, label, n.order ? 'trade' : n.urgent ? 'alert' : undefined, 'plain')
-                : '<p class="notice-history">' + esc(label) + '</p>';
-            })
-            .join('') || 'No alerts.',
-      };
+    if (this.panel === 'race') return v.colony ? guide(v, id) : { title: 'Race to a warp drive', body: project(v) };
+    if (this.panel === 'alerts') {
+      const now = this.shipList().map(o => this.attention.rows(o.id, o.label)).join('');
+      const history = Object.entries(v.feed)
+        .reverse()
+        .map(([key, n]) => {
+          const label = displayTime(n.tick) + ' · ' + noticeText(n, v, this.shipNames);
+          return noticeTarget(n, v, !!s)
+            ? button('notice:' + key, label, n.order ? 'trade' : n.urgent ? 'alert' : undefined, 'plain')
+            : '<p class="notice-history">' + esc(label) + '</p>';
+        })
+        .join('');
+      return { title: 'Alerts', body: (now ? '<h3>Needs attention</h3>' + now +
+        (history ? '<h3>Recent events</h3>' : '') : '') + history || 'No alerts.' };
+    }
     if (this.panel === 'portfolio') {
       const depots = d.stations.slice(0, count);
       return {
@@ -2125,7 +2151,8 @@ export class Bridge {
           body: this.shipList().map(o => {
             const selected = o.id === id;
             const choose = button('choose:' + o.id, o.label + ' · ' + words(o.s.activity), 'focus', selected ? 'active grow' : '');
-            return selected ? `<div class="line ship-choice">${choose}${button('rename', 'Rename')}</div>` : choose;
+            return selected ? `<div class="line ship-choice">${choose}${button('rename', 'Rename')}</div>` +
+              this.attention.rows(o.id, o.label, true) : choose;
           }).join(''),
           foot: button('newShip', 'New Ship', 'plus', 'go') + button('newStation', 'New Station', 'plus'),
         };
@@ -2332,10 +2359,12 @@ export class Bridge {
     const ships = this.shipList();
     const tabs = ships.map(({ id, label }) => {
       const text = esc(label);
+      const hint = this.attention.hint(id);
+      const title = hint ? text + ' · ' + esc(hint) : text;
       const choice = id === this.id
-        ? `class="vessel active" data-do="ships" aria-current="true" aria-label="${text} · Your ships"`
-        : `data-do="switchShip:${id}" aria-label="Switch to ${text}"`;
-      return `<button data-ship="${id}" title="${text}" ${choice}>${ships.length === 1 ? icon('ship') : ''}<span class="cut">${text}</span>${icon('next')}</button>`;
+        ? `class="vessel active" data-do="ships" aria-current="true" aria-label="${title} · Your ships"`
+        : `data-do="switchShip:${id}" aria-label="Switch to ${title}"`;
+      return `<button data-ship="${id}" title="${title}" ${hint ? 'data-attention ' : ''}${choice}>${ships.length === 1 ? icon('ship') : ''}<span class="cut">${text}</span>${icon('next')}</button>`;
     });
     return `<div class="fleet" role="group" aria-label="Your ships"><div class="ship-tabs">${tabs.join('')}</div></div>`;
   }
@@ -2365,6 +2394,9 @@ export class Bridge {
       corp = v.corps[v.seat],
       n = PROJECT.filter((t) => corp.project[t].running).length;
     const count = this.alerts.count(v);
+    const issues = this.attention.count;
+    const bell = (count ? count + ' alerts' : 'Alerts') +
+      (issues ? ' · ' + issues + (issues === 1 ? ' ship needs attention' : ' ships need attention') : '');
     const { pause, phase } = this.session;
     const menu =
       tool('menu', 'Menu', 'menu', 'plain') +
@@ -2387,7 +2419,7 @@ export class Bridge {
       ${v.colony && s ? passengerHud(s) : ''}
       ${button('resources', 'Resources', 'cargo', 'plain')}
       ${v.colony ? deadline(v)
-        : button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
+        : button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', bell, 'bell', count || issues ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
   private actions(s?: OwnShipView) {

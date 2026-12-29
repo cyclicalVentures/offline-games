@@ -8,6 +8,7 @@ import {
   stackSize,
   MODULES,
   PROJECT,
+  isProject,
   REASONS,
   aimProblem,
   targetsOn,
@@ -31,6 +32,7 @@ import { badge } from './atlas';
 import { cells, label } from './inspection';
 import { distance } from './gestures';
 import { survival, winning } from './winning';
+import { projectProblem } from './fleet-attention';
 
 export const owned = (v: View) =>
   Object.entries(v.ships).flatMap(([key, s]) => (s.own ? [{ id: Number(key), s }] : []));
@@ -128,6 +130,27 @@ const standings = (v: View, seats: number[]) =>
       return `<li><span class="${seat === v.seat ? 'mint' : ''}">${esc(name)}</span>${PROJECT.map((t) => meter(project[t].installed, project[t].needed, `${name}, ${MODULES[t].name}`)).join('')}<b>${PROJECT.filter((t) => project[t].running).length}/${PROJECT.length}</b></li>`;
     })
     .join('')}</ol>`;
+// Each hull must run the three different rooms together. The host owns the
+// standings and result. Count only the staffed, energised rooms here.
+export function warpReadiness(v: View) {
+  if (v.practice || v.result || v.colony) return '';
+  const ships = owned(v).flatMap(({ id, s }) => {
+    const rooms = Object.entries(s.modules).filter(([, m]) => isProject(m.type) && !m.leaving);
+    if (!rooms.length) return [];
+    const running = new Set(rooms.flatMap(([, m]) =>
+      m.on && m.health >= 30 && m.energy?.stored && m.staff && m.staff.have >= m.staff.need ? [m.type] : []));
+    const first = rooms.find(([, m]) => !running.has(m.type));
+    const name = esc(s.name);
+    const count = running.size + '/' + PROJECT.length + ' online';
+    if (!first) return [`<small>${name} · ${count}</small>`];
+    const [part, m] = first;
+    const reason = projectProblem(m) || 'Check staffing and power';
+    return [`<button class="check-work" data-do="checkWarp:${id}:${part}"><span>${name} · ${count}
+      <small>${esc(MODULES[m.type].name)} · ${esc(reason)}</small></span>${icon('next')}</button>`];
+  });
+  return ships.length ? ships.join('') + (ships.length > 1 ? '<small>All three rooms must run on the same ship.</small>' : '') : '';
+}
+
 /** How far everybody is. During a match others only show how much of each room is there. */
 export function project(v: View) {
   const seats = [
@@ -138,7 +161,7 @@ export function project(v: View) {
       .filter((n) => n !== v.seat && !v.practice),
   ];
   return (
-    (v.result ? '' : `${standings(v, seats)}<h3>How to win</h3>${winning}${v.practice ? '' : `<small>${survival}</small>`}`) +
+    (v.result ? '' : `${standings(v, seats)}${warpReadiness(v)}<h3>How to win</h3>${winning}${v.practice ? '' : `<small>${survival}</small>`}`) +
     seats
       .map((seat) => {
         const c = v.corps[seat];

@@ -204,6 +204,35 @@
   color: var(--sub);
   background: var(--deep);
 }
+.bf .hud .ship-tabs button[data-attention] {
+  position: relative;
+  box-shadow: inset 0 -2px var(--gold);
+}
+.bf .hud .ship-tabs button[data-attention]::after {
+  content: '!';
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  width: 14px;
+  line-height: 14px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--gold);
+  font-size: var(--size-meta);
+  font-weight: 800;
+  pointer-events: none;
+}
+.bf .sheet button.check-work {
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--gold);
+}
+.bf .sheet button.check-work small {
+  display: block;
+  color: var(--gold);
+  margin-top: 2px;
+}
 .bf .hud .ship-tabs button:not(.vessel) svg:last-child {
   visibility: hidden;
 }
