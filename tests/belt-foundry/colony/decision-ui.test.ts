@@ -66,17 +66,18 @@ describe('What is public at the colony', () => {
     ship.handling = handlingOf(modules, 0);
     const empty = directTrip(v, ship, target);
     expect(empty).toContain('Direct flight ≈');
-    // The wider steering arc puts 0 and 100 units in the same five-second
-    // display interval. Check the underlying change and the next interval.
+    // The signed .24 Prospector at this seed takes 107.0, 111.3 and
+    // 115.6 seconds. The display rounds up to the next five seconds.
+    expect(empty).toContain('Direct flight ≈ 1:50');
     const to = v.map.stations[target];
     const gap = distance(ship.x, ship.y, to.x, to.y) - ship.radius - to.radius;
     const seconds = flightTime(ship.handling, gap)!;
     ship.handling = handlingOf(modules, 100);
     expect(flightTime(ship.handling, gap)).toBeGreaterThan(seconds);
-    expect(directTrip(v, ship, target)).toContain('Direct flight ≈ 1:30');
+    expect(directTrip(v, ship, target)).toContain('Direct flight ≈ 1:55');
     ship.handling = handlingOf(modules, 200);
     const loaded = directTrip(v, ship, target);
-    expect(loaded).toContain('Direct flight ≈ 1:35');
+    expect(loaded).toContain('Direct flight ≈ 2:00');
     expect(loaded).toContain('Current load');
     expect(loaded).not.toEqual(empty);
     ship.near.station = null;
