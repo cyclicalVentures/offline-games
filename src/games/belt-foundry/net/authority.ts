@@ -4,6 +4,7 @@ import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { withTransfers49, withTransferCrews52 } from '../core/transfer-history';
+import { withCrew53 } from '../core/crew';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
@@ -110,7 +111,7 @@ export class Authority {
       };
       // Only new ticks can pull loose parts directly into a planned build.
       // Preserve earlier movement and engine rules for their journals too.
-      const docking = () => rules <= 53 ? withDocking53(play) : play();
+      const docking = () => rules <= 53 ? withDocking53(() => withCrew53(state, play)) : play();
       const crews = () => rules <= 52 ? withTransferCrews52(docking) : docking();
       const raids = () => rules <= 51 ? withPirates51(crews) : crews();
       const approach = () => rules <= 50 ? withApproach50(raids) : raids();

@@ -21,7 +21,7 @@ import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
 import { ACROSS, TOUCH, between, cellUnder, find, ghostAt, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
-import { hasInputs, underLimit } from './industry';
+import { hasInputs, hasSpace, underLimit } from './industry';
 import { connected, Materials, sharedTrip, stillFree, transferPath } from './materials';
 import { freeSpaceAt, needsOf, type Need } from './needs';
 import { releaseSale, sellDelivered } from './delivery';
@@ -614,6 +614,18 @@ function rest(state: State, corp: Corp, bot: Bot) {
 
 // --- Who does what ---
 
+// Only the saved journal runs under the old reservation rules.
+const legacyReservations = new WeakSet<State>();
+export function withCrew53<T>(state: State, play: () => T): T {
+  if (legacyReservations.has(state)) return play();
+  legacyReservations.add(state);
+  try {
+    return play();
+  } finally {
+    legacyReservations.delete(state);
+  }
+}
+
 export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const idle = crew.filter(isFree);
   const claims = claimsFor(state, corp);
@@ -621,9 +633,19 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const since = (key: string) => corp.waits[prefix + key];
   const materials = new Materials(state, corp, claims);
   const needs = needsOf(state, corp, hull, claims, materials);
-  const urgent = needs.filter(
-    (n) => n.urgent && (!n.sources || n.sources.length) && state.tick - (since(n.key) ?? state.tick) >= PATIENCE,
-  );
+  let candidates: Bot[] | undefined;
+  const urgent = needs.filter((n) => {
+    if (!n.urgent || n.sources?.length === 0 || state.tick - (since(n.key) ?? state.tick) < PATIENCE) return false;
+    // A construction hold can leave an urgent factory trip with no legal
+    // source. Probe only affected trips before withholding an operator.
+    const { task, good, from, sources } = n;
+    if (!n.urgent.fab || good === null || (task !== 'supply' && task !== 'store') || legacyReservations.has(state)) return true;
+    const plan = buildAllocations(materials);
+    if (!plan || !(from ? plan.held(from, good) : sources?.some(source => plan.held(source, good)))) return true;
+    candidates ??= crew.filter(b => isFree(b) || b.job?.task === 'operate');
+    // match can shrink a load. Do not change the request or claim it.
+    return !!match(state, corp, { ...n }, candidates, claims, materials, hull);
+  });
   staffPosts(state, hull, crew, idle, claims, needs.length, urgent);
   if (!idle.length) {
     // Nobody is free. What is missing still counts how long it has been waiting.
@@ -718,7 +740,21 @@ function match(
       // Keep emergency ammunition and life support at their normal priorities.
       if (target && 'part' in target && target.part && !target.part.fab) return 0;
     }
-    return allocation.held(from, need.good);
+    const held = allocation.held(from, need.good);
+    if (held && need.task === 'store' && 'part' in from && 'part' in need.to &&
+        from.hull === home.id && need.to.hull === home.id && !legacyReservations.has(state)) {
+      const part = partOf(home, from.part), store = partOf(home, need.to.part);
+      if (part?.fab && part.fab.good !== null && !hasSpace(part) && store?.store) {
+        // takeFrom moves finished goods first. Keep holds on any leftover
+        // ingredients. freeAt already subtracts earlier carriers on this pass.
+        const output = part.output![need.good];
+        if (output) {
+          const ingredients = takeable(part, need.good) - output;
+          return Math.max(Math.min(ingredients, held), held - allocation.movableOutput(part, store, need.good));
+        }
+      }
+    }
+    return held;
   };
   if (need.from) {
     // The same goes for goods that two needs were after.
