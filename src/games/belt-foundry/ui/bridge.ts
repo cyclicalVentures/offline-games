@@ -571,16 +571,22 @@ export class Bridge {
       }
     }
     if (v.result && !this.ended) {
-      // Whatever was open is about a match that goes on.
-      if (v.colony) {
-        // A catching-up phone may have just shown the last countdown alert.
-        clearTimeout(this.dismiss);
-        this.query('.toast').textContent = '';
-        this.picker.close();
-      }
-      this.panel = '';
-      this.floor = '';
+      // Stop the gesture before switching surfaces. A result must never apply an
+      // edit or leave a move, attack or placement waiting for the next map tap.
+      clearTimeout(this.dismiss);
+      this.query('.toast').textContent = '';
+      this.pointers.cancel();
+      this.el.querySelector('.console > .ask')?.dispatchEvent(new Event('leave'));
+      this.picker.close();
       this.query<HTMLDialogElement>('.number-pad')?.close();
+      if (this.floor) this.leaveFloor(false);
+      this.moving = this.positioning = false;
+      this.sheathe();
+      this.state.queue = false;
+      this.state.blueprint = this.state.goal = this.state.focus = undefined;
+      // Preserve an in-memory draft if storage is full. It can reopen on extension.
+      if (this.editor && this.saveGrid()) this.leaveGrid();
+      this.panel = '';
       this.page = 'overall';
       this.ended = true;
     } else if (!v.result && this.ended) {
@@ -620,7 +626,7 @@ export class Bridge {
     }
   }
   private draw(now = performance.now()) {
-    if (!this.floor && !this.page && (!this.editor || this.positioning)) {
+    if (!this.floor && !this.page && (!this.editor || this.positioning || this.view.result)) {
       const state = this.state;
       state.mark = this.marking ?? (this.ship && aimedAt(this.ship));
       if (this.mission?.focus && !this.panel && this.ship) {
@@ -857,6 +863,12 @@ export class Bridge {
     return this.moving || this.attacking || this.positioning;
   }
   private pick(hit?: Picked) {
+    if (this.view.result) {
+      this.panel = '';
+      this.state.focus = hit;
+      if (hit?.kind === 'ship' && this.view.ships[hit.id]?.own) this.choose(hit.id);
+      return;
+    }
     if (this.colonyLesson) {
       this.state.focus = hit;
       if (hit?.kind === 'ship' && hit.person !== undefined) {
@@ -1603,7 +1615,7 @@ export class Bridge {
       if (this.moving) state.queue = false;
       done();
     } else if (key === 'stop') send({ type: 'stop', ship }, done);
-    else if (e && !this.positioning) {
+    else if (e && !this.positioning && !v.result) {
       if (key === 'partInfo') {
         this.info = arg as ModuleType;
         this.panel = 'partInfo';
@@ -2314,7 +2326,7 @@ export class Bridge {
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
   private actions(s?: OwnShipView) {
-    if (this.view.result) return '<strong>Final map</strong><span class="grow"></span>' +
+    if (this.view.result) return this.panel === 'menu' ? '' : '<strong>Final map</strong><span class="grow"></span>' +
       button('result', 'Match results', 'back', 'go');
     const eta = reliefTime(this.view);
     const relief = eta && button('relief', (s ? 'Rescue ' : 'Replacement ship in ') + eta, 'ship', 'go');
@@ -2378,7 +2390,7 @@ export class Bridge {
     }
     const workshop = this.query('.workshop'),
       floor = this.query('.trading-floor');
-    const editing = !!e && !positioning && !open;
+    const editing = !!e && !positioning && !open && !v.result;
     this.upright.hidden = !s || !!(this.panel || open || e || this.session.pause || v.practice || v.result);
     if (s && !this.upright.hidden) {
       this.upright.disabled = !s.automation?.cores;
