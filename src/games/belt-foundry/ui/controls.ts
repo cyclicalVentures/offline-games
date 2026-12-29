@@ -1,3 +1,4 @@
+import { completed, deliveredRow } from './repeat-transfer';
 import { visibleName } from './identity';
 import { depotAt, exchangesOf, stationName, stationNear } from './station';
 import {
@@ -217,11 +218,69 @@ export class Haul {
   private routeFor(id: number) {
     return [id, this.peer, this.station, this.receive].join('/');
   }
+  private review?: { route: string; good: Good; qty: number };
+
+  /** Reopen a single delivered good in the regular editable transfer form. Never submit here. */
+  repeat(v: View, ship: number, id: number, good: Good) {
+    const load = completed(v, ship, id, good);
+    if (!load || this.pending && v.tick <= this.pending.tick) return;
+    this.peer = load.peer;
+    this.station = load.station;
+    this.receive = load.receive;
+    this.pinned = false;
+    this.select(good, ship);
+    this.review = { route: this.routeFor(ship), good, qty: load.qty };
+    this.sync(ship, this.options(v, ship));
+    this.edit(load.qty);
+  }
+
+  /** Show the last route for this ship when reopening Transfer. */
+  recent(v: View, ship: number) {
+    if (this.pinned || this.review || this.active(v, ship) || this.delivered(v, ship)) return '';
+    const last = completed(v, ship);
+    return last ? deliveredRow(v, last.t, last.good) : '';
+  }
+
+  private delivered(v: View, ship: number) {
+    const p = this.pending;
+    if (p && !this.review && p.route === this.routeFor(ship) && p.good === this.good)
+      return completed(v, ship, p.transfer, p.good);
+  }
+
+  private finished(v: View, ship: number) {
+    const done = this.delivered(v, ship);
+    return done ? deliveredRow(v, done.t, done.good) : '';
+  }
+
+  /** Keep the chosen quantity when stock changes. Offer Max only as an explicit edit. */
+  reviewAction(v: View, ship: number, near: boolean, busy = false) {
+    if (!this.review) return this.finished(v, ship);
+    const { good, qty } = this.review;
+    const limit = this.maximum(v, ship);
+    const source = store(v, this.receive ? this.peer : ship, good, this.at(v, ship));
+    const left = source ? free(source, good) : 0;
+    const fits = this.n <= limit;
+    const detail = !near ? 'Out of range' : !fits ? left + ' free · limit ' + limit : left + ' free';
+    return `<div class="haul-review"><span><b>Last · ${qty} ${GOOD_INFO[good].name}</b>
+      <small class="${near && fits ? 'mint' : 'gold'}">${detail}</small></span>
+      ${button('sendTransfer', (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[good].name, undefined, 'go', busy || !near || !fits || !this.n)}</div>`;
+  }
+
+  readyToSend(v: View, ship: number) {
+    const s = v.ships[ship];
+    if (!s?.own || this.active(v, ship) || this.delivered(v, ship)) return false;
+    const near = this.peer === 'depot' ? s.near.station === this.at(v, ship) : s.near.ships.includes(this.peer);
+    return near && Number.isInteger(this.n) && this.n > 0 && this.n <= this.maximum(v, ship);
+  }
+
   private pending?: { transfer: number; tick: number; route: string; good: Good };
   /** A guest may receive the receipt before the projection containing its job. */
   receipt(ship: number) {
     const route = this.routeFor(ship), good = this.good;
-    return (transfer: number, tick: number) => { this.pending = { transfer, tick, route, good }; };
+    return (transfer: number, tick: number) => {
+      if (this.review?.route === route && this.review.good === good) this.review = undefined;
+      this.pending = { transfer, tick, route, good };
+    };
   }
 
   active(v: View, ship: number) {
@@ -233,12 +292,12 @@ export class Haul {
     for (const [id, t] of Object.entries(v.me.transfers)) {
       if (t.deal || t.sale || t.automatic !== undefined || t.from !== from || t.to !== to ||
           (peer === 'depot' && (t.station ?? 0) !== this.at(v, ship)) ||
-          !(t.left[good] || t.carried[good])) continue;
+          !(t.manifest?.[good] || t.left[good] || t.carried[good])) continue;
       const carried = units(t.carried), left = units(t.left);
-      const status = t.state === 'moving' ? carried + ' with bots · ' + left + ' to collect' : words(t.state);
+      const status = !carried && !left ? 'Finishing delivery' : t.state === 'moving' ? carried + ' with bots · ' + left + ' to collect' : words(t.state);
       const total = t.moved + carried + left;
       return { id, html: `<div class="haul-progress" data-key="haul-${id}">
-        <div role="status"><b>${t.moved}/${total} units delivered</b><small>${status}</small></div>
+        <div role="status"><b>${t.moved}/${total} ${t.manifest && Object.keys(t.manifest).length === 1 ? GOOD_INFO[good].name : 'units'} delivered</b><small>${status}</small></div>
         ${button('cancelTransfer:' + id, 'Cancel', undefined, 'danger')}</div>` };
     }
   }
@@ -250,19 +309,26 @@ export class Haul {
     this.good = previous ?? options.find((o) => o.good === this.good)?.good ?? options[0]?.good ?? this.good;
     if (options.length) this.selected.set(this.route, this.good);
     const max = options.find((o) => o.good === this.good)?.max ?? 0;
-    this.n = Math.min(max, this.amounts.get(this.route + '/' + this.good) ?? max);
+    if (this.review && (this.review.route !== this.route || this.good !== this.review.good)) this.review = undefined;
+    const chosen = this.amounts.get(this.route + '/' + this.good);
+    this.n = this.review ? chosen ?? this.review.qty : Math.min(max, chosen ?? max);
   }
   select(g: Good, id?: number) {
     this.good = g;
     this.selected.set(id === undefined ? this.route : this.routeFor(id), g);
   }
-  edit(n: number) {
+  edit(n: number, v?: View, ship?: number) {
+    // Editing the amount after a handover is also an explicit review. Keep
+    // that edit instead of forcing Repeat to overwrite it with the old lot.
+    const done = v && ship !== undefined && this.delivered(v, ship);
+    if (done) this.review = { route: this.route, good: done.good, qty: done.qty };
     this.n = n;
     this.amounts.set(this.route + '/' + this.good, n);
   }
   options(v: View, id: number) {
     return goodsIn(v.mode).map((good) => ({ good, max: this.maximum(v, id, good) }))
-      .filter((o) => o.max).sort((a, b) => b.max - a.max);
+      .filter(o => o.max || this.review?.route === this.routeFor(id) && this.review.good === o.good)
+      .sort((a, b) => b.max - a.max);
   }
   /** Keep a pickup opened from My orders when the player explicitly flies there. */
   pinned = false;
@@ -320,7 +386,7 @@ export class Haul {
     const empty = other === 'depot' && !ship.crew.bots ? 'No bots aboard.' :
       this.receive ? 'No free goods fit aboard.' : 'No free cargo fits at this destination.';
     return (
-      `<div class="haul-grid"><div class="stack">${controls}${near || v.practice ? '' : nearbyShip(v, id, ship)}</div>
+      `<div class="haul-grid"><div class="stack">${controls}${this.recent(v, id)}${near || v.practice ? '' : nearbyShip(v, id, ship)}</div>
         <div class="line haul-way">${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
           ${other === 'depot' && !v.practice && !this.receive ? button('bulk:' + at, 'Bulk') : ''}</div>
         <div class="stack">${options.map(({ good: g, max }) =>
@@ -344,9 +410,10 @@ export class Haul {
     const progress = this.active(v, id);
     const most = Math.min(100000, this.maximum(v, id));
     const valid = near && Number.isInteger(this.n) && this.n > 0 && this.n <= most;
+    const status = progress?.html || this.reviewAction(v, id, near);
     return (
       (this.peer === 'depot' && !near ? button('approach', 'Fly to ' + (v.map.stations.length > 1 ? stationName(v, this.at(v, id)) : 'depot'), 'move', 'go', !ready(ship)) : '') +
-      (progress?.html ?? button('sendTransfer', most ? (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name : 'No cargo selected', 'trade', near ? 'go' : '', !valid))
+      (status || button('sendTransfer', most ? (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name : 'No cargo selected', 'trade', near ? 'go' : '', !valid))
     );
   }
 }

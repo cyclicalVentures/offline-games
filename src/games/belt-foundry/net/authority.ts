@@ -3,6 +3,7 @@ import { noteFailure } from '../debug/store';
 import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
+import { withTransfers49 } from '../core/transfer-history';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
@@ -111,8 +112,9 @@ export class Authority {
       const steering = () => rules <= 43 ? withSteering43(() => rules <= 42 ? withCrew42(state, resume) : resume()) : resume();
       const ports = () => rules <= 44 ? withPorts44(steering) : rules === 45 ? withPorts45(steering) : steering();
       const builds = () => rules <= 47 ? withBuild47(() => rules <= 46 ? withRefit46(ports) : ports()) : ports();
-      if (rules <= 48) withProduction48(builds);
-      else builds();
+      const production = () => rules <= 48 ? withProduction48(builds) : builds();
+      if (rules <= 49) withTransfers49(production);
+      else production();
     }
     if (replay) upgrade(state);
     // The last paid angle is visible on a paused save. Convert its signed
@@ -311,7 +313,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

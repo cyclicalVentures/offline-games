@@ -367,9 +367,9 @@ export class Bridge {
           t.value = t.max;
         if (t.name === 'transferQty' && this.transfer) {
           if (this.transfer.tab === 'passengers') this.transfer.cargo.n = Number(t.value);
-          else this.transfer.cargo.edit(Number(t.value));
+          else this.transfer.cargo.edit(Number(t.value), this.view, this.id);
         }
-        if (t.name === 'amount') this.haul.edit(Number(t.value));
+        if (t.name === 'amount') this.haul.edit(Number(t.value), this.view, this.id);
         if (t.name.startsWith('load-')) this.bulk?.amount(this.view, t.name, Number(t.value));
         if (t.name.startsWith('parcel-')) this.pickups.amount(t.name.slice(7), Number(t.value));
         if (t.name === 'qty' || t.name === 'price' || t.name === 'budget' || t.name === 'trigger') {
@@ -1592,6 +1592,9 @@ export class Bridge {
     else if (key === 'bulk' && s && !e && +arg < exchanges(v.map)) {
       this.bulk = new Unload(+arg);
       this.enter('bulk');
+    } else if (key === 'repeatHaul' && s && !this.busy && isGood(n)) {
+      if (this.floor === 'transfer' && this.transfer?.tab === 'goods') this.transfer.cargo.repeat(v, ship, +arg, n);
+      else if (this.panel === 'transfer') this.haul.repeat(v, ship, +arg, n);
     } else if (key === 'nearby' && s && v.ships[+arg]?.own && s.near.ships.includes(+arg)) {
       if (this.floor === 'transfer') this.picked('transferWith', 'ship:' + arg);
       else if (this.panel === 'transfer') this.picked('peer', arg);
@@ -1864,10 +1867,10 @@ export class Bridge {
           this.haul.select(arg as Good);
           break;
         case 'maximum':
-          this.haul.edit(this.haul.maximum(v, ship));
+          this.haul.edit(this.haul.maximum(v, ship), v, ship);
           break;
         case 'sendTransfer':
-          if (!this.haul.active(v, ship)) send(this.haul.command(ship, v), () => { this.haul.pinned = false; });
+          if (this.haul.readyToSend(v, ship)) send(this.haul.command(ship, v), () => { this.haul.pinned = false; });
           break;
         case 'person':
           this.person = +arg;

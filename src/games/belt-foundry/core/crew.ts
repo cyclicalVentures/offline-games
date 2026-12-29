@@ -1,3 +1,4 @@
+import { finishLoad } from './transfer-history';
 import { buildAllocations } from './build-order';
 import { CARRY, CELL, PACKET, distance } from '../shared';
 import { BATCHES, BINS, bag, type Bag } from './bag';
@@ -808,6 +809,7 @@ function finishTransfers(state: State, corp: Corp) {
       continue;
     }
     if (over(t) && t.moved) {
+      if (t.manifest && !gone(t)) finishLoad(corp, t);
       const ship = [t.to, t.from].find((end) => end !== 'depot') as number | undefined;
       // A deal ends when its last load is paid for. Here the last load was lost on the way.
       if (t.deal) tellDeal(state, corp, t);

@@ -370,6 +370,11 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
       ]),
     ),
     transfers: transfers(state, corp, claims),
+    ...(corp.completedTransfers && {
+      completedTransfers: corp.completedTransfers.map(t => ({
+        id: t.id, from: { ...t.from }, to: { ...t.to }, goods: { ...t.goods },
+      })),
+    }),
   };
 }
 const orderView = (o: Order) => ({
@@ -413,6 +418,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       else if (!goods.some(fits)) how = 'noRoom';
     }
     list[id] = {
+      ...(transfer.manifest && { manifest: { ...transfer.manifest } }),
       ...(transfer.automatic !== undefined && { automatic: transfer.automatic }),
       ...(station === undefined ? {} : { station }),
       from,
