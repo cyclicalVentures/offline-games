@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { site, shot } from './belt-foundry-play';
-import { phones, home, joinLobby, key, openBelt, seen } from './belt-foundry-party';
+import { phones, home, joinLobby, key, openBelt, seen, watch, comeBack } from './belt-foundry-party';
 import { observe, tap } from './belt-foundry-input';
 
 import { beginWith } from './belt-foundry-trip';
@@ -94,6 +94,26 @@ async function seat(p: Page, i: number) {
 }
 
 
+/** Use positions in the scrollable content, independent of the viewport offset. */
+async function strip(p: Page, ids: string[], selected: string) {
+  const row = await p.locator('.hud .ship-tabs').evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const tabs = [...el.querySelectorAll('button')];
+    const current = el.querySelector<HTMLButtonElement>('.vessel')!;
+    const active = current.getBoundingClientRect();
+    return {
+      ids: tabs.map(t => t.dataset.ship),
+      x: tabs.map(t => t.getBoundingClientRect().left - rect.left + el.scrollLeft),
+      selected: current.dataset.ship,
+      visible: active.left >= rect.left - 1 && active.right <= rect.right + 1,
+    };
+  });
+  assert.deepEqual(row.ids, ids);
+  assert.equal(row.selected, selected);
+  assert(row.visible, JSON.stringify(row));
+  return row.x;
+}
+
 /** A second match with actual passengers and more hulls than can fit across either phone. */
 async function overflow() {
   const state = colonyMatch({ minutes: 30 });
@@ -113,12 +133,24 @@ async function overflow() {
     }
   }
   await beginWith(host, guest, origin, state);
+  const fleets: string[][] = [];
+  const names = ['Albatross', 'Artemis'];
   await both(async (p, i) => {
     await p.waitForFunction(() => !window.beltTable.state?.pause);
     if (await key(p, 'close').isVisible()) await tap(p, 'close');
     const row = p.locator('.hud .ship-tabs');
     await row.waitFor();
-    const expected = await p.evaluate(() => Object.values(window.beltTable.view.ships).filter((s) => s.own).length);
+    const ids = fleets[i] = await p.evaluate(() => Object.entries(window.beltTable.view.ships)
+      .filter(([, s]) => s.own).map(([id]) => id).sort((a, b) => +a - +b));
+    const expected = ids.length;
+    const startX = await strip(p, ids, ids[0]);
+    for (const n of [1, 2, 0, 2, 1, 0]) {
+      await tap(p, 'switchShip:' + ids[n]);
+      const x = await strip(p, ids, ids[n]);
+      assert(x.every((left, k) => Math.abs(left - startX[k]) <= 1), JSON.stringify({ startX, x }));
+      if (n === 2) await shot(p, 'abc-seat-' + i + '-c');
+    }
+    console.log('Seat', i, 'A/B/C fixed tab order and positions', ids);
     assert.equal(await row.locator('button').count(), expected);
     const twins = await row.locator('button').filter({ hasText: /Tender$/ }).allTextContents();
     assert.equal(new Set(twins).size, 2);
@@ -156,12 +188,15 @@ async function overflow() {
     await tap(p, 'ships');
     const list = p.locator('.sheet [data-do^="choose:"]');
     assert.equal(await list.count(), expected);
+    assert.deepEqual(await list.evaluateAll(rows => rows.map(r => r.getAttribute('data-do'))), ids.map(id => 'choose:' + id));
     await list.filter({ hasText: 'Orchid' }).tap();
     await p.locator('.hud .manifest').waitFor();
     await p.locator('.bf').evaluate((el) => {
       (el as HTMLElement).style.setProperty('--leftPad', '34px');
       (el as HTMLElement).style.setProperty('--rightPad', '34px');
     });
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+    await strip(p, ids, ids[2]);
     await shot(p, 'passenger-' + i);
     const final = await fixed();
     const remaining = (await row.boundingBox())?.width ?? 0;
@@ -171,6 +206,43 @@ async function overflow() {
     assert(final.bounds.at(-1)![1] <= p.viewportSize()!.width - 34);
     await tap(p, 'passengers');
     await tap(p, 'close');
+    await tap(p, 'ships');
+    await tap(p, 'rename');
+    const field = p.locator('.sheet input[name=name]');
+    await field.fill(names[i]);
+    await tap(p, 'nameShip');
+    await field.waitFor({ state: 'hidden' });
+    await p.waitForFunction(({ id, name }) => window.beltTable.view.ships[+id].name === name, { id: ids[2], name: names[i] });
+    await strip(p, ids, ids[2]);
+  });
+  const match = await host.evaluate(() => window.beltTable.state!.match);
+  await tap(host, 'pause');
+  await both(async p => {
+    await p.waitForFunction(() => !!window.beltTable.state?.pause && !window.beltTable.state.pending);
+  });
+  await both(async p => { await p.goto('about:blank'); });
+  await host.goto(origin);
+  await host.locator('.lib-lobby').waitFor();
+  await openBelt(host);
+  await watch(host);
+  await tap(host, 'slots');
+  await host.locator('.save .row').first().tap();
+  await host.waitForFunction(m => window.beltTable.state?.match === m, match);
+  await comeBack(host, guest, origin);
+  await both(async (p, i) => {
+    await p.waitForFunction(() => !!window.beltTable.state && !window.beltTable.state.pause);
+    const seat = await p.evaluate(() => window.beltTable.state!);
+    assert.equal(seat.match, match);
+    assert.equal(seat.seat, i);
+    const ids = fleets[i];
+    await strip(p, ids, ids[2]);
+    assert.equal(await p.locator('.vessel').textContent(), names[i]);
+    await shot(p, 'tabs-restored-' + i);
+    for (const id of ids.slice(0, 3)) {
+      await tap(p, 'switchShip:' + id);
+      await strip(p, ids, id);
+    }
+    console.log('PASS seat', i, 'rename, reopen, same match, selected ship and fleet order, A/B/C');
   });
 }
 
