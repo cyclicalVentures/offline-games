@@ -23,6 +23,7 @@ export const LETTERS: Record<ModuleType, string> = {
   wedge: '/',
   airlock: 'A',
   command: 'C',
+  automationCore: 'I',
   reactionWheel: '↻',
   radar: 'r',
   quarters: 'Q',

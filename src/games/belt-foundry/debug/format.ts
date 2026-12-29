@@ -25,7 +25,7 @@ export const alerts = new Set([
 // have player-authored text. Review new command types before enabling them here.
 const approved = new Set([
   'move', 'mine', 'visitDepot', 'undoWaypoint', 'stop', 'rename', 'setPriority', 'setActive',
-  'setRecipe', 'queueParts', 'produce', 'productionOrder', 'setFabAuto', 'setSharing', 'setStorage', 'setFirst', 'setCollect', 'transfer',
+  'setRecipe', 'queueParts', 'produce', 'productionOrder', 'setFabAuto', 'automate', 'automationJob', 'setSharing', 'setStorage', 'setFirst', 'setCollect', 'transfer',
   'unload', 'pickup', 'routePurchase', 'collectPurchases', 'sellCargo', 'cancelTransfer', 'jettison', 'refit', 'claim', 'cancelRefit',
   'buildShip', 'expandDepot', 'setStance', 'attack', 'placeOrder', 'cancelOrder', 'board',
   'disembark', 'deal', 'rescue', 'extend', 'concede', 'offerDraw',

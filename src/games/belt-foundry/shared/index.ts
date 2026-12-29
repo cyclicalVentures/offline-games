@@ -1,5 +1,6 @@
 /** The one import for anything outside the host simulation. Types, catalogues and pure helpers. */
 export * from './units';
+export * from './automation';
 export * from './goods';
 export * from './modules';
 export * from './mode';

@@ -28,6 +28,7 @@ export const REASONS = {
   // Modules and cargo
   noModule: 'That module is gone.',
   wrongModule: 'That module cannot do this.',
+  automationFull: 'Remove a job before adding another.',
   wrongFab: 'That needs a higher fabricator.',
   noCargo: 'There is not that much on board.',
   noStorage: 'Not enough compatible storage aboard. Free space or choose fewer units.',

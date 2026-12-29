@@ -1,5 +1,6 @@
 import type {
   ActView,
+  AutomationPlan,
   Cell,
   EventView,
   GameMode,
@@ -236,7 +237,18 @@ export interface Body {
   moved: Tick;
 }
 
+export interface AutomationJob {
+  id: number;
+  plan: AutomationPlan;
+  paused?: true;
+  active?: true;
+  /** An industrial job owns an ordinary physical production order. */
+  order?: number;
+  movement?: import('./automation-movement').MovementState;
+}
+
 export interface ProductionOrder {
+  job?: number;
   id: number;
   kind: 'make' | 'maintain';
   good: number;
@@ -273,6 +285,7 @@ export interface Hull extends Body {
   privateStock?: true;
   /** Production belongs to the original hull when a ship breaks apart. */
   production?: { next: number; orders: ProductionOrder[] };
+  automation?: { next: number; jobs: AutomationJob[] };
   /** When it last touched something solid. */
   touched: Tick | null;
   /** True until everything it needs to work is there. */

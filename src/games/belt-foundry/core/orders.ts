@@ -25,6 +25,7 @@ import { pickup, releaseSale, unload } from './delivery';
 import { collectPurchases, routePurchase, stopTransfer } from './purchases';
 import { takeFrom } from './crew';
 import { cancelProduction, queueParts, setProduct } from './production';
+import { automationCommand, limitJobs } from './automation';
 import { productionCommand } from './ship-production';
 import { digging } from './industry';
 import { depotSpot, mineSpot } from './flight';
@@ -154,6 +155,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       const def = defOf(place.part);
       if (!def.energy && !def.reactor && !def.battery) return no('wrongModule');
       place.part.on = command.on;
+      if (place.part.type === 'automationCore') limitJobs(state, place.hull);
       if (!command.on && !replayingEngines40()) place.part.push = place.part.swing = 0;
       return done;
     }
@@ -188,12 +190,24 @@ function apply(state: State, seat: number, command: Command): Answer {
       }
       return done;
     }
+    case 'automate':
+    case 'automationJob': {
+      const ship = own(command.ship);
+      if (!ship) return no('noShip');
+      const problem = automationCommand(state, ship, command, c => productionCommand(state, corp, ship, c));
+      return problem ? no(problem) : done;
+    }
     case 'produce':
     case 'productionOrder':
     case 'setFabAuto': {
       const ship = own(command.ship);
       if (!ship) return no('noShip');
-      const problem = productionCommand(state, corp, ship, command);
+      // Linked orders have one lifecycle, even for older Resources controls.
+      const job = command.type === 'productionOrder' ?
+        ship.production?.orders.find(o => o.id === command.order)?.job : undefined;
+      const problem = command.type === 'productionOrder' && job !== undefined ?
+        automationCommand(state, ship, { type: 'automationJob', ship: ship.id, job, action: command.action },
+          c => productionCommand(state, corp, ship, c)) : productionCommand(state, corp, ship, command);
       return problem ? no(problem) : done;
     }
     case 'queueParts': {
