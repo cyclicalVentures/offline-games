@@ -21,6 +21,7 @@ import { notify } from './notices';
 import { beside, moveOut, newGhost, newHull } from './refit';
 import { lasts, lay, settle } from './relics';
 import { makeWreck, spill, spread } from './rocks';
+import { contents } from './store';
 import { MAX_SHIPS } from './rules';
 import { countHit, countRoom, countShip } from './tally';
 import type { Hull, Part, Spot, State } from './state';
@@ -101,7 +102,9 @@ function shatter(state: State, hull: Hull, part: Part, at: Cell, by?: number) {
 
 /** Parts that lost touch with the rest go their own way. */
 function breakUp(state: State, hull: Hull, by?: number) {
-  if (!hull.parts.length) {
+  // A raider surrenders when its command room is actually destroyed.
+  // Low health alone still leaves time for repairs.
+  if (!hull.parts.length || (state.pirates && state.corps[hull.owner].raider && !hull.parts.some(isCommand))) {
     lose(state, hull, by);
     return;
   }
@@ -169,6 +172,13 @@ export function toWreck(state: State, hull: Hull, parts: Part[], plans: Placed[]
   const cells = parts.flatMap((part) => {
     const found = spread(cellsOf(part), part.made);
     if (whole && lasts(part)) {
+      // Vent only the actual remaining cargo. Claiming or drilling this
+      // wreck later must never yield a second copy. Broken holds already
+      // spilled through release() and are no longer on the hull.
+      if (state.pirates && state.corps[hull.owner].raider && part.store) {
+        spill(state, partCentre(hull, part), contents(part));
+        part.store.fill(null);
+      }
       lay(state, part, found.rest);
       kept.push(part);
       return found.cells;

@@ -1,4 +1,4 @@
-import { GOODS, isModuleType, parseCommand, REASONS, type Command, type Outcome } from '../shared';
+import { GOODS, isPirateLevel, type PirateDifficulty, isModuleType, parseCommand, REASONS, type Command, type Outcome } from '../shared';
 
 // This is the complete interchange format, used at capture, export and intake.
 // Only display names, validated IP literals, game vocabulary and typed data.
@@ -12,6 +12,7 @@ export const MAX_TICK = 100_000_000;
 export type Header = {
   format: 1 | 2; names?: string[]; build: string; rules: string; schema: number; seed: number;
   mode: 'warp' | 'colony'; role: 'solo' | 'host'; practice: boolean; minutes: number;
+  pirates?: PirateDifficulty;
   players: ('human' | 'standard' | 'relaxed')[]; start: number; time: number;
 };
 export type Event = [tick: number, time: number, tag: string, ...fields: unknown[]];
@@ -65,7 +66,9 @@ const buildPattern = /^(?:development|[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:-b[0-
 export function validHeader(value: unknown): value is Header {
   const h = value as Header;
   return !!h && typeof h === 'object' && ((h.format === 1 && Object.keys(h).length === 12) ||
-      (h.format === 2 && Object.keys(h).length === 13 && Array.isArray(h.names) &&
+      (h.format === 2 && (Object.hasOwn(h, 'pirates')
+        ? Object.keys(h).length === 14 && !h.practice && isPirateLevel(h.pirates)
+        : Object.keys(h).length === 13) && Array.isArray(h.names) &&
         h.names.length === h.players?.length && h.names.every(displayName))) && typeof h.build === 'string' && buildPattern.test(h.build) &&
     typeof h.rules === 'string' && /^\d{1,4}\.\d{1,4}$/.test(h.rules) && nat(h.schema, 9999) &&
     nat(h.seed, 9_999_999_999) && ['warp', 'colony'].includes(h.mode) && ['solo', 'host'].includes(h.role) &&

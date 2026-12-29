@@ -3,6 +3,7 @@ import { limitJobs } from './automation';
 import { goBy } from './bag';
 import { runClaims } from './claiming';
 import { runColony, runClock } from './colony';
+import { runRaiders } from './colony/raiders';
 import { runCombat } from './combat';
 import { runCrew } from './crew';
 import { forsake } from './damage';
@@ -71,6 +72,7 @@ function advance(state: State, replay35: boolean, replay38: boolean) {
   runClaims(state);
   // Whoever is alive and there at the end of this has arrived, and is paid for in this tick.
   if (state.colony) runColony(state, state.colony);
+  else if (state.pirates) runRaiders(state);
   if (!state.practice) {
     runTraders(state);
     runRivals(state, replay35, replay38);

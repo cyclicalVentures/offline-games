@@ -17,6 +17,8 @@ import {
   distance,
   difficultyOf,
   type RivalDifficulty,
+  type PirateDifficulty,
+  isPirateLevel,
   headingTo,
   pivotOf,
   sine,
@@ -77,18 +79,21 @@ import { makeWorld, nextArrival } from './world';
 // Earlier hosts cannot advance ship-wide production orders.
 // Older hosts would route a three-exchange game's two arrival streams to only the first two depots.
 // Older hosts cannot debit NIUs or enforce job slots.
-export const SCHEMA = 26;
+// Older hosts cannot pilot a Warp pirate seat or continue physical raid cargo.
+export const SCHEMA = 27;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26];
 
 export interface Setup {
   match: string;
   seed: number;
   /** By seat. */
   players: { name: string; human: boolean; difficulty?: RivalDifficulty }[];
+  /** Fresh host setups always pass a level. Omit it to reproduce a pre-27 setup. */
+  pirates?: PirateDifficulty;
   practice?: boolean;
   /** A warp race without this. Each mode has its own solo lesson. */
   mode?: GameMode;
@@ -159,9 +164,11 @@ function shuttleCourse(): ReturnType<typeof makeWorld> {
   return { centres: [], stations, homes: [{ x: stations[0].x, y: 0, angle: TURN / 2 }], rocks: [] };
 }
 
-export function newMatch({ match, seed, players, practice = false, mode = 'warp', minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
+export function newMatch({ match, seed, players, practice = false, mode = 'warp', pirates, minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
   const colony = mode === 'colony';
   const lesson = practice && colony;
+  const raids = !practice && isPirateLevel(pirates);
+  const raiderSeat = !practice && (colony || raids);
   const prices = colony ? COLONY_PRICES : PRICES;
   goBy({ mode, project: { recipes: RECIPE_LIST, prices } });
   if (lesson) {
@@ -170,7 +177,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     plan = FIRST_MAP;
   }
   const streams = Object.fromEntries(
-    ['map', 'arrivals', 'contracts', 'project', 'loose', ...(plan.quasar ? ['quasar'] : []), ...(colony ? COLONY_STREAMS : []), ...players.map((_, i) => 'rival' + i)].map((name) => [
+    ['map', 'arrivals', 'contracts', 'project', 'loose', ...(plan.quasar ? ['quasar'] : []), ...(colony ? COLONY_STREAMS : raids ? ['raiders'] : []), ...players.map((_, i) => 'rival' + i)].map((name) => [
       name,
       streamSeed(seed, name),
     ]),
@@ -191,8 +198,8 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
   // Non-racing seats go last, so no player or account changes places.
   const sides = [...players];
   if (practice && !colony) sides.push({ name: PRACTICE_TARGET.name, human: false });
-  if (colony && !practice) sides.push({ name: 'Pirates', human: false });
-  const isRaider = (seat: number) => colony && seat >= players.length;
+  if (raiderSeat) sides.push({ name: 'Pirates', human: false });
+  const isRaider = (seat: number) => raiderSeat && seat >= players.length;
   const variant = below(streams, 'project', BLUEPRINTS.length);
   const ledger: Ledger = {
     start: bag(),
@@ -217,6 +224,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     tick: lesson ? ticks(12 * 60) : 0,
     practice,
     mode: colony ? 'colony' : 'warp',
+    ...(raids && { pirates }),
     streams,
     project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices, recipes: RECIPE_LIST },
     world,
@@ -241,7 +249,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       contacts: [],
       notices: [],
       nextNotice: 1,
-      mind: human || practice || colony ? null : newMind(),
+      mind: human || practice || colony || isRaider(seat) ? null : newMind(),
     })),
     accounts: [...sides.map((_, seat) => newAccount('corp', isRaider(seat) ? 0 : practice ? PRACTICE_CASH : START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET.stock, MARKET.outside, MARKET.steep)) : traderAccounts(markets))],
     hulls: [],

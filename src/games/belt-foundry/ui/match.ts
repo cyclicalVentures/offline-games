@@ -69,7 +69,7 @@ function title(n: Notice, v?: View, names?: ReadonlyMap<number, string>) {
     }
     case 'attacked': {
       const ship = n.ship !== undefined && v?.ships[n.ship];
-      const rival = n.seat === undefined ? undefined : v?.corps[n.seat]?.name ?? (v?.colony ? 'pirates' : undefined);
+      const rival = n.seat === undefined ? undefined : v?.corps[n.seat]?.name ?? (v?.colony || n.seat === v?.pirateSeat ? 'pirates' : undefined);
       return (
         (ship && ship.own ? ship.name : (n.ship !== undefined && names?.get(n.ship)) || 'Your ship') +
         (rival ? ' attacked by ' + rival : ' under attack')
@@ -79,6 +79,8 @@ function title(n: Notice, v?: View, names?: ReadonlyMap<number, string>) {
       const ship = n.ship !== undefined && v?.ships[n.ship];
       return (ship && ship.own ? ship.name : (n.ship !== undefined && names?.get(n.ship)) || 'Your ship') + ' hit by a quasar bolt';
     }
+    case 'raidersSighted':
+      return (n.n === 1 ? 'Pirate' : n.n + ' pirates') + ' at the rim · Break a hold for cargo';
     case 'boarded':
       return n.n === 1 ? 'Passenger aboard' : 'Passengers aboard';
     case 'delivered':

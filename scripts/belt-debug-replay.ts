@@ -25,6 +25,7 @@ export function replayLog(text: string) {
   const state = newMatch({
     match: 'replay', mode: h.mode, practice: h.practice, seed: h.seed,
     minutes: isMatchMinutes(h.minutes) ? h.minutes : undefined,
+    pirates: h.pirates,
     players: h.players.map((p, i) => ({ name: h.names?.[i] ?? 'Seat ' + i, human: p === 'human', difficulty: p === 'human' ? undefined : p })),
   });
   if (state.tick !== h.start || events[0][3] !== 0) throw Error('Partial log starts during a match');

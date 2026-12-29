@@ -1,5 +1,6 @@
 import {
   MODULES,
+  PIRATE_SCHEDULE,
   replayingFlight39,
   TURN,
   aimProblem,
@@ -16,6 +17,7 @@ import {
   type ModuleDef,
   type ModuleType,
   type OwnShipView,
+  type PirateDifficulty,
   type RivalShipView,
   type View,
 } from '../../../shared';
@@ -23,7 +25,7 @@ import { down, put } from '../growth';
 import { armed, healthOf } from '../war';
 
 /**
- * Pirates belong to nobody and play for nobody. They come to everybody at the same moment and from equally far, look for a
+ * Pirates belong to nobody and play for nobody. They enter as a wave from the outer belt, look for a
  * ship with goods out in the open, shoot at its storage rooms, pick up what falls out, and are gone again. Everybody can
  * keep clear of them: they are slower than the ship that everybody starts with, they stay out of every safe zone, and they
  * soon give up. Whoever shoots one down gets its wreck, like any other. They see and do what a player could, no more.
@@ -31,10 +33,22 @@ import { armed, healthOf } from '../war';
 
 /** The first ones, how often more come, how long before the end the last ones do, and how many there are at most. */
 export const RAIDS = { first: ticks(360), every: ticks(480), last: ticks(240), most: 4 };
-/** Which wave comes in this tick, from 0, or null. */
-export function waveAt(tick: number, ends: number): number | null {
-  const since = tick - RAIDS.first;
-  return since >= 0 && since % RAIDS.every === 0 && ends - tick >= RAIDS.last ? since / RAIDS.every : null;
+/** Finite expeditions, including in untimed Warp and after a Colony extension.
+ * The original unbounded Colony schedule is only used for pre-27 saves. */
+export function waveAt(tick: number, ends: number, level?: PirateDifficulty): number | null {
+  const schedule = level && PIRATE_SCHEDULE[level];
+  const since = tick - (schedule ? ticks(60 * schedule.first) : RAIDS.first);
+  const every = schedule ? ticks(60 * schedule.every) : RAIDS.every;
+  if (since < 0 || since % every || ends - tick < RAIDS.last) return null;
+  const wave = since / every;
+  return schedule && wave >= schedule.waves ? null : wave;
+}
+
+/** Difficulty changes actual equipment and timing, never health, vision or firing rules. */
+export function raidTier(wave: number, level: PirateDifficulty): 0 | 1 | 2 {
+  if (level === 'easy') return wave < 2 ? 0 : 1;
+  if (level === 'hard') return wave === 0 ? 1 : 2;
+  return wave === 0 ? 0 : wave === 1 ? 1 : 2;
 }
 
 const across = (y: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
@@ -129,12 +143,16 @@ function aimAt(view: View, id: number, ship: RivalShipView): number | null {
 export function decidePirates(view: View, mind: PirateMind): { orders: Command[]; gone: number[] } {
   const orders: Command[] = [];
   const gone: number[] = [];
-  const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict);
-  for (const key of Object.keys(mind.raids)) if (!mine.some(([id]) => id === key)) delete mind.raids[Number(key)];
+  // A disabled helm can recover. Keep the original retreat deadline even
+  // when a patrol was disabled before its first look. Legacy AI forgot it.
+  const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] =>
+    e[1].own && (!e[1].derelict || view.pirateSeat !== undefined));
+  for (const key of Object.keys(mind.raids)) if (!mine.some(([id]) => id === key)) delete mind.raids[+key];
   for (const [key, ship] of mine) {
     const id = Number(key);
     const hold = Object.values(ship.cargo.stock).reduce((n, k) => n + k, 0);
     const raid = (mind.raids[id] ??= { began: view.tick, strength: healthOf(ship), prey: null, aim: null, since: view.tick, had: hold, leaves: false });
+    if (ship.derelict) continue;
     if (ship.stance !== 'defend') orders.push({ type: 'setStance', ship: id, stance: 'defend' });
     if (!ship.collect) orders.push({ type: 'setCollect', ship: id, on: true });
     if (!raid.leaves && (view.tick - raid.began > STAYS || healthOf(ship) < raid.strength * HURT || hold - raid.had >= ENOUGH || !guns(ship))) {

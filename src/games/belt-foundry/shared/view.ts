@@ -28,6 +28,8 @@ export interface View {
   /** The short solo lesson: no rivals, and the drill is still to be built. */
   practice: boolean;
   mode: GameMode;
+  /** Public seat identity only. Ships and cargo still follow normal fog rules. */
+  pirateSeat?: Seat;
   /** The clock, the colony and the people. Only in a colony match. */
   colony?: ColonyView;
   map: MapView;

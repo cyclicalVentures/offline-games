@@ -169,6 +169,8 @@ export const inFeud = ({ view, mind }: Survey, owner: number, within = FEUD) =>
 
 /** Whether a company has to be stopped, or it wins. Everybody sees how far everybody's project is. */
 export const ahead = ({ corps, seat }: View, owner: number): boolean => {
+  // A pirate contact has no project and cannot win the race.
+  if (!corps[owner]) return false;
   const theirs = progress(corps[owner]),
     lead = theirs - progress(corps[seat]);
   return owner !== seat && !corps[owner].conceded && (lead >= AHEAD || (theirs >= 2 && lead >= NEARLY));

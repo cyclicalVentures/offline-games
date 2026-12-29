@@ -174,6 +174,7 @@ export function viewFor(state: State, seat: number): View {
     tick: state.tick,
     practice: state.practice,
     mode: state.mode,
+    ...(state.pirates && { pirateSeat: state.corps.length - 1 }),
     ...(state.colony && {
       colony: colonyView(state, seat, state.colony, {
         sees,

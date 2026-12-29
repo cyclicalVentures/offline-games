@@ -7,6 +7,7 @@ import {
   PoseBuffer,
   RIVAL_NAMES,
   rivalLevels,
+  pirateLevelOf,
   payloadHash,
   type BeltSession,
   type Command,
@@ -160,6 +161,7 @@ export class HostSession implements BeltSession {
       mode: state.mode, practice: state.practice, rivals: rivals.length,
       minutes: isMatchMinutes(state.colony?.clock.minutes) ? state.colony.clock.minutes : DEFAULT_OPTIONS.minutes,
       difficulties: rivalLevels(rivals.map((c) => c.difficulty)),
+      pirates: state.pirates,
     });
     const { names, devices } = authority.row;
     if (mode === 'host')
@@ -348,6 +350,7 @@ export class HostSession implements BeltSession {
     const rivals = Number.isFinite(next.rivals) ? Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) : this.options.rivals;
     const difficulties = rivalLevels(next.difficulties);
     this.options = { seed: next.seed, mode, minutes, practice, rivals,
+      ...(!practice && next.pirates !== undefined && { pirates: pirateLevelOf(next.pirates) }),
       ...(difficulties.some((d) => d !== 'standard') && { difficulties }) };
     this.update();
   }
@@ -488,6 +491,7 @@ export class HostSession implements BeltSession {
       practice,
       mode,
       minutes,
+      pirates: pirateLevelOf(this.options.pirates),
       players,
     });
     prepare?.(state);

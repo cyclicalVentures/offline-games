@@ -345,7 +345,7 @@ function stronger({ view, mind, ship }: Survey): { x: number; y: number }[] {
   const front = frontOf(ship);
   return Object.entries(mind.sights).flatMap(([key, { need, tick, owner }]) => {
     const at = view.ships[Number(key)] ?? view.contacts[Number(key)];
-    return at && need !== null && need > front && view.tick - tick < LATELY && view.corps[owner].truce === null && !isProtected(view.map, at) ? [at] : [];
+    return at && need !== null && need > front && view.tick - tick < LATELY && (view.corps[owner]?.truce ?? null) === null && !isProtected(view.map, at) ? [at] : [];
   });
 }
 
