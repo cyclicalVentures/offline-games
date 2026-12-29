@@ -1,4 +1,4 @@
-import { isModuleType, parseCommand, REASONS, type Command, type Outcome } from '../shared';
+import { GOODS, isModuleType, parseCommand, REASONS, type Command, type Outcome } from '../shared';
 
 // This is the complete interchange format, used at capture, export and intake.
 // Only display names, validated IP literals, game vocabulary and typed data.
@@ -111,16 +111,16 @@ export function validEvent(e: unknown, format = 2): e is Event {
     case 'spawn': return tuple(p,4);
     case 'site': return p.length === 4 && tuple(p[0],11) && Array.isArray(p[1]) && p[1].length <= 128 &&
       p[1].every(row => typeof row === 'string' && /^[.#a-x]{1,128}$/.test(row)) &&
-      numbers(p[2],24) && numbers(p[3],4096);
+      numbers(p[2],GOODS.length) && numbers(p[3],4096);
     case 'ship': return p.length === 2 && displayName(p[0]) && tuple(p[1],10);
-    case 'part': return p.length === 6 && isModuleType(p[0]) && tuple(p[1],9) && numbers(p[2],24)
-      && numbers(p[3],24) && numbers(p[4],24) && numbers(p[5],1024);
+    case 'part': return p.length === 6 && isModuleType(p[0]) && tuple(p[1],9) && numbers(p[2],GOODS.length)
+      && numbers(p[3],GOODS.length) && numbers(p[4],GOODS.length) && numbers(p[5],1024);
     case 'module': return p.length === 3 && ['built','moved','removed','destroyed','brokeOff','repaired'].includes(p[0])
       && isModuleType(p[1]) && tuple(p[2],14);
     case 'hit': return tuple(p,9);
     case 'shot': return p.length === 3 && isModuleType(p[0]) && ['flying','hit','shielded','intercepted','blocked','missed'].includes(p[1]) && tuple(p[2],10);
-    case 'output': return p.length === 3 && nat(p[0],8) && numbers(p[1],24) && numbers(p[2],24);
-    case 'transfer': return p.length === 2 && tuple(p[0],10) && numbers(p[1],24);
+    case 'output': return p.length === 3 && nat(p[0],8) && numbers(p[1],GOODS.length) && numbers(p[2],GOODS.length);
+    case 'transfer': return p.length === 2 && tuple(p[0],10) && numbers(p[1],GOODS.length);
     case 'transferEnd': return tuple(p,2);
     case 'shipEnd': return tuple(p,1);
     case 'town': return tuple(p,7);
