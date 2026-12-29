@@ -2,6 +2,7 @@ import { Automation, automationAction } from './automation';
 import { jobTitle } from './automation-state';
 import { FleetAttention } from './fleet-attention';
 import './automation.css';
+import { miningContact } from './mining-contact';
 import { visibleName } from './identity';
 import { AirlockHelp, stranded } from './airlock';
 import { depotAt, stationName, stationNear, stops } from './station';
@@ -2413,16 +2414,26 @@ export class Bridge {
           ).join(''),
           foot: `<small>Distance from ${esc(s.name)} · Tap to view</small>`,
         };
-      case 'route':
+      case 'route': {
+        const contact = miningContact(s);
         return {
           title: 'Flight orders',
           body: `
-        ${warned(...s.route)}
-        ${s.route.map((w, i) => `<div class="row">${i + 1}. ${words(w.kind)}${w.kind === 'attack' && w.target !== null && v.ships[w.target] ? ' · ' + esc(visibleName(v, w.target)!) : ''}<small>${cells(distance(s, w))} · ${displayTime(w.eta)}</small></div>`).join('') || '<p>No waypoints.</p>'}
+        ${warned(...(contact ? s.route.slice(1) : s.route))}
+        ${s.route.map((w, i) => {
+          if (i === 0 && contact) {
+            const target = v.rocks[contact.rock]?.kind === 'wreck' ? 'wreck' : 'asteroid';
+            return `<div class="row">1. Mine ${target} #${contact.rock}<small class="${contact.cutting ? 'mint' : 'gold'}">${contact.cutting ? 'In range · cutting' : 'Drill paused'}</small></div>`;
+          }
+          const target = w.kind === 'attack' && w.target !== null && v.ships[w.target] ? ' · ' + esc(visibleName(v, w.target)!) : '';
+          const time = contact && i === 1 ? 'After mining' : displayTime(w.eta);
+          return `<div class="row">${i + 1}. ${words(w.kind)}${target}<small>${cells(distance(s, w))} · ${time}</small></div>`;
+        }).join('') || '<p>No waypoints.</p>'}
         ${s.route.length ? button('pop', 'Remove last', 'undo') : ''}
         ${stances(s)}`,
           foot: button('move', 'Move', 'move', 'go', !ready(s)) + stop + queue,
         };
+      }
       case 'site': {
         const rock = this.site;
         const { focus } = this.state;

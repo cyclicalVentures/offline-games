@@ -54,6 +54,7 @@ import { Bolts } from './bolts';
 import { LEAST, WORDS, drawDanger, drawDisc, rose } from './quasar';
 import { drawClearance, drawReach } from './reach';
 import { cellsIn, traceWedge } from './wedge';
+import { miningContact } from './mining-contact';
 import { asteroid } from './rocks';
 import { drawAutomation, drawSigns } from './signs';
 import { placeOf, tripsOf } from './freight';
@@ -561,6 +562,7 @@ export class Belt {
     this.bays.sample(v);
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
+    const contact = pilot && miningContact(pilot);
     const watched = state.watch === undefined ? undefined : v.ships[state.watch];
     this.look(state, watched && subjectOf(watched, pose(state.watch!)).middle, now);
     ground(c, cam, v);
@@ -674,6 +676,7 @@ export class Belt {
     if (pilot) {
       let prev = pose(state.ship) as Point;
       pilot.route.forEach((t, i) => {
+        if (i === 0 && contact) return;
         ghost(c, cam, pilot, t, i + 1, prev, false);
         prev = t;
       });
@@ -716,7 +719,7 @@ export class Belt {
     if (pilot && !state.blueprint && coverageOn() && px >= 0.4 && !(chosen && reachOf(chosen))) {
       const { goal } = state;
       const now = pose(state.ship);
-      const start = goal && state.queue ? (pilot.route.at(-1) ?? now) : now;
+      const start = goal && state.queue && !(contact && pilot.route.length === 1) ? (pilot.route.at(-1) ?? now) : now;
       const turn = !goal ? toRadians(now.heading) : goal.heading === null ? Math.atan2(goal.y - start.y, goal.x - start.x) : toRadians(goal.heading);
       const at = cam.project(goal ?? now);
       c.save();
