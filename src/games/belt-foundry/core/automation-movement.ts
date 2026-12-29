@@ -1,10 +1,10 @@
 import {
-  BOT_RANGE, CELL, TICK_RATE, TURN, cosine, distance, exchanges, headingTo, isRaw, sine,
+  BOT_RANGE, CELL, TICK_RATE, TURN, cosine, distance, exchanges, goodsIn, headingTo, isRaw, sine,
   type AutomationEndpoint, type AutomationPlan, type AutomationStatus, type Command, type RejectCode,
 } from '../shared';
-import { indexOf, kindsIn } from './bag';
+import { indexOf, type Bag } from './bag';
 import { buildAllocations } from './build-order';
-import { atStation } from './building';
+import { atStation, type Place } from './building';
 import { construction } from './construction';
 import { claimsFor, neighbours, stationBy, unloadStores, type Claims } from './claims';
 import { availableCargo } from './delivery';
@@ -32,6 +32,8 @@ export interface MovementState {
   rock?: number;
   gathering?: true;
   returning?: true;
+  /** A route may not ship the operator's pre-existing hold to its destination. */
+  keep?: number;
   transfer?: number;
   moved?: number;
   since?: number;
@@ -62,7 +64,7 @@ export function validateMovement(state: State, hull: Hull, plan: Plan): RejectCo
     if (!valid(plan.from)) return 'noTarget';
     if ('station' in plan.from ? 'station' in plan.to && plan.from.station === plan.to.station
       : 'ship' in plan.to && plan.from.ship === plan.to.ship) return 'nothingToDo';
-    if (indexOf[plan.good] >= kindsIn(state)) return 'notInMode';
+    if (!goodsIn(state.mode).includes(plan.good)) return 'notInMode';
     if (!Number.isInteger(plan.minStock) || !Number.isInteger(plan.minCargo) ||
         plan.minStock < 0 || plan.minCargo < 1 || plan.minStock > 100000 || plan.minCargo > 100000) return 'malformed';
   }
@@ -130,12 +132,13 @@ function room(hull: Hull, claims: Claims, g: number) {
   return unloadStores(hull).reduce((n, p) => n + (opens(p) ? roomFor(p, g, claims.into.get(p.id)) : 0), 0);
 }
 
-function decide(state: State, hull: Hull, job: AutomationJob): Decision {
+function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap<Place, Bag>): Decision {
   const { plan, movement: m } = job;
   if (job.paused) return wait(m?.pause ?? 'paused');
   if (plan.kind === 'industry') return wait('queued');
   if (inFight(state, hull)) return wait('threat');
-  if (hull.route.length && !m?.leg) return wait('manualRoute');
+  if (hull.route.length && !m?.leg)
+    return wait(hull.automation?.jobs.some(j => j.active && j.movement?.leg) ? 'queued' : 'manualRoute');
   if (m?.retry && state.tick < m.retry) return wait(m.blocked ?? 'route');
   const corp = state.corps[hull.owner];
   const crew = crewOf(state, hull);
@@ -165,9 +168,11 @@ function decide(state: State, hull: Hull, job: AutomationJob): Decision {
     if (!n) return 0;
     const allocations = buildAllocations(materials);
     return Math.max(0, Math.min(n, construction(materials).pool(h, [h.id])[g],
-      allocations ? stores.reduce((sum, p) => sum + allocations.remaining(p, g), 0) : n));
+      allocations ? stores.reduce((sum, p) => sum + allocations.remaining(p, g), 0) : n)
+      - (held?.get(h.id)?.[g] ?? 0));
   };
-  const load = cargo(hull);
+  const aboard = cargoOf(hull)[g];
+  const load = m?.keep === undefined ? 0 : Math.min(cargo(hull), Math.max(0, aboard - m.keep));
   const space = room(hull, claims, g);
   const destination = target ? room(target, claims, g) : freeSpace(state, hull.owner);
   const crossing = crew.some(b => b.at.on !== 'hull' || b.at.hull !== hull.id);
@@ -204,7 +209,8 @@ function decide(state: State, hull: Hull, job: AutomationJob): Decision {
     const source = peer(state, hull, plan.from);
     if ('ship' in plan.from && (!source || source.foundation || !portsOf(source, state).length)) return wait('noSource');
     const free = 'station' in plan.from
-      ? construction(materials).pool(hull, [atStation(plan.from.station)])[g]
+      ? Math.max(0, construction(materials).pool(hull, [atStation(plan.from.station)])[g]
+        - (held?.get(atStation(plan.from.station))?.[g] ?? 0))
       : cargo(source!);
     if (free <= plan.minStock) return wait('sourceLow');
     if (space + load < plan.minCargo) return wait('storage');
@@ -231,9 +237,9 @@ function decide(state: State, hull: Hull, job: AutomationJob): Decision {
   return travel('mine', { type: 'mine', ship: hull.id, rock: rock.rock, queue: false });
 }
 
-export function movementView(state: State, hull: Hull, job: AutomationJob) {
+export function movementView(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap<Place, Bag>) {
   const { plan } = job;
-  const { status, runnable } = decide(state, hull, job);
+  const { status, runnable } = decide(state, hull, job, held);
   const progress = plan.kind === 'industry' ? 0 : cargoOf(hull)[indexOf[plan.kind === 'mine' ? plan.ore : plan.good]];
   const modules = plan.kind === 'mine' ? planOf(hull).drills.map(p => p.id) : [];
   return { status, runnable, progress, modules };
@@ -260,12 +266,19 @@ export function stopMovement(state: State, hull: Hull, job: AutomationJob) {
     if (t) stopTransfer(state, corp, t);
     delete m.transfer;
   }
+  if (m.returning && job.plan.kind !== 'industry') {
+    const g = indexOf[job.plan.kind === 'mine' ? job.plan.ore : job.plan.good];
+    if (cargoOf(hull)[g] <= (m.keep ?? 0)) {
+      delete m.returning;
+      delete m.keep;
+    }
+  }
   delete m.since;
   delete m.moved;
 }
 
-export function runMovement(state: State, hull: Hull, job: AutomationJob) {
-  const d = decide(state, hull, job);
+export function runMovement(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap<Place, Bag>) {
+  const d = decide(state, hull, job, held);
   if (!d.runnable) return;
   const m = job.movement ??= {};
   delete m.pause;
@@ -307,6 +320,13 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob) {
   if (!answer.ok) {
     rest(answer.code === 'noStorage' ? 'storage' : answer.code === 'depotFull' ? 'destinationFull' : 'route');
     return;
+  }
+  if (job.plan.kind !== 'industry' && leg !== 'to') {
+    if (m.returning) delete m.keep;
+    if (order.type === 'mine' || order.type === 'pickup' || order.type === 'transfer') {
+      const g = indexOf[job.plan.kind === 'mine' ? job.plan.ore : job.plan.good];
+      m.keep = Math.min(cargoOf(hull)[g], m.keep ?? Infinity);
+    }
   }
   delete m.gathering;
   if (leg === 'to') m.returning = true;

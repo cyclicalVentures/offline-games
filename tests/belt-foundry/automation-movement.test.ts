@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, parseCommand, type AutomationPlan, type GameMode, type OwnShipView } from '../../src/games/belt-foundry/shared';
+import { CELL, goodsIn, parseCommand, type AutomationPlan, type GameMode, type OwnShipView } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { movementView, runMovement, stopMovement, validateMovement } from '../../src/games/belt-foundry/core/automation-movement';
-import { indexOf } from '../../src/games/belt-foundry/core/bag';
+import { bag, indexOf } from '../../src/games/belt-foundry/core/bag';
 import { cargoOf, hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
@@ -33,6 +33,8 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' movement decis
     expect(validateMovement(s, miner, { ...mine, region: 10000 })).toBe('noTarget');
     expect(validateMovement(s, courier, { ...carry, from: carry.to })).toBe('nothingToDo');
     expect(validateMovement(s, courier, { ...carry, minCargo: 0 })).toBe('malformed');
+    for (const good of goodsIn(mode)) expect(validateMovement(s, courier, { ...carry, good })).toBeNull();
+    expect(validateMovement(s, courier, { ...carry, good: 'water' })).toBe(mode === 'warp' ? 'notInMode' : null);
     const j = job(mine);
     const hash = hashOf(s);
     expect(movementView(s, miner, j).runnable).toBe(true);
@@ -56,6 +58,8 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' movement decis
     expect(status({ ...carry, minCargo: 400 })).toBe('storage');
     const steel = { ...carry, good: 'steel', minCargo: 66, minStock: 0 } as const;
     expect(status(steel)).toBe('loading');
+    expect(status({ ...steel, from: { station: 0 }, minCargo: 1 })).toBe('sourceLow');
+    expect(movementView(s, courier, job(steel), new Map([[miner.id, bag({ steel: 4 })]])).status).toBe('minCargo');
     const modules = [...intended(viewFor(s, 0).ships[miner.id] as OwnShipView), { ...at('fab1', -2, 1), id: null }];
     expect(perform(s, 0, parseCommand({ type: 'refit', ship: miner.id, modules })!).ok).toBe(true);
     expect(status(steel)).toBe('minCargo');
