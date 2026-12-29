@@ -34,7 +34,18 @@
 .bf .debug-list { margin-top: 10px; gap: 5px; }
 .bf .debug-list button { justify-content: space-between; text-align: left; }
 .bf .debug-list button[aria-pressed=true] { background: #123556; border-color: var(--sky); color: var(--sky); }
-.bf .debug-info input { width: 100%; margin-top: 4px; font: 16px var(--mono); }
+.bf .debug-columns > section { min-width: 0; }
+.bf .debug-info summary { cursor: pointer; min-height: 44px; padding-block: 11px; color: var(--sky); }
+.bf .debug-send {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  background: var(--deep);
+  border-radius: 8px;
+}
+.bf .debug-send .row { flex-wrap: wrap; gap: 6px; }
+.bf .debug-send button, .bf .debug-list button { min-height: 44px; }
+.bf .debug-info .actions { flex-wrap: wrap; }
 .bf .bf-debug :is(b, code, p, small) { overflow-wrap: anywhere; }
 .bf .debug-info code { font: 13px var(--mono); user-select: text; -webkit-user-select: text; }
 .bf .bf-debug > [role=status]:not(:empty) {
@@ -52,7 +63,6 @@
   .bf .debug-columns { grid-template-columns: 1fr; gap: 14px; }
   .bf .debug-list { max-height: 25dvh; overflow: auto; }
   .bf .debug-pref { align-items: flex-start; }
-  .bf .debug-info .actions { flex-wrap: wrap; }
 }
 @media (max-width: 690px) {
   .bf .menu-bg > .row:has([data-do=debug]) { gap: 4px; }

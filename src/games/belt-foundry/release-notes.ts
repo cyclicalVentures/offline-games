@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.33', 'Hosts and solo players can upload a match log without a token.',
+    'In Debug, select a log and tap Upload.'),
   release('0.22.32', 'The update screen shows how many files the app checked.',
     'When possible, the screen also shows how much data the app downloaded during this attempt.',
     'Before a local Wi-Fi update, the app checks that you have an installed version.'),

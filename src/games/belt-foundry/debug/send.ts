@@ -1,9 +1,10 @@
 import { gzipSync } from 'fflate';
+import { allows } from '../../../lobby/role';
 import { MAX_PACKED } from './format';
 import { markUpload, readLog, type LogInfo } from './store';
 
 // Public configuration for the reviewed candidate. Development and synthetic
-// fixtures supply both values explicitly. Never store the upload token.
+// fixtures supply both values explicitly. The key verifies receipts only.
 const urlPin = 'https://mercury.quoll-basking.ts.net:10000/v1/belt/log';
 const receiptPin = '5SxWlkmVevz5m-CxdU4zoiqX4uq0jXiKihfkntPXwr4';
 export function destination(
@@ -34,9 +35,32 @@ export async function bundle(info: LogInfo, length = info.bytes, signal?: AbortS
   return { id, body, file: new File([new Uint8Array(body)], 'belt-' + id.slice(0, 16) + '.ndjson.gz', { type: 'application/gzip' }) };
 }
 
-export async function upload(info: LogInfo, token: string, signal: AbortSignal, progress: (stage: string) => void) {
+class UploadLimit extends Error {
+  constructor(readonly seconds: number) { super('429'); }
+}
+
+export function uploadProblem(error: unknown) {
+  const code = error instanceof Error ? error.message : '';
+  if (error instanceof UploadLimit && error.seconds > 0) {
+    const minutes = Math.ceil(error.seconds / 60);
+    return `Upload limit reached. Wait at least ${minutes} min before retrying. Your log is still here.`;
+  }
+  switch (code) {
+    case '401': case '403': return 'This server does not accept this upload yet. Keep the log and retry later.';
+    case '429': return 'Upload limit reached. Your log is still here. Retry later.';
+    case '503': return 'Uploads are unavailable. Your log is still here. Retry later.';
+    case '507': return 'Server storage is full. Your log is still here. Retry later.';
+    case '413': return 'This log is too large to upload. You can still export it.';
+    case 'not-ready': return 'Upload unavailable. Keep or export your local log.';
+    default: return 'No verified receipt. Your log is still here. Check your connection and retry.';
+  }
+}
+
+export async function upload(info: LogInfo, signal: AbortSignal, progress: (stage: string) => void) {
   const target = destination();
-  if (!target || !navigator.onLine || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw Error('not-ready');
+  const ready = () => allows(true) && navigator.onLine && !document.hidden;
+  if (!target || !ready() || !['host', 'solo'].includes(info.header.role)) throw Error('not-ready');
+  signal.throwIfAborted();
   progress('Preparing log…');
   const length = info.pending?.bytes ?? info.bytes;
   const { id, file } = await bundle(info, length, signal);
@@ -47,13 +71,18 @@ export async function upload(info: LogInfo, token: string, signal: AbortSignal, 
   // session may append to this log before the owner explicitly retries.
   await markUpload(info, id, length);
   signal.throwIfAborted();
+  if (!ready()) throw Error('not-ready');
   progress('Uploading ' + (file.size < 1000 ? file.size + ' B' : file.size < 1e6 ?
     (file.size / 1000).toFixed(1) + ' kB' : (file.size / 1e6).toFixed(2) + ' MB'));
   const response = await fetch(target.url, {
     method: 'POST', mode: 'cors', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
     cache: 'no-store', keepalive: false, signal, body: file,
-    headers: { Authorization: 'Bearer ' + token, 'X-Bundle-Id': id, 'Content-Type': 'application/gzip' },
+    headers: { 'X-Bundle-Id': id, 'Content-Type': 'application/gzip' },
   });
+  if (response.status === 429) {
+    const seconds = Number(response.headers.get('Retry-After'));
+    throw new UploadLimit(Number.isSafeInteger(seconds) ? seconds : 0);
+  }
   if (!response.ok) throw Error(String(response.status));
   progress('Checking receipt…');
   const size = Number(response.headers.get('content-length'));
@@ -62,6 +91,7 @@ export async function upload(info: LogInfo, token: string, signal: AbortSignal, 
   if (reply?.id !== id || typeof reply.signature !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(reply.signature) ||
       !await crypto.subtle.verify('Ed25519', key, bytes(reply.signature), encoder.encode('belt-log-v1:' + id)))
     throw Error('receipt');
+  signal.throwIfAborted();
   await markUpload(info, id, length, reply.signature);
   return id;
 }

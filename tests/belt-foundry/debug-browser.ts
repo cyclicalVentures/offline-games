@@ -37,9 +37,15 @@ export async function run() {
   debugMenu(shell, life.signal, table.guest);
   check(!shell.querySelector('.bf-debug'), 'Guest entered Debug');
   debugMenu(shell, life.signal, table.host);
-  for (let i = 0; i < 50 && !shell.querySelector('.debug-info'); i++) await delay(30);
+  for (let i = 0; i < 50 && !shell.querySelector('.debug-list button'); i++) await delay(30);
+  check(!shell.querySelector('[data-do=upload],.debug-info'), 'Debug preselected a recording');
+  shell.querySelector<HTMLButtonElement>('.debug-list button')!.click();
   check(shell.querySelector('.debug-info')?.textContent?.includes('Recording'), 'Host cannot see active log');
   check(shell.querySelector('.bf-debug [data-do=upload]'), 'Missing synthetic upload control');
+  check(!shell.querySelector('.bf-debug input'), 'Upload asks for credentials');
+  shell.querySelector<HTMLButtonElement>('.bf-debug [data-do=upload]')!.click();
+  await delay(30);
+  check(!(await listLogs())[0].pending, 'Scripted click started an upload');
   setLobby('guest', 'Centre', 'belt-foundry');
   check(!shell.querySelector('.bf-debug'), 'Role change left private data visible');
   check(shell.querySelector<HTMLButtonElement>('.turn-debug')?.hidden, 'Portrait debug exposed');
@@ -51,7 +57,8 @@ export async function run() {
   stage.onclick = null;
   new Bridge(stage, life.signal, () => {}, table.guest);
   stage.querySelector<HTMLButtonElement>('[data-do=menu]')!.click();
-  check(stage.textContent?.includes('Host recording'), 'Missing recording disclosure');
+  check(stage.textContent?.includes('Local recording includes') &&
+    stage.textContent.includes('Only the host can export or upload manually'), 'Missing recording disclosure');
   check(stage.querySelector('[data-do=save]'), 'Guest menu did not open');
   check(!shell.querySelector('[data-do=debug], [data-do=export], [data-do=upload], .bf-debug'), 'Guest has export or upload');
   life.abort();

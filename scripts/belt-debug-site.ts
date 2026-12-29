@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describeAsset } from './release-manifest';
 
 export async function debugSite(dir: string, endpoint?: string, key?: string) {
-  const version = '0.22.10-b20000101.0000', built = Date.UTC(2000, 0, 1);
+  const version = JSON.parse(readFileSync('package.json', 'utf8')).version + '-b20000101.0000', built = Date.UTC(2000, 0, 1);
   const logic = (name: string) => readFileSync('src/' + name, 'utf8').replace(/^export /gm, '');
   const script = readFileSync('src/pwa/updates.js', 'utf8').replace('__VERSION_LOGIC__', () => logic('pwa/version.js'));
   const shell = (html: string) => html.replace('</head>', () =>

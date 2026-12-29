@@ -27,6 +27,12 @@ it('has one entry per public release, including the early minor versions and exc
   expect(shown()).toEqual(shipped.reverse());
 });
 
+it('explains the upload action on the first new match after .32', () => {
+  store('0.22.32');
+  expect(shown(5, '0.22.33')).toEqual(['0.22.33']);
+  expect(new MatchNotes('0.22.33', 5).html).toContain('In Debug, select a log and tap Upload.');
+});
+
 it('shows each version since play once, in numeric order without a build label', () => {
   store('0.22.8-b20261228.0058');
   expect(shown(5, '0.22.17')).toEqual(['0.22.17','0.22.15','0.22.14','0.22.13','0.22.11','0.22.10']);

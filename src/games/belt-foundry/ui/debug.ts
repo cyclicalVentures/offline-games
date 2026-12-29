@@ -2,7 +2,7 @@ import { allows, onRole } from '../../../lobby/role';
 import type { BeltSession } from '../shared';
 import { KEEP_LOGS, MAX_BYTES, validHeader } from '../debug/format';
 import { choice, enabled, failed, listLogs, removeLog, setEnabled, settled, type LogInfo } from '../debug/store';
-import { bundle, destination, upload } from '../debug/send';
+import { bundle, destination, upload, uploadProblem } from '../debug/send';
 import { button, esc, fmt, tool } from './icons';
 import './debug.css';
 
@@ -38,27 +38,40 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
     if (status) status.textContent = message;
   };
   const current = () => logs.find(l => l.id === selected);
+  function sendControl(log: LogInfo) {
+    if (!target) return '<small>Upload unavailable. You can still export this log.</small>';
+    if (!log.pending && log.receipt?.bytes === log.bytes) return '<small class="mint">Uploaded · Local copy kept</small>';
+    const retry = log.pending;
+    const label = retry ? 'Retry upload' : log.receipt ? 'Upload updated log' : 'Upload';
+    return `<div class="debug-send" role="group" aria-labelledby="log-destination" aria-describedby="log-contents">
+      <small id="log-destination">Send this log to <b>${esc(target.origin)}</b></small>
+      <small id="log-contents">May include player names, map, ships, actions, combat, visible IP addresses or hostnames and host device details.</small>
+      ${retry ? '<small class="gold">Retry sends the same data. Later play stays on this device.</small>' : ''}
+      <div class="row">${button('upload', label, 'link', 'go', !navigator.onLine)}
+        <small>Log · ${size(retry?.bytes ?? log.bytes)}</small></div>
+    </div>`;
+  }
   function detail(log: LogInfo) {
     const { header: h, interrupted, receipt } = log;
     const state = log.full ? 'Full' : log.partial ? 'Partial' : log.closed ? 'Saved' : active === log.id && session?.debugStatus === 'recording' ? 'Recording' : 'Interrupted';
     return `<div class="debug-info">
       <div class="row"><strong>${h.mode === 'warp' ? 'Warp' : 'Colony'} · ${h.role === 'host' ? 'Host' : 'Solo'}${h.practice ? ' practice' : ''}</strong>
         <span class="sky">${state}</span></div>
-      <small>Seed ${h.seed} · ${esc(h.build)} · Rules ${esc(h.rules)}</small>
+      <small>${esc(date(log.updated))} · Seed ${h.seed}</small>
       ${h.names?.length ? '<small>' + esc(h.names.join(' · ')) + '</small>' : ''}
-      <p>Log ticks ${fmt(h.start)}–${fmt(log.tick)} · Save confirmed at ${fmt(log.confirmed)}</p>
-      <small>Checkpoint ${fmt(log.checkpoint)} · Last command by seat ${esc(log.last.join(' / '))}</small>
       ${interrupted ? '<small class="coral">Interrupted after log tick ' + fmt(interrupted.through) + '. Resumed at ' + fmt(interrupted.resumed) + '. Events between may be missing.</small>' : ''}
       ${state === 'Interrupted' ? '<small class="coral">Later events may be missing. Resume to compare with the save.</small>' : ''}
       ${log.full || log.partial ? '<small class="coral">' + (log.full ? 'Limit reached. Later events were omitted.' : 'Some commands are unavailable for replay.') + '</small>' : ''}
       ${receipt ? '<details><summary>Receipt ' + esc(receipt.id.slice(0, 12)) + ' · ' + size(receipt.bytes) + '</summary><code>' + esc(receipt.id) + '</code></details>' : ''}
       ${confirm ? `<p>Delete this local log? ${active === log.id ? 'Recording will switch off. ' : ''}The saved match stays on this phone.</p>
         <div class="actions">${button('keep', 'Keep')}${button('erase', 'Delete log', 'clear', 'danger')}</div>` :
-        `<div class="actions">${button('export', 'Export', 'save')}${share ? button('share', 'Share') : ''}${button('delete', 'Delete', 'clear')}</div>
-        ${target ? `<small>Manual upload to <b>${esc(target.origin)}</b> · ${size(log.pending?.bytes ?? log.bytes)}</small>
-          <label>Private upload token<input type="password" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="none" inputmode="text"></label>
-          ${button('upload', log.pending ? 'Retry upload' : 'Upload selected log', 'link', 'go', !navigator.onLine)}`
-          : '<small>Private uploads aren’t configured. Export a compressed log instead.</small>'}`}
+        `${sendControl(log)}
+        <div class="actions">${button('export', 'Export', 'save')}${share ? button('share', 'Share') : ''}${button('delete', 'Delete', 'clear')}</div>`}
+      <details><summary>Log details · ${size(log.bytes)}</summary>
+        <small>${esc(h.build)} · Rules ${esc(h.rules)}</small>
+        <p>Log ticks ${fmt(h.start)}–${fmt(log.tick)} · Save confirmed at ${fmt(log.confirmed)}</p>
+        <small>Checkpoint ${fmt(log.checkpoint)} · Last command by seat ${esc(log.last.join(' / '))}</small>
+      </details>
       </div>`;
   }
   function render() {
@@ -69,17 +82,22 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
       ${tool('close', 'Close debug', 'close')}</header>
       <div class="scroll debug-body">
       <div class="debug-pref"><div><strong>Record host &amp; solo games</strong>
-        <small>${defaultNotice()}${disclosure}</small></div>
+        ${log ? '' : `<small>${defaultNotice()}${disclosure}</small>`}</div>
         <button data-do="record" role="switch" aria-checked="${on}" aria-label="Record host and solo games">${on ? 'On' : 'Off'}</button></div>
       ${problem ? '<p class="coral" role="alert">Log storage failed. Play can continue. Free space and switch recording off and on to retry.</p>' : ''}
       <div class="debug-columns"><section><div class="row"><h3>Saved logs</h3><small>${logs.length}/${KEEP_LOGS} · ${size(logs.reduce((s, l) => s + l.bytes, 0))}</small></div>
         <small>${size(MAX_BYTES)} each. Oldest replaced when full.</small>
         <div class="debug-list">${logs.map((l, i) => `<button data-do="select:${i}" aria-pressed="${l === log}">
-          <span>${l.header.mode === 'warp' ? 'Warp' : 'Colony'} · ${esc(date(l.updated))}</span><small>${size(l.bytes)}</small></button>`).join('') ||
+          <span>${l.header.mode === 'warp' ? 'Warp' : 'Colony'} · ${l.header.role === 'host' ? 'Host' : 'Solo'}<small>${esc(date(l.updated))}</small></span>
+          <small>${l.pending ? 'Retry' : l.receipt?.bytes === l.bytes ? 'Uploaded' : size(l.bytes)}</small></button>`).join('') ||
           '<p>' + (unavailable ? 'Storage unavailable.' : on ? 'Start or resume a game to record.' : 'No recordings yet.') + '</p>'}</div>
-        </section><section>${log ? detail(log) : '<p>Logs stay here when you delete a match. Nothing uploads automatically.</p>'}
+        </section><section>${log ? detail(log) : '<p>Select a log to review, export or upload. Nothing uploads automatically.</p>'}
         </section></div></div>
       <p role="status" aria-live="polite">${esc(note || (offline && log ? 'Offline. Export now or return to upload.' : ''))}</p>`;
+    if (log) {
+      pane.querySelector('.debug-info')?.scrollIntoView({ block: 'start' });
+      pane.querySelector('.debug-send')?.scrollIntoView({ block: 'nearest' });
+    }
   }
   async function refresh() {
     await Promise.race([settled(), new Promise(resolve => setTimeout(resolve, 500))]);
@@ -92,8 +110,8 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
       logs = (await Promise.race([listLogs(), timeout])).filter(l => validHeader(l.header));
       active = logs.find(l => l.writer === session?.debugWriter)?.id ?? '';
       unavailable = false;
-      if (!current()) selected = logs[0]?.id ?? '';
-    } catch { unavailable = true; }
+      if (!current()) selected = '';
+    } catch { unavailable = true; selected = ''; logs = []; }
     finally { clearTimeout(timer); }
     render();
   }
@@ -112,7 +130,6 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
     if (key.startsWith('select:')) {
       selected = logs[Number(key.split(':')[1])]?.id ?? '';
       render();
-      pane.querySelector('.debug-info')?.scrollIntoView({ block: 'nearest' });
       return;
     }
     if (key === 'delete' || key === 'keep') return render();
@@ -153,9 +170,6 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
         if (navigator.canShare?.({ files: [file] })) share = file;
         note = 'Compressed log ready · ' + size(file.size);
       } else if (log && key === 'upload' && target) {
-        const field = pane.querySelector('input')!;
-        const token = field.value.trim();
-        field.value = '';
         const request = new AbortController();
         const abort = () => request.abort();
         signal.addEventListener('abort', abort, { once: true });
@@ -174,15 +188,10 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
         const timer = setTimeout(abort, 15 * 60_000);
         const clock = setInterval(update,1000);
         try {
-          const id = await upload(log, token, request.signal, stage => { phase = stage; update(); });
+          const id = await upload(log, request.signal, stage => { phase = stage; update(); });
           note = 'Uploaded · Receipt ' + id.slice(0, 12);
         } catch (e) {
-          const code = e instanceof Error ? e.message : '';
-          note = cancelled ? 'Upload cancelled. No receipt confirmed. Your log is still here.'
-            : code === '507' ? 'Private storage is full. Keep or export your log and retry later.'
-            : ['401','not-ready'].includes(code) ? 'Check your private token and connection.'
-            : code === '429' ? 'Upload limit reached. Retry in a minute.'
-            : 'No verified receipt. The log is still here. Retry when connected.';
+          note = cancelled ? 'Upload cancelled. No receipt confirmed. Your log is still here.' : uploadProblem(e);
         } finally {
           clearTimeout(timer);
           clearInterval(clock);
@@ -199,9 +208,10 @@ export function debugMenu(shell: HTMLElement, owner: AbortSignal, session?: Belt
   }
   pane.onclick = event => {
     const key = (event.target as Element).closest('button')?.dataset.do;
-    if (key) void act(key);
+    if (key && (key !== 'upload' || event.isTrusted)) void act(key);
   };
   for (const event of ['online', 'offline']) window.addEventListener(event, () => { if (!busy) render(); }, { signal });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelUpload?.(); }, { signal });
   window.addEventListener('pagehide', close, { signal });
   pane.innerHTML = `<header><h2>Debug</h2>${tool('close', 'Close debug', 'close')}</header>
     <div class="debug-body">Loading saved logs…</div>`;

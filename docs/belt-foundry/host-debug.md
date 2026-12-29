@@ -1,14 +1,14 @@
 # Belt Foundry host Debug
 
-The host can record a Warp or Colony game offline and choose one compressed log to export or upload later. The private receiver has an internet-facing, upload-only Tailscale Funnel. The receiver is active. Local recording never starts an upload.
+Hosts and solo players can record a Warp or Colony game offline and select one log to export or upload later. A compatible receiver accepts uploads without an account, token or paired device. The log can identify players. The upload address does not provide public access to logs. Local recording never starts an upload.
 
 ## On the phone
 
 1. Check **Belt Foundry → Debug** before playing or **Flight menu → Debug** during play. On devices with no saved choice, local recording now starts automatically for host and solo games. Let everyone know before starting a match. Previous versions erased the preference when you chose Off. On the first upgrade, that old Off looks the same as no choice, so switch it off once more to keep it off. Existing saved choices are preserved. Switching off leaves saved logs intact. If storage access fails, recording stays off. After a log write failure, free space and switch recording off and back on to retry.
 2. **Record host & solo games** remembers the preference on this phone. The lobby and flight menu disclose what is recorded and that the host can manually export or upload. A joining guest receives the disclosure flag only. Older clients that cannot show the notice disable recording for the host while still allowing play. Guests cannot view, export or upload the host's logs through the game.
 3. Select a log. Check the listed size, tick range, last confirmed save, checkpoint, per-seat sequence numbers and gap warnings. **Export** downloads a gzip NDJSON file, including when offline. **Share** opens the device chooser on a second tap where supported. Treat the file as private. A replay can reveal the whole map and other players' hidden information.
-4. To send a selected log, check the HTTPS destination, enter the private upload token and tap **Upload selected log**. The field clears. Progress shows preparation, compressed size, elapsed time and receipt verification. The progress bar shows activity. Fetch does not report the number of bytes acknowledged. **Cancel** stops the current request. A cancellation or lost reply can occur after the server has saved the file.
-5. **Retry upload** requires a fresh token entry and another tap. The app preserves the exact selected prefix and bundle ID in IndexedDB before the POST, even across restarts and new game events. It never resends in the background. A verified receipt covers that prefix only. Expand **Receipt** for the complete ID. Reopen Debug to include later changes.
+4. Check the selected match, destination and data notice. Player names, the map, ships, actions, combat, visible IP addresses or hostnames and host device details can be included. Tap **Upload** to send that log. Progress shows preparation, compressed size, elapsed time and receipt verification. **Cancel** stops the request and keeps the local log. The server might have saved the file before cancellation or loss of the reply.
+5. Tap **Retry upload** to send the same data again. The app saves the exact byte count and bundle ID before sending. It never retries automatically. A verified receipt covers only those bytes. Expand **Receipt** for the complete ID. If play continued after the first attempt, **Upload updated log** sends a new copy only when you tap it.
 6. **Delete** requires confirmation and removes this local log only. Deleting the active recording switches recording off. Deleting the game save leaves the log intact. Browser eviction or clearing site data can erase both. People with access to the same browser profile outside guest play share that local trust boundary.
 
 ### What the host records
@@ -47,7 +47,7 @@ The tool generates a match from the seed and options and reruns human orders. AI
 
 ## Receiver review and verification
 
-See [the operations checklist](../../ops/belt-debug/README.md) for the public destination, manual token provisioning, private receipt-specific retrieval, limits and rollback. Online operation needs a supported browser with Ed25519 Web Crypto, a reachable receiver, and a token. Offline export remains available independently.
+Online uploads need a browser with Ed25519 Web Crypto and a compatible receiver. Older apps can still use their previous credentials with a compatible receiver. If a previous receiver refuses uploads without a token, keep the file and retry after the server update. A busy server can specify a minimum wait. Offline export remains available. See the [operations checklist](../../ops/belt-debug/README.md) for the separate receiver setup and private retrieval.
 
 Run the following serially using installed dependencies and synthetic fixtures only.
 

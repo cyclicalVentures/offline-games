@@ -5,8 +5,9 @@
  */
 import assert from 'node:assert/strict';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { generateKeyPairSync, randomBytes, createHash, X509Certificate } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { generateKeyPairSync, randomBytes, createHash, sign, X509Certificate } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,9 +34,18 @@ const pin = createHash('sha256').update(new X509Certificate(readFileSync(cert)).
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const token = randomBytes(32).toString('base64url');
 const replies: string[] = [], ids: string[] = [];
+const files = () => readdirSync(vault).filter(f => f.endsWith('.ndjson.gz'));
 let stallNext = false, cancelledId = '';
-let intake: ReturnType<typeof receiver>;
+let useLegacy = false, attempts = 0;
+let legacy: ReturnType<typeof receiver>, intake: ReturnType<typeof receiver> | undefined;
+// Optional reviewed receiver artifact, used only on loopback with a fresh test vault.
+// The default fixture signs synthetic replies without requiring a service checkout.
+const receiverPath = process.env.BELT_TEST_RECEIVER;
 const tls = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+  assert(!('authorization' in req.headers || 'cookie' in req.headers || 'referer' in req.headers));
+  if (req.method === 'OPTIONS') assert(!req.headers['access-control-request-headers']?.includes('authorization'));
+  if (req.method === 'POST') attempts++;
+  if (useLegacy) return void legacy.handle(req, res);
   if (req.method === 'POST') {
     if (stallNext) {
       stallNext = false;
@@ -49,15 +59,32 @@ const tls = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (
     res.end = ((body: string) => {
       assert.equal(res.statusCode, 200);
       replies.push(body);
-      if (replies.length === 1) {
-        assert.equal(readdirSync(vault).length, 1);
+      if (replies.length === 1 && !process.argv.includes('--webkit')) {
+        assert.equal(files().length, 1);
         res.destroy(); // After durable write and before a single byte of the response.
         return res;
       }
       return finish(body);
     }) as typeof res.end;
   }
-  void intake.handle(req, res);
+  if (intake) return void intake.handle(req, res);
+  if (req.method === 'OPTIONS') return void legacy.handle(req, res);
+  assert.equal(req.method, 'POST');
+  const chunks: Buffer[] = [];
+  req.on('data', b => chunks.push(b));
+  req.on('end', () => {
+    const packed = Buffer.concat(chunks), raw = gunzipSync(packed);
+    const id = createHash('sha256').update(raw).digest('hex');
+    assert.equal(id, req.headers['x-bundle-id']);
+    decode(raw.toString('utf8'));
+    const path = join(vault, id + '.ndjson.gz');
+    if (files().length) assert.deepEqual(gunzipSync(readFileSync(path)), raw);
+    else writeFileSync(path, packed, { flag: 'wx', mode: 0o600 });
+    const signature = sign(null, Buffer.from('belt-log-v1:' + id), privateKey).toString('base64url');
+    const reply = JSON.stringify({ id, signature });
+    res.writeHead(200, { 'Access-Control-Allow-Origin': req.headers.origin!, 'Content-Length': Buffer.byteLength(reply) });
+    res.end(reply);
+  });
 });
 await new Promise<void>(r => tls.listen(0, '127.0.0.1', r));
 const address = tls.address();
@@ -140,7 +167,7 @@ async function phone(ctx: BrowserContext, url: string, offline: boolean, wk = fa
       return original.call(URL, v);
     };
   });
-  const r = await page.goto(url);
+  const r = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   if (offline) {
     assert(r?.fromServiceWorker(), 'offline navigation must come from the installed worker');
     if (!wk) assert.equal(await page.evaluate(() => navigator.onLine), false);
@@ -187,6 +214,8 @@ async function debugTap(p: Page, what: string) {
 async function openDebug(p: Page) {
   await tap(p, 'debug');
   await p.locator('.bf-debug [role=switch]').waitFor();
+  assert.equal(await p.locator('.bf-debug input,.bf-debug [data-do=upload]').count(), 0);
+  if (await p.locator('.debug-list button').count()) await debugTap(p, 'select:0');
 }
 async function exported(p: Page) {
   await debugTap(p, 'export');
@@ -210,7 +239,10 @@ async function checkLayout(p: Page, label: string) {
 try {
   server = await debugSite(dir, service, publicKey.export({ format: 'jwk' }).x);
   const url = server.resolvedUrls!.local[0];
-  intake = receiver({ directory: vault, origin: new URL(url).origin, tokenHash: createHash('sha256').update(token).digest('hex'), signingKey: privateKey });
+  const config = { directory: vault, origin: new URL(url).origin, tokenHash: createHash('sha256').update(token).digest('hex'),
+    signingKey: privateKey, available: () => 2 ** 30 };
+  legacy = receiver(config);
+  if (receiverPath) intake = (await import(pathToFileURL(receiverPath).href)).receiver(config);
   console.log('Local synthetic PWA ready');
   if (process.argv.includes('--preferences')) {
     const key = 'belt-foundry.debug.enabled.v2';
@@ -281,7 +313,8 @@ try {
   } else if (process.argv.includes('--webkit')) {
     const wk = await webkit.launch({ headless: true });
     try {
-      const context = await wk.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: 'allow' });
+      const context = await wk.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: 'allow',
+        ignoreHTTPSErrors: true }); // Only the local test certificate. The app must still verify the receipt.
       const p = await phone(context, url, false, true);
       await openDebug(p);
       assert.equal(await p.locator('.bf-debug [role=switch]').getAttribute('aria-checked'), 'true');
@@ -314,6 +347,20 @@ try {
       assert.equal(ids.length, 0);
       assert.deepEqual(errors, []);
       console.log('Simulated mobile desktop WebKit offline reopen and export, both orientations');
+      await context.setOffline(false);
+      await cold.locator('.bf-debug [data-do=upload]:enabled').waitFor();
+      assert.equal(attempts, 0);
+      await checkLayout(cold, 'webkit-online');
+      await debugTap(cold, 'upload');
+      await cold.getByText(/Uploaded · Receipt/).waitFor();
+      assert.equal(attempts, 1);
+      assert.equal((await stored(cold)).receipt, ids[0]);
+      assert.equal(await cold.locator('.bf-debug [data-do=upload]').count(), 0);
+      assert.deepEqual(files(), [ids[0] + '.ndjson.gz']);
+      assert.equal(gunzipSync(readFileSync(join(vault, files()[0]))).toString(), log);
+      await checkLayout(cold, 'webkit-receipt');
+      assert.deepEqual(errors, []);
+      console.log('WebKit explicit tap verified one receipt for the offline export. Local copy retained.');
     } finally { await wk.close(); }
   } else {
     let ctx = await browser();
@@ -396,15 +443,24 @@ try {
     await debugTap(page,'close');
     await page.setViewportSize({ width: 390, height: 844 });
     await press(page, page.locator('.turn-debug'));
+    await debugTap(page, 'select:0');
     await page.locator('.bf-debug [data-do=export]').waitFor();
     assert(await page.locator('.bf-debug [data-do=upload]').isDisabled());
     await checkLayout(page, 'offline-portrait');
     await ctx.setOffline(false);
     await disconnect(page, false);
     await page.locator('.bf-debug [data-do=upload]:enabled').waitFor();
-    assert.equal(ids.length, 0);
+    assert.equal(attempts, 0);
+    assert.match(await page.locator('.debug-send').innerText(), /IP addresses or hostnames/);
+    useLegacy = true;
+    await debugTap(page, 'upload');
+    await page.getByText(/does not accept this upload/).waitFor();
+    const refused = await stored(page);
+    assert(refused.pending && !refused.receipt && refused.bytes > 0);
+    await checkLayout(page, 'old-server');
+    console.log('Token-only server refused the request. Local recording and retry retained.');
+    useLegacy = false;
     stallNext = true;
-    await page.locator('.bf-debug input').fill(token);
     await debugTap(page, 'upload');
     await page.locator('.debug-upload progress').waitFor();
     await delay(1400);
@@ -413,10 +469,10 @@ try {
     await debugTap(page,'cancelUpload');
     await page.getByText(/Upload cancelled/).waitFor();
     assert.equal((await stored(page)).pending, cancelledId);
-    assert.equal(readdirSync(vault).length,0);
+    assert.equal(files().length,0);
+    assert.equal(cancelledId, refused.pending);
     await delay(450);
     assert.equal(ids.length,0);
-    await page.locator('.bf-debug input').fill(token);
     await debugTap(page, 'upload');
     await page.getByText(/No verified receipt/).waitFor();
     assert.equal(ids[0], cancelledId);
@@ -450,10 +506,11 @@ try {
     await tap(page, 'exit');
     await openDebug(page);
     assert.equal(ids.length, 1);
-    assert.equal(await page.locator('.bf-debug input').inputValue(), '');
+    assert.equal(await page.locator('.bf-debug input').count(), 0);
     assert.equal(await page.locator('.bf-debug [data-do=upload]').innerText(), 'Retry upload');
     assert((await stored(page)).bytes > dropped.bytes);
-    await page.locator('.bf-debug input').fill(token);
+    assert.equal(attempts, 3);
+    await page.locator('.debug-send').getByText(/Later play stays/).waitFor();
     await debugTap(page, 'upload');
     await page.getByText(/Uploaded · Receipt/).waitFor();
     assert.deepEqual(ids, [ids[0], ids[0]]);
@@ -461,8 +518,10 @@ try {
     const received = await stored(page);
     assert.equal(received.receipt, ids[0]);
     assert.equal(received.pending, undefined);
-    assert.deepEqual(readdirSync(vault), [ids[0] + '.ndjson.gz']);
-    assert.equal(gunzipSync(readFileSync(join(vault, readdirSync(vault)[0]))).toString(), text);
+    assert.deepEqual(files(), [ids[0] + '.ndjson.gz']);
+    assert.equal(gunzipSync(readFileSync(join(vault, files()[0]))).toString(), text);
+    assert.equal(attempts, 4);
+    assert.equal(await page.locator('.bf-debug [data-do=upload]').innerText(), 'Upload updated log');
     assert(!text.includes(token));
     await checkLayout(page, 'receipt-landscape');
     console.log('Exactly one local artifact, two explicit attempts, identical verified receipt');
