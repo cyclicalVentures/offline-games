@@ -77,6 +77,74 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' powered routes
     clean(s);
   }, 60000);
 
+  it('holds for a separate Courier and resumes after its bots pick up ore', async () => {
+    const table = openTable();
+    const seat = mode === 'warp' ? 0 : 1;
+    let s!: State;
+    await table.start({ mode, seed: 7, rivals: 0 }, state => {
+      s = state;
+      const [miner, courier] = hullsOf(s, seat);
+      equip(s, miner);
+      equip(s, courier);
+      // A real filter leaves two empty stacks for iron. No ore is granted.
+      send(s, { type: 'setStorage', ship: miner.id, module: planOf(miner).stores[1].id,
+        allow: ['steel', 'wire', 'polymer', 'wafer'] }, seat);
+    });
+    const [miner, courier] = hullsOf(s, seat);
+    const operator = seat ? table.guest : table.host;
+    const other = seat ? table.host : table.guest;
+    const command = { type: 'automate', ship: miner.id, plan: {
+      kind: 'mine', ore: 'iron', region: 0, ...(seat && { to: null }),
+    } } as const;
+    const wrong = other.send(command), accepted = operator.send(command);
+    await table.advance(10);
+    expect(await wrong).toMatchObject({ ok: false });
+    expect(await accepted).toMatchObject({ ok: true });
+    const owner = () => (operator.view!.ships[miner.id] as OwnShipView).automation!;
+    const full = () => owner().jobs[0].status === 'cargoFull' && !owner().used;
+    for (let t = 0; t < 1500 && !full(); t += 25) await table.advance(25);
+    expect(owner()).toMatchObject({ used: 0, jobs: [{ active: false, status: 'cargoFull', progress: 40 }] });
+    expect(owner().jobs[0].plan).toStrictEqual(command.plan);
+    const cash = s.accounts[seat].cash;
+    const anchor = [miner.x, miner.y];
+    const drill = planOf(miner).drills[0];
+    const tick = s.tick;
+    await table.advance(100);
+    expect(s.tick).toBeGreaterThanOrEqual(tick + 95);
+    expect(full()).toBe(true);
+    expect(miner.route).toHaveLength(0);
+    expect([miner.x, miner.y]).toEqual(anchor);
+    expect(drill.dig).toBeNull();
+    expect(drill.on).toBe(true);
+    expect(s.corps[seat].transfers).toHaveLength(0);
+    expect(s.accounts[seat].stock.every(b => !b[g.iron])).toBe(true);
+    const pickup = operator.send({ type: 'automate', ship: courier.id, plan: {
+      kind: 'freight', good: 'iron', from: { ship: miner.id }, to: { station: 2 }, minStock: 10, minCargo: 30,
+    } });
+    await table.advance(10);
+    expect(await pickup).toMatchObject({ ok: true });
+    let lifted = false, resumed = false;
+    for (let t = 0; t < 1400; t += 10) {
+      await table.advance(10);
+      lifted ||= cargoOf(miner)[g.iron] < 40 && cargoOf(courier)[g.iron] > 0;
+      resumed ||= lifted && !!miner.automation?.jobs[0].active;
+      expect(miner.route.some(w => w.kind !== 'mine')).toBe(false);
+      if (resumed && full() && s.accounts[seat].stock[2][g.iron] === 30) break;
+    }
+    expect(lifted && resumed).toBe(true);
+    expect(cargoOf(miner)[g.iron]).toBe(40);
+    expect(full()).toBe(true);
+    expect(s.accounts[seat].stock[2][g.iron]).toBe(30);
+    expect(s.accounts[seat].cash).toBe(cash);
+    await table.guest.close();
+    await table.host.close();
+    const loaded = (await Authority.restore(table.phones.host.store, 'table')).state;
+    const h = hullsOf(loaded, seat)[0];
+    expect(stats(loaded, h).jobs[0]).toMatchObject({ status: 'cargoFull', progress: 40 });
+    expect(h.route).toHaveLength(0);
+    clean(loaded);
+  }, 60000);
+
   it('flies two paid depot loads to a ship and leaves two units untouched', () => {
     const s = setup(mode), [a, b] = s.hulls;
     equip(s, b);
