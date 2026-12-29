@@ -15,6 +15,7 @@ import { calm, lockGap } from './moves';
 import { grounded, movementOrder } from './orders';
 import { portsOf } from './ports';
 import { stopTransfer } from './purchases';
+import { isStill } from './refit';
 import { oreIn, rockOf } from './rocks';
 import { crewOf, inFight } from './staff';
 import type { AutomationJob, Find, Hull, State } from './state';
@@ -187,18 +188,26 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
   const visit = (leg: 'from' | 'to', end: AutomationEndpoint, qty: number): Decision => {
     const other = peer(state, hull, end);
     if (other && ((other.route.length && other.route[0].kind !== 'mine') || !calm(other))) return wait('busy');
-    // The chosen berth belongs to the pilot until it arrives or gives up.
-    // Replanning it on every tick can conflict with the current approach.
-    if (hull.route.length && m?.leg === leg) return grounded(hull) ? wait('route') : keep('moving');
     const here = 'station' in end ? stationBy(state, hull) === end.station
       : other && together(hull, other) && neighbours(state, hull).includes(other);
+    const goal = hull.route[0];
+    if (goal && m?.leg === leg) {
+      if (grounded(hull)) return wait('route');
+      // A loaded ship can miss the pilot's exact berth and drift away
+      // while trying to turn. If the port is already within bot reach,
+      // release only our waypoint and let the normal helm brake to rest.
+      const dx = hull.x - goal.x, dy = hull.y - goal.y;
+      if (here && calm(hull) && dx * hull.vx + dy * hull.vy > 0 &&
+          dx * dx + dy * dy > (3 * CELL) ** 2) return { ...keep('moving'), hold: true };
+      return keep('moving');
+    }
     if (!here) {
       const move: Order | undefined = 'station' in end
         ? { type: 'visitDepot', ship: hull.id, station: end.station, queue: false }
         : other && berth(state, hull, other);
       return move ? travel(leg, move) : wait('route');
     }
-    if (!calm(hull)) return { ...keep('moving'), hold: true };
+    if (!isStill(hull)) return { ...keep('moving'), hold: true };
     const receiving = leg === 'from';
     const order: Order = 'ship' in end
       ? { type: 'transfer', from: receiving ? end.ship : hull.id, to: receiving ? hull.id : end.ship, goods: { [good]: qty } }
