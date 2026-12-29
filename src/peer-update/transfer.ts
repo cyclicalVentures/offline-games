@@ -334,8 +334,10 @@ export async function receiveBuild(
       });
     }
     const existing = await installed(scope);
-    if (stageOnly && !existing.length) throw Error('Finish the offline installation first.');
-    const localManifest = await existing[0]?.cache.match(urlAt(scope, 'peer-release.bin'));
+    // Activation requires a committed predecessor even for manual transfers.
+    // If storage was cleared with the app open, stop before requesting data.
+    if (!existing.length) throw Error('Connect to the internet to finish installing Offline Games first.');
+    const localManifest = await existing[0].cache.match(urlAt(scope, 'peer-release.bin'));
     if (localManifest) {
       const bytes = new Uint8Array(await localManifest.arrayBuffer());
       if (
@@ -387,7 +389,7 @@ export async function receiveBuild(
       await db.remove(id + '/' + MANIFEST);
       throw error;
     }
-    if (existing[0] && !canAdvance(existing[0], release))
+    if (!canAdvance(existing[0], release))
       throw Error('This phone already has a newer build, or the update is incompatible.');
     // A worker-owned cache survives WebKit closing the last window. The original
     // sharing worker acknowledges this request with just its installed version.

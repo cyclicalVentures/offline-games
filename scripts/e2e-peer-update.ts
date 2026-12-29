@@ -283,6 +283,19 @@ try {
     .filter({ hasText: 'Both phones already have' })
     .waitFor();
   await rx.locator('[data-peer-update] [data-status]').filter({ hasText: 'verified the update' }).waitFor();
+  // Losing the local installation after opening the panel must not spend a
+  // full transfer on a build the worker will reject at commit.
+  await click(tx, '[data-send]');
+  await click(rx, '[data-receive]');
+  await rx.locator('dialog[open] [data-paste]').first().waitFor();
+  await rx.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      await cache.delete(new URL('.offline-complete', location.href));
+    }
+  });
+  await exchangeCodes(tx, rx);
+  await rx.locator('[data-peer-update] [data-status]').filter({ hasText: 'finish installing Offline Games' }).waitFor();
   tracing = false;
   assert.deepEqual(errors, []);
   console.log(
