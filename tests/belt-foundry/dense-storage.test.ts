@@ -8,7 +8,8 @@ import { toStock, total } from '../../src/games/belt-foundry/core/bag';
 import { lacks, strengthOf } from '../../src/games/belt-foundry/core/claims';
 import { tripLane } from '../../src/games/belt-foundry/core/empty-trip';
 import { asPlaced, planOf } from '../../src/games/belt-foundry/core/hull';
-import { newMatch } from '../../src/games/belt-foundry/core/match';
+import { MAP } from '../../src/games/belt-foundry/core/rules';
+import { Scene } from './scene';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { billOf, OPTIONS } from '../../src/games/belt-foundry/core/rivals/colony/design';
 import { oreIn } from '../../src/games/belt-foundry/core/rivals/design';
@@ -40,7 +41,7 @@ it('changes only the dense room bill and empty mass, keeping the single powered 
   expect(Object.entries(d.bom).reduce((s, [g, n]) => s + n! * GOOD_INFO[g as Good].reference, 0)).toBe(34400);
   const room = more[2];
   // Alternate modes and vintages to catch a cached weight or rival valuation leaking into the next match.
-  for (const prices of [8, 7, 9, 6, 5, 3, undefined, 8]) {
+  for (const prices of [10, 8, 7, 11, 9, 6, 5, 3, undefined, 8]) {
     const project = { prices, recipes: 1, bom: BLUEPRINTS[0] };
     const old = (prices ?? 0) < 8;
     const mass = old ? 26 : 22;
@@ -56,7 +57,7 @@ it('changes only the dense room bill and empty mass, keeping the single powered 
 
 describe.each(['warp', 'colony'] as const)('%s dense storage', mode => {
   const previous = mode === 'warp' ? 6 : 7;
-  const prices = previous + 2;
+  const prices = mode === 'warp' ? 10 : 11;
   it('keeps the preceding engine prices, Colony lattice costs and rival build plans', () => {
     const before = { prices: previous, bom: BLUEPRINTS[0] };
     const after = { ...before, prices };
@@ -72,11 +73,15 @@ describe.each(['warp', 'colony'] as const)('%s dense storage', mode => {
   });
 
   it.each([false, true])('buys only the shortage and completes a partly delivered save (legacy %s)', async legacy => {
-    const s = newMatch({ mode, match: 'storage', seed: 7, players: ['A', 'B', 'C'].map(name => ({ name, human: true })) });
+    // The added rooms and frame masses above belong to the single-miner layout.
+    const { state: s } = new Scene({ mode, seed: 7, players: 3, plan: MAP, empty: false });
     expect(s.project.prices).toBe(prices);
     if (legacy) {
       s.project.prices = previous;
       s.project.recipes = 1;
+      // These are undamaged starters from the earlier catalogue.
+      playBy(s.project);
+      for (const h of s.hulls) for (const p of h.parts) p.hp = MODULES[p.type].integrity;
     }
     const expected = legacy ? original : current;
     const ship = s.hulls[0];
