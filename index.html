@@ -13,10 +13,10 @@
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Offline Games</title>
-    <script type="module" crossorigin src="./assets/index-B6cl3mQv.js"></script>
+    <script type="module" crossorigin src="./assets/index-DsQWKRUT.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-BonPLR5H.js">
     <link rel="stylesheet" crossorigin href="./assets/index-CQ5K_65s.css">
-  <meta name="last-light-build" content="0.22.31-b20261229.0757"><meta name="last-light-scope" content="./"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
+  <meta name="last-light-build" content="0.22.32-b20261229.0923"><meta name="last-light-scope" content="./"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
 app-update .pwa-detail { flex:1; min-width:0; }
 app-update [role=status] { display:block; font: 500 13px/1.25 system-ui,sans-serif; overflow-wrap: anywhere; }
 app-update progress { display:block; width:100%; height:4px; margin-top:5px; accent-color:#ecb969; }
@@ -235,7 +235,7 @@ function versionLabel(version, built) {
       preparing = m.version;
       watchdog();
       const canPause = m.protocol === 2 && offlineFallback;
-      set('downloading', 'Downloading ' + versionLabel(m.version), canPause ? 'Cancel' : 'Downloading…', !canPause, m.done, m.total);
+      set('downloading', 'Preparing ' + versionLabel(m.version), canPause ? 'Cancel' : 'Preparing…', !canPause, m.done, m.total);
     } else if (m.phase === 'failed') {
       preparing = '';
       if (!navigator.onLine) offline();
@@ -362,6 +362,7 @@ function versionLabel(version, built) {
     else void check();
   }
   function bytes(n) {
+    if (n < 1024) return n + ' B';
     return n >= 1048576 ? (n/1048576).toFixed(2)+' MiB' : Math.floor(n/1024)+' KiB';
   }
   class AppUpdate extends HTMLElement {
@@ -389,8 +390,8 @@ function versionLabel(version, built) {
       if (!bar.hidden) {
         bar.max = status.total;
         bar.value = status.done;
-        const sizes = received?.totalBytes ? ' · ' + bytes(received.savedBytes) + ' of ' + bytes(received.totalBytes) : '';
-        count.textContent = status.done + ' of ' + status.total + ' files' + sizes;
+        const fetched = received?.fetchedBytes ? ' · ' + bytes(received.fetchedBytes) + ' downloaded this run' : '';
+        count.textContent = status.done + ' of ' + status.total + ' files verified' + fetched;
         bar.setAttribute('aria-valuetext',count.textContent);
       }
       const fallback = document.querySelector('[data-play-offline]');
