@@ -11,8 +11,12 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
   shell.innerHTML = `<div class="stage"></div>
     <section class="turn" role="status" aria-live="assertive" hidden>
       <svg viewBox="0 0 120 120" aria-hidden="true"><path d="M22 43A43 43 0 0 1 91 27M91 12V28H75M98 77A43 43 0 0 1 29 93M29 108V92H45"/><rect x="40" y="24" width="40" height="72" rx="7"/></svg>
-      <h2>Turn your phone sideways</h2><p data-turn-status></p></section>`;
+      <h2>Turn your phone sideways</h2><p data-turn-status></p>
+      <button type="button" class="turn-back" hidden>Back to Colony</button></section>`;
   const [stage, sign] = shell.children as unknown as [HTMLElement, HTMLElement];
+  const back = sign.querySelector<HTMLButtonElement>('.turn-back')!;
+  // Leave the live offer and scroll container intact until the player actually turns.
+  let pending: (() => void) | undefined;
   let width = 0;
   let left: Element | null = null;
   // Some full screens have an upright layout. Restore the landscape
@@ -30,7 +34,11 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
     closed.disconnect();
     book = h > w ? stage.querySelector('.trading-floor:not([hidden]) :is(.town-book, .auto-console)') : null;
     if (book) closed.observe(stage, { childList: true, subtree: true, attributeFilter: ['hidden'] });
-    const upright = h > w && !book;
+    if (!book && h > w) pending = undefined;
+    const proceed = h <= w ? pending : undefined;
+    if (proceed) pending = undefined;
+    back.hidden = !pending;
+    const upright = h > w && (!book || !!pending);
     // The shell can be higher than the window, see base.css.
     Object.assign(stage.style, upright ? { width: shell.offsetHeight + 'px', height: w + 'px' } : { width: '', height: '' });
     if (sign.hidden === !upright) return;
@@ -43,9 +51,20 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
     stage.inert = upright;
     shell.scrollTo(0, 0);
     if (!upright && left instanceof HTMLElement && left.isConnected) left.focus({ preventScroll: true });
+    if (proceed && stage.querySelector('.trading-floor:not([hidden]) .town-book')) proceed();
   };
   // Browsers scroll even here to show a text field, and would leave it like that.
   shell.addEventListener('scroll', () => shell.scrollTo(0, 0), { signal });
+  back.addEventListener('click', () => {
+    pending = undefined;
+    look();
+  }, { signal });
+  stage.addEventListener('landscape-needed', event => {
+    if (innerHeight <= innerWidth || !stage.querySelector('.trading-floor:not([hidden]) .town-book')) return;
+    event.preventDefault();
+    pending = (event as CustomEvent<() => void>).detail;
+    look();
+  }, { signal });
   stage.addEventListener('automation-opened', look, { signal });
   for (const event of ['resize', 'orientationchange', 'pageshow']) window.addEventListener(event, look, { signal });
   matchMedia('(orientation: portrait)').addEventListener('change', look, { signal });

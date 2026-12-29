@@ -763,6 +763,15 @@
   width: 100%;
   height: 100%;
 }
+.bf .decision-summary {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.bf .decision-summary small { font-size: var(--size-meta); }
+.bf .turn .turn-back { max-width: 100%; min-height: 44px; }
 .bf .turn {
   position: absolute;
   inset: 0;

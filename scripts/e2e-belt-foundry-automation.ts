@@ -97,14 +97,22 @@ try {
     await key('center');
     await p.waitForTimeout(300);
     await snap('deck', 'automation');
+    const coveredRooms = () => p.evaluate(() => (['command', 'automationCore', 'fab3'] as const).filter(type => {
+      const { x, y } = window.watchBelt.room(type);
+      return !document.elementFromPoint(x, y)?.matches('canvas[data-surface=map]');
+    }));
+    assert.deepEqual(await coveredRooms(), [], 'Center leaves all three rooms tappable');
     await camera(p, 'automationCore');
     await snap('room', 'close');
+    assert.deepEqual(await coveredRooms(), [], 'The inspector clears both ends of the hull');
     assert.match(await sheet.innerText(), /Powered/);
     assert.equal(await sheet.locator('.advanced[open]').count(), 0);
     await key('automation', '.sheet');
     await snap('industry', 'auto:submit');
     await key('auto:details');
     await snap('preview', 'auto:details');
+    assert.match(await p.locator('.auto-form').innerText(), /Make 6 Steel/);
+    assert.equal((await p.locator('.auto-form').innerText()).match(/1 batch · 6 units/g)?.length, 1);
     await key('auto:details');
     await key('pick:autoProduct');
     await snap('recipes', 'unpick');
@@ -193,6 +201,9 @@ try {
     await snap('freight', 'auto:submit');
     area = await portrait();
     await snap('portrait', 'auto:submit');
+    assert.match(await p.locator('.auto-form').innerText(), /NIU · Depot 1 → Depot 3/);
+    assert.match(await more.innerText(), /Needs 9 more at source/);
+    assert.equal(await action(p, 'auto:submit').innerText(), 'Queue & wait');
     await key('auto:details');
     await snap('portrait-route', 'auto:submit');
     assert(!await p.locator('.turn').isVisible());

@@ -370,7 +370,22 @@ export class Belt {
     cam.center = { x: 0, y: 0 };
     if (!s) return;
     cam.center = subjectOf(s, s).middle;
-    cam.scale = clamp(Math.min(74 / CELL, wholeScale(cam, partsOf(s), s.heading)), cam.min, cam.max);
+    // Only the initial view and Center fit the controls. Never pull a manual zoom back out.
+    // Measure on fit/resize, not on animation frames. A side sheet already excludes its width.
+    const frame = this.free?.parentElement;
+    const tools = frame?.querySelector('.tools')?.getBoundingClientRect();
+    const stores = frame?.querySelector('.stores')?.getBoundingClientRect();
+    const left = this.el.getBoundingClientRect().left;
+    const rail = tools?.width ? tools.right - left : 0;
+    const stock = stores?.width && !frame?.classList.contains('inspecting') ? left + cam.wide - stores.left : 0;
+    const parts = partsOf(s);
+    const span = Math.max(rail, stock) + 6;
+    const room = Math.min(span, cam.wide * 0.31);
+    const scale = wholeScale(cam, parts, s.heading, room);
+    // Keep the full label on short hulls. The icon retains its name, lock and tap target.
+    const compact = wholeScale(cam, parts, s.heading, rail + 132) < scale;
+    this.free?.classList.toggle('compact-tools', compact);
+    cam.scale = clamp(Math.min(74 / CELL, scale), cam.min, cam.max);
   }
   /** Whether a finger can find the rooms of this ship on the screen as it is. */
   reachable(s: ShipView) {

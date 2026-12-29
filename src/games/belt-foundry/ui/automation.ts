@@ -6,9 +6,9 @@ import {
 import { badge } from './atlas';
 import { forecast, more, readings } from './automation-estimate';
 import { assigned, chipFor, jobChip, jobStatus, jobTitle, progress } from './automation-state';
-import { button, esc, icon, tool } from './icons';
+import { button, esc, fmt, icon, tool } from './icons';
 import { recipesIn, fabFor } from './goods';
-import { bill } from './parts';
+import { bill, fundsOf, lacking } from './parts';
 import { pick, type Option } from './picker';
 import { contents } from './presentation';
 import { exchangesOf, stationName, stationNear } from './station';
@@ -55,15 +55,20 @@ export function automationAction(s: OwnShipView) {
 
 export function lockedAutomation(v: View, ship: number) {
   const h = v.ships[ship];
+  const cost = bomOf('automationCore', v.project), funds = fundsOf(v, ship);
+  const { missing, bring } = lacking(cost, funds);
+  const parts = (list: typeof missing) => list.map(([g, n]) => n + ' ' + (g === 'niu' ? 'NIU' : GOOD_INFO[g].name)).join(' · ');
+  const shortage = missing.length ? 'Missing ' + parts(missing) : bring.length ? 'Bring ' + parts(bring) : '';
   return {
     title: 'Automation Core required',
     foot: (v.practice ? '' : button('resource:niu', 'NIU sources', 'info')) + button('buildCore', 'Build Core', 'build', 'go'),
     wide: true,
-    body: `<p>Build → Command · One powered 2×2 Core runs ${AUTOMATION_SLOTS} jobs on ${esc(h.name)}.</p>
+    body: `<div class="decision-summary"><b class="${shortage ? 'gold' : 'mint'}">${esc(shortage || 'All parts in reach')}</b>
+      <small>Build → Command · One powered 2×2 Core runs ${AUTOMATION_SLOTS} jobs on ${esc(h.name)}.</small></div>
       <div class="auto-heading">${badge('niu')}<span>${v.mode === 'warp' ? 'Make an NIU in Fabricator III or buy one on the Market.' :
         'Buy an NIU at the Colony or on the Market when a delivery lands.'}</span></div>
       ${h.own && h.automation?.jobs.length ? button('automation:list', 'Review waiting jobs', 'jobs') : ''}
-      ${bill(v, ship, bomOf('automationCore', v.project))}
+      ${bill(v, ship, cost, funds)}
       <small>Basic Make and Maintain in Resources work without a Core.</small>`,
   };
 }
@@ -189,18 +194,14 @@ export class Automation {
     this.page = 'list';
   }
 
-  private fields(v: View, s: OwnShipView) {
+  private fields(v: View) {
     const stops = destinations(v, this.ship);
     if (this.kind === 'industry') {
       const r = RECIPES[this.product];
-      const compatible = Object.values(s.modules).filter(m => !m.leaving && m.fab && m.fab.tier >= r.tier);
-      const guide = !compatible.length ? 'Build ' + fabFor(r.tier) + '. ' :
-        !compatible.some(m => m.fab?.auto) ? 'Turn on ship orders in Modules. ' : '';
       return field('Recipe', pick('autoProduct', 'Recipe', recipesIn(v.mode).map(r => material(r.good)), this.product)) +
         field('Goal', tabs('autoTarget', { make: 'Make', maintain: 'Maintain' }, this.target)) +
         field(this.target === 'make' ? 'New units' : 'Keep aboard', stepper('autoQty', 'Units', this.qty, 1, 100000)) +
-        `<small class="${guide ? 'gold' : ''}">${guide}
-        ${esc(contents(r.inputs))} → ${r.output} ${esc(GOOD_INFO[r.good].name)} per batch</small>`;
+        `<small>${esc(contents(r.inputs))} → ${r.output} ${esc(GOOD_INFO[r.good].name)} per batch</small>`;
     }
     if (this.kind === 'mine') {
       const regions = [{ label: regionName(v, 0), value: '0' },
@@ -224,6 +225,18 @@ export class Automation {
       field('Min. shipment', stepper('autoMin', 'Minimum shipment', this.minimum, 1, 100000)) + '</div>';
   }
 
+  private requirement(s: OwnShipView, plan: Plan) {
+    if (!s.automation?.powered) return 'Power the Automation Core';
+    const rooms = Object.values(s.modules).filter(m => !m.leaving);
+    if (plan.kind === 'industry') {
+      const { tier } = RECIPES[plan.good];
+      const compatible = rooms.filter(m => m.fab && m.fab.tier >= tier);
+      if (!compatible.length) return 'Build ' + fabFor(tier);
+      if (!compatible.some(m => m.fab?.auto)) return 'Enable ship orders in Modules';
+    }
+    if (plan.kind === 'mine' && !rooms.some(m => MODULES[m.type].drill)) return 'Build a drill';
+  }
+
   private form(v: View, s: OwnShipView, busy: boolean) {
     const a = s.automation;
     const plan = this.plan(v);
@@ -232,17 +245,28 @@ export class Automation {
     const fail = !a?.cores ? 'Add an Automation Core.' : a.jobs.length >= MAX_AUTOMATION_JOBS ?
       'Remove a job before adding another.' : existing ? 'This product already has an order.' : !plan ? 'Choose a valid route.' : '';
     const showing = !!(this.expanded && plan && estimate);
+    const wait = !fail && plan && (this.requirement(s, plan) || estimate?.wait);
+    const reason = fail || wait || estimate?.key || '';
+    const cargo = plan && (plan.kind === 'mine' ? plan.ore : plan.good);
+    const name = cargo === 'niu' ? 'NIU' : cargo ? GOOD_INFO[cargo].name : '';
+    const subject = plan?.kind === 'industry'
+      ? (plan.target === 'make' ? 'Make ' : 'Maintain ') + fmt(plan.qty) + ' ' + name
+      : name + (plan ? ' · ' + summary(v, plan) : '');
+    const heading = showing && estimate ? `<div class="decision-summary auto-subject"><b>${esc(subject)}</b>${
+      plan?.kind === 'industry' && estimate.detail[0] !== reason ? '<small>' + esc(estimate.detail[0]) + '</small>' : ''
+    }</div>` : '';
     const label = showing ? 'Back to settings' : this.kind === 'industry' ? 'Materials &amp; timing' :
       this.kind === 'mine' ? 'Flight &amp; capacity' : 'Load limits &amp; flight';
     return `<div class="auto-form" data-key="config">
       ${tabs('autoType', kinds, this.kind)}
       <div class="auto-fields scroll" data-key="${this.kind}-${showing}">
-        ${showing && estimate ? readings(estimate, this.kind === 'freight' ? this.limits() : '') : this.fields(v, s)}
+        ${showing && estimate ? heading + readings(this.kind === 'industry' ? { ...estimate, detail: estimate.detail.slice(1) } : estimate,
+          this.kind === 'freight' ? this.limits() : '') : this.fields(v)}
       </div>
       <div class="auto-submit">${estimate ? `<button type="button" class="auto-summary" data-do="auto:details" aria-expanded="${showing}">
-          <span><b class="${estimate.warning || fail ? 'gold' : ''}">${esc(fail || estimate.key)}</b><small>${label}</small></span>
+          <span class="decision-summary"><b class="${estimate.warning || wait || fail ? 'gold' : ''}">${esc(reason)}</b><small>${label}</small></span>
           ${icon(showing ? 'back' : 'next')}</button>` : `<small>${esc(fail)}</small>`}
-      ${button('auto:submit', 'Queue job', 'check', 'go', busy || !!fail)}</div></div>`;
+      ${button('auto:submit', wait ? 'Queue & wait' : 'Queue job', wait ? undefined : 'check', wait ? 'warn' : 'go', busy || !!fail)}</div></div>`;
   }
 
   private job(v: View, s: OwnShipView, j: Job, rank: number, busy: boolean) {

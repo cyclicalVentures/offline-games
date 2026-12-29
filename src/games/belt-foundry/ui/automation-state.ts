@@ -9,9 +9,9 @@ const message: Record<AutomationStatus, string> = {
   queued: 'Waiting for a slot', noCore: 'Needs an Automation Core', corePower: 'Core needs power',
   moving: 'In flight', mining: 'Mining', loading: 'Loading', unloading: 'Unloading',
   noOre: 'No known deposit here', noSource: 'Source unavailable', noDestination: 'Destination unavailable',
-  noDrill: 'Needs a working drill', minCargo: 'Below minimum shipment', busy: 'Ship busy',
+  noDrill: 'Needs a working drill', minCargo: 'Waiting for minimum load', busy: 'Ship busy',
   manualRoute: 'Manual route · Resume when ready', threat: 'Danger nearby', depleted: 'Deposit exhausted',
-  destinationFull: 'Destination full', sourceLow: 'Source at reserve', cargoFull: 'Full · Waiting for pickup',
+  destinationFull: 'Destination full', sourceLow: 'Waiting for stock at source', cargoFull: 'Full · Waiting for pickup',
 };
 
 export const jobStatus = (job: Job) =>

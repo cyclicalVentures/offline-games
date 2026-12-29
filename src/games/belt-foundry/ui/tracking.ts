@@ -28,12 +28,13 @@ const ahead = (time: number) => Math.exp(-time / GLIDE);
 
 export const partsOf = (s: ShipView): Placed[] => [...Object.values(s.modules), ...(s.own ? Object.values(s.ghosts) : [])];
 /** The scale at which a whole ship fills what the controls leave free, turned as it is, with some room around it. */
-export function wholeScale(cam: Camera, parts: readonly Placed[], heading: number) {
+export function wholeScale(cam: Camera, parts: readonly Placed[], heading: number, clearance = 0) {
   const { w, h } = boundsOf(parts);
   const angle = toRadians(heading);
   const c = Math.abs(Math.cos(angle)),
     d = Math.abs(Math.sin(angle));
-  return Math.min((cam.wide * 0.73) / (w * c + h * d + 1), (cam.high * 0.88) / (w * d + h * c + 0.6)) / CELL;
+  const span = Math.min(cam.wide * 0.73, Math.max(1, cam.wide - clearance * 2));
+  return Math.min(span / (w * c + h * d + 1), (cam.high * 0.88) / (w * d + h * c + 0.6)) / CELL;
 }
 
 /** The selected ship as the player sees it now. */

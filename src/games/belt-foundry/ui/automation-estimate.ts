@@ -8,7 +8,7 @@ import { spaceFor } from './controls';
 import { clock, esc, fmt } from './icons';
 import { contents } from './presentation';
 
-type Estimate = { key: string; detail: string[]; warning?: boolean };
+type Estimate = { key: string; detail: string[]; warning?: boolean; wait?: string };
 const duration = (seconds: number) => clock(Math.ceil(seconds / 5) * 5);
 const output = (s: OwnShipView, g: Good, mine: boolean) => {
   const f = s.flow;
@@ -38,7 +38,12 @@ function industry(v: View, ship: number, s: OwnShipView, p: Extract<Plan, { kind
     const short = expand(inputs, free).raw;
     detail.push(label, 'Stock preview only. Other jobs may claim materials.');
     if (!remaining) return { key: 'Target already aboard', detail };
-    if (units(short)) return { key: 'Est. short ' + contents(short), detail, warning: true };
+    if (units(short)) {
+      // A large request can start with one funded batch. A target shortfall alone is not a blocker.
+      const first = expand(recipe.inputs, free).raw;
+      const wait = units(first) ? 'First batch needs ' + contents(first) : undefined;
+      return { key: 'Est. short ' + contents(short), detail, warning: true, wait };
+    }
     return { key: `${batches} batch${batches === 1 ? '' : 'es'} · ${fmt(recipe.output * batches)} units`, detail };
   }
   // A working job may only be funded for its first lot. Show the full
@@ -93,7 +98,7 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
   const detail = [`Ship fits ${fmt(room)} more` + (dest == null ? '' : ` · Destination fits ${fmt(dest)}`)];
   const leg = job?.active && job.status === 'moving' && s.route[0];
   const active = leg && leg.eta > 0 ? 'Current leg ≈ ' + duration(leg.eta / TICK_RATE) : '';
-  let key = '', warning = false;
+  let key = '', warning = false, wait: string | undefined;
   if (p.kind === 'mine') {
     const { nearest, count } = known(v, s, p);
     const target = nearest ? `${count} known · ${flight(s, s, nearest)}` : 'No known deposit here';
@@ -105,6 +110,8 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
     key = job ? active || observed : target + (room ? ` · Fits ${room}` : ' · No room');
     if (job && active) detail.push(observed);
     warning = !job && (!room || !nearest);
+    if (!job && !nearest) wait = 'No known deposit here';
+    else if (!job && !room && !p.to) wait = 'Free space for ' + GOOD_INFO[g].name;
   } else {
     const from = location(v, p.from);
     const stock = 'station' in p.from ? freeAt(v, p.from.station) : stockAboard(v, p.from.ship);
@@ -125,9 +132,12 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
       source - p.minStock < p.minCargo ? `Source short ${fmt(p.minCargo + p.minStock - source)} for pickup` :
       room < p.minCargo ? 'Not enough room aboard' : 'Destination short of space');
     warning = !job && !ready;
+    if (warning) wait = source - p.minStock < p.minCargo
+      ? `Needs ${fmt(p.minCargo + p.minStock - source)} more at source`
+      : room < p.minCargo ? 'Free space aboard' : 'Free space at destination';
   }
   detail.push('Direct flights from rest at current load. Excludes stops and detours.');
-  return { key, detail, warning };
+  return { key, detail, warning, wait };
 }
 
 export function readings(data: Estimate, controls = '') {

@@ -1260,6 +1260,10 @@ export class Bridge {
         this.enterMarket(arg as Good);
         break;
       case 'floor':
+        if (arg !== 'colony' && innerHeight > innerWidth &&
+          !this.el.dispatchEvent(new CustomEvent('landscape-needed', {
+            cancelable: true, bubbles: true, detail: () => this.run('floor:' + arg),
+          }))) break;
         // The same resource stays in front on both sides, and an order that was begun stays too.
         if (arg === 'rates' && this.ship && !this.editor) {
           this.enter('rates');
@@ -1525,7 +1529,7 @@ export class Bridge {
       session.resume();
       if (this.panel === 'menu') this.panel = '';
     } else if (key === 'concede') {
-      this.sure({ title: 'Concede this race?', yes: 'Concede' }, () => send({ type: 'concede' }));
+      this.sure({ title: 'Concede this match?', yes: 'Concede' }, () => send({ type: 'concede' }));
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot', station: this.payer });
     else if (key === 'buyMissing' || key === 'pickupParts') {
@@ -2277,6 +2281,9 @@ export class Bridge {
         : pause
           ? button('hold', 'Paused', 'pause', 'warn')
           : tool('pause', 'Pause', 'pause', 'plain'));
+    if (v.result) return tool('menu', 'Menu', 'menu', 'plain') +
+      (s ? this.fleet() : '') + '<span class="grow"></span>' +
+      button('resources', 'Resources', 'cargo', 'plain');
     if (this.positioning)
       return `${menu}
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
@@ -2291,6 +2298,8 @@ export class Bridge {
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
   private actions(s?: OwnShipView) {
+    if (this.view.result) return '<strong>Final map</strong><span class="grow"></span>' +
+      button('result', 'Match results', 'back', 'go');
     const eta = reliefTime(this.view);
     const relief = eta && button('relief', (s ? 'Rescue ' : 'Replacement ship in ') + eta, 'ship', 'go');
     if (!s) return relief || button('menu', 'Menu', 'menu');
@@ -2363,7 +2372,7 @@ export class Bridge {
     paint(coach, this.mission && s ? this.mission.html(v, s, editing) : '');
     this.query('.console').classList.toggle('training', !!this.mission);
     // Without the bar the map has the whole height.
-    this.query('.console').classList.toggle('slim', this.collapsed && !this.moving && !this.attacking && !positioning && !editing && !open);
+    this.query('.console').classList.toggle('slim', !v.result && this.collapsed && !this.moving && !this.attacking && !positioning && !editing && !open);
     if (editing) e.refresh(this.view, this.busy);
     else if (open === 'automation' && s && this.automation) paint(floor, this.automation.html(v, s, this.busy));
     else if (open === 'bulk' && this.bulk) paint(floor, this.bulk.html(v, this.busy));
@@ -2401,7 +2410,7 @@ export class Bridge {
       const stores = this.query('.stores');
       paint(stores, this.stores.html(this.view, performance.now(), stores.matches(':active')));
       const actions = this.query('.orders');
-      const slim = this.collapsed && !this.moving && !this.attacking && !positioning;
+      const slim = !v.result && this.collapsed && !this.moving && !this.attacking && !positioning;
       actions.classList.toggle('collapsed', slim);
       paint(actions, this.actions(s));
       const walks = !!s && !positioning && pathsOn();

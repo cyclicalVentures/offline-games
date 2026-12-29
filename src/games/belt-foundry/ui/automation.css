@@ -96,6 +96,7 @@
   padding: 6px;
 }
 .bf .auto-launch:not(:empty) + .paths-key { top: calc(var(--upper) + 101px + var(--lesson)); }
+.bf .compact-tools + .flight-ui .auto-tool span,
 .bf .console.inspecting .auto-tool span,
 .bf .console.training .auto-tool span { display: none; }
 .bf .console .auto-nav button { padding-inline: 4px; white-space: nowrap; }
@@ -190,7 +191,9 @@
   padding-top: 6px;
   border-top: 1px solid var(--edge);
 }
-.bf .auto-submit button.go { flex: none; }
+.bf .auto-submit [data-do="auto:submit"] { flex: none; }
+.bf .auto-subject { margin-bottom: 6px; }
+.bf .auto-subject b { font-size: var(--size-body); }
 .bf .console .auto-submit .auto-summary {
   flex: 1;
   min-width: 0;
@@ -198,7 +201,7 @@
   text-align: left;
   background: #10283a;
 }
-.bf .auto-summary span { display: grid; gap: 2px; flex: 1; }
+.bf .auto-summary span { flex: 1; }
 .bf .auto-summary b { font-size: var(--size-meta); }
 .bf .auto-summary small { color: #98dafe; }
 .bf .auto-summary .bf-icon { width: 16px; }

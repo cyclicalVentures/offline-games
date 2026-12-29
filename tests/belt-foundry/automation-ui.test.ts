@@ -51,6 +51,7 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     const panel = lockedAutomation(v, first);
     expect(bomOf('automationCore', v.project)).toEqual({ steel: 8, wire: 4, control: 2, wafer: 2, niu: 1 });
     expect(panel.body).toContain('Basic Make and Maintain');
+    expect(panel.body).toMatch(/Missing [^<]*1 NIU/);
     expect(panel.body).toMatch(/Neural Intelligence Unit<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td class="coral">1/);
     expect(panel.body).toContain(mode === 'warp' ? 'Fabricator III' : 'Colony');
     expect(recipesIn(mode).some(r => r.good === 'niu')).toBe(mode === 'warp');
@@ -127,14 +128,33 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     const data = forecast(view(), ship, own(), plan);
     expect(data.detail[0]).toMatch(/101 batches.*606 units/);
     expect(data.key).toMatch(/short.*iron ore.*carbon/);
+    expect(data.wait).toBeUndefined();
+    expect(html()).toContain('Queue job');
     expect(html()).toContain('aria-expanded="false"');
     manager.act(view(), own(), 'auto', 'details', '');
     expect(html()).toContain('Needed / free in reach');
+    expect(html()).toContain('Make 601 Steel');
+    expect(html().match(/101 batches · 606 units/g)).toHaveLength(1);
     expect(html()).toMatch(/Iron ore · 606 \/ \d+/);
     tap('submit');
     expect(own().automation!.jobs[0].remainingMissing?.iron).toBeGreaterThan(0);
     expect(html()).toContain('Target short');
     expect(html()).not.toContain('left at this rate');
+  });
+
+  it('keeps a valid route queueable while explaining the reserve and minimum load', () => {
+    const { manager, view, own, html, tap } = factory(mode);
+    manager.act(view(), own(), 'autoType', 'freight', '');
+    manager.pick('autoFrom', 'd0');
+    manager.pick('autoTo', 'd2');
+    manager.pick('autoGood', 'niu');
+    manager.input('autoReserve', 4);
+    manager.input('autoMin', 5);
+    expect(html()).toContain('Needs 9 more at source');
+    expect(html()).toContain('Queue &amp; wait');
+    tap('details');
+    expect(html()).toMatch(/NIU · Depot 1 → Depot 3/);
+    expect(tap('submit')).toMatchObject({ type: 'automate', plan: { minStock: 4, minCargo: 5 } });
   });
 
   it('keeps freight capacity specific to the good and pickup estimates inside the charted region', () => {
