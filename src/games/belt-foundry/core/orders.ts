@@ -31,6 +31,7 @@ import { cancelProduction, queueParts, setProduct } from './production';
 import { automationCommand, limitJobs } from './automation';
 import { productionCommand } from './ship-production';
 import { digging } from './industry';
+import { canOrderDrills } from './drill-attack';
 import { depotSpot, mineSpot } from './flight';
 import { defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { cancelOrder, freeGoods, placeOrder } from './market';
@@ -439,7 +440,11 @@ function apply(state: State, seat: number, command: Command): Answer {
       const problem = grounded(hull);
       // A station has no thrusters, but its guns still take a target.
       if (problem && problem !== 'noThrust') return no(problem);
-      if (!planOf(hull!).guns.length) return no('noWeapon');
+      if (!planOf(hull!).guns.length) {
+        if (!canOrderDrills(state, hull!)) return no('noWeapon');
+        if (isProtected(state.world, hull!)) return no('protected');
+        if (state.tick < corp.truce) return no('truce');
+      }
       if (own(command.target)) return no('ownShip');
       // Only what the player can see right now can be picked.
       const contact = corp.contacts.find((c) => c.hull === command.target && c.live);

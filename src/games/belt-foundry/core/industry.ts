@@ -2,6 +2,7 @@ import { CARRY, CELL, TICK_RATE, distance, isProject, tieredFabs, toWorld } from
 import { BATCHES, bag, batchTicks, cycleTicks, pour, total, type Bag } from './bag';
 import { looseWreck, replaying59 } from './salvage';
 import { firstOnLine } from './cover';
+import { drillOrder } from './drill-attack';
 import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
@@ -34,8 +35,10 @@ export function runIndustry(state: State) {
     // Ordinary drills cut nearby rocks even with an empty route. Stop
     // cutting while a full miner waits, without changing the user's switch.
     const waiting = !hull.route.length && hull.automation?.jobs.some(j => !j.paused && j.movement?.waitingPickup);
+    // One tool cannot mine and cut a ship in the same tick.
+    const attacking = drillOrder(state, hull);
     for (const part of plan.drills) {
-      if (waiting) part.dig = null;
+      if (waiting || attacking) part.dig = null;
       else runDrill(state, hull, part);
     }
     hull.used[Math.floor((state.tick + 1) / 10) % 10] =
@@ -230,10 +233,7 @@ export function runDrill(state: State, hull: Hull, part: Part) {
 function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
   const { range } = defOf(part).drill!;
   const from = muzzle(hull, part);
-  // The way its front faces, from a point one cell behind it.
-  const { x: bx, y: by } = toWorld(hull, hull.pivot, behind(part));
-  const fx = (from.x - bx) / CELL,
-    fy = (from.y - by) / CELL;
+  const faces = drillArc(hull, part, from);
   let best: { rock: Rock; cell: number } | null = null,
     least = Infinity;
   const near: Rock[] = [];
@@ -250,7 +250,7 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
       rock,
       from,
       range,
-      (dx, dy, far) => far < 1.2 * CELL || (dx * fx + dy * fy) / far >= DRILL_ARC,
+      (dx, dy, far) => far < 1.2 * CELL || faces(dx, dy, far),
     );
     if (!found) continue;
     // Give a direct order first choice. With no order, take exposed
@@ -277,6 +277,13 @@ function mayCut({ route: [now] }: Hull, rock: Rock) {
   if (now?.kind === 'mine' && now.target === rock.id) return true;
   if (replaying59() || rock.kind !== 'wreck') return !rock.ship;
   return looseWreck(rock);
+}
+// Both tasks use the same forward cone. Only mining also picks cells touching the bit.
+export function drillArc(hull: Hull, part: Part, from: { x: number; y: number }) {
+  const { x: bx, y: by } = toWorld(hull, hull.pivot, behind(part));
+  const fx = (from.x - bx) / CELL,
+    fy = (from.y - by) / CELL;
+  return (dx: number, dy: number, far: number) => (dx * fx + dy * fy) / far >= DRILL_ARC;
 }
 /** One cell back from the middle of a part's front edge, in hull points. */
 function behind(part: Part) {

@@ -95,6 +95,7 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['Crew', crew(t)],
     ['Production', d.fab && fabSpeed(d.fab.tier) > 1 && `${fabSpeed(d.fab.tier)}× Fab I speed on shared recipes`],
     ['Cuts', d.drill && `${one(TICK_RATE / d.drill.rock)} cells of bare rock or ${one(TICK_RATE / d.drill.ore)} of ore each second with all its operators`],
+    ['Attack only', d.drill && `${d.drill.range / CELL} cells ahead · ${d.drill.damagePerBot} HP/s per bot · ${d.drill.damagePerBot * d.posts!.length} HP/s with ${d.posts!.length} bots`],
     ['Range', d.weapon && `${d.weapon.range / CELL} cells · turns ${wide(d.weapon.arc)}`],
     ['Front edge', d.shield && `${wide(d.shield.arc)}, ${d.shield.radius / CELL} cells out. Open at the sides and behind`],
     ['Reload', d.weapon && !isBeam(t) && `${one(d.weapon.reload)} s`],

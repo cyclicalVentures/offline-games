@@ -10,7 +10,7 @@ import {
   boxOf,
   centreOf,
   crossesArc,
-  isBeam,
+  isRay,
   reachOf,
   toRadians,
   type Cell,
@@ -50,7 +50,7 @@ export function traceShot(shot: ShotView, tick: number, cover: Cover[], hulls: H
   const { fired, lands, from, to } = shot;
   if (tick < fired || tick > lands + 4) return;
   // A beam is one lasting ray from end to end. Everything else is on its way, with a short trail.
-  const whole = fired === lands || isBeam(shot.weapon);
+  const whole = fired === lands || isRay(shot.weapon);
   const k = whole ? 1 : clamp((tick - fired) / (lands - fired), 0, 1);
   const at = between(from, to, k);
   const tail = whole ? from : between(from, to, Math.max(0, k - Math.min(0.14, 1.8 / Math.max(1, lands - fired))));
@@ -76,7 +76,7 @@ export function flashes(shots: View['shots'], tick: number) {
   for (const s of Object.values(shots)) {
     const age = tick - s.fired,
       landed = tick - s.lands;
-    const beam = isBeam(s.weapon);
+    const beam = isRay(s.weapon);
     // How bright a beam is now. It fades after its last tick.
     const lit = beam && age >= 0 ? clamp((4.5 - landed) / 1.8, 0, 1) * (0.7 + 0.3 * pulse(age, MODULES[s.weapon].size === 'Heavy')) : 0;
     if (s.gun && beam && lit) hot.set(s.gun.module, lit);
@@ -148,7 +148,7 @@ function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[], po
   });
   for (const [key, shot] of Object.entries(view.shots)) {
     const id = +key;
-    const beam = isBeam(shot.weapon);
+    const beam = isRay(shot.weapon);
     const s = beam ? { ...shot, ...alongside(shot, view, pose) } : shot;
     const heavy = MODULES[s.weapon].size === 'Heavy';
     const back = Math.atan2(s.from.y - s.to.y, s.from.x - s.to.x);

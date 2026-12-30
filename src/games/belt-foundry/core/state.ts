@@ -399,6 +399,8 @@ export interface Part {
   timer: number;
   /** The cell a drill cuts, and the work done on it: one for each bot and tick. */
   dig: { rock: number; cell: number; done: number } | null;
+  /** Paid work below one point of hull damage, in 1/TICK_RATE units. */
+  drillRemainder?: number;
   /** Fraction of rated thrust paid for on this tick. */
   push: number;
   /** Signed fraction of this nozzle's travel. A cold nozzle is centred. */

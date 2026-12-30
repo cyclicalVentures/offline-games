@@ -6,6 +6,8 @@ import {
   distance,
   headingTo,
   isBeam,
+  isRay,
+  MODULES,
   turnBetween,
   wrapHeading,
   type Cell,
@@ -28,8 +30,10 @@ import {
   sip,
 } from './hull';
 import { notify } from './notices';
-import { GRUDGE, TRUCE } from './rules';
-import { manned, piloted } from './staff';
+import { GRUDGE, LINGER, TRUCE } from './rules';
+import { drillOrder } from './drill-attack';
+import { drillArc } from './industry';
+import { manned, piloted, staffed } from './staff';
 import type { Hull, Part, Rock, Shot, State } from './state';
 
 /** Ticks between two looks for a target. */
@@ -54,15 +58,19 @@ export function runCombat(state: State) {
   for (const hull of state.hulls) {
     const { guns, interceptors } = planOf(hull);
     for (const list of [guns, interceptors]) for (const part of list) if (part.timer && !isBeam(part.type)) part.timer--;
+    const order = drillOrder(state, hull);
     if (!guns.length) {
-      hull.target = null;
-      continue;
+      hull.target = order && inSight(state, hull, order.target!) ? { hull: order.target!, part: order.aim! } : null;
+    } else {
+      if (hull.target && !inSight(state, hull, hull.target.hull)) hull.target = null;
+      if (!(state.tick % LOOK)) hull.target = pickTarget(state, hull);
     }
-    if (hull.target && !inSight(state, hull, hull.target.hull)) hull.target = null;
-    if (!(state.tick % LOOK)) hull.target = pickTarget(state, hull);
     const target = hull.target && hullOf(state, hull.target.hull);
-    if (target && piloted(state, hull) && !atPeace(state, hull) && !atPeace(state, target))
+    if (target && piloted(state, hull) && !atPeace(state, hull) && !atPeace(state, target)) {
       for (const gun of guns) (isBeam(gun.type) ? shine : fire)(state, hull, gun, target);
+      if (order && order.target === target.id && order.aim === hull.target!.part && target.owner !== hull.owner)
+        for (const drill of planOf(hull).drills) cutHull(state, hull, drill, target, order.aim!);
+    }
   }
   // The same goes for interceptors.
   for (const shot of state.shots) if (shot.result === 'flying') intercept(state, shot);
@@ -204,9 +212,45 @@ function shine(state: State, hull: Hull, gun: Part, target: Hull) {
   const now = (whole: number) => Math.floor(((n + 1) * whole) / all) - Math.floor((n * whole) / all);
   draw(state, hull, gun, now(weapon.energy));
   gun.timer = (n + 1) % all;
+  ray(state, hull, gun, target, line, now(weapon.damage));
+}
+
+/** Aim only at the named room. A closer room of that ship still takes the hit.
+ * Any intervening ship or rock blocks the drill. */
+export function drillLine(state: State, hull: Hull, drill: Part, target: Hull, aim: number): Line | null {
+  const part = partOf(target, aim);
+  if (!part || target.owner === hull.owner) return null;
+  const from = muzzle(hull, drill), at = partCentre(target, part);
+  const far = distance(from.x, from.y, at.x, at.y);
+  if (far > defOf(drill).drill!.range || !drillArc(hull, drill, from)(at.x - from.x, at.y - from.y, far)) return null;
+  const to = { x: Math.round(at.x), y: Math.round(at.y) };
+  const first = firstOnLine(bodiesFor(state, hull.id), from, to, { counts: inViewOf(state, hull.owner) });
+  const cover = first?.rock ?? (first?.hull && first.hull !== target ? first.hull : null);
+  return { part, from, to, flight: 0, cover };
+}
+
+function cutHull(state: State, hull: Hull, drill: Part, target: Hull, aim: number) {
+  if (!drill.on || drill.leaving) return;
+  const line = drillLine(state, hull, drill, target, aim);
+  if (!line || line.cover) return;
+  // Request normal drill operators even when nobody has reached a post yet.
+  drill.busy = state.tick + LINGER;
+  if (!manned(state, drill)) return;
+  const def = defOf(drill), hands = staffed(state, drill);
+  const rate = def.energy!.use * hands / def.posts!.length;
+  // A partial final charge cannot buy a full tick. Keep fractional work
+  // on the room across saves, just like the drill's energy drain.
+  if (drill.energy < Math.floor(drill.drain + rate / TICK_RATE) || !sip(state, hull, drill, rate)) return;
+  const paid = (drill.drillRemainder ?? 0) + def.drill!.damagePerBot * hands;
+  drill.drillRemainder = paid % TICK_RATE;
+  const damage = Math.floor(paid / TICK_RATE);
+  if (damage) ray(state, hull, drill, target, line, damage);
+}
+
+function ray(state: State, hull: Hull, gun: Part, target: Hull, line: Line, damage: number) {
   const { part, from, to } = line;
   let shot = state.shots.find(
-    (s) => s.from.part === gun.id && s.from.hull === hull.id && s.lands === state.tick - 1 && isBeam(s.weapon),
+    (s) => s.from.part === gun.id && s.from.hull === hull.id && s.lands === state.tick - 1 && isRay(s.weapon),
   );
   if (!shot) {
     shot = { id: state.nextShot++, weapon: gun.type, owner: hull.owner, fired: state.tick } as Shot;
@@ -220,7 +264,7 @@ function shine(state: State, hull: Hull, gun: Part, target: Hull) {
     target: { hull: target.id, part: part.id },
     ...to,
     lands: state.tick,
-    damage: now(weapon.damage),
+    damage,
     result: 'flying',
   } satisfies Partial<Shot>);
 }
@@ -264,11 +308,11 @@ function placeAt(shot: Shot, tick: number): Cell {
 }
 /** What a shot covers in this tick. A beam goes all the way at once, and a projectile that arrives flies on a little. */
 function pathOf(state: State, shot: Shot) {
-  const moving = !isBeam(shot.weapon);
+  const moving = !isRay(shot.weapon);
   if (moving && shot.fired === state.tick) return null;
   return {
     start: moving ? placeAt(shot, state.tick - 1) : shot.from,
-    end: shot.lands <= state.tick ? beyond(shot) : placeAt(shot, state.tick),
+    end: MODULES[shot.weapon].drill ? shot : shot.lands <= state.tick ? beyond(shot) : placeAt(shot, state.tick),
     moving,
   };
 }
@@ -289,7 +333,7 @@ function beyond({ from, x, y }: Shot): Cell {
  */
 function intercept(state: State, shot: Shot) {
   // Beams arrive at once, so there is nothing to stop.
-  if (isBeam(shot.weapon)) return;
+  if (isRay(shot.weapon)) return;
   const met = contact(state, shot);
   if (met?.rock) return;
   const at = met?.at ?? placeAt(shot, state.tick);
@@ -325,6 +369,12 @@ function intercept(state: State, shot: Shot) {
 /** Takes a shot on by one tick. Whatever it meets ends it, so it never hits twice. */
 function travel(state: State, shot: Shot) {
   const met = contact(state, shot);
+  // Recheck physical contact after earlier hits. Never cut through a
+  // missing target or damage a bystander, even one outside the view.
+  if (MODULES[shot.weapon].drill && (!met?.hull || met.hull.id !== shot.target.hull || met.hull.owner === shot.owner)) {
+    shot.result = 'blocked';
+    return;
+  }
   if (soaked(state, shot, met)) return;
   if (!met) {
     if (shot.lands > state.tick) return;

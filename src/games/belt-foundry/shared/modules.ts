@@ -98,6 +98,8 @@ export interface ModuleDef {
     /** Ticks that a full crew takes to clear one cell of rock, and to break one ore chunk loose. */
     rock: number;
     ore: number;
+    /** Hull HP per second for each bot, on a manual Attack order only. */
+    damagePerBot: number;
   };
   /**
    * Rated thrust in mass units times cells a second squared. The pilot
@@ -195,6 +197,8 @@ export const nozzleLimit = (type: ModuleType) => nozzleDegrees(type) * TURN / 36
 
 /** Whether a gun shines without a break instead of firing shots. */
 export const isBeam = (t: ModuleType) => MODULES[t].weapon?.kind === 'beam';
+// Instant contacts share a trace. A drill is never an automatic gun.
+export const isRay = (t: ModuleType) => isBeam(t) || !!MODULES[t].drill;
 /** From degrees in total to heading units on either side. */
 const sweep = (degrees: number) => Math.round((degrees * TURN) / 720);
 /** Once round. */
@@ -419,7 +423,7 @@ const catalogue = {
     ],
     clear: 1,
     energy: { store: 225, use: 15 },
-    drill: { range: cells(14), rock: 6, ore: 18 },
+    drill: { range: cells(14), rock: 6, ore: 18, damagePerBot: 6 },
   },
   /** Three times as fast in bare rock as the small one with twice the bots, and not quite twice as fast in ore. */
   bigDrill: {
@@ -441,7 +445,7 @@ const catalogue = {
     ],
     clear: 2,
     energy: { store: 525, use: 45 },
-    drill: { range: cells(21), rock: 2, ore: 10 },
+    drill: { range: cells(21), rock: 2, ore: 10, damagePerBot: 7 },
   },
   fab1: {
     name: 'Fabricator I',

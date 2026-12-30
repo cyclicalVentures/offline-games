@@ -47,6 +47,7 @@ import { firstOnLine, inViewOf, spares } from './cover';
 import { replaying46 } from './worksite';
 import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working } from './hull';
 import { digging } from './industry';
+import { drillOrder } from './drill-attack';
 import { timeTo } from './moves';
 import { notify } from './notices';
 import { rockShape, shove, wallsOf } from './physics';
@@ -1996,8 +1997,12 @@ function pursue(state: State, hull: Hull, point: Waypoint): boolean {
   const contact = state.corps[hull.owner].contacts.find((c) => c.hull === point.target);
   const target = hullOf(state, point.target!);
   if (!contact || (!contact.live && !contact.marked)) return true;
-  const guns = planOf(hull).guns.filter(working);
-  if (!guns.length) return true;
+  const plan = planOf(hull);
+  const guns = plan.guns.filter(working);
+  // Preserve the normal standoff for a ship with a working gun.
+  const drills = !guns.length && drillOrder(state, hull)
+    ? plan.drills.filter(p => working(p) && !p.leaving) : [];
+  if (!guns.length && !drills.length) return true;
   let at: Cell = contact;
   if (contact.live && target) {
     const part = partOf(target, point.aim!);
@@ -2009,9 +2014,13 @@ function pursue(state: State, hull: Hull, point: Waypoint): boolean {
   }
   // Guns that turn all the way round do not mind where the ship points.
   const picky = guns.filter((g) => defOf(g).weapon!.arc < ALL_ROUND);
-  const { rot } = facing(picky.length ? picky : guns)!;
-  const bearing = guns.filter((g) => Math.abs(turnBetween((rot * TURN) / 4, (g.rot * TURN) / 4)) <= defOf(g).weapon!.arc);
-  const range = Math.min(...guns.map((g) => defOf(g).weapon!.range)) * 0.8;
+  const { rot } = facing(drills.length ? drills : picky.length ? picky : guns)!;
+  const bearing = drills.length ? drills.filter(p => p.rot === rot) :
+    guns.filter((g) => Math.abs(turnBetween((rot * TURN) / 4, (g.rot * TURN) / 4)) <= defOf(g).weapon!.arc);
+  // Drill range starts at the bit, often several cells ahead of the pivot.
+  const range = drills.length ? Math.max(CELL, Math.min(...bearing.map(p =>
+    muzzle({ x: 0, y: 0, heading: wrapHeading(-rot * TURN / 4), pivot: hull.pivot }, p).x +
+    defOf(p).drill!.range * 0.8))) : Math.min(...guns.map((g) => defOf(g).weapon!.range)) * 0.8;
   const dx = hull.x - at.x,
     dy = hull.y - at.y;
   const far = Math.max(1, Math.sqrt(dx * dx + dy * dy));

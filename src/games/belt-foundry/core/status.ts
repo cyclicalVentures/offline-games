@@ -3,8 +3,9 @@ import { BATCHES, BINS, KINDS, SHELF, STEEL } from './bag';
 import { bestStore, freeIn, sources, storeFrom, takeable, type Claims } from './claims';
 import { grows } from './colony/farms';
 import { lineAt } from './storing';
-import { covered } from './combat';
-import { defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
+import { covered, drillLine } from './combat';
+import { drillOrder } from './drill-attack';
+import { defOf, hullOf, planOf, shotEnergy, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
 import { carriedIn, gets, serviceOf } from './moves';
 import { isRock } from './physics';
@@ -126,7 +127,14 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
       busy = !quiet.length && !blockers.length;
     }
   } else if (def.drill) {
-    if (!part.dig) quiet.push({ code: 'noTarget' });
+    const order = drillOrder(state, hull);
+    if (order) {
+      const target = hull.target?.hull === order.target && hullOf(state, order.target!);
+      const line = target && drillLine(state, hull, part, target, order.aim!);
+      if (!line) quiet.push({ code: 'noTarget' });
+      else if (line.cover) blockers.push(isRock(line.cover) ? { code: 'rockInWay', rock: line.cover.id } : { code: 'shipInWay', ship: line.cover.id });
+      else busy = true;
+    } else if (!part.dig) quiet.push({ code: 'noTarget' });
     else {
       const { loads, good } = part.timer ? backlog(state, hull) : { loads: 0, good: 0 };
       if (loads >= PILES_KEPT)
@@ -170,7 +178,7 @@ export function looksBusy(state: State, hull: Hull, part: Part): boolean {
   if (!def.posts) return true;
   if (!operating(state, part)) return false;
   if (part.fab) return part.fab.left > 0;
-  if (def.drill) return part.dig !== null;
+  if (def.drill) return part.dig !== null || state.shots.some(s => s.from.part === part.id && s.lands === state.tick);
   if (def.shield) return braced(state, hull);
   if (def.weapon) return inFight(state, hull);
   return isProject(part.type) || !!def.sight;

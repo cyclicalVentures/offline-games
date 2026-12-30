@@ -22,7 +22,7 @@
 // Depot workers and end-of-match history only. Keep this wire format distinct from contract 36.
 export const CONTRACT = 37;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 61;
+export const RULES_VERSION = 62;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

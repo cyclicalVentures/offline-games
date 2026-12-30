@@ -41,7 +41,8 @@ export const owned = (v: View) =>
 export const ready = (s: OwnShipView) =>
   !s.derelict && s.activity !== 'foundation' && Object.values(s.modules).some((m) => MODULES[m.type].thrust);
 export const weapon = (s: OwnShipView) =>
-  Object.values(s.modules).some((m) => MODULES[m.type].weapon && m.type !== 'interceptor');
+  Object.values(s.modules).some(m => (MODULES[m.type].weapon && m.type !== 'interceptor') ||
+    (MODULES[m.type].drill && m.on && !m.leaving && m.health >= 30));
 export const stanceTabs = (s: OwnShipView) => tabs('stance', { attack: 'Auto', defend: 'Defend', hold: 'Hold' }, s.stance);
 export const stances = (s: OwnShipView) =>
   stanceTabs(s) +
@@ -51,6 +52,7 @@ export const stances = (s: OwnShipView) =>
     defend: 'Defend returns fire.',
     hold: 'Hold stops firing and clears the target.',
   }[s.stance] +
+  (Object.values(s.modules).some(m => MODULES[m.type].drill) ? ' Drills need an Attack order.' : '') +
   '</p>';
 
 export class Contact {
