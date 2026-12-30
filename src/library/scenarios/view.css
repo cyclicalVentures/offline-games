@@ -26,7 +26,8 @@
 .sc-lobby small, .sc-summary small { color: #a7d7dc }
 .sc-lobby strong, .sc-heading b { color: #ffdc85 }
 .sc-lobby p, .sc-panel p { color: #d5e8ec; font-weight: 500 }
-.sc-preview { flex: 1 0 180px; position: relative }
+.sc-preview { flex: 1 0 160px; position: relative; min-height: 0 }
+.sc-preview > div:first-child { position: absolute; inset: 0 }
 .sc-row, .sc-heading {
   display: flex;
   align-items: center;
@@ -91,7 +92,7 @@
 .sc-heading b { flex: 1; overflow-wrap: anywhere }
 .sc-heading .sc-btn { min-height: 36px; padding: 4px 7px; font-size: 12px }
 .sc-scores { display: flex; gap: 4px; overflow-x: auto }
-.sc-seat { flex: 1; min-width: 74px; min-height: 35px; padding: 4px 6px; font-size: 12px }
+.sc-seat { flex: 1; min-width: 60px; min-height: 35px; padding: 4px 6px; font-size: 12px }
 .sc-seat span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
 .sc-seat[aria-current] { border-color: #ffe196; background: #604627 }
 .sc-game footer { display: grid; gap: 5px; justify-items: stretch }

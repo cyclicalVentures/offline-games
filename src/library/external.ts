@@ -429,7 +429,7 @@ export async function mountExternal(root: HTMLElement) {
         for (const option of root.querySelectorAll('[data-role=mode]'))
           option.setAttribute('aria-pressed', String(option === b));
         root.querySelector('[data-scenario-hint]')!.textContent = selected
-          ? scenarios[selected].hint + ' Custom · 3–4 on Wi-Fi. Guests follow the host.'
+          ? scenarios[selected].hint + (selected === 'twin-isles' ? ' Custom' : ' Variant') + ' · 3–4 on Wi-Fi. Guests follow the host.'
           : 'Games save automatically on this phone. Play with 2–4 people on Wi-Fi.';
       } else if (role === 'install') {
         b.disabled = true;

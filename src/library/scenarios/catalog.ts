@@ -5,6 +5,18 @@ export const scenarios = {
     hint: 'Sail to two gold islands. Earn 2 extra points for your first settlement on each.',
     target: 13,
   },
+  harbors: {
+    name: 'Harbors',
+    family: 'Traders & Barbarians',
+    hint: 'Port settlements count 1, port cities 2. Reach 3 first for a 2-point bonus. A higher total takes it.',
+    target: 11,
+  },
+  friendly: {
+    name: 'Friendly Robber',
+    family: 'Traders & Barbarians',
+    hint: 'The robber avoids players with only 2 visible points. If every move is blocked, use the desert.',
+    target: 10,
+  },
 };
 export type Scenario = keyof typeof scenarios;
 export const isScenario = (key: unknown): key is Scenario =>

@@ -11,7 +11,7 @@ function table(count = 3, seed = 17) {
     roadsBuilt: 0, knightsPlayed: 0, islands: [],
   }));
   return {
-    ...scenarioMap(count, seed), players, turnOrder: players.map((p) => p.id),
+    ...scenarioMap(count, seed), scenario: 'twin-isles', players, turnOrder: players.map((p) => p.id),
     currentPlayerId: '0', phase: 'initial_settlement', initialPlacementIndex: 0, initialPlacementRound: 1,
     status: 'initial_placement', settings: { victoryPoints: 13, gameMode: 'hotseat' },
     private: { seed: 67 }, log: [], bank: Object.fromEntries(goods.map((k) => [k, 19])),

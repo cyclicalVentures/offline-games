@@ -10,9 +10,22 @@ export const costs = {
 };
 export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
-export const score = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
-  + (p.hasLargestArmy ? 2 : 0) + p.devCards.filter((card) => card === 'victory_point').length
-  + 2 * p.islands.length;
+const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
+  + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0);
+export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
+
+function updatePorts(g) {
+  let holder = g.players.find((p) => p.strongestPorts);
+  for (const p of g.players) p.portPoints = 0;
+  for (const v of g.vertices) {
+    if (!v.harbor || !v.building) continue;
+    byId(g, v.building.playerId).portPoints += v.building.type === 'city' ? 2 : 1;
+  }
+  for (const p of g.players) {
+    if (p.portPoints > (holder?.portPoints ?? 2)) holder = p;
+  }
+  for (const p of g.players) p.strongestPorts = holder === p;
+}
 
 export function actor(g) {
   if (g.phase === 'special_building') return g.specialBuildOrder[g.specialBuildIndex];
@@ -87,12 +100,19 @@ export function victims(g, id, target) {
   const owners = target === null ? [] : g.hexes[target].type === 'sea'
     ? g.edges.filter((e) => e.sea.includes(target)).map((e) => e.ship?.playerId)
     : g.vertices.filter((v) => v.adjacentHexIds.includes(target)).map((v) => v.building?.playerId);
-  return g.players.filter((p) => p.id !== id && owners.includes(p.id));
+  return g.players.filter((p) => p.id !== id && owners.includes(p.id) &&
+    (g.scenario !== 'friendly' || visiblePoints(p) > 2));
 }
 export function canRaid(g, target) {
-  if (target === null) return g.pirate !== null;
+  if (target === null) return g.scenario === 'twin-isles' && g.pirate !== null;
   const tile = Number.isInteger(target) && g.hexes[target];
-  return !!tile && !tile.hasRobber && target !== g.pirate;
+  if (!tile) return false;
+  if (g.scenario !== 'friendly') return !tile.hasRobber && target !== g.pirate;
+  // Only public points count, even on the host. A blocked desert can be
+  // selected (or retained) only if there is nowhere else to go.
+  const allowed = (h) => !h.hasRobber && !g.vertices.some((v) => v.building &&
+    v.adjacentHexIds.includes(h.id) && visiblePoints(byId(g, v.building.playerId)) <= 2);
+  return allowed(tile) || (tile.type === 'desert' && !g.hexes.some(allowed));
 }
 
 const yieldType = { forest: 'wood', hill: 'brick', field: 'wheat', mountain: 'ore', pasture: 'wool' };
@@ -298,6 +318,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       }
     }
   }
+  if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
+    updatePorts(g);
   if (g.status === 'playing' && g.phase !== 'special_building' &&
       score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
     g.status = 'finished';
@@ -311,7 +333,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
-  if (g.scenario !== 'twin-isles') return false;
+  if (!['twin-isles', 'harbors', 'friendly'].includes(g.scenario)) return false;
   if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
     return false;
   if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;

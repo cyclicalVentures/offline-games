@@ -99,7 +99,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     const ready = local || roster.length >= 3 && roster.every((p) => p.isConnected && p.isReady);
     return h('div', { className: 'sc-lobby' },
       h('div', { className: 'sc-heading' },
-        h('div', null, h('small', null, scenario.family + ' · Custom'), h('h1', null, scenario.name)),
+        h('div', null, h('small', null, scenario.family + (ocean ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
         h('strong', null, scenario.target + ' points')),
       h('p', null, scenario.hint),
       h('div', { className: 'sc-preview' },
@@ -255,6 +255,8 @@ function scenarioTable(api, store, host, scenario, mode) {
     if (build && tool && !free && !raid) prompt = tool === 'move'
       ? from === null ? 'Pick an open ship' : 'Pick its new edge' : 'Place ' + tool;
     if (g.pendingTradeOffer) prompt = 'Trade offer';
+    if (mine && build && !tool && !free && !special && g.lastDiceRoll)
+      prompt += ' · ' + (g.lastDiceRoll[0] + g.lastDiceRoll[1]);
     const close = () => open(null);
     const props = { state: g, myPlayerId: id };
     const summary = g.players.map((p) => h('div', { key: p.id, className: 'sc-summary' },
@@ -262,6 +264,7 @@ function scenarioTable(api, store, host, scenario, mode) {
       h('small', null, p.settlementsBuilt + ' settlements · ' + p.citiesBuilt + ' cities · Route ' + p.route +
         (p.hasLongestRoad ? ' (+2)' : '') + ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '') +
         (ocean ? ' · Islands +' + 2 * p.islands.length + ' · Ships ' + p.shipsBuilt + '/15' : '') +
+        (g.scenario === 'harbors' ? ' · Ports ' + (p.portPoints ?? 0) + (p.strongestPorts ? ' (+2)' : '') : '') +
         ' · Hand ' + (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b, 0)) +
         ' · Cards ' + (p.hiddenDevCardCount ?? p.devCards.length))));
     if (g.status === 'finished') return panel(byId(g, g.winnerId).name + ' wins', null, ...summary);
@@ -269,8 +272,9 @@ function scenarioTable(api, store, host, scenario, mode) {
       h('header', null,
         h('div', { className: 'sc-scores' }, g.turnOrder.map((seat) => {
           const p = byId(g, seat);
-          return button(h(Fragment, null, dot(p), h('span', null, p.name), score(p)), () => open('score'),
-            { key: seat, className: 'sc-seat', 'aria-current': seat === active.id ? 'true' : undefined });
+          const label = p.name.replace(/^Player (\d+)$/, 'P$1');
+          return button(h(Fragment, null, dot(p), h('span', null, label), p.strongestPorts && '⚓', score(p)), () => open('score'),
+            { key: seat, title: p.name, className: 'sc-seat', 'aria-current': seat === active.id ? 'true' : undefined });
         })),
         h('div', { className: 'sc-heading' },
           h('b', { 'aria-live': 'polite' }, mine ? prompt : active.name + ' · ' + prompt),

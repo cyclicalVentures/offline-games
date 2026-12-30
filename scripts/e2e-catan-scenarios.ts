@@ -47,8 +47,9 @@ async function exit(p: Page) {
   await role(p, 'choose').tap();
   await role(p, 'local').waitFor();
 }
-async function shared(p: Page, count: number) {
-  await p.locator('[data-mode=twin-isles]').tap();
+async function shared(p: Page, count: number, mode = 'twin-isles') {
+  const ocean = mode === 'twin-isles';
+  await p.locator('[data-mode="' + mode + '"]').tap();
   await role(p, 'local').tap();
   await tap(p, String(count));
   await p.screenshot({ path: resolve(files, 'setup-' + count + '.png') });
@@ -61,9 +62,13 @@ async function shared(p: Page, count: number) {
   for (let i = 0; i < count * 2; ++i) {
     if (i && i !== count) await tap(p, 'Show Cards');
     await target.tap();
-    const ship = frame.getByRole('button', { name: 'Ship', exact: true });
-    await ship.waitFor();
-    if (await ship.isEnabled()) await ship.tap();
+    if (ocean) {
+      const ship = frame.getByRole('button', { name: 'Ship', exact: true });
+      await ship.waitFor();
+      if (await ship.isEnabled()) await ship.tap();
+    } else {
+      await frame.locator('[aria-label^="road "]').first().waitFor();
+    }
     await target.tap();
     if (i === 0) {
       await exit(p);
@@ -74,7 +79,7 @@ async function shared(p: Page, count: number) {
   await frame.locator('.og-announcement').filter({ hasText: /rolled/ }).waitFor({ state: 'attached' });
   await frame.locator('.og-show').waitFor({ state: 'detached' });
   if (await frame.locator('.robber-targets').count()) {
-    await frame.locator('[aria-label^="Pirate "]').first().tap();
+    await frame.locator(ocean ? '[aria-label^="Pirate "]' : '[aria-label^="Robber "]').first().tap();
     if (await frame.locator('[aria-label="Steal from"]').count())
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
@@ -84,7 +89,8 @@ async function shared(p: Page, count: number) {
   await tap(p, 'Show Cards');
   if (count > 4) await tap(p, 'Pass');
   await exit(p);
-  console.log('Shared setup, resume, auto roll and end turn', count);
+  assert.equal((await record(p)).scenario, mode);
+  console.log('Shared setup, resume, auto roll and end turn', mode, count);
 }
 
 async function endChecks(p: Page, ocean: boolean) {
@@ -244,14 +250,18 @@ try {
   const chrome = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   browsers.push(chrome);
   const host = await phone(chrome);
-  if (!process.argv.includes('--paired')) {
+  const variants = process.argv.includes('--variants');
+  if (!process.argv.includes('--paired') && !variants) {
     await classic(host);
     await shared(host, 3);
   }
   const safari = process.argv.includes('--webkit') ? await webkit.launch() : chrome;
   if (safari !== chrome) browsers.push(safari);
   const guest = await phone(safari, 320, 640);
-  if (!process.argv.includes('--paired')) await shared(guest, 6);
+  if (variants) {
+    await host.screenshot({ path: resolve(files, 'modes.png') });
+    await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
+  } else if (!process.argv.includes('--paired')) await shared(guest, 6);
   if (!process.argv.includes('--shared')) await paired([host, guest, await phone(chrome)]);
   assert.deepEqual(errors, []);
 } catch (e) {
