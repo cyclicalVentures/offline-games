@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.44', 'Remove all modules in Edit Ship. Select Scrap ship and confirm.',
+    'The parts and cargo become salvage. Depot bots return their loads.',
+    'Keep one complete ship with thrusters and bots. You cannot undo scrap.'),
   release('0.22.43', 'Room priority applies to all bot positions.',
     'Bots work in teams if a room needs a full crew.',
     'Bots finish deliveries in progress.'),
