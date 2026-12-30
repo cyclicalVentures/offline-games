@@ -13,6 +13,14 @@ export const SAFETY = 10;
 /** Nothing to do and nothing in its hands. */
 export const isFree = (bot: Bot) => !bot.job && !bot.n && !bot.packet;
 
+// The neutral yards have their own state but share the match world.
+const oldLooks = new WeakSet<State['world']>();
+export function withBatch65<T>({ world }: State, play: () => T): T {
+  if (oldLooks.has(world)) return play();
+  oldLooks.add(world);
+  try { return play(); } finally { oldLooks.delete(world); }
+}
+
 /**
  * One number for everything that makes new work for a hull's bots: who is free,
  * what ran low, came out of a machine, got damaged, was ordered or floats
@@ -38,8 +46,18 @@ export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[
   mix(hull.claim ?? -1);
   mix(free);
   for (const part of plan.posts) mix(staffScore(state, hull, part) ?? -1);
-  // With everybody at work there is nobody to send, whatever happens.
-  if (!free) return sign;
+  if (!free) {
+    // Operators can change posts even when no bot is idle. Wake on a
+    // batch starting, stopping or losing power, never on each tick of
+    // progress. Haulers in flight remain outside the operator pool.
+    if (plan.fabs.length && !oldLooks.has(state.world)) {
+      for (const part of plan.fabs) if (part.fab!.left) {
+        mix(part.id);
+        mix(!!part.energy);
+      }
+    }
+    return sign;
+  }
   const still = calm(hull);
   mix(still);
   mix(hull.route.length > 0);
