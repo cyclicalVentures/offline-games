@@ -82,7 +82,8 @@ describe('hands follow the host projection', () => {
     const symbols = new Set<string>();
     for (const good of [...GOODS, 'energy'] as const) {
       const carrying = good === 'energy' ? good : { good, n: 2 };
-      symbols.add(badge(good).split('d="').at(-1)!);
+      // NIU and lattice share the inset diamond. Compare the complete silhouettes.
+      symbols.add([...badge(good).matchAll(/ d="([^"]+)"/g)].map(match => match[1]).join(' '));
       expect(pose({ carrying, step: 'toTarget' })).toMatchObject({ act: 'haul', load: carrying });
       expect(pose({ carrying, task: null, step: 'home' })).toMatchObject({ act: 'haul', load: carrying });
     }
@@ -169,6 +170,16 @@ describe('room mechanisms', () => {
     status: { state: 'running', blockers: [] },
   };
   const progress = { done: 0.3, at: 30, pace: 0.04 };
+  it('turns a wheel only on the host running signal and usable power', () => {
+    const wheel: OwnModuleView = { ...m, type: 'reactionWheel', energy: { capacity: 225, stored: 50, incoming: 0 } };
+    expect(drive(wheel, 5).active).toBe(true);
+    expect(drive({ ...wheel, on: false }, 5).active).toBe(false);
+    expect(drive({ ...wheel, status: { state: 'ready', blockers: [] } }, 5).active).toBe(false);
+    expect(drive({ ...wheel, energy: { capacity: 225, stored: 0, incoming: 1 } }, 5).active).toBe(false);
+    const publicWheel = { type: 'reactionWheel', x: 0, y: 0, rot: 0, health: 100, running: false } as const;
+    expect(drive(publicWheel, 5).active).toBe(false);
+    expect(drive({ ...publicWheel, running: true }, 5).active).toBe(true);
+  });
   it('covers the catalogue and every material in the player reading guide', () => {
     const matrix = readFileSync('docs/belt-foundry/overhead-animation.md', 'utf8');
     for (const item of [...MODULE_TYPES, ...GOODS, 'energy']) expect(matrix).toContain('| ' + item + ' |');

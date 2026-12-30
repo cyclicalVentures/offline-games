@@ -48,7 +48,7 @@ For working poses, use act.do only during the active interval from act.start up 
 | nav | violet pointer | energy | bright yellow cell with a bolt |
 | powerAssembly | two red drums with a cream band on one foot | water | blue drop with a light rim |
 | food | cream bowl with greens in it | cultures | teal flask with pink in it |
-| lattice | indigo diamond with bright nodes | | |
+| lattice | indigo diamond with bright nodes | niu | blue diamond on a gold socket |
 
 ## Installed modules
 
@@ -61,12 +61,15 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | wedge | Chamfered trim | Scars and breaks, no floor or post |
 | airlock | Striped closed hatch | Doors part for a crossing bot |
 | quarters | Empty bunk sockets | Docked crew and occupied berth lights |
+| smallBotBay | Four bunk sockets | Docked crew at the smaller bay |
 | storage | Twelve individual bays, filter and reservations in inspector | Actual stacks side by side from wall to wall, small counts and handling at a bay |
 | command | Bridge console, empty post or pilot | Instrument sweep and console keys while running |
+| automationCore | Processor and cooling blocks | Core and indicator lights when powered |
 | radar | Parked scanner | Rotating sweep on the outer ring while running |
 | reactor | Containment collar and reserve | Rotor and current collectors with operator, quiet at capacity |
 | bigReactor | Three by three cells. Four hot chambers in a square with a cold cross between them, and a rack for packets on its free side | Heat goes round from chamber to chamber while it makes energy |
 | batteryRoom | Ten cells along two walls, one light for every packet, the amount in the middle from near | Lights go on and off as bots bring and take packets |
+| reactionWheel | Fixed housing and a dark, stationary rotor without power | The rim, index and spokes turn together while running. The inner arcs light up underway. Rotation shows operation only. The view carries no signed torque. |
 | thruster | Dry nozzle and charge | Injectors and plume length and deflection from burn |
 | mediumThruster | One wide bell between two pumps, and charge | As the small one, with a wider and longer plume |
 | largeThruster | One bell over four cells of edge, four pumps, a braced frame and charge | As the small one, with the widest and longest plume |

@@ -76,10 +76,12 @@ function automationCore(p: Shop) {
   p.path('M100 75L125 100L100 125L75 100Z', '#11364e', 3);
   for (const x of [64, 136]) for (const y of [64, 136]) p.dot(x, y, 4, gold);
 }
-function reactionWheel(p: Shop) {
+function wheelHousing(p: Shop) {
   p.plate(8, 8, 184, 184, p.ramp(8, 184, pale, slate, shadow), 24, 4);
   for (const x of [23, 177]) for (const y of [23, 177]) p.stud(x, y, 7);
   p.dot(100, 100, 86, navy, 4);
+}
+function rotor(p: Shop) {
   p.dot(100, 100, 77, p.ramp(25, 150, orange, gold, orange), 4);
   p.dot(100, 100, 59, shadow, 5);
   for (let i = 0; i < 6; i++) p.at(100, 100, i * Math.PI / 3, () => {
@@ -296,7 +298,7 @@ function plating(p: Shop, angled: boolean) {
 // Fabrication tiers have different production lines: furnace, assembly belts,
 // and a precision cell with paired articulated heads.
 /** `sealed`: a room of somebody else, where nobody can see what is inside. */
-type Layer = 'complete' | 'mount' | 'turret' | 'sealed' | 'still' | 'bell';
+type Layer = 'complete' | 'mount' | 'turret' | 'sealed' | 'still' | 'bell' | 'rotor';
 function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
   if (layer !== 'turret') {
     p.plate(9, 11, 114, 76, '#7b8c99', 14);
@@ -450,7 +452,10 @@ const bells: Partial<Record<ModuleType, (p: Shop) => void>> = {
 
 const drawings: Record<Exclude<ModuleType, Drawn>, (p: Shop) => void> = {
   command: bridge,
-  reactionWheel,
+  reactionWheel(p) {
+    wheelHousing(p);
+    rotor(p);
+  },
   automationCore,
   reactor,
   thruster: engine,
@@ -504,7 +509,9 @@ export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLC
     c.scale(size / 100, size / 100);
     const p = new Shop(c);
     if (layer === 'bell' || layer === 'complete') bells[t]?.(p);
-    if (layer === 'sealed') covered(p, w * 100);
+    if (layer === 'rotor') rotor(p);
+    else if (t === 'reactionWheel' && layer === 'still') wheelHousing(p);
+    else if (layer === 'sealed') covered(p, w * 100);
     else if (look) {
       look.still(p);
       // Without what turns, where that is drawn on its own.

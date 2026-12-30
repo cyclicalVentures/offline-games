@@ -95,7 +95,8 @@ export function drive(m: Room, tick: number) {
   const cycle = !!MODULES[m.type].drill || !!MODULES[m.type].fab;
   const powered = own?.energy ? own.energy.stored > 0 : running;
   const full = !!MODULES[m.type].reactor && own?.energy && own.energy.stored >= own.energy.capacity;
-  const active = running && !full && (!cycle || !own || (!!progress && progress.pace > 0));
+  const active = running && !full && (!cycle || !own || (!!progress && progress.pace > 0)) &&
+    (m.type !== 'reactionWheel' || !own || (own.on && powered));
   const receiving =
     !!own &&
     (!!own.energy?.incoming ||
@@ -203,10 +204,7 @@ const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
     for (const x of [16, 183]) for (let i = 0; i < 3; ++i)
       p.rect(x - 5, 74 + i * 21, 10, 10, i === Math.floor(t / 3) % 3 ? white : frost, 2);
   },
-  reactionWheel({ p, c, t }) {
-    wheel(p, 100, 100, 22, t * 0.17, frost, 8);
-    for (let i = 0; i < 3; i++) arc(c, 100, 100, 68, t * 0.17 + i * tau / 3, 0.78, white, 6);
-  },
+  reactionWheel() {}, // The whole rotor moves, including at smaller scales.
   thruster({ c, t, m }) {
     const push = m.burn?.[0];
     if (push) for (let i = 0; i < 2; i++) box(c, 46 + ((t * 6 + i * 35) % 66), 39, 5, 22, white);
@@ -315,10 +313,32 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
   }
 }
 
-export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly CrewPose[], flash = 0) {
+/** The projection reports wheel operation, without signed torque. Keep the
+ * motion on the simulation clock. At rest only the hub and index light up. */
+function flywheel(c: Pen, s: number, tick: number, running: boolean, still: boolean) {
+  c.save();
+  if (running) c.rotate(tick * 0.27);
+  c.drawImage(stamp('reactionWheel', s * Math.min(2, devicePixelRatio || 1), 'rotor'), -100, -100, 200, 200);
+  if (running) {
+    c.lineCap = 'round';
+    if (!still) {
+      for (const a of [0, Math.PI]) {
+        arc(c, 0, 0, 49, a - 1.55, 1.55, '#4deeff69', 13);
+        arc(c, 0, 0, 49, a - 0.85, 0.85, frost, 7);
+      }
+    }
+    // One white index breaks the symmetry of the six spokes at phone scale.
+    arc(c, 0, 0, 68, -0.48, 0.5, navy, 16);
+    arc(c, 0, 0, 68, -0.48, 0.5, white, 10);
+    disc(c, 0, 0, 10, still ? frost : white);
+  }
+  c.restore();
+}
+
+export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly CrewPose[], flash = 0, still = false) {
   const [push, swing] = m.burn ?? [0, 0];
   const look = lookOf(m.type);
-  if (s < NEAR && !m.burn && !look) return;
+  if (s < NEAR && !m.burn && !look && m.type !== 'reactionWheel') return;
   if (m.type === 'wedge' || m.type === 'plating') return;
   const d = MODULES[m.type],
     b = boxOf(m);
@@ -349,6 +369,7 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
   const state = drive(m, tick);
   const w = d.w * 100,
     h = d.h * 100;
+  if (d.gyro) flywheel(c, s, tick, state.active, still);
   if (d.thrust) {
     // The host sent the actual burn, including a last tick which spent the
     // remaining energy. Pivot the bell and the plume in the same local frame.
@@ -389,7 +410,7 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
     if (state.active) look.glow?.(p, state.phase, tick);
     if (s >= NEAR) look.parts?.(p, state.phase, state.active, tick);
   }
-  if (look || (d.thrust && s >= 6)) {
+  if (look || d.gyro || (d.thrust && s >= 6)) {
     // Cracks lie the same way whichever way the room is turned.
     c.save();
     c.translate(w / 2, h / 2);
@@ -399,7 +420,7 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
     c.restore();
   }
   if (s >= NEAR) {
-    if (!look && (state.active || flash)) {
+    if (!look && !d.gyro && (state.active || flash)) {
       mechanism[m.type as Exclude<ModuleType, Drawn>]({ p: new Shop(c), c, t: tick, m, phase: state.phase, pass, flash });
     }
     if ('status' in m) signals(c, m, state, w, h, tick);

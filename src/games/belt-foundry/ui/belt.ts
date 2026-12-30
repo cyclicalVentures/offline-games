@@ -838,7 +838,7 @@ export class Belt {
         const aboard = bots.filter((a) => a.b.ship === id);
         if (px >= 6)
           for (const [key, m] of Object.entries(ship.modules)) {
-            actuate(c, m, px, tick, aboard, hot.get(+key));
+            actuate(c, m, px, tick, aboard, hot.get(+key), ship.own && ship.still);
             const scorch = hit.get(+key);
             if (scorch?.ship === id) {
               if (scorch.strength) hitMetal(c, m, px, scorch.strength, false);
