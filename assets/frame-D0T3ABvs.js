@@ -429,6 +429,16 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   return { valid: true, newState: g, newDeck };
 }
 
+// The remaining universal choices (city, cards and ports) are checked by mayEnd.
+export function scenarioIdle(g, p) {
+  if (g.scenario !== 'twin-isles') return false;
+  if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
+    return false;
+  if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;
+  if (p.shipsBuilt < 15 && canPay(p, costs.ship) && g.edges.some((e) => canLink(g, p.id, e, 'ship'))) return false;
+  return !g.edges.some((e) => openShip(g, p.id, e) && g.edges.some((to) => canLink(g, p.id, to, 'ship', e.id)));
+}
+
 // Bindings for the exact publisher release in publisher.json, private to its opaque
 // frame. The module mounts its root during import, so select its component before
 // that call. Only custom tables receive this prelude and the additional bindings.
@@ -722,8 +732,9 @@ function scenarioTable(api, store, host, scenario, mode) {
           mine && tool && !initial && !free && button('Cancel', cancel),
           (!mine || !build || !tool) && !initial && !free && !raid &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
-          mine && build && !tool && !free && primary(special ? 'Pass' : 'End', () =>
-            send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }))),
+          mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
+            send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
+            { className: 'sc-btn sc-main', 'data-end-turn': special ? undefined : '' })),
         mine && build && !tool && !free && !!movable?.length && button('Move ship', () => choose('move'))),
       mine && phase === 'discard' && h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) }),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,
