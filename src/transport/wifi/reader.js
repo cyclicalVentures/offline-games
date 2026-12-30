@@ -1,12 +1,10 @@
-import jsQR from "jsqr";
+import { decodeFrame, decodePhoto } from "./qr-frame";
 import { readCode } from "./signaling.js";
 
 const el = id => document.getElementById(id);
 const dialog = el("reader");
 const video = el("camera-video");
 const incoming = el("incoming-code");
-const canvas = document.createElement("canvas");
-const context = canvas.getContext("2d", { willReadFrequently: true });
 let request = null;
 let stream = null;
 let scanTimer;
@@ -47,14 +45,36 @@ function accept(code) {
   }
 }
 
-function decodeImage(source, width, height, maxSide, enlarge = false) {
-  const scale = Math.min(enlarge ? 3 : 1, maxSide / Math.max(width, height));
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
-  context.imageSmoothingEnabled = !enlarge;
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const image = context.getImageData(0, 0, canvas.width, canvas.height);
-  return jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" })?.data;
+async function focusCamera(track) {
+  try {
+    if (track.getCapabilities?.().focusMode?.includes("continuous")) {
+      await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+    }
+  } catch { /* Keep the camera's default focus. */ }
+}
+
+// At most one native request in flight. A slow or missing detector must never block jsQR.
+function nativeScanner(run) {
+  const Detector = window.BarcodeDetector;
+  let detector;
+  let busy = false;
+  return async () => {
+    if (!Detector || busy) return;
+    busy = true;
+    try {
+      if (!detector) {
+        const formats = await Detector.getSupportedFormats();
+        if (run !== cameraRun || !formats.includes("qr_code")) return;
+        detector = new Detector({ formats: ["qr_code"] });
+      }
+      const codes = await detector.detect(video);
+      if (run !== cameraRun) return;
+      for (const code of codes) {
+        if (code.format === "qr_code" && code.rawValue && accept(code.rawValue)) return;
+      }
+      busy = false;
+    } catch { /* Unsupported or failed. Leave native scanning disabled for this run. */ }
+  };
 }
 
 async function scanCamera() {
@@ -67,22 +87,26 @@ async function scanCamera() {
   }
   try {
     const acquired = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } }
+      audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
     });
     if (run !== cameraRun || !request) {
       acquired.getTracks().forEach(track => track.stop());
       return;
     }
     stream = acquired;
+    void focusCamera(stream.getVideoTracks()[0]);
     video.srcObject = stream;
     await video.play();
     if (run !== cameraRun) return;
-    el("camera-note").textContent = "Keep the whole QR code in view.";
+    el("camera-note").textContent = "Center the whole code, including its white border. Move back if it looks blurry.";
+    const scanNative = nativeScanner(run);
+    let attempt = 0;
     const scan = () => {
       if (run !== cameraRun || !request) return;
       if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
         try {
-          const code = decodeImage(video, video.videoWidth, video.videoHeight, 1000);
+          void scanNative();
+          const code = decodeFrame(video, video.videoWidth, video.videoHeight, attempt++);
           if (code && accept(code)) return;
         } catch {
           if (run !== cameraRun) return;
@@ -147,8 +171,7 @@ el("qr-file").addEventListener("change", async event => {
     img.src = url;
     await img.decode();
     if (request !== receiver) return;
-    const code = decodeImage(img, img.naturalWidth, img.naturalHeight, 1900)
-      || decodeImage(img, img.naturalWidth, img.naturalHeight, 1100, true);
+    const code = decodePhoto(img);
     if (!code) throw new Error("No readable QR code was found. Try a closer, sharper photo.");
     accept(code);
   } catch (error) {

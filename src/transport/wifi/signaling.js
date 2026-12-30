@@ -112,7 +112,7 @@ export function drawQr(canvas, code) {
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#0a222b";
+  ctx.fillStyle = "black";
   for (let row = 0; row < modules; row++) {
     for (let col = 0; col < modules; col++) {
       if (qr.isDark(row, col)) ctx.fillRect((col + quietZone) * unit, (row + quietZone) * unit, unit, unit);
@@ -121,11 +121,6 @@ export function drawQr(canvas, code) {
 }
 
 export function sizeQr(canvas) {
-  const columns = Number(canvas.dataset.grid);
-  const rowWidth = canvas.parentElement.clientWidth;
-  if (!columns || !rowWidth) return;
-  const target = Math.min(318, rowWidth * (matchMedia("(max-width: 31rem)").matches ? 1 : 0.64));
-  const scale = devicePixelRatio || 1;
-  const modulePixels = Math.max(1, Math.floor((target - 2) * scale / columns));
-  canvas.style.width = (modulePixels * columns / scale + 2) + "px";
+  // One extra physical pixel per module. CSS can snap to this step even after rotation.
+  canvas.style.setProperty("--qr-step", (Number(canvas.dataset.grid) / (devicePixelRatio || 1)) + "px");
 }

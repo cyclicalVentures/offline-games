@@ -106,6 +106,17 @@
   margin: 8px auto;
   object-fit: contain;
 }
+.ll-pairing canvas {
+  --qr-size: min(100%, 46dvh);
+  width: var(--qr-size);
+  width: round(down, var(--qr-size), var(--qr-step));
+  image-rendering: pixelated;
+}
+#camera-video {
+  width: min(100%, 46dvh);
+  aspect-ratio: 1;
+  object-fit: cover;
+}
 .ll-pair :is(textarea, input:not([type])) {
   display: block;
   width: 100%;
@@ -204,8 +215,7 @@
   }
   .ll-pair-ways > canvas {
     grid-area: 1 / 2 / -1;
-    width: auto !important;
-    height: 66dvh;
+    --qr-size: min(66dvh, 39vw);
     max-height: none;
     margin: 0;
   }
@@ -321,5 +331,4 @@ body .ll-pair.ll-pairing { padding: 0; }
   .ll-pairing .mend-card button { padding: 3px 8px; margin: 2px; }
   .ll-pairing .mend-card p { margin: 5px 0; }
   .ll-pairing .ll-pair-ways { gap: 0 10px; }
-  .ll-pairing .ll-pair-ways > canvas { height: min(66dvh, 39vw); }
 }
