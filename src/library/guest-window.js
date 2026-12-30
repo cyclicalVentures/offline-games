@@ -4,7 +4,7 @@ window.addEventListener('message', async function connect(event) {
   if (event.source !== parent || event.ports.length !== 1) return;
   window.removeEventListener('message', connect);
   const port = event.ports[0];
-  const { script, css, name, mode, room, clientId, saved } = event.data;
+  const { script, css, name, mode, room, clientId, saved, scenario } = event.data;
   const storage = (entries) => {
     const store = new Map(Object.entries(entries));
     return {
@@ -83,12 +83,14 @@ window.addEventListener('message', async function connect(event) {
     // These two bindings are specific to the pinned, verified release. Keep the
     // store and the live host controller entirely inside the opaque frame.
     const bridge = '\nexport {Oe as tableStore}; export const tableHost = () => rt;';
-    const moduleUrl = URL.createObjectURL(new Blob([script, bridge], { type: 'text/javascript' }));
+    const parts = scenario ? [scenarioEntry, script, bridge, scenarioBindings] : [script, bridge];
+    const moduleUrl = URL.createObjectURL(new Blob(parts, { type: 'text/javascript' }));
     let store, host;
     try {
       const pkg = await import(moduleUrl);
       store = pkg.tableStore;
       host = pkg.tableHost;
+      if (scenario) pkg.installScenario((api) => scenarioTable(api, store, host, scenario, mode));
     } finally {
       URL.revokeObjectURL(moduleUrl);
     }
@@ -213,10 +215,11 @@ window.addEventListener('message', async function connect(event) {
       }
     };
     if (mode === 'local') {
-      if (!saved) await click('Hotseat (Local)');
+      if (!saved && !scenario) await click('Hotseat (Local)');
     } else if (mode === 'host') {
       const result = await store.getState().createOnlineRoom({ hostName: name, transportKind: 'broadcast' });
       if (!result.valid) throw Error(result.error);
+      if (scenario && !saved) store.getState().updateOnlineSettings({ scenario: scenario.id, mapSeed: mapSeed() });
     } else {
       const result = await store
         .getState()

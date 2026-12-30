@@ -2,6 +2,7 @@ import { back, linkButtons, pairingHint, readName, setupName } from './index';
 import { allows } from '../lobby/role';
 import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
+import { scenarios, type Scenario } from './scenarios/catalog';
 import sandbox from './guest-window.js?raw';
 import dice from './dice.js?raw';
 import autoRoll from './auto-roll.js?raw';
@@ -50,7 +51,7 @@ function savedGames() {
        return `<article data-save="${escape(id)}">${
          t
            ? `<b>${escape(t.title || 'Catan')} · ${num}</b>
-       <p>${t.role === 'local' ? 'Shared phone' : t.role === 'host' ? 'Host' : 'Guest'}${t.name ? ' · ' + escape(t.name) : ''} · ${t.state?.gameState ? escape(t.state!.gameState.phase.replaceAll('_', ' ')) : t.state ? 'Lobby' : 'Seat pending'}</p>
+       <p>${t.scenario ? scenarios[t.scenario].name + ' · ' : ''}${t.role === 'local' ? 'Shared phone' : t.role === 'host' ? 'Host' : 'Guest'}${t.name ? ' · ' + escape(t.name) : ''} · ${t.state?.gameState ? escape(t.state!.gameState.phase.replaceAll('_', ' ')) : t.state ? 'Lobby' : 'Seat pending'}</p>
        <small>${
          t.state
            ? escape(
@@ -101,6 +102,7 @@ export async function mountExternal(root: HTMLElement) {
     saving = false,
     failed = false;
   let current: Table | undefined;
+  let selected: Scenario | undefined;
   const rollPreference = 'offline-games.catan.auto-roll';
   let automatic = true;
   try {
@@ -170,12 +172,19 @@ export async function mountExternal(root: HTMLElement) {
   const choose = async (error = '') => {
     watcher?.disconnect();
     release(true);
+    selected = undefined;
     const has = await installed(partner);
     root.innerHTML = `<main class="lib-page"><div class="lib-bar">${back}</div><section class="lib-card">
       <h1>Catan Web</h1>
       ${
         has
-          ? `<div role="status" class="lib-error">${escape(error)}</div>${savedGames()}<h2>New game</h2><p>Games save automatically on this phone. Play with 2–4 people on Wi-Fi.</p>
+          ? `<div role="status" class="lib-error">${escape(error)}</div>${savedGames()}<h2>New game</h2>
+      <div class="catan-modes" role="group" aria-label="Game mode">
+        <button data-role="mode" aria-pressed="true">Classic</button>
+        ${Object.entries(scenarios).map(([id, s]) =>
+          `<button data-role="mode" data-mode="${id}" aria-pressed="false"><small>${s.family}</small>${s.name}</button>`).join('')}
+      </div>
+      <p data-scenario-hint aria-live="polite">Games save automatically on this phone. Play with 2–4 people on Wi-Fi.</p>
       ${setupName()}${linkButtons('catan-web')}<button data-role="local">Pass one phone · 3–6 players</button>
       <p>${pairingHint}</p><p>The host taps <b>Pair a phone</b> for each guest. Guests tap <b>Ready</b>, then the host taps <b>Start game</b>.</p>`
           : import.meta.env.DEV
@@ -239,6 +248,7 @@ export async function mountExternal(root: HTMLElement) {
     opening = true;
     if (adapter !== partner.files[0].sha256) throw Error('This build needs a compatible Catan release.');
     const parts = await readPackage(partner);
+    const extra = t.scenario ? (await import('./scenarios/frame')).scenarioFrame : undefined;
     if (current !== t) return;
     if (!parts) throw Error('Update Offline Games before playing.');
     const [script, css] = parts;
@@ -253,12 +263,12 @@ export async function mountExternal(root: HTMLElement) {
     frame.srcdoc = `<!doctype html><html lang="en" class="bg-slate-900 text-slate-100"><head>
       <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; script-src 'nonce-${nonce}' blob:; form-action 'none'; base-uri 'none'">
-      <style>${rollStyles}</style></head><body class="bg-slate-900 min-h-screen antialiased"><div id="root"></div>
+      <style>${rollStyles}\n${extra?.styles ?? ''}</style></head><body class="bg-slate-900 min-h-screen antialiased"><div id="root"></div>
       <script type="module" nonce="${nonce}">${dice}
         ${rollEffects}
         watchTable(document.getElementById('root'), throwDice);
       </script>
-      <script type="module" nonce="${nonce}">${autoRoll}\n${sandbox}</script></body></html>`;
+      <script type="module" nonce="${nonce}">${autoRoll}\n${extra?.code ?? ''}\n${sandbox}</script></body></html>`;
     app.onmessage = (event) => {
       if (current !== t || app !== pipe.port1 || failed) return;
       const msg = event.data;
@@ -318,6 +328,7 @@ export async function mountExternal(root: HTMLElement) {
         frame.contentWindow?.postMessage(
           {
             mode: t.role === 'guest' ? 'join' : t.role,
+            scenario: t.scenario && { id: t.scenario, ...scenarios[t.scenario] },
             script,
             css,
             name: t.name,
@@ -396,7 +407,14 @@ export async function mountExternal(root: HTMLElement) {
     const role = b.dataset.role!;
     const dialog = root.querySelector('dialog');
     try {
-      if (role === 'install') {
+      if (role === 'mode') {
+        selected = b.dataset.mode as Scenario | undefined;
+        for (const option of root.querySelectorAll('[data-role=mode]'))
+          option.setAttribute('aria-pressed', String(option === b));
+        root.querySelector('[data-scenario-hint]')!.textContent = selected
+          ? scenarios[selected].hint + ' Custom · 3–4 on Wi-Fi. Guests follow the host.'
+          : 'Games save automatically on this phone. Play with 2–4 people on Wi-Fi.';
+      } else if (role === 'install') {
         b.disabled = true;
         status('Downloading from the publisher…');
         await install(partner, (n) => status('Saved ' + n + ' of ' + partner.files.length + ' files.'));
@@ -465,9 +483,10 @@ export async function mountExternal(root: HTMLElement) {
         notice = '';
         await link?.pair();
         update();
-      } else if (role === 'local') await open(newTable('local', '', ''));
+      } else if (role === 'local') await open({ ...newTable('local', '', ''), scenario: selected });
       else if ((role === 'join' || role === 'host') && allows(role === 'host', 'catan-web'))
-        await open(newTable(role === 'join' ? 'guest' : 'host', readName(root), (await deviceKey()).id));
+        await open({ ...newTable(role === 'join' ? 'guest' : 'host', readName(root), (await deviceKey()).id),
+          scenario: role === 'host' ? selected : undefined });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Could not open the game.';
       if (role === 'pair' || role === 'install') {

@@ -49,3 +49,13 @@ Use the same build in the installed PWA on each phone. Install online, wait for 
 | Select sound on the guest and host after a previous pairing. Test microphone denial, cancellation, backgrounding, interference and a quiet retry. | No microphone before a tap. The OS microphone indicator should clear after completion or cancellation. Verify the same seat and board or use fresh QR. |
 
 Record phone models, OS versions, browser mode, elapsed time, game number, last committed turn and Wi-Fi history. Desktop browser events and virtual microphone loopback do not simulate iOS process eviction, actual speaker response, local network permissions or ship Wi-Fi isolation.
+
+## Twin Isles
+
+Choose **Seafarers · Twin Isles** for a custom game with 3–6 people sharing one phone or 3–4 on Wi-Fi. The host selects the mode. Joiners follow the host. Classic remains the default for new games and for existing records with no scenario key.
+
+The two seeded mainland layouts have 19 and 30 land tiles. Each has two separate gold islands. Reach 13 points on your own turn. The first settlement you build on each island earns two extra points. The scenario uses the existing 5–6 seat special building sequence. It has human seats only. It does not implement the published campaign or other maps. Mechanics references include [Seafarers](https://www.catan.com/seafarers) and the [rules index](https://www.catan.com/understand-catan/game-rules).
+
+The guest advertises supported scenario IDs before receiving a channel. The channel fixes the choice for the seat ticket. The same ID must survive lobby, play and resume. Only the scenario path attaches the extra board, reducer and view bindings in `src/library/scenarios` to the pinned module. Review these bindings on publisher updates. Map seed, graph, turn, gold queue and movement restrictions travel with the public board. The host keeps the deck and a separate random stream for later rolls and steals. A client retry uses the saved move receipt. Handoffs and visibility changes never draw a number.
+
+Run `node_modules/.bin/vitest run tests/catan-*.test.*` and `node_modules/.bin/tsx scripts/e2e-catan-scenarios.ts <temporary-directory>` with the two files from `publisher.json` in that directory as `pinned.js` and `pinned.css`. Use an empty test directory for the screenshots. The browser test uses the library's dev installer on loopback and verifies the pinned files before opening them. Pass `--webkit` to include WebKit as a second browser. It does not create a signed build.

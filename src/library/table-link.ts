@@ -3,6 +3,7 @@ import { keepScreenAwake } from '../transport/wifi/awake';
 import { pairGame } from '../lobby/room';
 import type { GameChannel, GamePeer } from '../lobby/session';
 import type { Verified } from '../transport/wifi/identity';
+import { isScenario, scenarios, type Scenario } from './scenarios/catalog';
 
 import {
   commit,
@@ -31,8 +32,9 @@ type Envelope = {
   payload?: { type?: string; clientId?: string; reason?: string; playerId?: string; action?: GameAction };
 };
 type Wire = { match: string; token: string } & (
-  | { type: 'hello' | 'resync' | 'applied' | 'confirmed' }
-  | { type: 'channel'; name: string }
+  | { type: 'hello'; scenarios?: string[] }
+  | { type: 'resync' | 'applied' | 'confirmed' }
+  | { type: 'channel'; name: string; scenario?: Scenario }
   | { type: 'event'; data: Envelope; revision: number; actionId?: string }
 );
 export function pieces(message: unknown) {
@@ -236,6 +238,7 @@ export class TableLink {
       else {
         const hello = {
           type: 'hello',
+          scenarios: Object.keys(scenarios),
           match: this.table.id,
           token: (end.token = crypto.randomUUID()),
         } as const;
@@ -257,19 +260,24 @@ export class TableLink {
       return;
     }
     if (packet.type === 'hello' && this.host) {
+      if (t.scenario && !packet.scenarios?.includes(t.scenario))
+        return this.drop(end, 'Update the joining phone to play this scenario.');
       if (token !== end.token) {
         reset(end);
         this.wait(end);
         end.token = token;
         this.changed?.();
       }
-      send(end, { type: 'channel', name: t.channel, match, token });
+      send(end, { type: 'channel', name: t.channel, scenario: t.scenario, match, token });
       return;
     }
     if (token !== end.token) return;
     if (packet.type === 'channel' && !this.host) {
       if (!validChannel(packet.name) || (t.channel && t.channel !== packet.name)) throw Error();
       if (end.retry === undefined) return;
+      if ((packet.scenario !== undefined && !isScenario(packet.scenario)) ||
+          (t.version && t.scenario !== packet.scenario)) throw Error('Incompatible scenario.');
+      t.scenario = packet.scenario;
       clearInterval(end.retry);
       end.retry = undefined;
       t.channel = packet.name;

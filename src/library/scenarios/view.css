@@ -1,0 +1,139 @@
+.sc-game, .sc-lobby, .sc-panel {
+  color: #fff5d7;
+  font: 600 15px/1.3 system-ui, sans-serif;
+  background: #0b2435;
+  -webkit-tap-highlight-color: transparent;
+}
+.sc-game, .sc-lobby {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 980px;
+  margin: auto;
+  padding: 6px;
+  gap: 6px;
+}
+.sc-lobby {
+  max-width: 520px;
+  overflow-y: auto;
+  padding: 16px;
+  gap: 14px;
+}
+.sc-lobby h1, .sc-panel h2 {
+  font-size: 22px;
+  font-weight: 800;
+}
+.sc-lobby small, .sc-summary small { color: #a7d7dc }
+.sc-lobby strong, .sc-heading b { color: #ffdc85 }
+.sc-lobby p, .sc-panel p { color: #d5e8ec; font-weight: 500 }
+.sc-preview { flex: 1 0 180px; position: relative }
+.sc-row, .sc-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.sc-btn, .sc-seat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #ffffff30;
+  border-radius: 12px;
+  background: linear-gradient(#26556b, #173d53);
+  box-shadow: inset 0 -2px #06213366;
+  font: 700 14px system-ui;
+  color: #fff3cd;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sc-btn:active, .sc-seat:active { transform: scale(.97) }
+.sc-btn:disabled { opacity: .43; cursor: default }
+.sc-main, .sc-btn[aria-pressed=true] {
+  background: linear-gradient(#ffe091, #f6b857);
+  border-color: #ffe2a5;
+  color: #162f3b;
+  font-weight: 800;
+}
+.sc-lobby .sc-main { font-size: 17px; min-height: 50px; flex-shrink: 0 }
+.sc-lobby .sc-row .sc-btn { flex: 1 }
+.sc-lobby .sc-shuffle { position: absolute; bottom: 5px; right: 5px }
+.sc-roster {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.sc-roster label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: #122f46;
+  border-radius: 10px;
+}
+.sc-roster label span { overflow-wrap: anywhere }
+.sc-roster input { min-width: 0; width: 100%; background: transparent; font-size: 16px }
+.sc-roster input::placeholder { color: #d3e6e7 }
+.sc-roster small { display: block }
+.sc-dot {
+  display: inline-block;
+  flex: 0 0 11px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff70;
+}
+.sc-game main { flex: 1; min-height: 0 }
+.sc-game .sc-heading { font-size: 13px; min-height: 38px; gap: 4px }
+.sc-heading b { flex: 1; overflow-wrap: anywhere }
+.sc-heading .sc-btn { min-height: 36px; padding: 4px 7px; font-size: 12px }
+.sc-scores { display: flex; gap: 4px; overflow-x: auto }
+.sc-seat { flex: 1; min-width: 74px; min-height: 35px; padding: 4px 6px; font-size: 12px }
+.sc-seat span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.sc-seat[aria-current] { border-color: #ffe196; background: #604627 }
+.sc-game footer { display: grid; gap: 5px; justify-items: stretch }
+.sc-game footer > .sc-row { min-width: 0; justify-content: center }
+.sc-game footer .sc-btn { flex: 1; min-width: 0; padding: 3px; flex-direction: column; font-size: 12px; gap: 3px }
+.sc-game .sc-price, .sc-game .sc-price span { display: inline-flex; align-items: center; font-size: 10px }
+.sc-price svg { width: 13px; height: 13px }
+.sc-cover {
+  background: #021623c9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  z-index: 80;
+}
+.sc-panel {
+  width: min(100%, 440px);
+  max-height: 100%;
+  overflow: auto;
+  border-radius: 20px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  border: 1px solid #7196a5;
+}
+.sc-summary { display: grid; gap: 3px; overflow-wrap: anywhere }
+.sc-summary i { margin-right: 8px }
+.sc-log { height: 170px; display: flex; overflow: auto }
+.sc-error { position: fixed; z-index: 130; top: 8px; left: 4%; max-width: 92%; background: #8e2b38 }
+.sc-target { cursor: pointer }
+.sc-target:hover circle:first-child, .sc-target:focus circle:first-child { fill: #ffe987bd }
+.sc-game .hex-tile text { font-size: 17px }
+@media (max-width: 520px) {
+  .sc-game footer .sc-row { gap: 3px }
+  .sc-game footer .sc-row:has(.sc-price) > :nth-last-child(2):not(.sc-btn) { display: none }
+}
+@media (max-width: 370px) {
+  .sc-price svg { width: 10px; height: 12px }
+  .sc-game footer .sc-btn { padding: 1px; font-size: 11px }
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  .sc-game { display: grid; grid-template-columns: minmax(0,1fr) 48%; grid-template-rows: 1fr auto }
+  .sc-game main { grid-area: 1 / 1 / 3 / 2 }
+  .sc-game header, .sc-game footer { min-width: 0 }
+}

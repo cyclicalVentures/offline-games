@@ -1,5 +1,6 @@
 import { fnv1a } from '../games/state-hash';
 import { partner } from './packages';
+import { isScenario, type Scenario } from './scenarios/catalog';
 import type { Verified } from '../transport/wifi/identity';
 
 // The adapter in guest-window.js is specific to this verified publisher release.
@@ -13,6 +14,7 @@ type Pending = Omit<Request, 'client'> & { action: GameAction };
 type Player = { id: string; name: string; isHost: boolean; isBot: boolean; isConnected: boolean };
 export type Snapshot = {
   gameState: null | {
+    scenario?: Scenario;
     roomCode: string;
     status: string;
     players: Player[];
@@ -25,7 +27,7 @@ export type Snapshot = {
     devCardDeckCount: number;
     log: unknown[];
   };
-  onlineLobby: null | { roomCode: string; players: Player[]; status: string };
+  onlineLobby: null | { roomCode: string; players: Player[]; status: string; settings?: { scenario?: Scenario } };
   onlineRole: string | null;
   localPlayerId: string;
   gameMode: string;
@@ -33,6 +35,7 @@ export type Snapshot = {
   chatMessages: unknown[];
 };
 export type Table = {
+  scenario?: Scenario;
   id: string;
   role: Mode;
   title: string;
@@ -95,6 +98,12 @@ export function validateState(t: Table, s: Snapshot) {
     people = roster(s);
   validateBindings(t, people);
   const ids = people.map((p) => p.id);
+  if (
+    (g && g.scenario !== t.scenario) ||
+    (lobby && lobby.settings?.scenario !== t.scenario) ||
+    (t.scenario && (!isScenario(t.scenario) || (g && (ids.length < 3 || ids.length > 6 ||
+      people.some((p) => p.isBot) || ('private' in g) !== (t.role !== 'guest')))))
+  ) throw Error('This board does not match the saved scenario.');
   if (
     !Array.isArray(people) ||
     people.length < 1 ||
@@ -257,6 +266,7 @@ export function loadTable(id: string, store: Storage = localStorage): Table {
   const { table, check } = JSON.parse(raw);
   if (
     !table ||
+    (table.scenario !== undefined && !isScenario(table.scenario)) ||
     (!table.state && table.role !== 'guest') ||
     table.id !== id ||
     !['local', 'host', 'guest'].includes(table.role) ||

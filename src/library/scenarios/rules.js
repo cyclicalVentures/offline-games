@@ -1,0 +1,310 @@
+// Rules and highlights share these predicates. Actions carry only IDs and choices.
+// The host looks up the seat, turn, prices, targets, payouts and score on its board.
+export const goods = ['wood', 'brick', 'wool', 'wheat', 'ore'];
+export const costs = {
+  road: { wood: 1, brick: 1 },
+  ship: { wood: 1, wool: 1 },
+  settlement: { wood: 1, brick: 1, wheat: 1, wool: 1 },
+  city: { wheat: 2, ore: 3 },
+  card: { wheat: 1, wool: 1, ore: 1 },
+};
+export const byId = (g, id) => g.players.find((p) => p.id === id);
+export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
+export const score = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
+  + (p.hasLargestArmy ? 2 : 0) + p.devCards.filter((card) => card === 'victory_point').length
+  + 2 * p.islands.length;
+
+export function actor(g) {
+  if (g.phase === 'special_building') return g.specialBuildOrder[g.specialBuildIndex];
+  if (g.phase === 'gold') return g.gold[0];
+  if (g.phase === 'discard') return g.pendingDiscarders[0];
+  if (g.settings.gameMode === 'hotseat' && g.pendingTradeOffer) {
+    const offer = g.pendingTradeOffer;
+    return g.turnOrder.find((id) => id !== offer.fromPlayerId && !offer.rejectedByPlayerIds.includes(id))
+      ?? g.currentPlayerId;
+  }
+  return g.currentPlayerId;
+}
+
+export function canSettle(g, id, v) {
+  if (v.island === null || v.building || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
+  if (g.phase === 'initial_settlement') return v.island === 0;
+  return v.adjacentEdgeIds.some((i) => (g.edges[i].road ?? g.edges[i].ship)?.playerId === id);
+}
+export function canLink(g, id, edge, kind, removed) {
+  if (!edge || edge.road || edge.ship) return false;
+  if (kind === 'road' ? !edge.land.length : !edge.sea.length || edge.sea.includes(g.pirate)) return false;
+  if (g.phase === 'initial_road') return edge.vertexIds.includes(g.startVertex);
+  return edge.vertexIds.some((i) => {
+    const v = g.vertices[i];
+    if (v.building) return v.building.playerId === id;
+    return v.adjacentEdgeIds.some((j) => j !== removed && g.edges[j][kind]?.playerId === id);
+  });
+}
+export function openShip(g, id, edge) {
+  if (g.phase !== 'action' || g.movedShip || edge?.ship?.playerId !== id ||
+      g.newShips.includes(edge.id) || edge.sea.includes(g.pirate)) return false;
+  return edge.vertexIds.some((i) => {
+    const v = g.vertices[i];
+    return v.building?.playerId !== id &&
+      !v.adjacentEdgeIds.some((j) => j !== edge.id && g.edges[j].ship?.playerId === id);
+  });
+}
+
+// A trail may visit a junction again but cannot reuse a segment. An opponent
+// interrupts the trail. Changing transport requires a building of your own.
+export function routeLength(g, id) {
+  let best = 0;
+  const used = new Set();
+  function visit(i, previous) {
+    best = Math.max(best, used.size);
+    const v = g.vertices[i];
+    if (previous && v.building && v.building.playerId !== id) return;
+    for (const j of v.adjacentEdgeIds) {
+      const e = g.edges[j];
+      if (used.has(j) || (e.road ?? e.ship)?.playerId !== id) continue;
+      const kind = e.road ? 'road' : 'ship';
+      if (previous && previous !== kind && !v.building) continue;
+      used.add(j);
+      visit(e.vertexIds[0] === i ? e.vertexIds[1] : e.vertexIds[0], kind);
+      used.delete(j);
+    }
+  }
+  for (const v of g.vertices) visit(v.id);
+  return best;
+}
+export function awardRoutes(g) {
+  for (const p of g.players) p.route = routeLength(g, p.id);
+  const length = Math.max(...g.players.map((p) => p.route));
+  const leaders = g.players.filter((p) => p.route === length && length >= 5);
+  const winner = leaders.length === 1 ? leaders[0] : leaders.find((p) => p.id === g.longestRoadPlayerId);
+  g.longestRoadPlayerId = winner?.id ?? null;
+  g.longestRoadLength = length;
+  for (const p of g.players) p.hasLongestRoad = p === winner;
+}
+
+export function victims(g, id, target) {
+  const owners = target === null ? [] : g.hexes[target].type === 'sea'
+    ? g.edges.filter((e) => e.sea.includes(target)).map((e) => e.ship?.playerId)
+    : g.vertices.filter((v) => v.adjacentHexIds.includes(target)).map((v) => v.building?.playerId);
+  return g.players.filter((p) => p.id !== id && owners.includes(p.id));
+}
+export function canRaid(g, target) {
+  if (target === null) return g.pirate !== null;
+  const tile = Number.isInteger(target) && g.hexes[target];
+  return !!tile && !tile.hasRobber && target !== g.pirate;
+}
+
+const yieldType = { forest: 'wood', hill: 'brick', field: 'wheat', mountain: 'ore', pasture: 'wool' };
+const reject = (error) => ({ valid: false, error });
+function record(g, id, text) {
+  g.log.push({ timestamp: Date.now(), playerId: id, text });
+}
+function transfer(g, p, key, n) {
+  g.bank[key] -= n;
+  p.resources[key] += n;
+}
+function pay(g, p, cost) {
+  for (const [key, n] of Object.entries(cost)) transfer(g, p, key, -n);
+}
+function advanceSetup(g) {
+  g.startVertex = null;
+  g.initialPlacementIndex += g.initialPlacementRound === 1 ? 1 : -1;
+  if (g.initialPlacementIndex === g.turnOrder.length) {
+    g.initialPlacementRound = 2;
+    --g.initialPlacementIndex;
+  }
+  if (g.initialPlacementIndex < 0) {
+    g.phase = 'roll';
+    g.status = 'playing';
+    g.currentPlayerId = g.turnOrder[0];
+  } else {
+    g.phase = 'initial_settlement';
+    g.currentPlayerId = g.turnOrder[g.initialPlacementIndex];
+  }
+}
+function goldPhase(g) {
+  g.phase = g.gold.length && goods.some((k) => g.bank[k]) ? 'gold' : 'action';
+  if (g.phase !== 'gold') g.gold = [];
+}
+function roll(g, id, base, random) {
+  const a = random(g.private, 6) + 1, b = random(g.private, 6) + 1;
+  g.lastDiceRoll = [a, b];
+  record(g, id, 'rolled a ' + (a + b));
+  if (a + b === 7) {
+    g.pendingDiscarders = g.turnOrder.filter((seat) =>
+      Object.values(byId(g, seat).resources).reduce((n, x) => n + x, 0) > 7);
+    g.phase = g.pendingDiscarders.length ? 'discard' : 'move_robber';
+    return;
+  }
+  // Classic handles shortages and produces the existing dice animation's receipts.
+  // Gold is chosen from the remaining bank, clockwise from the roller.
+  const tiles = g.hexes;
+  g.hexes = tiles.filter((h) => h.type !== 'gold');
+  base.distribute(a + b, g);
+  g.hexes = tiles;
+  for (let i = 0; i < g.turnOrder.length; i++) {
+    const seat = g.turnOrder[(g.turnOrder.indexOf(id) + i) % g.turnOrder.length];
+    for (const v of g.vertices) {
+      if (v.building?.playerId !== seat) continue;
+      for (const index of v.adjacentHexIds) {
+        const h = tiles[index];
+        if (h.type !== 'gold' || h.hasRobber || h.numberToken !== a + b) continue;
+        g.gold.push(seat);
+        if (v.building.type === 'city') g.gold.push(seat);
+      }
+    }
+  }
+  goldPhase(g);
+}
+function raid(g, p, action, random) {
+  const { hexId, stealFromPlayerId, type } = action;
+  if (!canRaid(g, hexId)) return reject('Pick another tile.');
+  const eligible = victims(g, p.id, hexId);
+  const victim = eligible.find((v) => v.id === stealFromPlayerId);
+  if (eligible.length ? !victim : stealFromPlayerId != null) return reject('Choose an adjacent rival.');
+  if (type === 'PLAY_KNIGHT') {
+    const i = p.devCards.findIndex((c, i) => c === 'knight' && !p.devCardsBoughtThisTurn.includes(i));
+    if (i < 0 || p.devCardPlayedThisTurn) return reject('No knight available.');
+    p.devCards.splice(i, 1);
+    p.devCardsBoughtThisTurn = p.devCardsBoughtThisTurn.map((j) => j > i ? j - 1 : j);
+    p.devCardPlayedThisTurn = true;
+    if (++p.knightsPlayed >= 3 && p.knightsPlayed > g.largestArmyCount) {
+      g.largestArmyCount = p.knightsPlayed;
+      g.largestArmyPlayerId = p.id;
+      for (const other of g.players) other.hasLargestArmy = other === p;
+    }
+  } else g.phase = 'action';
+  const pirate = hexId === null || g.hexes[hexId].type === 'sea';
+  if (pirate) g.pirate = hexId;
+  else for (const h of g.hexes) h.hasRobber = h.id === hexId;
+  record(g, p.id, (type === 'PLAY_KNIGHT' ? 'played a knight and ' : '') +
+    (pirate ? 'moved the pirate' : 'moved the robber'));
+  if (victim) {
+    const hand = goods.flatMap((k) => Array(victim.resources[k]).fill(k));
+    if (hand.length) {
+      const k = hand[random(g.private, hand.length)];
+      --victim.resources[k];
+      ++p.resources[k];
+      record(g, p.id, 'stole a card');
+    }
+  }
+}
+
+export function scenarioPlay(base, random, action, id, state, deck) {
+  const { type, vertexId, edgeId, from } = action;
+  const setup = state.status === 'initial_placement', phase = state.phase;
+  const reply = type === 'ACCEPT_TRADE' || type === 'REJECT_TRADE';
+  if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
+  if (state.pendingTradeOffer) {
+    if (!reply && type !== 'CANCEL_TRADE') return reject('Finish the trade first.');
+    if (reply && state.pendingTradeOffer.rejectedByPlayerIds.includes(id)) return reject('Already declined.');
+  }
+  if (id !== actor(state) && !(reply && state.settings.gameMode === 'online')) return reject('Wait for your turn.');
+  if (state.freeRoadsRemaining && !['BUILD_ROAD', 'BUILD_SHIP', 'SKIP_ROUTES'].includes(type))
+    return reject('Finish your free routes first.');
+  const build = phase === 'action' || phase === 'special_building';
+  const invalid = () => reject('That move is unavailable.');
+  let g = structuredClone(state);
+  const p = byId(g, id), e = Number.isInteger(edgeId) && g.edges[edgeId], v = Number.isInteger(vertexId) && g.vertices[vertexId];
+  g.lastDistribution = null;
+  let newDeck = deck;
+  switch (type) {
+    case 'ROLL_DICE':
+      if (phase !== 'roll') return invalid();
+      roll(g, id, base, random);
+      break;
+    case 'TAKE_GOLD':
+      if (phase !== 'gold' || !goods.includes(action.resource) || !g.bank[action.resource]) return invalid();
+      transfer(g, p, action.resource, 1);
+      g.gold.shift();
+      record(g, id, 'took ' + action.resource + ' from gold');
+      goldPhase(g);
+      break;
+    case 'MOVE_ROBBER':
+    case 'PLAY_KNIGHT': {
+      if (type === 'PLAY_KNIGHT' ? !['roll', 'action'].includes(phase) : phase !== 'move_robber') return invalid();
+      const problem = raid(g, p, action, random);
+      if (problem) return problem;
+      break;
+    }
+    case 'PLACE_INITIAL_SETTLEMENT':
+    case 'BUILD_SETTLEMENT':
+      if ((setup ? phase !== 'initial_settlement' : !build) || setup !== (type === 'PLACE_INITIAL_SETTLEMENT') ||
+          !v || !canSettle(g, id, v) || p.settlementsBuilt >= 5) return invalid();
+      if (setup) {
+        g.startVertex = v.id;
+        g.phase = 'initial_road';
+        if (g.initialPlacementRound === 2) {
+          for (const i of v.adjacentHexIds) {
+            const resource = yieldType[g.hexes[i].type];
+            if (resource && g.bank[resource]) transfer(g, p, resource, 1);
+          }
+        }
+      } else {
+        if (!canPay(p, costs.settlement)) return invalid();
+        pay(g, p, costs.settlement);
+      }
+      ++p.settlementsBuilt;
+      v.building = { playerId: id, type: 'settlement' };
+      record(g, id, 'built a settlement');
+      if (v.island && !p.islands.includes(v.island)) {
+        p.islands.push(v.island);
+        record(g, id, 'reached a new island (+2)');
+      }
+      awardRoutes(g);
+      break;
+    case 'BUILD_SHIP':
+    case 'BUILD_ROAD': {
+      const kind = type === 'BUILD_SHIP' ? 'ship' : 'road';
+      const counter = kind === 'ship' ? 'shipsBuilt' : 'roadsBuilt';
+      if ((!build && phase !== 'initial_road') || p[counter] >= 15 || !canLink(g, id, e, kind)) return invalid();
+      if (setup) advanceSetup(g);
+      else if (g.freeRoadsRemaining) --g.freeRoadsRemaining;
+      else {
+        if (!canPay(p, costs[kind])) return invalid();
+        pay(g, p, costs[kind]);
+      }
+      e[kind] = { playerId: id };
+      ++p[counter];
+      if (kind === 'ship' && phase === 'action') g.newShips.push(edgeId);
+      record(g, id, 'built a ' + kind);
+      awardRoutes(g);
+      break;
+    }
+    case 'MOVE_SHIP':
+      if (!Number.isInteger(from) || !openShip(g, id, g.edges[from]) || !canLink(g, id, e, 'ship', from))
+        return invalid();
+      g.edges[from].ship = null;
+      e.ship = { playerId: id };
+      g.movedShip = true;
+      record(g, id, 'moved a ship');
+      awardRoutes(g);
+      break;
+    case 'SKIP_ROUTES':
+      if (!g.freeRoadsRemaining) return invalid();
+      g.freeRoadsRemaining = 0;
+      record(g, id, 'finished building routes');
+      break;
+    default: {
+      // Existing phase checks, development deck, trades, discard and special building order.
+      const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
+      if (!result.valid) return result;
+      g = result.newState;
+      newDeck = result.newDeck ?? deck;
+      if (type === 'END_TURN') {
+        g.newShips = [];
+        g.movedShip = false;
+      }
+    }
+  }
+  if (g.status === 'playing' && g.phase !== 'special_building' &&
+      score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
+    g.status = 'finished';
+    g.winnerId = g.currentPlayerId;
+    record(g, g.winnerId, 'won the game');
+  }
+  // Keep the publisher's log window. No turn or round limit.
+  g.log = g.log.slice(-200);
+  return { valid: true, newState: g, newDeck };
+}

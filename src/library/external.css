@@ -134,3 +134,30 @@
     width: 100%;
   }
 }
+
+.catan-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.lib-page .catan-modes button {
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.1;
+  min-height: 58px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #133f46;
+  color: var(--paper);
+  box-shadow: none;
+  border: 1px solid #87aaa3;
+}
+.lib-page .catan-modes button[aria-pressed=true] {
+  background: var(--gold);
+  color: #10373e;
+  border-color: #ffecaf;
+  box-shadow: inset 0 -3px #c79047;
+}
+.catan-modes small {
+  font: 600 12px system-ui;
+}
