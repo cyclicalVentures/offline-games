@@ -4,7 +4,7 @@ import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
 import { partner } from './packages';
 import { mountLobby } from '../lobby/view';
-import { allows, lobbyHint, type Title } from '../lobby/role';
+export { wifiControls as linkButtons, pairingHint } from '../lobby/controls';
 import { measureScreen, screens } from './screen';
 import './library.css';
 
@@ -23,11 +23,6 @@ export function readName(root: HTMLElement) {
   return value;
 }
 export const back = '<a href="./" class="lib-back">' + icon('back') + 'Games</a>';
-export const linkButtons = (game: Title) => `<button data-role="host" ${allows(true) ? '' : 'disabled'}>${icon('radio')} Host over Wi-Fi</button>
-  <button data-role="join" ${allows(false, game) ? '' : 'disabled'}>${icon('people')} Join a game</button>
-  <small data-lobby-hint>${escape(lobbyHint())}</small>`;
-export const pairingHint =
-  'Use the Wi-Fi lobby or scan the host’s code and show them your reply code.';
 const games = [
   { key: 'last-light', title: 'Last Light', players: '2–4 players', detail: 'Naval strategy', image: '' },
   { key: 'belt-foundry', title: 'Belt Foundry', players: '1–4 players', detail: 'Space industry', image: '' },

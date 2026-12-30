@@ -1,3 +1,5 @@
+import { linkStatus } from '../../../lobby/state';
+import { pairButton } from '../../../lobby/controls';
 import type { BeltSession, View } from '../shared';
 import { paint } from './dom';
 import { timeLeft } from './expedition/guide';
@@ -19,10 +21,10 @@ function controls(session: BeltSession, v: View, portrait: boolean, subject: str
   const hold = holdOf(session, v);
   const guest = session.mode === 'guest';
   const lost = session.link.state === 'lost' || session.link.state === 'unpaired';
-  const paused = hold?.title ?? (lost ? 'Disconnected' : session.link.state === 'reconnecting' ? 'Reconnecting…' : '');
+  const paused = hold?.title ?? (lost ? 'Disconnected' : session.link.state === 'reconnecting' ? linkStatus(session.link.state) : '');
   const state = paused || (guest ? 'Live · Guest' : 'Live');
   const action = hold?.pair || lost
-    ? button('pair', 'Pair again', 'link')
+    ? pairButton('belt-foundry', { again: true })
     : hold?.resume
       ? button('resume', 'Resume', 'play', 'go')
       : !paused && !guest && session.phase === 'playing'

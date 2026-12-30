@@ -1,3 +1,4 @@
+import { linkState, type WifiView } from '../../lobby/state';
 import { decodePacket, T, SRC_NONE, SRC_HOST } from '../../net/packet';
 import type { Claim, Verified } from './identity';
 import type { Link } from '../../net/link';
@@ -6,7 +7,7 @@ import type { GameRoute } from '../../lobby/route';
 
 interface Seat { peer: GameRoute; slot?: number }
 /** The host fans frames out to its paired captains. Guests have a single direct route to the host. */
-export class WifiLink implements Link {
+export class WifiLink implements Link, WifiView {
   readonly medium = 'wifi';
   readonly numChannels = 4;
   readonly mtu = 16384;
@@ -51,6 +52,12 @@ export class WifiLink implements Link {
     if (pin && pin !== phone.id) throw Error('This player ID belongs to another phone.');
   };
   get connected() { return this.network.connected; }
+  get full() { return this.network.full; }
+  seatState(slot: number) {
+    const seat = [...this.network.peers].find((s) => !this.host || s.slot === slot);
+    if (seat) return linkState(false, [seat.peer]);
+    return this.state === 'reconnecting' ? 'reconnecting' : 'lost';
+  }
   get state() { return this.network.state; }
   get problem() { return this.network.problem; }
   pair() { return this.network.pair(); }

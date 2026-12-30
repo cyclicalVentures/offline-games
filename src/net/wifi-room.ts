@@ -52,6 +52,7 @@ export const openWifiRoom: OpenRoom = async (role, name, game, options, changed)
         return problem || (state === 'connected' ? '' : link.problem || linkStatus(state));
       },
     );
+    room.wifi = link;
     let revision = 0;
     function sync() {
       if (clock.paused || lifetime.signal.aborted || !link.connected) return;

@@ -1,5 +1,7 @@
 import { back, linkButtons, pairingHint, readName, setupName } from './index';
 import { allows } from '../lobby/role';
+import { pairButton } from '../lobby/controls';
+import { linkStatus } from '../lobby/state';
 import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
 import { scenarios, type Scenario } from './scenarios/catalog';
@@ -233,11 +235,11 @@ export async function mountExternal(root: HTMLElement) {
     const n = link?.linked || 0;
     if (saving) return status('Saving…');
     if (notice) return status(notice);
-    if (link?.reconnecting) return status('Reconnecting…');
-    if (link?.syncing) return status('Checking seat…');
+    if (link && ['pairing', 'reconnecting', 'syncing'].includes(link.state))
+      return status(linkStatus(link.state));
     if (!started && opening) return status('Opening table…');
     if (n && current.pendingAction) return status('Confirming move…');
-    if (n) return status(n + (n === 1 ? ' phone paired' : ' phones paired'));
+    if (n) return status(linkStatus('connected', n));
     if (current.role === 'guest') return status('Pair with the host');
     if (current.state?.gameState)
       return status((restored ? 'Game restored · #' : 'Game saved · #') + current.id.slice(0, 8));
@@ -367,7 +369,7 @@ export async function mountExternal(root: HTMLElement) {
       <button data-role="leave">${icon('back')} Exit</button><span role="status">Opening table…</span>
       <button hidden data-role="auto-roll" title="Turn off to play a Knight before rolling">Auto roll</button>
       <button hidden data-role="auto-end" title="Count down when only player trades remain">Auto-end</button>
-      <button hidden class="lib-bright" data-role="pair">${t.role === 'host' ? 'Pair a phone' : 'Pair again'}</button></div>
+      ${pairButton('catan-web', { hidden: true, again: t.role !== 'host' })}</div>
       <div data-loading>Opening Catan Web…</div>
       <dialog><p></p><button data-role="choose">Save and exit</button><button data-role="stay">Stay</button></dialog>
       <dialog data-end-info><h2>Auto-end turns?</h2>

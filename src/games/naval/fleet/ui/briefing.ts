@@ -1,3 +1,5 @@
+import { pairButton } from '../../../../lobby/controls';
+import type { WifiView } from '../../../../lobby/state';
 import { accounts, holdStrip, ordersLog } from './orders-log';
 import { allViewers, isOutpost, LENGTHS, rubyText, type Frame, type FleetEvent } from '../model';
 import { viewers } from '../visibility';
@@ -63,6 +65,7 @@ export function overlay(
     guidePage: number;
     play: Play | null;
     connections: PeerConnection[];
+    wifi?: WifiView;
     setup: Pick<Setup, 'length' | 'campaign' | 'transport'>;
     roundPage: number;
     muted: boolean;
@@ -102,7 +105,7 @@ export function overlay(
   if (view === 'connections') {
     heading = 'Connections';
     const host = kind === 'host';
-    body = `<ul class="fl-contacts" data-connections="${kind}">${connectionRows(options.connections, host, options.setup.transport === 'wifi')}</ul><p class="fl-contact-note">${options.setup.transport === 'wifi' ? 'Direct connection over local Wi-Fi.' : host ? 'Each row shows what your phone heard from that captain.' : 'Your phone talks directly to the host.'} Delivery counts cover the last eight sends that needed a reply.</p>${options.setup.transport === 'wifi' ? '<button data-action="wifi-pair">Pair a phone</button>' : ''}`;
+    body = `<ul class="fl-contacts" data-connections="${kind}">${connectionRows(options.connections, host, options.wifi)}</ul><p class="fl-contact-note">${options.setup.transport === 'wifi' ? 'Direct connection over local Wi-Fi.' : host ? 'Each row shows what your phone heard from that captain.' : 'Your phone talks directly to the host.'} Delivery counts cover the last eight sends that needed a reply.</p>${options.setup.transport === 'wifi' ? pairButton('last-light', options.wifi) : ''}`;
   }
   if (view === 'battle') {
     heading = 'Battle report';

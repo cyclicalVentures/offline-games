@@ -1,5 +1,6 @@
 import { versionLabel } from '../../../../pwa/version.js';
-import { allows, lobbyHint } from '../../../../lobby/role';
+import { pairButton, pairingHint, wifiControls } from '../../../../lobby/controls';
+import type { WifiView } from '../../../../lobby/state';
 import { CAPTAINS, HULLS, LENGTHS, type Hull, type Length } from '../model';
 import { HULL_PATH, UPGRADES } from '../upgrades';
 import { art, backButton, escape, flag, hullLines, icon, iconButton, piece, title } from './visuals';
@@ -54,9 +55,9 @@ export function setupScreen(
     </div></main>`;
   if (s.step === 'sound')
     return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
-    <div class="fl-form-top">${backButton('setup-back')} ${icon('radio')}</div><h1>${s.transport === 'wifi' ? 'Play over Wi-Fi' : 'Play over sound'}</h1><p>${s.transport === 'wifi' ? 'Connect to the same Wi-Fi or phone hotspot. The host pairs each captain from the Wi-Fi lobby or by QR code.' : 'Put the host where every phone can hear it. Keep this game open on each phone.'}</p>
-    ${s.transport === 'wifi' ? `<small data-lobby-hint>${escape(lobbyHint())}</small>` : ''}
-    <div class="fl-sound-choices">${resume}<button class="fl-primary" data-action="host-setup" ${s.transport === 'wifi' && !allows(true) ? 'disabled' : ''}>${icon('radio')} Host a game ${icon('next')}</button><button class="fl-secondary" data-action="join-setup" ${s.transport === 'wifi' && !allows(false, 'last-light') ? 'disabled' : ''}>${icon('people')} Join a game ${icon('next')}</button></div>
+    <div class="fl-form-top">${backButton('setup-back')} ${icon('radio')}</div><h1>${s.transport === 'wifi' ? 'Play over Wi-Fi' : 'Play over sound'}</h1><p>${s.transport === 'wifi' ? pairingHint : 'Put the host where every phone can hear it. Keep this game open on each phone.'}</p>
+    <div class="fl-sound-choices">${resume}${s.transport === 'wifi' ? wifiControls('last-light') :
+      `<button class="fl-primary" data-action="host-setup">${icon('radio')} Host a game ${icon('next')}</button><button class="fl-secondary" data-action="join-setup">${icon('people')} Join a game ${icon('next')}</button>`}</div>
     ${status ? `<p role="status">${escape(status)}</p>` : ''}${s.transport === 'sound' ? `<a class="fl-text-link" href="./?radio=1">Audio check ${icon('next')}</a>` : ''}</section></main>`;
   if (s.step === 'table')
     return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
@@ -74,7 +75,7 @@ export function setupScreen(
     <h1>Choose your flagship</h1><label class="fl-name">${flag(slot)} <span>Name</span><input data-captain-name value="${escape(s.names[slot])}" maxlength="32" autocomplete="off" aria-label="Name"></label>
     <div class="fl-hull-focus">${piece(hull)}<div>${hull === 'gunboat' ? '<small class="fl-ribbon">Good first ship</small>' : ''}<h2>${title(hull)}</h2><b>${UPGRADES[HULL_PATH[hull]][0][0]}</b><p>${hullLines[hull]}</p></div></div>
     <div class="fl-hulls">${HULLS.map((h) => `<button data-action="pick-hull" data-id="${h}" aria-pressed="${h === hull}">${piece(h)}<b>${title(h)}</b></button>`).join('')}</div>
-    ${status ? `<p class="fl-status" role="status">${escape(status)}</p>` : ''}<button class="fl-primary" data-action="captain-next" data-testid="${!last ? 'fleet-captain-next' : s.mode === 'local' ? 'fleet-local-start' : s.mode === 'host' ? 'fleet-host' : 'fleet-join'}" ${busy ? 'disabled' : ''}>${busy ? (s.transport === 'wifi' ? 'Pairing…' : 'Opening microphone…') : !last ? 'Next captain' : s.mode === 'local' ? 'Set sail' : s.mode === 'host' ? 'Host game' : 'Call the host'} ${icon('next')}</button>
+    ${status ? `<p class="fl-status" role="status">${escape(status)}</p>` : ''}<button class="fl-primary" data-action="captain-next" data-testid="${!last ? 'fleet-captain-next' : s.mode === 'local' ? 'fleet-local-start' : s.mode === 'host' ? 'fleet-host' : 'fleet-join'}" ${busy ? 'disabled' : ''}>${busy ? (s.transport === 'wifi' ? 'Pairing…' : 'Opening microphone…') : !last ? 'Next captain' : s.mode === 'local' ? 'Set sail' : s.transport === 'wifi' ? (s.mode === 'host' ? 'Host over Wi-Fi' : 'Join over Wi-Fi') : s.mode === 'host' ? 'Host game' : 'Call the host'} ${icon('next')}</button>
   </section></main>`;
 }
 export function lobbyScreen(
@@ -83,10 +84,11 @@ export function lobbyScreen(
   s: Setup,
   busy: boolean,
   status: string,
+  wifi?: WifiView,
 ) {
   return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
     <div class="fl-form-top">${backButton('leave-game')}<button class="fl-lobby-connections" data-action="connections">${icon('radio')} Connections</button></div><h1>Fleet muster</h1><p>${s.transport === 'wifi' ? 'Pair each phone on the same local network.' : host ? 'Keep every phone within earshot of yours.' : 'Keep your phone within earshot of the host.'}</p>
-    ${s.transport === 'wifi' && host ? '<button class="fl-secondary" data-action="wifi-pair">Pair a phone</button>' : ''}
+    ${s.transport === 'wifi' ? pairButton('last-light', wifi) : ''}
     <div class="fl-lobby-roster">${players.length ? players.map((p) => `<div>${flag(p.slot)}<strong>${escape(p.name)}</strong><span>${title(HULLS[p.lobbyChoice ?? 0] ?? 'gunboat')}</span></div>`).join('') : '<div>Listening for captains…</div>'}</div>
     <p role="status" class="fl-status">${escape(status || 'Listening…')}</p>
     ${host ? `<button class="fl-primary" data-action="lobby-start" data-testid="fleet-lobby-start" ${players.length < 2 || busy ? 'disabled' : ''}>Start ${title(s.length)} game ${icon('next')}</button>` : `<button class="fl-secondary" data-action="update">${icon('radio')} Request update</button>`}

@@ -1,3 +1,5 @@
+import { linkStatus } from '../../../lobby/state';
+import { pairButton } from '../../../lobby/controls';
 import {
   PIRATE_LEVELS, PIRATE_SCHEDULE, isPirateLevel, pirateLevelOf, type PirateDifficulty,
   DIFFICULTIES, MATCH_MINUTES, MAX_HUMANS, MAX_RIVALS, RIVAL_NAMES, isDifficulty, isGameMode, isMatchMinutes, rivalLevels,
@@ -229,7 +231,6 @@ export class Launcher {
     const fresh = !this.resuming && session.phase === 'lobby' && !l.options.practice &&
       (host || (paired && l.seats.some(s => s.host && s.connected)));
     if (fresh) this.notes ??= MatchNotes.open();
-    const pairing = link.state === 'pairing';
     const guests = l.seats.filter((s) => !s.host && s.presence !== 'gone');
     const { nearby } = link;
     // Everybody else is connected to that phone and not to this one.
@@ -240,15 +241,15 @@ export class Launcher {
     const free = MAX_HUMANS - 1 - guests.length;
     const hint = solo || link.problem
       ? ''
-      : this.restoredGuest && (link.state === 'syncing' || link.state === 'connected')
-        ? 'Connected · Waiting for the host’s match state.'
-        : this.restoredGuest && link.state === 'reconnecting'
-          ? 'Seat saved · Reconnecting to the host…'
+      : ['syncing', 'pairing', 'reconnecting'].includes(link.state)
+        ? linkStatus(link.state)
+        : this.restoredGuest && paired
+          ? 'Connected · Waiting for the host’s match state.'
       : centre && !guests.length
-        ? `${centre.name} hosts this lobby. Go back and tap Join.`
+        ? `${centre.name} hosts this lobby. Go back and tap Join over Wi-Fi.`
         : host
           ? nearby.length
-            ? 'They only need to open Belt Foundry and tap Join.'
+            ? 'They only need to open Belt Foundry and tap Join over Wi-Fi.'
             : guests.length
               ? ''
               : 'Up to three friends can join. Add their phones here or in the Wi-Fi lobby.'
@@ -284,16 +285,15 @@ export class Launcher {
             : mine?.ready
               ? ''
               : 'Everybody else is ready.';
-    const add = (label: string, tone: string) =>
-      button('pair', pairing ? 'Pairing…' : label, 'link', tone, this.busy || pairing);
+    const add = pairButton('belt-foundry', { state: link.state, busy: this.busy });
     this.window(
       `
       ${solo ? '' : seats.map((s) => row(s.name + (s.you ? ' · You' : '') + (s.host ? ' · Host' : ''), place(s), s.ready ? 'mint' : 'sky')).join('')}
       ${host && !solo ? nearby.map((n) => row(n.name, 'In the lobby', 'sky')).join('') : ''}
       ${hint ? `<p>${esc(hint)}</p>` : ''}
-      ${adding && !guests.length && !nearby.length ? add('Add a phone', '') : ''}
+      ${adding && !guests.length && !nearby.length ? add : ''}
       ${options}
-      ${adding && (guests.length || nearby.length) ? add('Add another phone', '') : ''}
+      ${adding && (guests.length || nearby.length) ? add : ''}
       ${!solo && l.recording ? '<small class="gold">' + disclosure + '</small>' : ''}`,
       `${wait ? `<small class="wait" role="status">${esc(wait)}</small>` : ''}<div class="actions">${
         solo
@@ -304,9 +304,9 @@ export class Launcher {
               : '') +
             (host
               ? button('start', 'Start match', 'play', 'hot', this.busy || !guests.length || !l.canStart)
-              : paired
+              : paired || nearby.length || link.state === 'syncing'
                 ? ''
-                : add(nearby.length ? 'Pair another phone' : 'Pair phone', nearby.length ? '' : 'go'))
+                : add)
       }</div>`,
       link.problem,
       fresh ? this.notes?.html : '',

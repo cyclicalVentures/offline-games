@@ -1,3 +1,4 @@
+import { pairButton } from '../../lobby/controls';
 import { back, linkButtons, pairingHint, readName, setupName } from '../../library';
 import { allows } from '../../lobby/role';
 import { openWifiRoom } from '../../net/wifi-room';
@@ -33,7 +34,9 @@ export function mountFour(root: HTMLElement) {
       page(`<section class="lib-card"><h1>${mode === 'host' ? 'Your table' : 'Join a table'}</h1>
         <p>${escape(room?.players.map((p) => p.name).join(' & ') || name)}</p>
         <p role="status">${escape(room?.status || (full ? 'Both players are here.' : 'Waiting for the other player…'))}</p>
-        ${room && mode === 'host' ? (full ? '<button data-start>Start game</button>' : '<button data-pair>Pair a phone</button>') : ''}
+        ${room && mode === 'host' && full && room.wifi?.state === 'connected'
+          ? '<button data-start>Start game</button>'
+          : room ? pairButton('four', room.wifi) : ''}
         <a href="?game=four">Cancel</a></section>`);
       return;
     }
@@ -69,7 +72,8 @@ export function mountFour(root: HTMLElement) {
       <h1 aria-live="polite">${escape(active)}</h1><div class="four-board">${columns}</div>
       <p>Game ${game.round} · ${game.moves} moves</p>
       ${over ? '<button data-again>Play again</button>' : '<p>Tap a column to drop your disc.</p>'}
-      ${room?.status ? '<p>' + escape(room.status) + '</p><button data-pair>Pair again</button>' : ''}</section>`);
+      ${room?.status ? '<p role="status">' + escape(room.status) + '</p>' +
+        (room.wifi?.state === 'connected' ? '' : pairButton('four', room.wifi)) : ''}</section>`);
   };
   root.addEventListener(
     'click',

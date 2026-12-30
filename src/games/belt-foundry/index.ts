@@ -16,7 +16,8 @@ import { rejoinCard } from './ui/continuation';
 import type { SaveSlot } from './shared';
 import { button } from './ui/icons';
 import { installed, noteScreen } from '../../library/screen';
-import { allows, hostGame, lobbyHint, onRole } from '../../lobby/role';
+import { wifiControls } from '../../lobby/controls';
+import { allows, hostGame, onRole } from '../../lobby/role';
 
 /** The page around the game has the dark colour of the game while it is open, also below the home bar. */
 function dress(signal: AbortSignal) {
@@ -89,12 +90,8 @@ export function mountBelt(root: HTMLElement, name: string) {
     const debug = el.querySelector<HTMLButtonElement>('.menu-bg [data-do=debug]');
     portrait.hidden = !allows(true);
     if (debug) debug.hidden = portrait.hidden;
-    const host = el.querySelector<HTMLButtonElement>('.home [data-do=host]');
     const guest = el.querySelector<HTMLButtonElement>('.home [data-do=guest]');
-    const hint = el.querySelector<HTMLElement>('[data-lobby-hint]');
-    if (host) host.disabled = !allows(true);
     if (guest) {
-      guest.disabled = !allows(false, 'belt-foundry');
       const invited = hostGame() === 'belt-foundry' && !last;
       guest.classList.toggle('hot', invited);
       el.querySelector('[data-do=solo]')?.classList.toggle('hot', !last && !invited);
@@ -102,10 +99,6 @@ export function mountBelt(root: HTMLElement, name: string) {
     if (last) {
       for (const b of shell.querySelectorAll<HTMLButtonElement>('[data-do=rejoin]'))
         b.disabled = !allows(last.mode === 'host', 'belt-foundry');
-    }
-    if (hint) {
-      hint.textContent = lobbyHint();
-      hint.hidden = !hint.textContent;
     }
   }
   onRole(life.signal, roles);
@@ -116,7 +109,7 @@ export function mountBelt(root: HTMLElement, name: string) {
     el.innerHTML = home(
       `<div class="actions">${button('practice', 'Learn Warp', undefined, 'go')}${button('colonyPractice', 'Learn Colony', undefined, 'go')}</div>
     ${button('solo', 'Solo game', 'play', 'hot')}
-    <div class="actions">${button('host', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
+    ${wifiControls('belt-foundry')}
     <div class="actions">${button('slots', 'Resume', 'save')}${button('workshop', 'Blueprints', 'design')}</div>`,
       note,
     );
@@ -131,10 +124,6 @@ export function mountBelt(root: HTMLElement, name: string) {
       arrangeHome();
       roles();
     });
-    const hint = document.createElement('small');
-    hint.dataset.lobbyHint = '';
-    hint.setAttribute('role', 'status');
-    el.querySelector('.menu-bg > .row')!.firstElementChild!.after(hint);
     roles();
     offerFullscreen(shell);
     arrangeHome();

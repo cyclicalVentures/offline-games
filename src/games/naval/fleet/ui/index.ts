@@ -142,10 +142,10 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
   function openSheet(s: Overlay) {
     if (s === 'leave') saveError = '';
     window.clearInterval(connectionTimer);
-    if (s === 'connections') {
+    if (s === 'connections' && controller.transport !== 'wifi') {
       connectionTimer = window.setInterval(() => {
         const list = root.querySelector<HTMLElement>('[data-connections]');
-        if (list) list.innerHTML = connectionRows(controller.connections, list.dataset.connections === 'host',controller.transport === 'wifi');
+        if (list) list.innerHTML = connectionRows(controller.connections, list.dataset.connections === 'host');
       }, 1000);
     }
     if (!sheet)
@@ -418,7 +418,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         c.busy,
         nameError || (showSetupStatus ? c.status : ''),
       );
-    } else if (!s.ships.length || c.catchingUp) page = lobbyScreen(c.kind === 'host', c.players, setup, c.busy || c.soundPaused, c.status);
+    } else if (!s.ships.length || c.catchingUp) page = lobbyScreen(c.kind === 'host', c.players, setup, c.busy || c.soundPaused, c.status, controller.wifi);
     else if (replay) {
       const r = replay,
         step = r.steps[r.at],
@@ -494,6 +494,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         game: g,
         guidePage: ui.guide,
         play,
+        wifi: controller.wifi,
         connections: sheet === 'connections' ? controller.connections : [],
         setup,
         roundPage: battlePage,

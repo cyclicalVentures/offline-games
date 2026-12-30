@@ -1,3 +1,4 @@
+import { pairButton } from '../../../lobby/controls';
 import { Automation, automationAction } from './automation';
 import { jobTitle, unlocked } from './automation-state';
 import { FleetAttention } from './fleet-attention';
@@ -2321,7 +2322,7 @@ export class Bridge {
       ${session.lobby.recording ? '<small class="gold">' + disclosure + '</small>' : ''}
       ${solo ? '' : roster(session)}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
-      ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
+      ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? pairButton('belt-foundry', { again: true }) : ''}
       ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
       ${v.colony ? button('race', 'Leaderboard & guide', 'clock') : button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}

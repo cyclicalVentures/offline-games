@@ -1,3 +1,4 @@
+import { pairButton } from '../../../lobby/controls';
 import type { BeltSession, Presence, Seat, View } from '../shared';
 import { button, esc, tool } from './icons';
 
@@ -93,7 +94,7 @@ export function holdCard(session: BeltSession, view: View, slim: boolean) {
   if (!hold) return '';
   const actions =
     (hold.resume ? button('resume', 'Resume', 'play', 'go') : '') +
-    (hold.pair ? button('pair', 'Pair again', 'link', hold.resume ? '' : 'go') : '');
+    (hold.pair ? pairButton('belt-foundry', { again: true }) : '');
   return `<section class="hold${slim ? ' slim' : ''}" role="status" aria-label="${esc(hold.title)}">
     <header><h2>${esc(hold.title)}</h2>${slim ? '' : tool('hide', 'Look at the map', 'close', 'plain')}</header>
     ${hold.count ? `<b class="count">${hold.count}</b>` : ''}

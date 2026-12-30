@@ -1,3 +1,4 @@
+import type { WifiView } from '../lobby/state';
 import type { Player, SessionGame } from '../games/contract';
 
 export interface PeerConnection {
@@ -12,6 +13,7 @@ export interface PeerConnection {
 }
 
 export interface GameRoom {
+  wifi?: WifiView;
   readonly soundPaused?: boolean;
   readonly catchingUp?: boolean;
   readonly awaitingOrder?: boolean;

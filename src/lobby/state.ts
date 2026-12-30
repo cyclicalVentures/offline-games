@@ -22,9 +22,15 @@ export function linkStatus(state: LinkState, count = 0) {
     case 'pairing': return 'Pairing…';
     case 'reconnecting': return 'Reconnecting over Wi-Fi…';
     case 'syncing': return 'Checking seat…';
-    case 'connected': return count > 1 ? count + ' phones connected' : 'Connected';
+    case 'connected': return count ? count + (count === 1 ? ' phone paired' : ' phones paired') : 'Connected';
     case 'lost': return 'Connection lost. Pair again.';
     case 'unpaired': return 'Pair a phone to connect over Wi-Fi.';
     default: return '';
   }
+}
+
+export interface WifiView {
+  readonly state: LinkState;
+  readonly full: boolean;
+  seatState(slot: number): LinkState;
 }

@@ -1,5 +1,5 @@
 import { mountMending } from './lobby/overlay';
-import { allows, lobbyHint, onRole, titleOf } from './lobby/role';
+import { watchWifiControls } from './lobby/controls';
 import { requestRestart, selectGame, updates } from './lobby/room';
 
 const title = document.title;
@@ -140,16 +140,7 @@ function navigate(url?: URL) {
   window.addEventListener('popstate', () => navigate());
   // It stays in front of whatever is open, the way the lobby does.
   mountMending(new AbortController().signal);
-  onRole(new AbortController().signal, () => {
-    const hint = document.querySelector('[data-lobby-hint]');
-    if (!hint) return;
-    hint.textContent = lobbyHint();
-    const game = titleOf(new URLSearchParams(location.search).get('game'));
-    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-role=host],[data-action=host-setup]'))
-      b.disabled = !allows(true);
-    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-role=join],[data-action=join-setup]'))
-      b.disabled = !allows(false, game);
-  });
+  watchWifiControls(new AbortController().signal);
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) void dispose?.();
   });

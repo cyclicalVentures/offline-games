@@ -76,6 +76,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
 
   transport: 'wifi' | 'sound' = 'sound';
   async pairWifi() { await this.room?.pair?.(); }
+  get wifi() { return this.room?.wifi; }
   get connections() { return this.room?.connections ?? []; }
 
   get state(): GameState {
