@@ -3,6 +3,7 @@ import { onRevocation, trusted, type PairOptions } from '../transport/wifi/ident
 import { pairWifi } from '../transport/wifi/pair';
 import type { PeerSession } from '../transport/wifi/peer';
 import { recoverBySound, soundRecovery } from '../transport/wifi/recover';
+import { choosePlayer } from './choose';
 import { Mender, type Known, type Mending } from './mend';
 import { gameFrame, MatchPort, unpack, type GamePeer } from './session';
 import { Updates } from './updates';
@@ -287,6 +288,7 @@ function settle(peer: PeerSession) {
   c.refresh();
   // The match on the old link ends only now, and finds the new one ready.
   before?.replace();
+  return c;
 }
 
 function start() {
@@ -325,37 +327,55 @@ export async function pairLobby(host: boolean, name: string, signal: AbortSignal
 }
 /** Shows the pairing screen for one more phone. It then stays in the lobby, whatever game is open. */
 export async function addPhone(host: boolean, name: string, signal: AbortSignal, expected?: string[]) {
+  await withPairing(async () => {
+    problem = '';
+    try {
+      await connectPhone(host, name, signal, expected);
+    } catch (error) {
+      problem = error instanceof Error ? error.message : 'Could not pair this phone.';
+      throw error;
+    }
+  });
+}
+
+async function withPairing<T>(open: () => Promise<T>) {
   if (pairing) throw Error('Pairing is already open.');
+  pairing = true;
+  changed();
+  try {
+    return await open();
+  } finally {
+    pairing = false;
+    changed();
+  }
+}
+
+// All games introduce the phone to the same persistent lobby. Game and seat
+// claims travel only over its authenticated MatchPort, including on first use.
+async function connectPhone(host: boolean, name: string, signal: AbortSignal, expected?: string[]) {
+  signal.throwIfAborted();
   if (!allows(host) || (!host && [...phones.values()].some((c) => c.ready)))
     throw Error('Leave the Wi-Fi lobby in Games before switching roles.');
   if ([...phones.values()].filter((c) => c.ready).length >= 3)
     throw Error('Three phones are connected already.');
   start();
-  pairing = true;
-  problem = '';
-  changed();
-  try {
-    const options = introduction(name);
-    const check = options.check;
-    options.check = (phone) => {
-      if (expected && !expected.includes(phone.id))
-        throw Error('Use a code from the same phone to reconnect.');
-      return check?.(phone);
-    };
-    if (expected) options.sound = undefined;
-    const peer = await pairWifi(host, signal, options, !!expected);
-    if (signal.aborted || peer.stopped) {
-      peer.close(true);
-      throw Error('Pairing was interrupted. Try again.');
-    }
-    settle(peer);
-  } catch (error) {
-    problem = error instanceof Error ? error.message : 'Could not pair this phone.';
-    throw error;
-  } finally {
-    pairing = false;
-    changed();
+  const options = introduction(name);
+  const check = options.check;
+  options.check = (phone) => {
+    if (expected && !expected.includes(phone.id))
+      throw Error('Use a code from the same phone to reconnect.');
+    if (!phones.has(phone.id) && phones.size >= 3) throw Error('Three phones are connected already.');
+    check(phone);
+  };
+  if (expected) options.sound = undefined;
+  const peer = await pairWifi(host, signal, options, !!expected);
+  if (signal.aborted || peer.stopped) {
+    peer.close(true);
+    throw Error('Pairing was interrupted. Try again.');
   }
+  const connection = settle(peer);
+  if (!connection) throw Error('Three phones are connected already.');
+  return connection;
 }
 
 export function disconnect(id: string) {
@@ -513,78 +533,24 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
   look();
 }
 
-// Preserve the direct QR/sound workflow, including the independent manual updater.
-// When several phones are present, never broadcast a match invitation or claim.
-export async function pairGame(host: boolean, signal: AbortSignal, options?: PairOptions): Promise<GamePeer> {
-  if (pairing) throw Error('Pairing is already open.');
-  pairing = true;
-  changed();
-  try {
-    return await choosePhone(host, signal, options);
-  } finally {
-    pairing = false;
-    changed();
-  }
-}
-async function choosePhone(host: boolean, signal: AbortSignal, options?: PairOptions): Promise<GamePeer> {
-  signal.throwIfAborted();
-  const peers = [...phones.values()].filter((c) => !c.port.busy);
-  if (!options || !peers.length) return pairWifi(host, signal, options);
-  const d = document.createElement('dialog');
-  d.className = 'll-pair';
-  d.dataset.choosePeer = '';
-  d.innerHTML =
-    '<h2>Wi-Fi lobby</h2><p role="status">Choose a phone for this game.</p><div></div><button data-direct>Use QR instead</button><button data-cancel>Cancel</button>';
-  document.body.append(d);
-  d.showModal();
-  const attempt = new AbortController();
-  let direct = false;
-  try {
-    const connected = await new Promise<GamePeer | undefined>((resolve, reject) => {
-      const cancel = () => {
-        attempt.abort();
-        reject(Error('Pairing cancelled.'));
-      };
-      signal.addEventListener('abort', cancel, { signal: attempt.signal });
-      d.oncancel = cancel;
-      d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick = cancel;
-      d.querySelector<HTMLButtonElement>('[data-direct]')!.onclick = () => {
-        direct = true;
-        resolve(undefined);
-      };
-      const list = d.querySelector('div')!;
-      const select = async (c: Connection) => {
-        list.replaceChildren();
-        d.querySelector('p')!.textContent =
-          'Waiting for ' +
-          c.identity.name +
-          '… ' +
-          (host
-            ? 'Choose Join or Resume on their phone.'
-            : 'Choose Pair a phone in the same game on their phone.');
-        try {
-          if (c.peer.stopped) throw Error('Lobby disconnected. Pair again.');
-          const peer = await c.port.open(host, options, attempt.signal);
-          if (signal.aborted || direct) peer.close();
-          else resolve(peer);
-        } catch (e) {
-          reject(e);
-        }
-      };
-      if (peers.length === 1) void select(peers[0]);
-      else
-        for (const c of peers) {
-          const b = document.createElement('button');
-          b.textContent = c.identity.name + ' · ' + c.identity.id.slice(0, 8) + ' · ' + c.status;
-          b.onclick = () => void select(c);
-          list.append(b);
-        }
-    });
-    if (connected) return connected;
-  } finally {
-    attempt.abort();
-    d.close();
-    d.remove();
-  }
-  return pairWifi(host, signal, options);
+// Manual update transfer has no game identity and must never take a game seat.
+export function pairGame(host: boolean, signal: AbortSignal, options?: PairOptions): Promise<GamePeer> {
+  return withPairing(async () => {
+    signal.throwIfAborted();
+    if (!options) return pairWifi(host, signal);
+    if (!allows(host)) throw Error('Leave the Wi-Fi lobby in Games before switching roles.');
+    const peers = [...phones.values()].filter(
+      (c) => c.ready && !c.port.busy && (c.peer.role === 'host') === host,
+    );
+    const open = (c: Connection, attempt: AbortSignal) => {
+      if (phones.get(c.identity.id) !== c || !c.ready) throw Error('Phone disconnected. Try again.');
+      return c.port.open(host, options, attempt);
+    };
+    if (peers.length) {
+      const peer = await choosePlayer(host, signal, peers, open, host && phones.size < 3);
+      if (peer) return peer;
+    }
+    const added = await connectPhone(host, options.local.name, signal);
+    return (await choosePlayer(host, signal, [added], open, false))!;
+  });
 }

@@ -1,45 +1,16 @@
 import { loadPlayerId } from '../../../settings';
 import { recordWifi } from '../../../transport/wifi/diagnostics';
-import { onRevocation, trusted, type PairOptions } from '../../../transport/wifi/identity';
-import { pairWifi } from '../../../transport/wifi/pair';
-import type { PeerSession } from '../../../transport/wifi/peer';
-import type { Neighbour } from '../shared';
+import { onRevocation, type PairOptions } from '../../../transport/wifi/identity';
+import { addPhone, keepTogether, meetGame } from '../../../lobby/room';
+import type { GameChannel as Stream, GamePeer as Phone } from '../../../lobby/session';
 import type { Line, Meeting, Page, PairRequest, Partner } from './device';
 import { Joiner, chunks } from './wire';
 
 const GAME = 'belt-foundry';
 
-/** The lobby's channel for one match offers less than a real data channel. */
-type Stream = Pick<RTCDataChannel, 'readyState' | 'binaryType' | 'bufferedAmount'> & {
-  send(bytes: Uint8Array<ArrayBuffer>): void;
-  addEventListener(type: 'message', call: (e: MessageEvent) => void): void;
-  close(): void;
-};
-type Phone = Pick<
-  PeerSession,
-  'identity' | 'stage' | 'stopped' | 'problem' | 'remoteAway' | 'changed' | 'visibility' | 'close'
-> & {
-  channel: Stream | null;
-  /** The lobby keeps the connection to itself, but lets a match open its second lane on it. */
-  pc?: RTCPeerConnection | null;
-};
-interface Lobby {
-  addPhone(host: boolean, name: string, signal: AbortSignal): Promise<void>;
-  meetGame(meeting: {
-    host: boolean;
-    options: PairOptions;
-    signal: AbortSignal;
-    got(phone: Phone): void;
-    nearby(phones: Neighbour[], problem: string): void;
-  }): void;
-  keepTogether(host: boolean, who: () => readonly { id: string; name: string }[], signal: AbortSignal): void;
-}
-const [load] = Object.values(import.meta.glob<Lobby>('../../../lobby/room.ts'));
-
 const claim = ({ name, match, check }: Pick<PairRequest, 'name' | 'match' | 'check'>): PairOptions => ({
   local: { game: GAME, name, match, revision: 0, client: String(loadPlayerId()) },
   check: (other) => check({ id: other.id, name: other.name, match: other.match }),
-  sound: (other) => trusted(other.id),
 });
 
 /**
@@ -48,40 +19,28 @@ const claim = ({ name, match, check }: Pick<PairRequest, 'name' | 'match' | 'che
  */
 export async function pairPhone(request: PairRequest): Promise<Line | null> {
   const { host, name, signal } = request;
-  if (load) {
-    await (await load()).addPhone(host, name, signal);
-    return null;
-  }
-  const phone: Phone = await pairWifi(host, signal, claim(request));
-  if (!phone.identity || signal.aborted) {
-    phone.close();
-    throw Error('Pairing was interrupted. Try again.');
-  }
-  return new PhoneLine(phone, phone.identity);
+  await addPhone(host, name, signal);
+  return null;
 }
 
 /** Finds the phones that are connected in the lobby and open the same match. Nobody has to pair for it. */
 export function meetPhones({ got, nearby, ...meeting }: Meeting): () => void {
   const life = new AbortController();
   const { signal } = life;
-  void load?.().then(
-    (lobby) =>
-      !signal.aborted &&
-      lobby.meetGame({
-        host: meeting.host,
-        options: claim(meeting),
-        signal,
-        got: (phone) => got(new PhoneLine(phone, phone.identity!)),
-        nearby,
-      }),
-  );
+  meetGame({
+    host: meeting.host,
+    options: claim(meeting),
+    signal,
+    got: (phone) => got(new PhoneLine(phone, phone.identity!)),
+    nearby,
+  });
   return () => life.abort();
 }
 
 /** Asks the lobby to look for these phones whenever they are gone. */
 export function keepPhones(host: boolean, who: () => readonly { id: string; name: string }[]): () => void {
   const life = new AbortController();
-  void load?.().then((lobby) => !life.signal.aborted && lobby.keepTogether(host, who, life.signal));
+  keepTogether(host, who, life.signal);
   return () => life.abort();
 }
 
