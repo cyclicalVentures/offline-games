@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.48', 'The map shows the planned routes for all your ships.',
+    'The game continues to check both Wi-Fi connections during recovery.',
+    'An old connection error does not remain after the phone reconnects.'),
   release('0.22.47', 'The reaction wheel has a moving rotor and a brighter indicator during flight.',
     'The reconnect confirmation closes after one second and does not block taps.'),
   release('0.22.46', 'The parts list stays in position when you open or close a group.',
