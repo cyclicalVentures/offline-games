@@ -130,9 +130,22 @@ export const costs = {
 };
 export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
-export const score = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
-  + (p.hasLargestArmy ? 2 : 0) + p.devCards.filter((card) => card === 'victory_point').length
-  + 2 * p.islands.length;
+const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
+  + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0);
+export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
+
+function updatePorts(g) {
+  let holder = g.players.find((p) => p.strongestPorts);
+  for (const p of g.players) p.portPoints = 0;
+  for (const v of g.vertices) {
+    if (!v.harbor || !v.building) continue;
+    byId(g, v.building.playerId).portPoints += v.building.type === 'city' ? 2 : 1;
+  }
+  for (const p of g.players) {
+    if (p.portPoints > (holder?.portPoints ?? 2)) holder = p;
+  }
+  for (const p of g.players) p.strongestPorts = holder === p;
+}
 
 export function actor(g) {
   if (g.phase === 'special_building') return g.specialBuildOrder[g.specialBuildIndex];
@@ -207,12 +220,19 @@ export function victims(g, id, target) {
   const owners = target === null ? [] : g.hexes[target].type === 'sea'
     ? g.edges.filter((e) => e.sea.includes(target)).map((e) => e.ship?.playerId)
     : g.vertices.filter((v) => v.adjacentHexIds.includes(target)).map((v) => v.building?.playerId);
-  return g.players.filter((p) => p.id !== id && owners.includes(p.id));
+  return g.players.filter((p) => p.id !== id && owners.includes(p.id) &&
+    (g.scenario !== 'friendly' || visiblePoints(p) > 2));
 }
 export function canRaid(g, target) {
-  if (target === null) return g.pirate !== null;
+  if (target === null) return g.scenario === 'twin-isles' && g.pirate !== null;
   const tile = Number.isInteger(target) && g.hexes[target];
-  return !!tile && !tile.hasRobber && target !== g.pirate;
+  if (!tile) return false;
+  if (g.scenario !== 'friendly') return !tile.hasRobber && target !== g.pirate;
+  // Only public points count, even on the host. A blocked desert can be
+  // selected (or retained) only if there is nowhere else to go.
+  const allowed = (h) => !h.hasRobber && !g.vertices.some((v) => v.building &&
+    v.adjacentHexIds.includes(h.id) && visiblePoints(byId(g, v.building.playerId)) <= 2);
+  return allowed(tile) || (tile.type === 'desert' && !g.hexes.some(allowed));
 }
 
 const yieldType = { forest: 'wood', hill: 'brick', field: 'wheat', mountain: 'ore', pasture: 'wool' };
@@ -418,6 +438,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       }
     }
   }
+  if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
+    updatePorts(g);
   if (g.status === 'playing' && g.phase !== 'special_building' &&
       score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
     g.status = 'finished';
@@ -431,7 +453,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
-  if (g.scenario !== 'twin-isles') return false;
+  if (!['twin-isles', 'harbors', 'friendly'].includes(g.scenario)) return false;
   if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
     return false;
   if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;
@@ -540,7 +562,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     const ready = local || roster.length >= 3 && roster.every((p) => p.isConnected && p.isReady);
     return h('div', { className: 'sc-lobby' },
       h('div', { className: 'sc-heading' },
-        h('div', null, h('small', null, scenario.family + ' · Custom'), h('h1', null, scenario.name)),
+        h('div', null, h('small', null, scenario.family + (ocean ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
         h('strong', null, scenario.target + ' points')),
       h('p', null, scenario.hint),
       h('div', { className: 'sc-preview' },
@@ -696,6 +718,8 @@ function scenarioTable(api, store, host, scenario, mode) {
     if (build && tool && !free && !raid) prompt = tool === 'move'
       ? from === null ? 'Pick an open ship' : 'Pick its new edge' : 'Place ' + tool;
     if (g.pendingTradeOffer) prompt = 'Trade offer';
+    if (mine && build && !tool && !free && !special && g.lastDiceRoll)
+      prompt += ' · ' + (g.lastDiceRoll[0] + g.lastDiceRoll[1]);
     const close = () => open(null);
     const props = { state: g, myPlayerId: id };
     const summary = g.players.map((p) => h('div', { key: p.id, className: 'sc-summary' },
@@ -703,6 +727,7 @@ function scenarioTable(api, store, host, scenario, mode) {
       h('small', null, p.settlementsBuilt + ' settlements · ' + p.citiesBuilt + ' cities · Route ' + p.route +
         (p.hasLongestRoad ? ' (+2)' : '') + ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '') +
         (ocean ? ' · Islands +' + 2 * p.islands.length + ' · Ships ' + p.shipsBuilt + '/15' : '') +
+        (g.scenario === 'harbors' ? ' · Ports ' + (p.portPoints ?? 0) + (p.strongestPorts ? ' (+2)' : '') : '') +
         ' · Hand ' + (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b, 0)) +
         ' · Cards ' + (p.hiddenDevCardCount ?? p.devCards.length))));
     if (g.status === 'finished') return panel(byId(g, g.winnerId).name + ' wins', null, ...summary);
@@ -710,8 +735,9 @@ function scenarioTable(api, store, host, scenario, mode) {
       h('header', null,
         h('div', { className: 'sc-scores' }, g.turnOrder.map((seat) => {
           const p = byId(g, seat);
-          return button(h(Fragment, null, dot(p), h('span', null, p.name), score(p)), () => open('score'),
-            { key: seat, className: 'sc-seat', 'aria-current': seat === active.id ? 'true' : undefined });
+          const label = p.name.replace(/^Player (\\d+)$/, 'P$1');
+          return button(h(Fragment, null, dot(p), h('span', null, label), p.strongestPorts && '⚓', score(p)), () => open('score'),
+            { key: seat, title: p.name, className: 'sc-seat', 'aria-current': seat === active.id ? 'true' : undefined });
         })),
         h('div', { className: 'sc-heading' },
           h('b', { 'aria-live': 'polite' }, mine ? prompt : active.name + ' · ' + prompt),
@@ -792,7 +818,8 @@ function scenarioTable(api, store, host, scenario, mode) {
 .sc-lobby small, .sc-summary small { color: #a7d7dc }
 .sc-lobby strong, .sc-heading b { color: #ffdc85 }
 .sc-lobby p, .sc-panel p { color: #d5e8ec; font-weight: 500 }
-.sc-preview { flex: 1 0 180px; position: relative }
+.sc-preview { flex: 1 0 160px; position: relative; min-height: 0 }
+.sc-preview > div:first-child { position: absolute; inset: 0 }
 .sc-row, .sc-heading {
   display: flex;
   align-items: center;
@@ -857,7 +884,7 @@ function scenarioTable(api, store, host, scenario, mode) {
 .sc-heading b { flex: 1; overflow-wrap: anywhere }
 .sc-heading .sc-btn { min-height: 36px; padding: 4px 7px; font-size: 12px }
 .sc-scores { display: flex; gap: 4px; overflow-x: auto }
-.sc-seat { flex: 1; min-width: 74px; min-height: 35px; padding: 4px 6px; font-size: 12px }
+.sc-seat { flex: 1; min-width: 60px; min-height: 35px; padding: 4px 6px; font-size: 12px }
 .sc-seat span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
 .sc-seat[aria-current] { border-color: #ffe196; background: #604627 }
 .sc-game footer { display: grid; gap: 5px; justify-items: stretch }
