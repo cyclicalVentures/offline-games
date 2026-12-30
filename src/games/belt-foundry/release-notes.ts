@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.47', 'The reaction wheel has a moving rotor and a brighter indicator during flight.',
+    'The reconnect confirmation closes after one second and does not block taps.'),
   release('0.22.46', 'The parts list stays in position when you open or close a group.',
     'The Connect button has a yellow border when parts are not connected.'),
   release('0.22.45', 'Bots check fabricator priorities when a batch starts or stops.',
