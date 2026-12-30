@@ -41,6 +41,9 @@ export class PeerSession {
   }
 
   get stopped() { return this.lifetime.signal.aborted; }
+  get ready() {
+    return !this.stopped && this.stage === "linked" && !this.hidden && !this.remoteAway && this.channel?.readyState === "open";
+  }
   get shortId() { return this.id.slice(-6).toUpperCase(); }
 
   async start(withCamera = false) {
@@ -60,7 +63,7 @@ export class PeerSession {
       const pc = this.pc = new RTCPeerConnection({ iceServers: [], iceTransportPolicy: "all", bundlePolicy: "max-bundle" });
       this.watch(pc);
       pc.ondatachannel = ({ channel }) => {
-        if (this.role !== "join" || this.channel || channel.label !== "decklink") channel.close();
+        if (this.stopped || pc !== this.pc || this.role !== "join" || this.channel || channel.label !== "decklink") channel.close();
         else this.attachChannel(channel);
       };
       if (this.role === "host") this.attachChannel(pc.createDataChannel("decklink", { ordered: true }));
@@ -106,7 +109,9 @@ export class PeerSession {
 
   armDeadline(ms) {
     clearTimeout(this.connectionTimer);
-    this.connectionTimer = setTimeout(() => this.fail(unreachable), ms);
+    const timer = this.connectionTimer = setTimeout(() => {
+      if (this.connectionTimer === timer) this.fail(unreachable);
+    }, ms);
   }
 
   watch(pc) {
@@ -138,9 +143,8 @@ export class PeerSession {
         this.standby = null;
         this.stage = "reconnecting";
         this.clearPing();
-        clearTimeout(this.recoveryTimer);
+        this.cancelRecovery();
         clearTimeout(this.awayTimer);
-        this.recoveryTimer = undefined;
         this.pc = pc;
         this.watch(pc);
         this.attachChannel(channel);
@@ -157,8 +161,7 @@ export class PeerSession {
     if (this.channel?.readyState === "open") {
       try { this.channel.send(hidden ? "away" : "back"); } catch { /* Probe on return. */ }
     }
-    clearTimeout(this.recoveryTimer);
-    this.recoveryTimer = undefined;
+    this.cancelRecovery();
     this.clearPing();
     clearTimeout(this.awayTimer);
     if (hidden) return;
@@ -175,6 +178,13 @@ export class PeerSession {
     this.ping();
   }
 
+  cancelRecovery() {
+    clearTimeout(this.recovery?.timer);
+    clearInterval(this.recovery?.retry);
+    this.recovery = null;
+    this.standby?.cancelActivation();
+  }
+
   recover(lost) {
     if (this.stopped) return;
     if (!this.everOpened) return this.fail(unreachable);
@@ -184,19 +194,30 @@ export class PeerSession {
       this.latency = null;
       this.changed();
     }
-    if (this.hidden) return;
-    if (this.recoveryTimer && !lost) return;
+    if (this.hidden || this.stopped) return;
     if (lost && !this.standby && ["closed","closing"].includes(this.channel?.readyState))
       return this.fail("Both Wi-Fi connections closed. Open the same game and pair again.");
-    clearTimeout(this.recoveryTimer);
+    // A failure can accelerate the initial wait, but repeated events cannot extend the deadline.
+    if (this.recovery && (!lost || this.recovery.lost)) return;
+    this.cancelRecovery();
+    const recovery = this.recovery = { lost };
+    const current = () => this.recovery === recovery && !this.stopped && !this.hidden && this.stage === "reconnecting";
     // A remote page may be suspended for longer than ICE's own timeout.
     const delay = this.remoteAway ? 60000 : lost ? 0 : 10000;
-    this.recoveryTimer = setTimeout(() => {
-      if (this.stopped || this.stage !== "reconnecting" || this.hidden) return;
-      this.recoveryTimer = setTimeout(() => {
-        if (!this.hidden && this.stage === "reconnecting") this.fail("No reply on either Wi-Fi connection. Open the game on both phones and pair again.");
+    recovery.timer = setTimeout(() => {
+      if (!current()) return;
+      recovery.lost = true;
+      recovery.timer = setTimeout(() => {
+        if (current()) this.fail("No reply on either Wi-Fi connection. Open the game on both phones and pair again.");
       }, 20000);
-      this.standby?.activate();
+      // Traffic can resume without another ICE state change. Keep testing both paths.
+      const probe = () => {
+        if (!current()) return;
+        this.ping();
+        this.standby?.activate();
+      };
+      recovery.retry = setInterval(probe, 4000);
+      probe();
     }, delay);
   }
 
@@ -236,12 +257,11 @@ export class PeerSession {
   }
 
   linkOpened() {
-    if (this.stopped) return;
+    if (this.stopped || this.hidden || this.remoteAway || this.channel?.readyState !== "open") return;
     clearTimeout(this.connectionTimer);
+    this.connectionTimer = undefined;
     clearTimeout(this.replyTimer);
-    clearTimeout(this.recoveryTimer);
-    this.recoveryTimer = undefined;
-    this.standby?.cancelActivation();
+    this.cancelRecovery();
     clearTimeout(this.heartbeat);
     this.heartbeat = setTimeout(() => this.ping(), 15000);
     if (this.stage === "linked") return;
@@ -288,12 +308,12 @@ export class PeerSession {
       this.clearPing();
       clearTimeout(this.awayTimer);
       if (this.remoteAway) {
-        this.awayTimer = setTimeout(() => {
+        const timer = this.awayTimer = setTimeout(() => {
+          if (this.awayTimer !== timer || !this.remoteAway || this.stopped) return;
           this.remoteAway = false;
           this.resumeProbe();
         }, 60000);
-        clearTimeout(this.recoveryTimer);
-        this.recoveryTimer = undefined;
+        this.cancelRecovery();
         if (this.stage === "reconnecting") this.recover(false);
         this.changed();
       } else this.resumeProbe();
@@ -310,6 +330,7 @@ export class PeerSession {
     if (message.type === "ping" && this.channel?.readyState === "open") {
       try { this.channel.send(JSON.stringify({ type: "pong", id: message.id })); }
       catch { this.recover(true); }
+      if (this.stage === "reconnecting") this.ping();
     } else if (message.type === "pong" && this.pending?.id === message.id) {
       this.clearPing();
       this.linkOpened();
@@ -345,7 +366,7 @@ export class PeerSession {
     this.lifetime.abort();
     clearTimeout(this.backupTimer);
     clearTimeout(this.awayTimer);
-    clearTimeout(this.recoveryTimer);
+    this.cancelRecovery();
     this.standby?.close();
     this.standby = null;
     clearTimeout(this.connectionTimer);

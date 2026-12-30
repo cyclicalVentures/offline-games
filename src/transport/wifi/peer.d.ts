@@ -18,6 +18,7 @@ export class PeerSession {
   code: string;
   problem: string;
   readonly stopped: boolean;
+  readonly ready: boolean;
   waitingForHost?: boolean;
   needCamera?: boolean;
   channel: RTCDataChannel | null;

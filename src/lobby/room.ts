@@ -12,12 +12,13 @@ import { allows, setLobby, titleOf, type Title } from './role';
 const tag = 'lobby:1:';
 const phones = new Map<string, Connection>();
 const changes = new EventTarget();
-const returning = new Map<string, Member>();
+const returning = new Map<string, Member & { problem?: string }>();
 let restoring = false;
 let selected: Title | undefined;
 
 function members() {
-  const list = new Map(returning);
+  const list = new Map<string, Member>();
+  for (const { id, name, host } of returning.values()) list.set(id, { id, name, host });
   for (const c of phones.values()) {
     const { id, name } = c.identity;
     if (!farewell.has(id)) list.set(id, { id, name, host: c.peer.role === 'host' });
@@ -126,13 +127,7 @@ class Connection {
     this.port.idle = changed;
   }
   get ready() {
-    return (
-      !this.peer.stopped &&
-      this.peer.stage === 'linked' &&
-      !this.peer.remoteAway &&
-      !this.peer.hidden &&
-      this.channel?.readyState === 'open'
-    );
+    return this.peer.ready && this.channel === this.peer.channel;
   }
   /**
    * Messages should get through and do not. While the other phone is in another
@@ -226,17 +221,20 @@ class Connection {
       // Another link to the same phone may have taken its place.
       if (phones.get(id) !== this) return;
       phones.delete(id);
-      problem = (peer.problem || 'Phone disconnected.') + ' Rejoin here with fresh codes or sound.';
       if (farewell.has(id) || !trusted(id)) {
         returning.delete(id);
         note(id);
       } else if (!this.left) {
-        returning.set(id, { id, name, host: peer.role === 'host' });
+        returning.set(id, {
+          id, name, host: peer.role === 'host',
+          problem: (peer.problem || 'Phone disconnected.') + ' Rejoin here with fresh codes or sound.',
+        });
         mender.broke({ id, name });
       }
     } else if (this.online !== this.ready || replaced) {
       this.online = this.ready;
       if (this.online) {
+        returning.delete(id);
         asleep.delete(id);
         note(id, { id, name, host: peer.role === 'host', at: Date.now() });
         this.send({ type: 'hello', route: this.port.route, game: selected });
@@ -279,7 +277,6 @@ function settle(peer: PeerSession) {
   start();
   const id = peer.identity!.id;
   farewell.delete(id);
-  returning.delete(id);
   asleep.delete(id);
   const before = phones.get(id);
   if (!before && phones.size >= 3) return peer.close(true);
@@ -369,7 +366,7 @@ export function disconnect(id: string) {
   note(id);
   changed();
 }
-export const waiting = () => [...returning.values()];
+export const waiting = () => [...returning.values()].filter((m) => !phones.has(m.id));
 /**
  * A match that needs these phones. Whenever one of them is not connected, this
  * phone looks for it by sound and shows both players what to do.
@@ -408,7 +405,7 @@ export function reunite() {
   start();
   for (const phone of lately()) {
     if (!allows(phone.host)) continue;
-    returning.set(phone.id, phone);
+    if (!returning.has(phone.id)) returning.set(phone.id, phone);
     mender.broke(phone);
   }
   mender.retry();
@@ -437,7 +434,10 @@ export function watchLobby(
   signal: AbortSignal,
   render: (rows: Connection[], pending: boolean, note: string) => void,
 ) {
-  const show = () => render([...phones.values()], pairing, problem);
+  const show = () => {
+    const lost = [...returning.values()].find((m) => m.problem);
+    render([...phones.values()], pairing, problem || lost?.problem || '');
+  };
   changes.addEventListener('change', show, { signal });
   show();
 }
@@ -470,6 +470,11 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
     let trouble = '';
     try {
       const peer = await c.port.open(host, options, signal, true);
+      if (signal.aborted || peer.stopped || phones.get(c.identity.id) !== c) {
+        asking.delete(c);
+        peer.close();
+        return;
+      }
       const since = Date.now();
       const { close } = peer;
       // Somebody who only looked in for a moment is not called back at once.
@@ -491,7 +496,7 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
   const look = (trouble = '') => {
     if (signal.aborted) return;
     for (const c of phones.values()) {
-      if (c.port.busy || asking.has(c) || c.peer.stopped) continue;
+      if (c.port.busy || asking.has(c) || !c.ready) continue;
       if (host !== (c.peer.role === 'host')) continue;
       const wait = (rests.get(c)?.until ?? 0) - Date.now();
       if (wait > 0) setTimeout(look, wait + 10);
@@ -499,7 +504,7 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
     }
     nearby(
       [...phones.values()]
-        .filter((c) => !c.port.playing)
+        .filter((c) => c.ready && !c.port.playing)
         .map((c) => ({ name: c.identity.name, centre: c.peer.role === 'join' })),
       trouble,
     );

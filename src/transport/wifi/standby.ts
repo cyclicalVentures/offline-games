@@ -105,8 +105,9 @@ export class Standby {
   activate() {
     if (this.finished) return;
     this.requested = true;
-    if (!this.ready || this.challenge) return;
-    this.challenge = crypto.randomUUID();
+    if (!this.ready) return;
+    // Retries belong to the same promotion. A cancellation discards its nonce.
+    this.challenge ??= crypto.randomUUID();
     this.sendControl('probe:' + this.challenge);
   }
   recheck() {

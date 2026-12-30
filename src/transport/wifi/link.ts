@@ -90,6 +90,7 @@ export class WifiLink implements Link {
       this.listenTo(peer, channel);
       let interrupted = false;
       peer.changed = () => {
+        if (!this.peers.has(peer)) return;
         if (peer.stopped) {
           this.peers.delete(peer);
           this.problem = peer.problem;
