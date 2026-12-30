@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.41', 'Each trading depot has 30 cargo bots to load and unload ships in range.',
+    'The transfer list shows how many depot bots work on each order.',
+    'After a match, select a resource in Goods to see its trade prices and volume.'),
   release('0.22.40', 'Drills automatically mine loose wreckage in range.',
     'Three trading depots form an equilateral triangle around the quasar.',
     'In Colony mode, one depot is on the line to the colony.'),
