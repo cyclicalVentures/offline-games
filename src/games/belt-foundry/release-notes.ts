@@ -3,6 +3,11 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.39', 'Bots stay on duty until the new bot bay has its parts and a corridor to Command.',
+    'If a ship has no bots, bring a crewed ship with spare parts alongside.',
+    'In Market, select cargo to sell and set the quantity to keep aboard.',
+    'Goods that cannot sell at the prices you reviewed stay at the depot.',
+    'You can queue more than eight transfers.'),
   release('0.22.38', 'Ships plan finer adjustments during acceleration and braking when enough energy is available.',
     'Some maneuvers use slightly more energy.'),
   release('0.22.37', 'Bots compare the trips to reactors and battery rooms before they collect energy.',
