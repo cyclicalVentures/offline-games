@@ -3,6 +3,7 @@ import { BATCHES, bag, batchTicks, cycleTicks, pour, total, type Bag } from './b
 import { looseWreck, replaying59 } from './salvage';
 import { firstOnLine } from './cover';
 import { drillOrder } from './drill-attack';
+import { orePath, replaying62 } from './ore-path';
 import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
@@ -225,9 +226,16 @@ export function runDrill(state: State, hull: Hull, part: Part) {
       y = Math.floor(cell / 64);
     const letter = target.rows[y]?.[x];
     if (letter === undefined || letter === '.') return false;
-    if ((state.tick + part.id) % 5) return true;
+    // A moving wreck can enter the path during a long cut. Check again
+    // before the final stroke, without re-ranking a partly worked face.
+    const finishing = !replaying62() && !replaying59() &&
+      part.dig!.done >= ((goodIn(letter.charCodeAt(0)) >= 0 ? slower : slow) - 1) * crew;
+    if (!finishing && (state.tick + part.id) % 5) return true;
     const at = toWorld(target, target.pivot, { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL });
-    return distance(from.x, from.y, at.x, at.y) <= range + 2 * CELL;
+    if (distance(from.x, from.y, at.x, at.y) > range + 2 * CELL) return false;
+    if (!finishing) return true;
+    const first = firstOnLine(state.rocks, from, at);
+    return !first || first.rock === target;
   }
 }
 function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
@@ -245,6 +253,12 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
     if (Math.abs(rock.x - from.x) > reach || Math.abs(rock.y - from.y) > reach) continue;
     if (replaying59() && !mayCut(hull, rock)) continue;
     near.push(rock);
+  }
+  if (!replaying62() && !replaying59())
+    return orePath(state, hull, near, from, defOf(part).drill!, target, mayCut, faces);
+
+  // Earlier journals choose a nearby exposed face, even with ore in reach.
+  for (const rock of near) {
     if (!mayCut(hull, rock)) continue;
     const found = nearestCell(
       rock,

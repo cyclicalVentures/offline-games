@@ -23,7 +23,7 @@
 // Contract 38 is reserved. Both seats must agree when a drill can accept Attack.
 export const CONTRACT = 39;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 62;
+export const RULES_VERSION = 63;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

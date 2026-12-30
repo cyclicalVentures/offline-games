@@ -3,6 +3,7 @@ import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/co
 import { pour, total } from '../../src/games/belt-foundry/core/bag';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
+import { withNearest62 } from '../../src/games/belt-foundry/core/ore-path';
 import type { Mind } from '../../src/games/belt-foundry/core/rivals';
 import { BARE, STILL } from '../../src/games/belt-foundry/core/rivals/digging';
 import { cut, makeAsteroid, oreIn, rockCell } from '../../src/games/belt-foundry/core/rocks';
@@ -60,21 +61,33 @@ const sound = (state: State) => expect([...problems(state), ...tallyProblems(sta
 
 describe('A rival at a rock', () => {
   it('cuts its way through bare rock to the ore, where it used to give up a few cells before that', () => {
-    const before = rivalAt(8);
-    const full = ore(before.rock),
-      whole = solid(before.rock);
-    stay(before, { most: 3000, by: replayStep38, done: () => ore(before.rock) < full });
-    expect(ore(before.rock)).toBe(full);
-    expect(solid(before.rock)).toBeLessThan(whole - 50);
-    expect(before.mind.skip[before.rock.id]).toBeGreaterThan(before.state.tick);
+    const previous = withNearest62(() => {
+      const before = rivalAt(8);
+      const full = ore(before.rock),
+        whole = solid(before.rock);
+      stay(before, { most: 3000, by: replayStep38, done: () => ore(before.rock) < full });
+      expect(ore(before.rock)).toBe(full);
+      expect(solid(before.rock)).toBeLessThan(whole - 50);
+      expect(before.mind.skip[before.rock.id]).toBeGreaterThan(before.state.tick);
 
-    const now = rivalAt(8);
-    const took = stay(now, { most: 3000, done: () => ore(now.rock) < full });
-    expect(ore(now.rock)).toBeLessThan(full);
-    expect(isAt(now.mind, now.rock)).toBe(true);
-    expect(took).toBeGreaterThan(STILL);
-    expect(took).toBeLessThan(BARE);
-    sound(now.state);
+      const now = rivalAt(8);
+      const took = stay(now, { most: 3000, done: () => ore(now.rock) < full });
+      expect(ore(now.rock)).toBeLessThan(full);
+      expect(isAt(now.mind, now.rock)).toBe(true);
+      expect(took).toBeGreaterThan(STILL);
+      expect(took).toBeLessThan(BARE);
+      sound(now.state);
+      return took;
+    });
+
+    const current = rivalAt(8);
+    const initial = ore(current.rock);
+    const faster = stay(current, { most: 3000, done: () => ore(current.rock) < initial });
+    expect(ore(current.rock)).toBeLessThan(initial);
+    expect(isAt(current.mind, current.rock)).toBe(true);
+    expect(faster).toBeGreaterThan(0);
+    expect(faster).toBeLessThan(previous);
+    sound(current.state);
   });
 
   it('gives up a rock when it has cut nothing but bare rock for four minutes', () => {
