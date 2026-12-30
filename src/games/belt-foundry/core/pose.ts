@@ -32,12 +32,28 @@ interface Knot extends Command {
   x: number;
   y: number;
   moment: number;
+  width: number;
+  weight: number;
 }
 
 const RAD = 2 * 3.141592653589793 / TURN;
 const STAGES = 6;
+const FINE_STAGES = 12;
 const PASSES = 48;
 const MAX_TIME = 15;
+
+let previousGrid = false;
+
+/** Journal replay through 28.57 must use the original six equal intervals. */
+export function withPose57<T>(play: () => T): T {
+  const saved = previousGrid;
+  previousGrid = true;
+  try {
+    return play();
+  } finally {
+    previousGrid = saved;
+  }
+}
 
 /** Projection onto a circular sector. Throttle may fall instantly. */
 function project(q: Command, u: number, v: number) {
@@ -57,9 +73,10 @@ function project(q: Command, u: number, v: number) {
 }
 
 /**
- * Minimum squared actuator effort subject to terminal velocity and pose.
- * With yaw linearised about a cubic and dt = T/N, each column contributes
- * a to the impulse and m*a to the centred first moment (m = 1 - 2*t/T).
+ * Minimum time-integrated squared effort subject to terminal velocity and pose.
+ * With yaw linearised about a cubic and dt = T/N, weight each column by
+ * interval width / dt in both the impulse and centred moment (m = 1 - 2*t/T).
+ * The same weight in the effort cancels in the per-actuator projection.
  * For each axis sum(a) = -(v0 + drag*displacement)/dt and, neglecting the
  * variation of drag, sum(m*a) = (2*displacement/T - v0)/dt. These six
  * coordinates couple all actuators and all knots, including counter-thrust.
@@ -78,10 +95,10 @@ function fit(plan: Knot[], step: number, ix: number, iy: number, it: number, mx:
   const gain = ex * ix + ey * iy + et * it + px * mx + py * my + pt * mt;
   if (gain > 0) {
     let norm = 0;
-    for (const { axis, moment, x, y } of plan) {
+    for (const { axis, moment, x, y, weight } of plan) {
       const vx = ex + moment * px, vy = ey + moment * py, w = et + moment * pt;
       const u = x * vx + y * vy + axis.t * w, v = -y * vx + x * vy + axis.cross * w;
-      norm += u * u + v * v;
+      norm += weight * (u * u + v * v);
     }
     const scale = Math.min(1, gain / norm);
     ex *= scale; ey *= scale; et *= scale;
@@ -95,8 +112,8 @@ function fit(plan: Knot[], step: number, ix: number, iy: number, it: number, mx:
       const { moment: m, axis } = q;
       const x = ex + m * px, y = ey + m * py, t = et + m * pt;
       project(q, q.x * x + q.y * y + axis.t * t, -q.y * x + q.x * y + axis.cross * t);
-      const fx = q.x * q.u - q.y * q.v, fy = q.y * q.u + q.x * q.v;
-      const ft = axis.t * q.u + axis.cross * q.v;
+      const fx = q.weight * (q.x * q.u - q.y * q.v), fy = q.weight * (q.y * q.u + q.x * q.v);
+      const ft = q.weight * (axis.t * q.u + axis.cross * q.v);
       ax -= fx; ay -= fy; at -= ft;
       bx -= m * fx; by -= m * fy; bt -= m * ft;
     }
@@ -131,13 +148,13 @@ function rollout(plan: Knot[], bank: Axis[], hull: Hull, goal: Cell, handling: H
   let vx = hull.vx / CELL, vy = hull.vy / CELL, spin = hull.spin, yaw = hull.heading;
   const energy = bank.map(a => a.seconds), high = bank.map(a => a.high);
   const dx = hull.pivot.x - handling.centre.x * CELL, dy = hull.pivot.y - handling.centre.y * CELL;
-  const dt = time / STAGES;
   let last: Cell = hull;
   let effort = 0;
-  for (let j = 0; j < STAGES; j++) {
+  for (let j = 0; j < plan.length; j += bank.length) {
+    const dt = plan[j].width;
     let fx = 0, fy = 0, turn = 0;
     for (let i = 0; i < bank.length; i++) {
-      const q = plan[j * bank.length + i], a = bank[i];
+      const q = plan[j + i], a = bank[i];
       if (!a.part) {
         turn += q.u * a.t;
         continue;
@@ -205,28 +222,45 @@ export function solvePose(h: Hull, handling: Handling, aim: Cell, after: number,
   // Ideal accelerate/brake time, ignoring transverse motion and ramp.
   const reference = Math.max(Math.sqrt(4 * range / main + 2 * (closing / main) ** 2) - closing / main,
     Math.sqrt(4 * Math.abs(angle) / handling.turn), speed / main);
-  // Per-knot spectral bound independent of yaw. The centred moments sum
-  // to zero and their sum of squares is smaller than the stage count.
+  // Weighted centred moments sum to zero and their weighted sum of
+  // squares is at most the stage count, independent of yaw.
   let bound = 0;
   for (const a of bank) bound += a.x * a.x + a.y * a.y + a.t * a.t + a.cross * a.cross;
   if (!bound) return;
+  // Refine only when every available jet could sustain full thrust through
+  // the longest trial. Short control intervals otherwise let a projected
+  // burst exhaust the store before a bot delivers the next packet.
+  const longest = clamp(reference * (0.95 + 0.25 * 3), STAGES / TICK_RATE, MAX_TIME);
+  const refine = !localOnly && !previousGrid && bank.every(a => !a.part || a.seconds >= longest);
   let best = Infinity;
   let choice: Burn[] | undefined;
   for (let trial = 0; trial < 4; trial++) {
     const time = clamp(reference * (0.95 + 0.25 * trial), STAGES / TICK_RATE, MAX_TIME);
     // Trial times increase and every other term in the score is nonnegative.
     if (time >= best) break;
-    const dt = time / STAGES;
+    // Shorter input blocks at both ends, longer blocks in the middle.
+    // Keep the original horizon, with at least one game tick per control.
+    const count = refine ? Math.min(FINE_STAGES, Math.floor(time * TICK_RATE + 1e-9)) : STAGES;
+    const dt = time / count;
+    const edge = Math.floor(count / 4);
+    const fine = Math.max(1 / TICK_RATE, dt / 2);
+    const middle = (time - 2 * edge * fine) / (count - 2 * edge);
     const plan: Knot[] = [];
-    for (let j = 0; j < STAGES; j++) {
-      const u = j ? (j + 0.5) / STAGES : 0;
+    let start = 0;
+    for (let j = 0; j < count; j++) {
+      const width = !refine ? dt : j < edge || j >= count - edge ? fine : middle;
+      const mid = (start + width / 2) / time;
+      // Preserve floating point operation order on the old grid.
+      const u = !j ? 0 : refine ? mid : (j + 0.5) / count;
+      const moment = refine ? 1 - 2 * mid : 1 - (2 * j + 1) / count;
       const yaw = h.heading + angle * u * u * (3 - 2 * u) + h.spin * time * u * (1 - u) * (1 - u);
       const co = cosine(yaw), si = sine(yaw);
       for (const axis of bank) {
         const x = axis.x * co - axis.y * si, y = axis.y * co + axis.x * si;
-        const high = Math.min(1, axis.high + j * dt * axis.ramp, axis.seconds / dt);
-        plan.push({ axis, u: 0, v: 0, high, x, y, moment: 1 - (2 * j + 1) / STAGES });
+        const high = Math.min(1, axis.high + (refine ? start : j * dt) * axis.ramp, axis.seconds / width);
+        plan.push({ axis, u: 0, v: 0, high, x, y, moment, width, weight: width / dt });
       }
+      start += width;
     }
     const dual = [0, 0, 0, 0, 0, 0];
     // Shift the previous affine adjoint e + p(1 - 2t/T) by exactly one
@@ -240,7 +274,7 @@ export function solvePose(h: Hull, handling: Handling, aim: Cell, after: number,
         dual[i + 3] = slope * old.values[i + 3];
       }
     }
-    const residual = fit(plan, 1 / (STAGES * bound),
+    const residual = fit(plan, 1 / (count * bound),
       -(vx + drag * dx) / dt, -(vy + drag * dy) / dt, -(omega + turn / SPIN_DRAG) / dt,
       (2 * dx / time - vx) / dt, (2 * dy / time - vy) / dt, (2 * turn / time - omega) / dt, dual, localOnly ? 24 : PASSES);
     const cost = time + 3 * dt * residual + rollout(plan, bank, h, goal, handling, clear, dx, dy, angle, arm, time);
