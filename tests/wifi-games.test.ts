@@ -278,3 +278,23 @@ it('Catan checks the seat, then Belt discovers the same lobby and exchanges mess
   expect(a.pairWifi).toHaveBeenCalledTimes(2);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('keeps an away guest on the same host when the ordered transport has no RTC object', async () => {
+  const { room, phone, pairWifi } = await setup(false);
+  const { root } = phone();
+  await room.addPhone(false, 'Bo', signal);
+  let status = '';
+  room.watchLobby(signal, rows => { status = rows[0]?.status; });
+  Object.assign(root, { ready: false, remoteAway: true });
+  root.changed();
+  expect(status).toBe('Away');
+  expect(room.mending.status).toBeNull();
+  pairWifi.mockImplementationOnce(async (_, _signal, options) => {
+    options!.check({ ...claim('launcher-v1').local, id: 'd'.repeat(64) });
+    throw Error('Wrong host was accepted');
+  });
+  await expect(room.addPhone(false, 'Bo', signal)).rejects.toThrow('same phone');
+  Object.assign(root, { ready: true, remoteAway: false });
+  root.changed();
+  expect(status).toBe('Connected');
+});

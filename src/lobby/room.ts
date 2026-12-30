@@ -141,12 +141,10 @@ class Connection {
     const { peer } = this;
     if (this.ready || peer.stopped || peer.hidden) return false;
     if (!peer.remoteAway) return true;
+    if (this.channel?.readyState !== 'open') return true;
     const { pc } = peer;
-    return (
-      this.channel?.readyState !== 'open' ||
-      ['failed', 'closed'].includes(pc.connectionState) ||
-      ['failed', 'closed'].includes(pc.iceConnectionState)
-    );
+    return !!pc && (['failed', 'closed'].includes(pc.connectionState) ||
+      ['failed', 'closed'].includes(pc.iceConnectionState));
   }
   get status() {
     if (this.peer.remoteAway) return 'Away';
@@ -353,10 +351,12 @@ async function connectPhone(host: boolean, name: string, signal: AbortSignal, ex
   if ([...phones.values()].filter((c) => c.ready).length >= 3)
     throw Error('Three phones are connected already.');
   start();
+  // A guest returning while its host is away still belongs to that lobby.
+  const centre = !host && members()[0]?.id;
   const options = introduction(name);
   const check = options.check;
   options.check = (phone) => {
-    if (expected && !expected.includes(phone.id))
+    if ((centre && phone.id !== centre) || (expected && !expected.includes(phone.id)))
       throw Error('Use a code from the same phone to reconnect.');
     if (!phones.has(phone.id) && phones.size >= 3) throw Error('Three phones are connected already.');
     check(phone);
