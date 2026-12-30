@@ -247,6 +247,16 @@ export function shares(list: (BuildSupply | undefined)[]): Funds | undefined {
   return funds;
 }
 
+/** This also applies to refits restored from before the bay safeguard. */
+export function bayAdvice(s: OwnShipView) {
+  if (s.activity === 'foundation') return '';
+  if (!s.crew.bots)
+    return '<p>No bots aboard. Connect a bot bay to Command with corridors. Bring a crewed ship with spare parts alongside to help.</p>';
+  if (Object.values(s.modules).some(m => MODULES[m.type].bots && (m.leaving || m.moveTo)))
+    return '<p>The old bot bay stays in service until the parts and a corridor to Command are ready.</p>';
+  return '';
+}
+
 export function siteBill(view: View, ship: number, s: OwnShipView) {
   const rooms = Object.values(s.ghosts);
   const core = rooms.filter((g) => g.core);

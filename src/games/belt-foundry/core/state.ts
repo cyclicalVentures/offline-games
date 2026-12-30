@@ -8,6 +8,7 @@ import type {
   ModuleType,
   Notice,
   OrderKind,
+  SaleLevel,
   Placed,
   Priority,
   ProjectSpec,
@@ -540,7 +541,7 @@ export interface Transfer {
   /** Orders explicitly assigned to a ship can resume if range or space changes. */
   automatic?: number;
   /** This delivery and any stock already staged at the depot form one future sell order. */
-  sale?: { good: number; qty: number; ready: number; limit: number | null; stop: number | null };
+  sale?: { bids?: SaleLevel[]; good: number; qty: number; ready: number; limit: number | null; stop: number | null };
   /** With the colony: its bots trade each load as they hand it over. `cash` is what that came to so far, in cents. */
   deal?: { side: Side; limit: number | null; cash: number };
 }
@@ -659,6 +660,7 @@ export interface Deals {
   sold: Bag;
 }
 export interface Order {
+  soldFrom?: number;
   id: number;
   owner: number;
   kind: OrderKind;

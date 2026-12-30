@@ -99,7 +99,7 @@ export class PickupDraft {
       if (!allocate(rooms, row.good, qty)) problem = 'Not enough space';
       lines.push({ order: row.order, fill: row.fill, trip: row.trip, qty });
     }
-    if (lines.length + Object.keys(v.me.transfers).length > 8) problem = 'Wait for a transfer to finish.';
+    if (lines.length > 8) problem = 'Select up to 8 receipts per request.';
     const room = (good: Good) => spaceFor({ modules: rooms }, good);
     return { station, rows, room, lines, problem };
   }

@@ -1,5 +1,5 @@
 import type { AutomationEndpoint } from './automation';
-import type { OrderKind, Priority, Side, Stance } from './commands';
+import type { OrderKind, Priority, SaleLevel, Side, Stance } from './commands';
 import type { ColonyView, LifeView, LivingView } from './colony';
 import type { FabGood, Good, Stock, Tier, TradeVolume } from './goods';
 import type { Cell, Handling, Placed } from './layout';
@@ -514,7 +514,7 @@ export interface TransferView {
   carried: Stock;
   moved: number;
   /** Present only until the last delivery becomes a normal order. */
-  sale?: { good: Good; qty: number; ready: number; limit: number | null; stop: number | null; fetching: boolean };
+  sale?: { bids?: SaleLevel[]; good: Good; qty: number; ready: number; limit: number | null; stop: number | null; fetching: boolean };
   /** With the colony: the goods change hands for money. `cash` is what was paid so far, in cents. */
   deal?: { side: Side; limit: number | null; cash: number };
   state: 'moving' | 'outOfRange' | 'noStock' | 'noRoom' | 'noBots' | 'noAirlock' | 'noDeal';
@@ -727,10 +727,11 @@ export interface PurchaseView {
   transit: number;
   due?: Tick;
   status: 'Waiting for fill' | 'In transit' | 'Ready for pickup' | 'Waiting for range' | 'Waiting for space' |
-    'Waiting for bots' | 'Waiting for transfer slot' | 'Loading' | 'Complete' | 'Ship lost' | 'Released';
+    'Waiting for bots' | 'Loading' | 'Complete' | 'Ship lost' | 'Released';
   available: { fill: number; trip: number; qty: number }[];
 }
 export interface OrderView {
+  soldFrom?: number;
   kind: OrderKind;
   side: Side;
   good: Good;

@@ -7,7 +7,7 @@ import { carriedIn, halt } from './moves';
 import { opens, roomFor } from './store';
 import type { Answer } from './orders';
 import { amount, landed, returnParcels, takeParcels } from './parcels';
-import { MAX_TRANSFERS } from './rules';
+import { oldQueueFull } from './transfer-history';
 import type { Corp, Hull, Parcel, Purchase, State, Transfer } from './state';
 
 const reachable = (state: State, hull: Hull, station: number) =>
@@ -100,7 +100,7 @@ export function collectPurchases(state: State, corp: Corp, c: Extract<Command, {
   if (c.station >= exchanges(state.world)) return { ok: false, code: 'noTarget' };
   if (!reachable(state, hull, c.station)) return { ok: false, code: 'outOfRange' };
   if (!corp.bots.some((b) => b.home === c.ship)) return { ok: false, code: 'noBots' };
-  if (corp.transfers.length + c.lines.length > MAX_TRANSFERS) return { ok: false, code: 'tooManyTransfers' };
+  if (oldQueueFull(corp, c.lines.length)) return { ok: false, code: 'tooManyTransfers' };
   const claims = claimsFor(state, corp);
   const available = availableParcels(state, corp, claims);
   const pending = new Map<Parcel, Transfer>();
@@ -169,7 +169,7 @@ export function runPurchases(state: State, corp: Corp) {
   }
   if (state.tick % 5) return;
   for (const p of corp.purchases) {
-    if (corp.transfers.length >= MAX_TRANSFERS) break;
+    if (oldQueueFull(corp)) break;
     if (p.ship === null || corp.transfers.some((t) => t.automatic === p.order)) continue;
     const lots = landed(p);
     if (!lots.length) continue;
@@ -210,7 +210,6 @@ export function purchasesView(state: State, corp: Corp, claims: Claims): View['m
       ready.length ? ship === null ? 'Ready for pickup' :
         !hull || !reachable(state, hull, station) ? 'Waiting for range' :
         !corp.bots.some((b) => b.home === ship) ? 'Waiting for bots' :
-        corp.transfers.length >= MAX_TRANSFERS ? 'Waiting for transfer slot' :
         !bestStore(hull, claims, p.good, carriedIn(hull, state.world.stations[station]))
           ? 'Waiting for space' : 'Ready for pickup' :
       transit.length ? 'In transit' : p.open ? 'Waiting for fill' : paid && delivered === paid ? 'Complete' : 'Released';

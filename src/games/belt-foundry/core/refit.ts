@@ -1,4 +1,5 @@
 import { replaying49 } from './transfer-history';
+import { bayPath, canMove, changingBays, replaying58 } from './bay-refit';
 import { buildAllocations } from './build-order';
 import {
   BOT_RANGE,
@@ -194,6 +195,16 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
   const wall = design.findIndex((d) => cellNumbers(d).some((c) => !known.has(c)) && walled(state, hull, d));
   if (wall >= 0) return { ok: false, code: 'obstructed', at: wall };
 
+  // Erasing and placing the same bay is also a move. Keep its paid
+  // structure, occupants, tasks and cargo, just like an editor drag.
+  const reused = new Set<number>();
+  if (!replaying58()) design.forEach((d, i) => {
+    if (d.id !== null || !defOf(d).bots) return;
+    const old = hull.parts.find(p => p.type === d.type && !listed.has(p.id) && p.hp >= defOf(p).integrity);
+    if (!old) return;
+    listed.set(old.id, i);
+    reused.add(i);
+  });
   let change = false;
   for (const part of hull.parts) {
     const i = listed.get(part.id);
@@ -218,7 +229,8 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
       });
     }
   const added: number[] = [];
-  hull.ghosts = design.flatMap((d) => {
+  hull.ghosts = design.flatMap((d, i) => {
+    if (reused.has(i)) return [];
     if (d.id !== null && !old.has(d.id)) return [];
     const ghost = d.id === null ? null : old.get(d.id)!;
     if (ghost) {
@@ -340,14 +352,20 @@ export function movingConnectors(state: State, hull: Hull): Set<Ghost> | undefin
 function rearrange(state: State, hull: Hull): boolean {
   const going = hull.parts.filter((p) => p.leaving);
   // A module that took damage since stays where it is until it is whole again.
-  const moving = hull.parts.filter((p) => p.move && !p.leaving && p.hp >= defOf(p).integrity);
+  const moving = hull.parts.filter(canMove);
   if (!going.length && !moving.length) return false;
-  if (apply(state, hull, new Set(going), new Set(moving))) return true;
-  for (const part of [...moving, ...going])
+  if (apply(state, hull, new Set(going), new Set(moving), true)) return true;
+  if (going.length + moving.length === 1) return false;
+  // When all beds are being replaced, keep the entire crew and its
+  // reserved building materials until the replacement can go in.
+  const hold = changingBays(hull) && !hull.parts.some(p => !p.leaving && defOf(p).bots);
+  for (const part of [...moving, ...going]) {
+    if (hold && part.leaving && defOf(part).bots) continue;
     if (apply(state, hull, new Set(part.leaving ? [part] : []), new Set(part.leaving ? [] : [part]))) return true;
+  }
   return false;
 }
-function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): boolean {
+function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, whole = false): boolean {
   const rest = hull.parts.filter((p) => !going.has(p));
   const after: Placed[] = rest.map((p) => (moving.has(p) ? { type: p.type, ...p.move! } : asPlaced(p)));
   const seen = new Set<number>();
@@ -358,9 +376,32 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
     }
   // If the hull would come apart, whatever is planned for the gaps has to go in at the same moment.
   const spendable = new Map<Part, Bag>();
-  const fill = pieces(after).length === 1 ? [] : fillers(state, hull, going, moving, seen, spendable);
-  if (fill.length && pieces([...after, ...fill]).length !== 1) return false;
-  if (!fill.length && pieces(after).length !== 1) return false;
+  const protectedCrew = changingBays(hull);
+  const movedBays = protectedCrew ? after.filter((_, i) => moving.has(rest[i]) && defOf(rest[i]).bots) : [];
+  let fill: Ghost[];
+  if (protectedCrew && !bayPath(after, movedBays)) {
+    // The whole edit and its allocated sites form one transaction. An
+    // individual removal must never borrow a whole edit's salvage.
+    if (!whole || !hull.ghosts.length) return false;
+    const corp = state.corps[hull.owner];
+    const order = buildAllocations(new Materials(state, corp, claimsFor(state, corp)));
+    const swap = order?.swaps.get(hull);
+    if (!order || !swap) return false;
+    fill = [...swap];
+    for (const part of sources(hull)) spendable.set(part, bag());
+    for (const ghost of fill) {
+      const stage = order.stages.get(ghost.id);
+      if (stage?.status !== 'ready') return false;
+      for (const { lot, good, n } of stage.loads) spendable.get(lot.part!)![good] += n;
+      for (const cell of cellNumbers(ghost)) {
+        if (seen.has(cell)) return false;
+        seen.add(cell);
+      }
+    }
+  } else {
+    fill = pieces(after).length === 1 ? [] : fillers(state, hull, going, moving, seen, spendable);
+  }
+  if (pieces([...after, ...fill]).length !== 1) return false;
   if ((moving.size || fill.length) && !fitsNow(state, hull,
     after.filter((_, i) => !moving.has(rest[i])), [...after.filter((_, i) => moving.has(rest[i])), ...fill])) return false;
   if (!rest.some(isCommand) && !fill.some(isCommand)) return false;
@@ -414,6 +455,7 @@ function fillers(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, 
   // Replacing a connecting room is atomic. The old parts pay first,
   // then only the surplus in the individual stores that survive the edit.
   const plan = !replaying47() && buildAllocations(new Materials(state, state.corps[hull.owner], claims));
+  if (plan && plan.swaps.has(hull)) return [];
   const group = plan && plan.connectors.get(hull);
   for (const part of sources(hull)) {
     if (going.has(part)) continue;
@@ -534,8 +576,17 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
   let free: Bag | null = null;
   let allocation: ReturnType<typeof buildAllocations>;
   let materials: Materials | undefined;
+  const protect = changingBays(hull);
+  if (protect) {
+    const corp = state.corps[hull.owner];
+    materials = new Materials(state, corp, claimsFor(state, corp));
+    allocation = buildAllocations(materials);
+  }
+  const staged = allocation?.swaps.get(hull);
   for (const ghost of queueOf(hull)) {
-    if (!ghost.lost && !steady) continue;
+    if ((!ghost.lost && !steady) || staged?.has(ghost)) continue;
+    if (!replaying58() && !hull.foundation && !ghost.lost && defOf(ghost).bots &&
+        (protect || !planOf(hull).quarters.length) && !bayPath([...hull.parts, ghost], [ghost])) continue;
     const cells = cellNumbers(ghost);
     if (cells.some((c) => at.has(c))) continue;
     if (hull.parts.length ? !touches(hull, cells) : !isCommand(ghost) && hull.ghosts.some(isCommand)) continue;

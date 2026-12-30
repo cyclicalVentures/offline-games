@@ -27,7 +27,7 @@ export const alerts = new Set([
 const approved = new Set([
   'move', 'mine', 'visitDepot', 'undoWaypoint', 'stop', 'rename', 'setPriority', 'setActive',
   'setRecipe', 'queueParts', 'produce', 'productionOrder', 'setFabAuto', 'automate', 'automationJob', 'setSharing', 'setStorage', 'setFirst', 'setCollect', 'transfer',
-  'unload', 'pickup', 'routePurchase', 'collectPurchases', 'sellCargo', 'cancelTransfer', 'jettison', 'refit', 'claim', 'cancelRefit',
+  'unload', 'pickup', 'routePurchase', 'collectPurchases', 'sellCargo', 'sellHold', 'cancelTransfer', 'jettison', 'refit', 'claim', 'cancelRefit',
   'buildShip', 'expandDepot', 'setStance', 'attack', 'placeOrder', 'cancelOrder', 'board',
   'disembark', 'deal', 'rescue', 'extend', 'concede', 'offerDraw',
 ] satisfies Command['type'][]);

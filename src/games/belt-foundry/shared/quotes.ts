@@ -1,4 +1,4 @@
-import type { Side } from './commands';
+import type { SaleLevel, Side } from './commands';
 import { GOODS, units, type Good, type Stock } from './goods';
 import { TICK_RATE, type Tick } from './units';
 import type { BookView, Unfilled, View } from './view';
@@ -66,6 +66,35 @@ export function sellBook(view: View, good: Good): BookView {
   const eligible = view.me.liquidation?.bids[good];
   const book = view.market[good];
   return eligible ? { ...book, bids: eligible.levels } : book;
+}
+
+// One row per price. An earlier shipment can use the same bids, even at another depot.
+// Skip that prefix for estimates only. No company owns a bid until a trade actually fills.
+export function saleLevels(levels: BookView['bids'], qty: number, ahead: number): SaleLevel[] {
+  const result: SaleLevel[] = [];
+  for (const [price, size] of levels) {
+    if (qty <= 0) break;
+    const skip = Math.min(size, ahead);
+    ahead -= skip;
+    const n = Math.min(qty, size - skip);
+    if (!n) continue;
+    const last = result.at(-1);
+    if (last?.[0] === price) last[1] += n;
+    else result.push([price, n]);
+    qty -= n;
+  }
+  return result;
+}
+export const saleUnits = (levels: SaleLevel[]) => levels.reduce((n, [, qty]) => n + qty, 0);
+export const saleCash = (levels: SaleLevel[]) => levels.reduce((sum, [price, n]) => sum + n * price, 0);
+
+/** Minimum price of the next unit. The reviewed ladder is descending. */
+export function saleFloor(bids: SaleLevel[], filled: number): number {
+  for (const [price, qty] of bids) {
+    if (filled < qty) return price;
+    filled -= qty;
+  }
+  return Infinity;
 }
 
 /** What buying a list of parts for one station would cost now, and what nobody is selling. */

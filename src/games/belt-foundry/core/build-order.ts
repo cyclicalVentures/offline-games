@@ -1,10 +1,11 @@
 import { BOT_RANGE, type GhostView } from '../shared';
-import { bag, total, type Bag } from './bag';
+import { baySites } from './bay-refit';
+import { bag, pour, total, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, type Place } from './building';
 import { freeIn, neighbours, queued, sources, stationBy, wanting } from './claims';
 import { waitsFor } from './construction';
 import { FAR, inPieces } from './floor';
-import { cellNumbers, hullsOf, planOf, sound } from './hull';
+import { cellNumbers, defOf, hullsOf, planOf, sound } from './hull';
 import { connected, type Materials } from './materials';
 import { besideGhost, between, gets, lockGap, salvageRoute, timeTo } from './moves';
 import { fitsNow, movingConnectors } from './refit';
@@ -17,7 +18,7 @@ type Lot = { from: Spot; hull?: Hull; part?: Part; pile?: State['piles'][number]
 type Pickup = { lot: Lot; home?: Hull; good: number; n: number; core: boolean };
 export type Stage = {
   ghost: Ghost; site: Hull; goal: Ghost; priority: number; rank: number;
-  left: Bag; loads: Pickup[]; status: NonNullable<GhostView['build']>['status'];
+  left: Bag; reuse?: Bag; loads: Pickup[]; status: NonNullable<GhostView['build']>['status'];
 };
 const key = (from: Spot) => 'part' in from ? from.part : 'station' in from ? atStation(from.station)
   : 'pile' in from ? 'pile ' + from.pile : undefined;
@@ -30,6 +31,7 @@ function allocate(materials: Materials) {
   const hulls = hullsOf(state, corp.seat);
   const lots = new Map<ReturnType<typeof key>, Lot>();
   const rows: Stage[] = [];
+  const swaps = new Map<Hull, Set<Ghost>>();
   const crews = new Set(corp.bots.map(b => b.home));
   function source(from: Spot, stock: Bag, place?: Place, hull?: Hull, part?: Part): Lot {
     const lot = { from, stock, place, hull, part, core: bag(), held: bag() };
@@ -60,6 +62,12 @@ function allocate(materials: Materials) {
     const core = hull.foundation;
     let goal: Ghost | undefined;
     const queue = queueOf(hull);
+    const swap = queue.length ? baySites(hull) : undefined;
+    const salvage = swap && bag();
+    if (swap && salvage) {
+      swaps.set(hull, swap);
+      for (const p of hull.parts) if (p.leaving && defOf(p).bots) pour(salvage, p.made);
+    }
     // A prerequisite inherits its oldest, highest priority dependent. A
     // refit edit can reorder the array but cannot change existing room IDs.
     const section: Stage[] = [];
@@ -69,7 +77,15 @@ function allocate(materials: Materials) {
           (ghost.priority === goal.priority && ghost.id < goal.id)) goal = ghost;
       const incoming = claims.into.get(ghost.id);
       const left = wanting(state, ghost).map((n, g) => Math.max(0, n - (incoming?.[g] ?? 0)));
-      section.push({ ghost, site: hull, goal, left, priority: core ? 1000 : RANK[goal.priority],
+      // Credit a retiring bay only to the rooms in its own swap.
+      // Its parts cannot be picked up, sold or promised to another site.
+      let reuse: Bag | undefined;
+      if (salvage && swap?.has(ghost) && total(salvage)) {
+        reuse = left.map((n, g) => Math.min(n, salvage[g]));
+        pour(salvage, reuse, -1);
+        pour(left, reuse, -1);
+      }
+      section.push({ ghost, site: hull, goal, left, reuse, priority: core ? 1000 : RANK[goal.priority],
         rank: 0, loads: [], status: 'waiting' });
     }
     rows.push(...section.reverse());
@@ -96,7 +112,7 @@ function allocate(materials: Materials) {
   const connectors = new Map<Hull, Set<Ghost>>();
   for (const { site } of rows) {
     if (locations.has(site)) continue;
-    const gaps = movingConnectors(state, site);
+    const gaps = swaps.get(site) ?? movingConnectors(state, site);
     if (gaps) connectors.set(site, gaps);
     const near = neighbours(state, site).filter(h => together(site, h));
     const homes = [site, ...near].filter(h => crews.has(h.id) && calm(h) && open(h, state));
@@ -249,7 +265,7 @@ function allocate(materials: Materials) {
     if (lot) lot.held[g] -= n;
   }
   const remaining = (part: Part, g: number) => lots.get(part.id)?.stock[g] ?? 0;
-  return { stages, held, movableOutput, assigned, remaining, connectors };
+  return { stages, held, movableOutput, assigned, remaining, connectors, swaps };
 }
 
 const plans = new WeakMap<Materials, ReturnType<typeof allocate>>();

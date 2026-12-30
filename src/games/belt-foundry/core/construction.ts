@@ -48,6 +48,7 @@ function divide(materials: Materials) {
     return share ? stock.map((n, g) => Math.min(n, share[g])) : stock;
   };
   const pool = (site: Hull, places: Place[]) => places.reduce<Bag>((sum, place) => pour(sum, usable(site, place)), bag());
+  const order = buildAllocations(materials);
   const jobs: { need: Bag; sources: Place[]; id: number; site: Hull; joined: boolean; repair: boolean; available: Bag }[] = [];
   const previews = new Map<number, { build: Bag; shortfall: Bag; used: Map<Place, Bag> }>();
   for (const site of hulls) {
@@ -57,6 +58,8 @@ function divide(materials: Materials) {
       const incoming = (repair ? claims.repairs : claims.into).get(id);
       const held = saved.rooms.get(id);
       const need = bill.map((n, g) => Math.max(0, n - (incoming?.[g] ?? 0) - (held?.[g] ?? 0)));
+      const reuse = order?.stages.get(id)?.reuse;
+      if (reuse) pour(need, reuse, -1);
       pour(unpaid, need);
       jobs.push({ need, sources, id, site, joined, repair, available: bag() });
     };
@@ -74,7 +77,6 @@ function divide(materials: Materials) {
     previews.set(site.id, { build: pool(site, here), shortfall: unpaid.map((n, g) => Math.max(0, n - free.get(site.id)![g])), used: new Map() });
   }
 
-  const order = buildAllocations(materials);
   if (order) {
     // Use the exact same debits as crew dispatch and instant installation.
     // Core holds and inbound carriers have already left the free pool.
@@ -210,6 +212,12 @@ export function constructionView(materials: Materials, ships: View['ships'], me:
       const ghost = ship.ghosts[id];
       ghost.supply = supply;
       const stage = order?.stages.get(id);
+      // The old bay pays its share at installation. Never add that
+      // material to the free stock available to other rooms.
+      if (stage?.reuse) {
+        addStock(supply.available, toStock(stage.reuse));
+        addStock(supply.owned, toStock(stage.reuse));
+      }
       if (order && stage?.status === 'short' && !site.foundation && !site.launching) {
         const reason = blocker(materials, order, stage, hulls);
         if (reason) ghost.blocker = reason;

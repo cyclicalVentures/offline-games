@@ -3,7 +3,6 @@ import { problems, tallyProblems } from '../src/games/belt-foundry/core/audit';
 import { indexOf } from '../src/games/belt-foundry/core/bag';
 import { dealNow, reserve } from '../src/games/belt-foundry/core/colony/economy/offers';
 import { perform } from '../src/games/belt-foundry/core/orders';
-import { MAX_TRANSFERS } from '../src/games/belt-foundry/core/rules';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { step } from '../src/games/belt-foundry/core/step';
 import type { View } from '../src/games/belt-foundry/shared';
@@ -134,7 +133,7 @@ describe('Colony prices in the ship controls', () => {
     expect(plan.cargo.good).toBe('wafer');
   });
 
-  it('uses only the selected ship, respects the crew and transfer cap, and cannot sell remotely', () => {
+  it('uses only the selected ship, requires a crew, and cannot sell remotely', () => {
     const { state, host, empty, station } = payoutMatch();
     const v = viewFor(state, 0);
     const plan = new TransferPlan(v, empty, station, 'colony');
@@ -155,12 +154,20 @@ describe('Colony prices in the ship controls', () => {
     expect(plan.command(v, docked)).toEqual(order(host, 12));
     docked.crew.bots = 0;
     expect(plan.command(v, docked)).toBeUndefined();
-    docked.crew.bots = 1;
-    for (let i = 0; i < MAX_TRANSFERS; i++) v.me.transfers[i] = {
+  });
+
+  it('does not block a colony trade behind unrelated depot jobs', () => {
+    const { state, host, station } = payoutMatch();
+    const v = viewFor(state, 0), docked = own(v, host);
+    const plan = new TransferPlan(v, host, station, 'colony');
+    plan.edit('offer', 'wafer', 'bids', v, docked);
+    const before = plan.command(v, docked);
+    expect(before).toBeDefined();
+    for (let i = 0; i < 12; i++) v.me.transfers[i] = {
       from: host, to: 'depot', left: { steel: 1 }, moved: 0, carried: {}, state: 'moving', station: 0,
     };
-    expect(plan.command(v, docked)).toBeUndefined();
-    expect(plan.html(v, docked, false)).toContain('Wait for a transfer');
+    expect(plan.command(v, docked)).toEqual(before);
+    expect(plan.html(v, docked, false)).not.toContain('Wait for a transfer');
   });
 
   it('leaves builder quotes read-only without assuming a ship or exposing a flight button', () => {

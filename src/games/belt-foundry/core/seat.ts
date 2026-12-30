@@ -380,6 +380,7 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
   };
 }
 const orderView = (o: Order) => ({
+  ...(o.soldFrom !== undefined && { soldFrom: o.soldFrom }),
   kind: o.kind,
   side: o.side,
   good: GOODS[o.good],

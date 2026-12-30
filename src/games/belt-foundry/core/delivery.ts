@@ -1,4 +1,4 @@
-import { exchanges, type Command, type RejectCode } from '../shared';
+import { exchanges, saleFloor, saleUnits, type Command, type RejectCode, type SaleLevel } from '../shared';
 import { bag, indexOf, tradable, total } from './bag';
 import { atStation, freeAtDepot, reservedFor, type Reserved } from './building';
 import { claimsFor, freeIn, queued, reserveRoom, stationBy, unloadStores, type Claims } from './claims';
@@ -6,7 +6,7 @@ import { hullOf } from './hull';
 import { freeSpace, placeOrder, reportUnfilled } from './market';
 import { useDepotParcels } from './parcels';
 import type { Answer } from './orders';
-import { MAX_TRANSFERS } from './rules';
+import { oldQueueFull } from './transfer-history';
 import type { Corp, Hull, State, Transfer } from './state';
 
 /** Only accessible storage. Leave gun magazines, machine inputs, meals and unfinished work alone. */
@@ -27,7 +27,7 @@ export function pickup(state: State, corp: Corp, c: Extract<Command, { type: 'pi
   if (!hull || hull.owner !== corp.seat) return { ok: false, code: 'noShip' };
   if (!corp.bots.some((b) => b.home === ship)) return { ok: false, code: 'noBots' };
   if (stationBy(state, hull) !== station) return { ok: false, code: 'outOfRange' };
-  if (corp.transfers.length >= MAX_TRANSFERS) return { ok: false, code: 'tooManyTransfers' };
+  if (oldQueueFull(corp)) return { ok: false, code: 'tooManyTransfers' };
   const claims = claimsFor(state, corp);
   const here = freeAtDepot(state, corp, claims, station, good) - queued(corp, claims, 'depot', station)[good];
   if (here < qty) return { ok: false, code: 'noGoods' };
@@ -41,18 +41,40 @@ export function pickup(state: State, corp: Corp, c: Extract<Command, { type: 'pi
   return { ok: true, made: { type: 'transfer', transfer: id } };
 }
 
+// No lock on the market while a bot flies. Recheck the exact quantities before
+// reserving stock and enforce each unit's price again during final settlement.
+function stillOffered(state: State, corp: Corp, good: number, bids: SaleLevel[]) {
+  let ahead = corp.transfers.reduce((n, t) => n + (t.sale?.good === good && t.sale.bids ? t.sale.qty : 0), 0);
+  let filled = 0;
+  const qty = saleUnits(bids);
+  for (const bid of state.books[good].bids) {
+    if (bid.owner === corp.seat) break;
+    const size = bid.qty - bid.filled;
+    const skip = Math.min(size, ahead);
+    ahead -= skip;
+    if (size === skip) continue;
+    if (bid.limit! < saleFloor(bids, filled)) return false;
+    filled += size - skip;
+    if (filled >= qty) return true;
+  }
+  return false;
+}
+
 /** All selections belong to a single host command. Check every source and the shared capacity before changing anything. */
-export function unload(state: State, corp: Corp, c: Extract<Command, { type: 'unload' | 'sellCargo' }>): Answer {
+export function unload(state: State, corp: Corp, c: Extract<Command, { type: 'unload' | 'sellCargo' | 'sellHold' }>): Answer {
   const no = (code: RejectCode): Answer => ({ ok: false, code });
   const { station } = c;
   if (station >= exchanges(state.world)) return no('noTarget');
-  const loads = c.type === 'sellCargo' ? [{ ship: c.ship, goods: { [c.good]: c.aboard } }] : c.loads;
-  if (corp.transfers.length + loads.length > MAX_TRANSFERS) return no('tooManyTransfers');
+  const loads = c.type === 'sellHold'
+    ? c.lines.map(({ good, bids }) => ({ ship: c.ship, goods: { [good]: saleUnits(bids) } }))
+    : c.type === 'sellCargo' ? [{ ship: c.ship, goods: { [c.good]: c.aboard } }] : c.loads;
+  if (oldQueueFull(corp, loads.length)) return no('tooManyTransfers');
   const claims = claimsFor(state, corp);
   const saved = reservedFor(state, corp, claims);
   const first = corp.nextTransfer;
   const pending: Transfer[] = [];
   let space = freeSpace(state, corp.seat);
+  let aboard: number[] | undefined;
   for (const { ship, goods } of loads) {
     const hull = hullOf(state, ship);
     if (!hull || hull.owner !== corp.seat) return no('noShip');
@@ -60,11 +82,21 @@ export function unload(state: State, corp: Corp, c: Extract<Command, { type: 'un
     if (!corp.bots.some((b) => b.home === ship)) return no('noBots');
     const left = bag(goods);
     if (left.some((n, g) => n && !tradable(state, g))) return no('notInMode');
-    const free = availableCargo(corp, hull, claims, saved);
+    const free = c.type === 'sellHold' ? (aboard ??= availableCargo(corp, hull, claims, saved))
+      : availableCargo(corp, hull, claims, saved);
     if (left.some((n, g) => n > free[g])) return no('noCargo');
     space -= total(left);
     if (space < 0) return no('depotFull');
-    pending.push({ id: first + pending.length, from: ship, to: 'depot', station, left, moved: 0, unload: true });
+    const t: Transfer = { id: first + pending.length, from: ship, to: 'depot', station, left, moved: 0, unload: true };
+    if (c.type === 'sellHold') {
+      const line = c.lines[pending.length];
+      const good = indexOf[line.good];
+      if (left[good] + line.keep > free[good]) return no('noCargo');
+      if (left[good] <= 0 || !stillOffered(state, corp, good, line.bids)) return no('bidsChanged');
+      free[good] -= left[good];
+      t.sale = { good, qty: left[good], ready: 0, limit: null, stop: null, bids: structuredClone(line.bids) };
+    }
+    pending.push(t);
   }
   if (c.type === 'sellCargo') {
     const { qty, limit, stop } = c;
@@ -98,8 +130,9 @@ export function sellDelivered(state: State, corp: Corp) {
     const placed = placeOrder(state, corp.seat, {
       kind: stop === null ? (limit === null ? 'market' : 'limit') : (limit === null ? 'stop' : 'stopLimit'),
       side: 'sell', station, good, qty, limit, stop, maxSpend: null,
-    });
+    }, t.sale.bids);
     if (placed.ok) {
+      if (t.sale.bids && t.from !== 'depot') placed.order.soldFrom = t.from;
       corp.transfers = corp.transfers.filter((one) => one !== t);
       reportUnfilled(state, placed.order);
     } else state.accounts[corp.seat].held[station][good] += qty;

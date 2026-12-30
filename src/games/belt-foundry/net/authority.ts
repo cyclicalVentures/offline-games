@@ -3,9 +3,10 @@ import { noteFailure } from '../debug/store';
 import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
-import { withTransfers49, withTransferCrews52 } from '../core/transfer-history';
+import { withTransfers49, withTransferCrews52, withTransfers58 } from '../core/transfer-history';
 import { withCrew53 } from '../core/crew';
 import { withEnergy56 } from '../core/needs';
+import { withBays58 } from '../core/bay-refit';
 import { withPose57 } from '../core/pose';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
@@ -113,7 +114,9 @@ export class Authority {
       };
       // Only new ticks can pull loose parts directly into a planned build.
       // Preserve earlier movement and engine rules for their journals too.
-      const energy = () => rules <= 56 ? withEnergy56(state, play) : play();
+      // Up to 28.58 both dismantling and the company transfer cap affect receipts.
+      const refits = () => rules <= 58 ? withTransfers58(() => withBays58(play)) : play();
+      const energy = () => rules <= 56 ? withEnergy56(state, refits) : refits();
       const pose = () => rules <= 54 ? withPose54(energy) : rules === 55 ? withPose55(energy)
         : rules <= 57 ? withPose57(energy) : energy();
       const docking = () => rules <= 53 ? withDocking53(() => withCrew53(state, pose)) : pose();
@@ -325,7 +328,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '28.57' || rules === '28.56' || rules === '28.55' || rules === '28.54' || rules === '28.53' || rules === '28.52' || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '28.58' || rules === '28.57' || rules === '28.56' || rules === '28.55' || rules === '28.54' || rules === '28.53' || rules === '28.52' || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

@@ -2,6 +2,17 @@ import { units, type AutomationEndpoint } from '../shared';
 import { toStock } from './bag';
 import type { Corp, Transfer } from './state';
 
+// Up to 28.58 the company queue refused a ninth shipment, including paid pickups.
+// Keep those refusals and the old dispatch order only during journal replay.
+let limited = false;
+export const replaying58 = () => limited;
+export const oldQueueFull = (corp: Corp, extra = 1) => limited && corp.transfers.length + extra > 8;
+export function withTransfers58<T>(play: () => T): T {
+  const previous = limited;
+  limited = true;
+  try { return play(); } finally { limited = previous; }
+}
+
 // An older journal must re-create the original transfers and state hashes.
 let old = false;
 export const replaying49 = () => old;

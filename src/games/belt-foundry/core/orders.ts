@@ -15,7 +15,7 @@ import {
   type RejectCode,
 } from '../shared';
 import { complete } from './adrift';
-import { rememberLoad } from './transfer-history';
+import { oldQueueFull, rememberLoad } from './transfer-history';
 import { manualMovement } from './automation-movement';
 import { choose } from './changeover';
 import { BATCHES, KINDS, bag, goBy, indexOf, tradable, pour, total, type Bag } from './bag';
@@ -41,7 +41,7 @@ import { locksOf } from './relics';
 import { rockOf, spill } from './rocks';
 import { setFirst } from './storing';
 import { knownRock } from './sight';
-import { MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS, SLIDE } from './rules';
+import { MAX_ROUTE, MAX_SHIPS, SLIDE } from './rules';
 import { crewOf } from './staff';
 import type { Corp, Hull, State, Transfer, Waypoint } from './state';
 
@@ -305,6 +305,7 @@ function apply(state: State, seat: number, command: Command): Answer {
     case 'collectPurchases':
       return collectPurchases(state, corp, command);
     case 'unload':
+    case 'sellHold':
     case 'sellCargo':
       return unload(state, corp, command);
     case 'cancelTransfer': {
@@ -489,7 +490,7 @@ export function transfer(
   const source = from === 'depot' ? null : own(from),
     target = to === 'depot' ? null : own(to);
   if ((from !== 'depot' && !source) || (to !== 'depot' && !target)) return no('noShip');
-  if (corp.transfers.length >= MAX_TRANSFERS) return no('tooManyTransfers');
+  if (oldQueueFull(corp)) return no('tooManyTransfers');
   const ship = (source ?? target)!;
   // A ship carries to and from the station that it is at.
   const station = source && target ? null : stationBy(state, ship);

@@ -311,6 +311,9 @@ export class Haul {
     if (pending && pending.tick >= v.tick && !v.me.transfers[pending.transfer] &&
         pending.route === this.routeFor(ship) && pending.good === good)
       return { id: String(pending.transfer), html: '<b role="status" class="haul-progress">Queued · Waiting for bots</b>' };
+    // After confirmation the projection already deducts this transfer. More
+    // can be queued against the remaining stock. Existing jobs stay in the list.
+    if ((!pending || v.tick > pending.tick) && this.maximum(v, ship) > 0) return;
     const from = receive ? peer : ship, to = receive ? ship : peer;
     for (const [id, t] of Object.entries(v.me.transfers)) {
       if (t.deal || t.sale || t.automatic !== undefined || t.from !== from || t.to !== to ||
@@ -442,7 +445,7 @@ export class Haul {
 }
 export function pendingSale(v: View, id: string, t: TransferView) {
   if (!t.sale) return '';
-  const { good, ready, qty, limit, stop, fetching } = t.sale;
+  const { good, ready, qty, limit, stop, fetching, bids } = t.sale;
   const there = ready + t.moved;
   const carried = units(t.carried);
   const status = there === qty ? 'Ready · Blocked by order limit' :
@@ -451,7 +454,7 @@ export function pendingSale(v: View, id: string, t: TransferView) {
   return `<div class="rule sale-progress" data-key="sale-${id}">
     <div class="row"><b>Sell ${qty} ${GOOD_INFO[good].name} · ${stationName(v, t.station!)}</b>${button('cancelTransfer:' + id, 'Cancel sale')}</div>
     <strong class="${status.includes('Blocked') ? 'coral' : 'mint'}">${status}</strong> · ${there}/${qty} ready · ${carried} carried
-    <p>${title(v, t.from)} · ${limit === null ? 'Market' : 'Limit ' + credits(limit)}${stop ? ' · Trigger ' + credits(stop) : ''} on delivery</p>
+    <p>${title(v, t.from)} · ${bids ? 'Checked bids only' : limit === null ? 'Market' : 'Limit ' + credits(limit)}${stop ? ' · Trigger ' + credits(stop) : ''} on delivery</p>
     <small>${there === qty ? 'Cancel an open order to continue.' : 'Cancel to stop pickups. Bots deliver what they carry.'}</small>
   </div>`;
 }
@@ -460,7 +463,7 @@ export function transfers(v: View, hideAutomatic = false, except?: string) {
     .filter(([id, t]) => id !== except && (!hideAutomatic || t.automatic === undefined))
     .map(
       ([id, t]) => t.sale ? pendingSale(v, id, t) :
-        `<div class="rule"><div class="row"><b>${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
+        `<div class="rule" data-key="transfer-${id}"><div class="row"><b>#${id} · ${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved}/${t.moved + units(t.left) + units(t.carried)} delivered${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
     )
     .join('');
 }

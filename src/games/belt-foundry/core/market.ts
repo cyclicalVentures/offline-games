@@ -1,4 +1,4 @@
-import { GOODS, TICK_RATE, exchanges, type Level, type OrderKind, type RejectCode, type Side, type Unfilled } from '../shared';
+import { GOODS, TICK_RATE, exchanges, saleFloor, type SaleLevel, type Level, type OrderKind, type RejectCode, type Side, type Unfilled } from '../shared';
 import { bag, total, type Bag } from './bag';
 import { claimsOf } from './claims';
 import { send, underWay } from './freight';
@@ -92,6 +92,7 @@ export function placeOrder(
   state: State,
   owner: number,
   ticket: Ticket,
+  protection?: SaleLevel[],
 ): { ok: true; order: Order } | { ok: false; code: RejectCode } {
   const account = state.accounts[owner];
   const { kind, side, good, station, qty, limit, stop, maxSpend } = ticket;
@@ -139,12 +140,12 @@ export function placeOrder(
     order: order.id, station, good, ship: ticket.destination, paid: 0, delivered: 0, open: true, parcels: [],
   });
   if (stop !== null) state.books[good].stops.push(order);
-  else settle(state, [order]);
+  else settle(state, [order], protection);
   return { ok: true, order };
 }
 
 /** Works through an incoming order, then any stops its trades wake, in order. */
-function settle(state: State, queue: Order[]) {
+function settle(state: State, queue: Order[], protection?: SaleLevel[]) {
   for (let order = queue.shift(); order; order = queue.shift()) {
     const book = state.books[order.good];
     const woken = order.state === 'waiting';
@@ -158,7 +159,8 @@ function settle(state: State, queue: Order[]) {
       }
     }
     const previous = order.filled;
-    const why = match(state, book, order, queue);
+    const why = match(state, book, order, queue, protection);
+    protection = undefined; // Triggered stops have their own terms.
     if (!open(order)) close(state, order, 'filled');
     else if (order.limit === null || why === 'ownOrder') {
       // Nothing without a price of its own waits on the book.
@@ -219,7 +221,7 @@ function bestFor(state: State, order: Order, others: readonly Order[]): Order | 
 }
 
 /** Trades with the best offers for as long as it can, and returns what stopped it. */
-function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled | null {
+function match(state: State, book: Book, order: Order, queue: Order[], protection?: SaleLevel[]): Unfilled | null {
   const others = order.side === 'buy' ? book.asks : book.bids;
   while (open(order)) {
     const resting = bestFor(state, order, others);
@@ -228,6 +230,7 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
     if (order.limit !== null && (order.side === 'buy' ? price > order.limit : price < order.limit))
       return 'price';
     if (resting.owner === order.owner) return 'ownOrder';
+    if (protection && price < saleFloor(protection, order.filled)) return 'price';
     let n = Math.min(open(order), open(resting));
     if (order.limit === null && order.side === 'buy') n = Math.min(n, Math.floor(order.hold / price));
     if (!n) return 'budget';

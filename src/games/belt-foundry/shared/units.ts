@@ -18,9 +18,10 @@
 // The owner sees shared automation slots, jobs and powered cores.
 // Lobby options include a host-selected pirate level for new matches.
 // Both phones must agree on the weapon catalogue used to display damage.
-export const CONTRACT = 34;
+// Cargo sales carry the reviewed bid levels and use one receipt for the whole selection.
+export const CONTRACT = 35;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 58;
+export const RULES_VERSION = 59;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

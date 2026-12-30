@@ -591,3 +591,56 @@
   display: block;
   padding: 4px 12px;
 }
+
+/* Keep the ship and total in sight. Only the cargo and transfer rows scroll. */
+.bf .ship-sale {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-width: 1060px;
+  margin: auto;
+  padding: 4px var(--rightPad) var(--bottomPad) var(--leftPad);
+  background: #0b1930;
+}
+.bf .ship-sale > .row > div:first-child { min-width: 0; }
+.bf .ship-sale > .row > :last-child { flex: none; }
+.bf .ship-sale small { display: block; color: var(--sub); }
+.bf .cargo-line {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1.5fr) clamp(147px, 21vw, 190px) minmax(105px, 1fr) 68px;
+  gap: 7px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid #284160;
+  font-variant-numeric: tabular-nums;
+}
+.bf .cargo-line .line { line-height: 1.15; overflow-wrap: anywhere; }
+.bf .cargo-line :is(.bf-ore, .bf-badge) { width: 24px; height: 24px; }
+.bf .cargo-line .step { width: 100%; }
+.bf .cargo-line [role=checkbox] { padding: 5px; }
+.bf .cargo-line [aria-checked=true] { background: #1c5372; color: var(--mint); }
+.bf .cargo-columns { color: var(--sub); font-size: var(--size-meta); }
+.bf .cargo-columns span:first-child { grid-column: 1 / 3; }
+.bf .cargo-columns span:nth-child(2) { text-align: center; }
+.bf .cargo-columns span:last-child, .bf .cargo-value { text-align: right; }
+.bf .cargo-value b { color: var(--mint); }
+.bf .cargo-total {
+  border-top: 1px solid #32557a;
+  padding-block: 5px;
+}
+.bf .cargo-total > button { min-width: 120px; }
+@media (max-width: 715px) {
+  .bf .cargo-line { gap: 4px; grid-template-columns: 44px minmax(0, 1fr) 147px 100px 58px; }
+  .bf .cargo-line .line { font-size: var(--size-meta); }
+  .bf .cargo-line :is(.bf-ore, .bf-badge) { display: none; }
+  .bf .ship-sale button { padding-inline: 5px; }
+}
+@media (max-width: 535px) {
+  .bf .cargo-line { grid-template-columns: 44px minmax(0, 1fr) 90px 53px; }
+  .bf .cargo-line .step { grid-column: 1 / 3; grid-row: 2; }
+  .bf .cargo-line .step::after { content: 'Keep aboard'; grid-column: 1 / 4; color: var(--sub); text-align: center; font-size: var(--size-meta); }
+  .bf .cargo-line > button:last-child { grid-column: 3 / 5; grid-row: 2; }
+  .bf .cargo-value { grid-column: 3 / 5; }
+  .bf .cargo-columns { display: none; }
+  .bf .ship-sale > .row:first-child { flex-wrap: wrap; }
+}

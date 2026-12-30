@@ -444,7 +444,7 @@ export class Exchange {
       ${button(this.review ? 'submit' : 'review', this.review ? 'Confirm ' + label.toLowerCase() : 'Review ' + label.toLowerCase(), 'check', 'hot', !!problem || pending)}</div>`;
   }
   /** `stops` are the places where goods can be fetched. */
-  html(items: Instrument[], cash: number, space: number, account: string, pending = false, stops: readonly Stop[] = [], v?: View) {
+  html(items: Instrument[], cash: number, space: number, account: string, pending = false, stops: readonly Stop[] = [], v?: View, cargo = false) {
     const item = this.item(items);
     const quote = (p?: number) => (p === undefined ? '—' : fmt(p));
     const last = item.tape.at(-1);
@@ -453,8 +453,8 @@ export class Exchange {
     const first = item.offers.bids[0];
     const hint = !first && item.ownBid ? 'Your bid is first' : near ? near + ' in range' : !ready && far ? 'Out of range' : '';
     return `<section class="exchange ${this.focus ? 'focused' : ''} ${ticket ? 'trading' : ''}" data-key="trade">
-    <section class="listing"><div class="row"><h2>Market</h2>${button('portfolio', 'Your account', 'cargo')}</div>
-    <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span aria-label="Units traded in the last 15 game minutes">Vol. 15m</span></div>
+    <section class="listing"><div class="row">${cargo ? button('showCargo', 'Ship cargo', 'ship') : '<h2>Market</h2>'}${button('portfolio', 'Your account', 'cargo')}</div>
+    <div class="stockhead"><span>Resource</span><span>Depot · Held</span><span>Bid</span><span>Ask</span><span aria-label="Units traded in the last 15 game minutes">Vol. 15m</span></div>
     <div class="scroll">${items
       .map(
         (i) => `<button class="instrument ${i.id === item.id ? 'active' : ''}" data-do="good:${esc(i.id)}">

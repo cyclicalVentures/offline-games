@@ -43,7 +43,6 @@ export const MAX_SHIPS = 12;
 export const UNATTENDED = ticks(120);
 /** All ships of all corporations together, which keeps the host phone quick. */
 export const MAX_ROUTE = 16;
-export const MAX_TRANSFERS = 8;
 
 // Fighting
 /** A ship counts as in a fight this long after someone fired at it. */

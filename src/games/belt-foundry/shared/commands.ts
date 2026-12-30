@@ -4,6 +4,7 @@ import type { Blueprint, DesignPart, Placed } from './layout';
 import { isModuleType } from './modules';
 import { GRID_MAX, GRID_MIN, TURN, type ModuleId, type OrderId, type RockId, type ShipId } from './units';
 
+export type SaleLevel = [cents: number, units: number];
 export type Side = 'buy' | 'sell';
 export const ORDER_KINDS = ['market', 'limit', 'stop', 'stopLimit'] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
@@ -74,6 +75,8 @@ export type Command =
   | { type: 'collectPurchases'; station: number; ship: ShipId; lines: { order: OrderId; fill: number; trip: number; qty: number }[] }
   /** Sell qty units together on delivery. The other qty - aboard units must already be at this depot. */
   | { type: 'sellCargo'; station: number; ship: ShipId; good: Good; qty: number; aboard: number; limit: number | null; stop: number | null }
+  /** A single checked dispatch. Each good has its own cancellable delivery and protected sweep. */
+  | { type: 'sellHold'; station: number; ship: ShipId; lines: { good: Good; keep: number; bids: SaleLevel[] }[] }
   | { type: 'cancelTransfer'; transfer: number }
   /** Drops cargo outside, where anyone can collect it. */
   | { type: 'jettison'; ship: ShipId; goods: Stock }
@@ -193,6 +196,17 @@ const name = (v: unknown) =>
   typeof v === 'string' && v.trim() === v && v.length > 0 && v.length <= MAX_NAME && !/[\p{Cc}<>]/u.test(v);
 const stock = (v: unknown): v is Stock =>
   record(v) && Object.entries(v).every(([good, n]) => isGood(good) && whole(n, 1, MAX_QTY));
+function saleLine(v: unknown) {
+  if (!record(v) || Object.keys(v).length !== 3 || !isGood(v.good) || !id(v.keep) || !Array.isArray(v.bids) || !v.bids.length) return false;
+  let previous = MAX_PRICE + 1, total = 0;
+  for (const level of v.bids) {
+    if (!Array.isArray(level) || level.length !== 2 || !whole(level[0], 1, previous - 1) ||
+        !whole(level[1], 1, MAX_QTY - total)) return false;
+    previous = level[0];
+    total += level[1];
+  }
+  return true;
+}
 const spot = (v: Fields) =>
   isModuleType(v.type) &&
   whole(v.x, GRID_MIN, GRID_MAX) &&
@@ -271,6 +285,7 @@ const checks: Checks = {
       id(l.order) && id(l.fill) && id(l.trip) && whole(l.qty, 1, MAX_QTY)),
   },
   sellCargo: { station, ship: id, good: oneOf(GOODS), qty: (v) => whole(v, 1, MAX_QTY), aboard: (v) => whole(v, 1, MAX_QTY), limit: price, stop: price },
+  sellHold: { station, ship: id, lines: (v) => list(v, GOODS.length, saleLine) },
   cancelTransfer: { transfer: id },
   jettison: { ship: id, goods: stock },
   claim: { ship: id, rock: (v) => orNull(v, id) },
@@ -322,6 +337,7 @@ export function parseCommand(value: unknown): Command | null {
   if (c.type === 'transfer' && (c.from === c.to || !Object.keys(c.goods).length)) return null;
   if (c.type === 'unload' && !unique(c.loads.map((l) => l.ship))) return null;
   if (c.type === 'collectPurchases' && !unique(c.lines.map((l) => l.fill + '/' + l.trip))) return null;
+  if (c.type === 'sellHold' && !unique(c.lines.map(l => l.good))) return null;
   if (c.type === 'sellCargo' && c.aboard > c.qty) return null;
   if (c.type === 'jettison' && !Object.keys(c.goods).length) return null;
   if (c.type === 'placeOrder') {

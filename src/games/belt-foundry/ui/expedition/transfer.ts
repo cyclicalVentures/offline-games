@@ -27,7 +27,7 @@ export function colonyTrade(v: View, s: OwnShipView, good: Good, receive: boolea
   const capacity = receive ? spaceFor(s, good) : freeAboard(s, good);
   const blocked = !tiers.length ? 'No current offer' : !remaining.length ? 'Covered by your pending trades' :
     !allowed.length ? 'Outside your price limit' : !s.crew.bots ? 'No bots aboard' :
-    isShut(s) ? 'Needs a working airlock' : Object.keys(v.me.transfers).length >= 8 ? 'Wait for a transfer to finish' :
+    isShut(s) ? 'Needs a working airlock' :
     !capacity ? (receive ? 'No room aboard' : 'None free aboard') :
     allowed[0][0] > budget ? `Need ${credits(allowed[0][0] - budget)} more` : '';
   const max = blocked ? 0 : estimate(allowed, Math.min(100000, capacity), budget).units;

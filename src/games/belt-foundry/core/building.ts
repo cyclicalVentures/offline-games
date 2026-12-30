@@ -1,4 +1,5 @@
 import { BOT_RANGE, coreOf, isHall, type Placed } from '../shared';
+import { replaying58, stranded } from './bay-refit';
 import { KINDS, bag, type Bag } from './bag';
 import { freeAboard, neighbours, stationBy, wanting, type Claims } from './claims';
 import { cellNumbers, defOf, hullsOf } from './hull';
@@ -83,7 +84,11 @@ function sequence(hull: Hull): Ghost[] {
           }
     return [];
   };
-  const goals = [...hull.ghosts].map((g, i) => ({ g, i })).sort((a, b) => ORDER[a.g.priority] - ORDER[b.g.priority] || (replaying47() ? a.i - b.i : a.g.id - b.g.id));
+  const rescue = stranded(hull);
+  const goals = [...hull.ghosts].map((g, i) => ({ g, i })).sort((a, b) =>
+    ORDER[a.g.priority] - ORDER[b.g.priority] ||
+    (rescue ? Number(!!defOf(b.g).bots) - Number(!!defOf(a.g).bots) : 0) ||
+    (replaying47() ? a.i - b.i : a.g.id - b.g.id));
   for (const { g } of goals) {
     if (!left.has(g)) continue;
     const { floor, energy } = defOf(g);
@@ -102,7 +107,7 @@ const known = new WeakMap<Hull, { key: string; ghosts: Ghost[]; list: Ghost[] }>
 /** What is planned on a hull, in the order in which bots finish it. Of a new ship only the core, for as long as that lacks something. */
 export function queueOf(hull: Hull): Ghost[] {
   if (!hull.ghosts.length) return [];
-  const key = [replaying47(), hull.foundation, ...[...hull.parts, ...hull.ghosts].map((m) => `${m.id}.${m.x}.${m.y}.${m.rot}.${m.priority}`), hull.parts.length].join();
+  const key = [replaying47(), replaying58(), hull.foundation, ...[...hull.parts, ...hull.ghosts].map((m) => `${m.id}.${m.x}.${m.y}.${m.rot}.${m.priority}`), hull.parts.length].join();
   const old = known.get(hull);
   if (old?.key === key && old.ghosts.every((g, i) => g === hull.ghosts[i])) return old.list;
   const core = coreLeft(hull);
