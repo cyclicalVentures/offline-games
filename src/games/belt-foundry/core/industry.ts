@@ -1,5 +1,6 @@
 import { CARRY, CELL, TICK_RATE, distance, isProject, tieredFabs, toWorld } from '../shared';
 import { BATCHES, bag, batchTicks, cycleTicks, pour, total, type Bag } from './bag';
+import { looseWreck, replaying59 } from './salvage';
 import { firstOnLine } from './cover';
 import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
@@ -171,6 +172,17 @@ export function runDrill(state: State, hull: Hull, part: Part) {
     part.dig = null;
     rock = undefined;
   }
+  // An explicit order supersedes incidental cutting as soon as the
+  // requested face is in the drill arc. Keep work on intervening cells.
+  const order = hull.route[0];
+  if (!replaying59() && part.dig && order?.kind === 'mine' && part.dig.rock !== order.target &&
+      (state.tick + part.id) % 4 === 0) {
+    const next = findCell(state, hull, part);
+    if (next?.rock === order.target) {
+      part.dig = next;
+      rock = rockOf(state, next.rock);
+    }
+  }
   if (!part.dig) {
     if ((state.tick + part.id) % 4) return;
     part.dig = findCell(state, hull, part);
@@ -225,18 +237,28 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
   let best: { rock: Rock; cell: number } | null = null,
     least = Infinity;
   const near: Rock[] = [];
+  const order = hull.route[0];
+  const target = !replaying59() && order?.kind === 'mine' ? order.target : null;
+  let priority = -1;
   for (const rock of state.rocks) {
     const reach = range + rockShape(rock).radius + CELL;
-    if (!mayCut(hull, rock)) continue;
     if (Math.abs(rock.x - from.x) > reach || Math.abs(rock.y - from.y) > reach) continue;
+    if (replaying59() && !mayCut(hull, rock)) continue;
     near.push(rock);
+    if (!mayCut(hull, rock)) continue;
     const found = nearestCell(
       rock,
       from,
       range,
       (dx, dy, far) => far < 1.2 * CELL || (dx * fx + dy * fy) / far >= DRILL_ARC,
     );
-    if (found && found.far < least) {
+    if (!found) continue;
+    // Give a direct order first choice. With no order, take exposed
+    // salvage first. Keep the normal distance score within each group.
+    const bare = rock.rows[Math.floor(found.cell / 64)][found.cell % 64] === '#';
+    const rank = rock.id === target ? 2 : !replaying59() && !bare && rock.kind === 'wreck' && target === null ? 1 : 0;
+    if (rank > priority || (rank === priority && found.far < least)) {
+      priority = rank;
       least = found.far;
       best = { rock, cell: found.cell };
     }
@@ -246,10 +268,16 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
   const { rock, cell } = best as { rock: Rock; cell: number };
   const at = toWorld(rock, rock.pivot, { x: ((cell % 64) + 0.5) * CELL, y: (Math.floor(cell / 64) + 0.5) * CELL });
   const first = firstOnLine(near, from, at);
+  // Protected wrecks are still solid. Never reach through one.
+  if (first?.rock && !mayCut(hull, first.rock)) return null;
   return first?.rock ? { rock: first.rock.id, cell: rockCell(first.x, first.y), done: 0 } : { rock: rock.id, cell, done: 0 };
 }
 /** Drills cut whatever is near, except for a wreck that somebody can take over: that only when they were sent to it. */
-const mayCut = ({ route: [now] }: Hull, rock: Rock) => !rock.ship || (now?.kind === 'mine' && now.target === rock.id);
+function mayCut({ route: [now] }: Hull, rock: Rock) {
+  if (now?.kind === 'mine' && now.target === rock.id) return true;
+  if (replaying59() || rock.kind !== 'wreck') return !rock.ship;
+  return looseWreck(rock);
+}
 /** One cell back from the middle of a part's front edge, in hull points. */
 function behind(part: Part) {
   const { w, h } = defOf(part);

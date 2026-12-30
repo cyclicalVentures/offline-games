@@ -21,7 +21,7 @@
 // Cargo sales carry the reviewed bid levels and use one receipt for the whole selection.
 export const CONTRACT = 35;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 59;
+export const RULES_VERSION = 60;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

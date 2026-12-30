@@ -17,6 +17,7 @@ import { portsOf } from './ports';
 import { stopTransfer } from './purchases';
 import { replaying52 } from './transfer-history';
 import { isStill } from './refit';
+import { replaying59 } from './salvage';
 import { oreIn, rockOf } from './rocks';
 import { crewOf, inFight } from './staff';
 import type { AutomationJob, Find, Hull, State } from './state';
@@ -83,10 +84,11 @@ function deposit(state: State, hull: Hull, plan: Extract<Plan, { kind: 'mine' }>
   const g = indexOf[plan.ore];
   let best: Find | undefined, least = Infinity;
   for (const f of state.corps[hull.owner].finds) {
-    if (f.kind !== 'asteroid' || !f.ores.includes(g) || distance(area.x, area.y, f.x, f.y) > area.radius) continue;
+    if (f.kind === 'wreck' && (replaying59() || !f.live)) continue;
+    if (!f.ores.includes(g) || distance(area.x, area.y, f.x, f.y) > area.radius) continue;
     if (f.live) {
       const rock = rockOf(state, f.rock);
-      if (!rock || !oreIn(rock)[g]) continue;
+      if (!rock || rock.ship || !oreIn(rock)[g]) continue;
     }
     if (f.rock === preferred) return f;
     const far = distance(hull.x, hull.y, f.x, f.y);

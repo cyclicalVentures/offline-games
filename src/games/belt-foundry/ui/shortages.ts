@@ -77,7 +77,7 @@ export function supplyOptions(v: View, id: number, ref: string, good: Good) {
   if (miner) {
     let best = Infinity;
     for (const [key, rock] of Object.entries(v.rocks)) {
-      if (rock.kind !== 'asteroid' || !rock.ores.includes(good) || (rock.live && !rock.stock?.[good])) continue;
+      if ((rock.kind === 'wreck' && (!rock.live || rock.ship)) || !rock.ores.includes(good) || (rock.live && !rock.stock?.[good])) continue;
       const gap = distance(miner.s.x, miner.s.y, rock.x, rock.y);
       if (gap < best) {
         best = gap;

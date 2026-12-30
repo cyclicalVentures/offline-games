@@ -80,7 +80,7 @@ function known(v: View, s: OwnShipView, p: Extract<Plan, { kind: 'mine' }>) {
   const radius = p.region ? 150 * CELL : v.map.zones[v.seat]?.radius;
   let nearest: RockView | undefined, best = Infinity, count = 0;
   if (region) for (const rock of Object.values(v.rocks)) {
-    if (rock.kind !== 'asteroid' || !rock.ores.includes(p.ore) || (rock.live && !rock.stock?.[p.ore])) continue;
+    if ((rock.kind === 'wreck' && (!rock.live || rock.ship)) || !rock.ores.includes(p.ore) || (rock.live && !rock.stock?.[p.ore])) continue;
     if (distance(rock.x, rock.y, region.x, region.y) > radius) continue;
     count++;
     const gap = distance(rock.x, rock.y, s.x, s.y);
