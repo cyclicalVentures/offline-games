@@ -167,15 +167,20 @@ function ground(c: Pen, cam: Camera, v: View) {
   if (v.map.reach) boundary(c, cam, cam.project({ x: 0, y: 0 }), v.map.reach * s, '#e3e5f266');
   c.setLineDash([]);
 }
-function path(c: Pen, cam: Camera, p: Point, end: Point, color: string) {
+const fleetBlue = '#9ac6e4';
+function path(c: Pen, cam: Camera, p: Point, end: Point, color: string, secondary = false) {
   const a = cam.project(p),
     b = cam.project(end);
-  c.setLineDash([9, 5]);
-  line(c, ink, 4, a.x, a.y, b.x, b.y);
-  line(c, color, 2, a.x, a.y, b.x, b.y);
+  c.setLineDash(secondary ? [5, 5] : [9, 5]);
+  line(c, ink, secondary ? 3 : 4.5, a.x, a.y, b.x, b.y);
+  line(c, color, secondary ? 1.5 : 2.5, a.x, a.y, b.x, b.y);
   c.setLineDash([]);
 }
-function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, index: number, prev: Point, active: boolean) {
+function stopNumber(c: Pen, center: Point, index: number, color: string, radius: number) {
+  ring(c, center, radius, color, ink);
+  print(c, center.x, center.y, String(index), color, lettering.grid);
+}
+function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, prev: Point, active: boolean) {
   const color = active ? brass : frost;
   path(c, cam, prev, t, color);
   const angle = t.heading === null ? Math.atan2(t.y - prev.y, t.x - prev.x) : toRadians(t.heading);
@@ -200,9 +205,12 @@ function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, index: number, pr
   line(c, color, 3, 0, 0, tip, 0, tip - 7, 6);
   line(c, color, 3, tip, 0, tip - 7, -6);
   c.restore();
-  disc(c, center.x, center.y, 11, ink);
-  ring(c, center, 11, color);
-  print(c, center.x, center.y, String(index), color, lettering.grid);
+}
+function numbers(c: Pen, cam: Camera, s: OwnShipView, first: number, selected: boolean) {
+  for (let i = first; i < s.route.length; i++) {
+    const center = cam.project(s.route[i]);
+    if (onScreen(cam, center, 12)) stopNumber(c, center, i + 1, selected ? frost : fleetBlue, selected ? 11 : 9);
+  }
 }
 
 export function roomAt(s: ShipView, pose: Pose, p: Point) {
@@ -745,13 +753,31 @@ export class Belt {
         c.setLineDash([]);
         this.tag(c, p, 8, contact.name + ' ?', trim);
       }
+    // Only a pilot's own live flight orders are visible. Start at the hull
+    // once a drill has reached its rock, keeping Flight orders' numbering.
+    const others: { ship: OwnShipView; first: number }[] = [];
+    for (const [key, ship] of Object.entries(v.ships)) {
+      if (!ship.own || ship === pilot || !ship.route.length) continue;
+      const first = miningContact(ship) ? 1 : 0;
+      let from: Point = pose(+key);
+      for (let i = first; i < ship.route.length; i++) {
+        path(c, cam, from, ship.route[i], fleetBlue + 'bd', true);
+        from = ship.route[i];
+      }
+      others.push({ ship, first });
+    }
+    let prev: Point = pose(state.ship);
     if (pilot) {
-      let prev = pose(state.ship) as Point;
       pilot.route.forEach((t, i) => {
         if (i === 0 && contact) return;
-        ghost(c, cam, pilot, t, i + 1, prev, false);
+        ghost(c, cam, pilot, t, prev, false);
         prev = t;
       });
+    }
+    // Crossing paths must never paint over a stop number.
+    for (const { ship, first } of others) numbers(c, cam, ship, first, false);
+    if (pilot) {
+      numbers(c, cam, pilot, contact ? 1 : 0, true);
       if (state.blueprint) {
         const origin = cam.project(pose(state.ship));
         ring(c, origin, BOT_RANGE * cam.scale, mint, mint + '12');
@@ -775,16 +801,17 @@ export class Belt {
           const y = p.y + radius + 13 > cam.high - 9 ? p.y - radius - 13 : p.y + radius + 13;
           print(c, p.x, y, state.blueprintName || 'New hull', brass, lettering.label);
         }
-      } else if (state.goal)
+      } else if (state.goal) {
         ghost(
           c,
           cam,
           pilot,
           state.goal,
-          state.queue ? pilot.route.length + 1 : 1,
           state.queue ? prev : pose(state.ship),
           true,
         );
+        stopNumber(c, cam.project(state.goal), state.queue ? pilot.route.length + 1 : 1, brass, 11);
+      }
     }
     // Around the ship, or around where it is about to be sent. One chosen gun shows its own reach instead.
     const chosen = pilot && state.focus?.kind === 'ship' && state.focus.id === state.ship ? pilot.modules[state.focus.module ?? -1] : undefined;
