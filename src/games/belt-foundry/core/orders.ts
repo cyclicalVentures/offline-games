@@ -41,6 +41,7 @@ import { beside, buildShip, cancelRefit, refit } from './refit';
 import { locksOf } from './relics';
 import { rockOf, spill } from './rocks';
 import { setFirst } from './storing';
+import { scrapShip } from './scrap';
 import { knownRock } from './sight';
 import { MAX_ROUTE, MAX_SHIPS, SLIDE } from './rules';
 import { crewOf } from './staff';
@@ -338,6 +339,12 @@ function apply(state: State, seat: number, command: Command): Answer {
       // Otherwise its own bots would bring it straight back in.
       hull.collect = false;
       return done;
+    }
+    case 'scrapShip': {
+      const hull = own(command.ship);
+      if (!hull) return no('noShip');
+      const problem = scrapShip(state, hull);
+      return problem ? no(problem) : done;
     }
     case 'refit': {
       const hull = own(command.ship);

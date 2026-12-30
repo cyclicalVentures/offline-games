@@ -42,6 +42,10 @@ export const REASONS = {
   // Construction
   badLayout: 'This design does not work yet.',
   moving: 'Stop the ship first.',
+  scrapLast: 'Keep one complete ship with thrusters and bots.',
+  scrapPeople: 'Let all passengers leave this ship first.',
+  scrapFight: 'Wait until the fight ends.',
+  scrapRoute: 'Remove the jobs on other ships that use this ship first.',
   launchSpeed: 'Slow down to start a new ship. Max 2 cells/s and 1°/s turn.',
   siteSpeed: 'The build site is moving too fast. Slow down or choose a closer spot.',
   damagedMove: 'A damaged module cannot move or turn until bots have repaired it.',

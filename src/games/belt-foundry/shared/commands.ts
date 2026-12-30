@@ -87,6 +87,8 @@ export type Command =
    * waits as ghosts until bots have brought what is missing.
    */
   | { type: 'refit'; ship: ShipId; modules: DesignPart[] }
+  /** Remove this owned hull and drop the physical materials. Never inferred from an empty refit. */
+  | { type: 'scrapShip'; ship: ShipId }
   /** Sends a bot of the ship into a wreck with a working airlock. The first one that gets in has it. Null calls it off. */
   | { type: 'claim'; ship: ShipId; rock: RockId | null }
   /** Forgets everything a refit has not done yet. Materials already brought float free. */
@@ -290,6 +292,7 @@ const checks: Checks = {
   jettison: { ship: id, goods: stock },
   claim: { ship: id, rock: (v) => orNull(v, id) },
   refit: { ship: id, modules: design },
+  scrapShip: { ship: id },
   cancelRefit: { ship: id },
   buildShip: { near: id, x: place, y: place, heading, blueprint },
   expandDepot: { station },

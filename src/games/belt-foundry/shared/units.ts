@@ -21,9 +21,10 @@
 // Cargo sales carry the reviewed bid levels and use one receipt for the whole selection.
 // Depot workers and end-of-match history only. Keep this wire format distinct from contract 36.
 // Contract 38 is reserved. Both seats must agree when a drill can accept Attack.
-export const CONTRACT = 39;
+// Both seats must understand the explicit scrap order and its refusals.
+export const CONTRACT = 40;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 64;
+export const RULES_VERSION = 65;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

@@ -86,12 +86,13 @@ import { makeWorld, nextArrival } from './world';
 // Old hosts cannot return a borrowed worker or its load to the depot.
 // Earlier hosts would skip the drill journal and lose work after a checkpoint.
 // A .42 host would silently drop the journal under unfamiliar dispatch rules.
-export const SCHEMA = 32;
+// A host that cannot replay scrapShip must not roll back to a checkpoint with the ship still present.
+export const SCHEMA = 33;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
 
 export interface Setup {
   match: string;

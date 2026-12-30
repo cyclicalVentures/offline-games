@@ -1086,6 +1086,28 @@ export class Bridge {
     this.scene.cam.scale = (Math.min(this.scene.cam.high, this.scene.cam.wide) * 0.43) / BOT_RANGE;
     this.state.goal = nearbySite(this.view, s, e.pieces);
   }
+  private scrapShip() {
+    const e = this.editor;
+    if (!e?.canScrap || this.busy || this.id !== e.id || !this.ship || this.view.result) return;
+    const draft = e.pieces;
+    this.sure({
+      title: 'Scrap ' + this.ship.name + '?',
+      text: 'This removes the ship and its bots. Cargo and parts float as salvage for anyone. Ship jobs and transfers stop. You cannot undo this.',
+      yes: 'Scrap ship', no: 'Keep ship',
+    }, () => {
+      if (this.editor !== e || e.pieces !== draft || !e.canScrap || this.id !== e.id ||
+          !this.ship || this.busy || this.view.result || this.session.pause) return;
+      void this.send({ type: 'scrapShip', ship: e.id }, () => {
+        e.plan.discard();
+        if (this.editor === e) {
+          this.leaveGrid();
+          // A receipt can precede the next view on a guest.
+          const other = owned(this.view).find(({ id }) => id !== e.id);
+          if (this.id === e.id && other) this.choose(other.id);
+        }
+      });
+    });
+  }
   private apply() {
     const e = this.editor;
     if (!e || e.connecting || !this.ship || this.busy) return;
@@ -1853,6 +1875,7 @@ export class Bridge {
     else if (key === 'paths') switchPaths();
     else if (key === 'coverage') switchCoverage();
     else if (key === 'apply') this.apply();
+    else if (key === 'scrapShip') this.scrapShip();
     else if (key === 'leaveGrid') {
       if (this.saveGrid()) this.leaveGrid();
     } else if (key === 'cancel') {

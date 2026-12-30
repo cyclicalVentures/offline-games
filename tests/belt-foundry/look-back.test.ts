@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { savesIn } from '../../src/games/belt-foundry/net';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
+import { CONTRACT } from '../../src/games/belt-foundry/shared';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -49,19 +50,19 @@ it('can still open a 0.22.17 guest report without the optional returned material
   await table.guest.close();
 });
 
-it('opens a completed contract 37 report offline and leaves the saved copy intact', async () => {
+it.each([37, 39])('opens a completed contract %i report offline and leaves the saved copy intact', async contract => {
   const table = await over();
   await table.guest.close();
   await table.host.close();
   const store = table.phones.guest.device.store;
   const { guest } = (await store.load('table'))!;
-  guest!.ended!.contract = 37;
+  guest!.ended!.contract = contract;
   await store.commit('table', { guest: guest! });
   await table.reopenGuest();
   expect(table.guest.phase).toBe('over');
-  expect(table.guest.view!.contract).toBe(39);
+  expect(table.guest.view!.contract).toBe(CONTRACT);
   expect(table.guest.view!.report).toEqual(guest!.ended!.report);
-  expect((await store.load('table'))!.guest!.ended!.contract).toBe(37);
+  expect((await store.load('table'))!.guest!.ended!.contract).toBe(contract);
   await table.guest.close();
 });
 

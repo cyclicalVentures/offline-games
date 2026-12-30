@@ -261,7 +261,13 @@ export class Editor {
     const lack = view && core ? shortOf(view, this.id, core) : {};
     return Object.keys(lack).length ? contents(lack) : '';
   }
+  get canScrap() {
+    const s = this.ship;
+    return this.kind === 'refit' && !!s && !this.view?.result && !this.connecting && !this.ghost &&
+      !this.pieces.length && this.plan.touched && !this.plan.stale(s) && Object.keys(s.modules).length > 0;
+  }
   get issue() {
+    if (this.canScrap) return 'Empty draft. Undo or select Scrap ship.';
     const { plan, ship: s } = this;
     if (this.view && !s) return hasBotBay(this.pieces) ? 'Ship lost. This plan can only be saved as a blueprint.' : LAYOUT_WORDS.noQuarters;
     // Only while the hand is on something. It takes over the present rooms when it lets go.
@@ -779,6 +785,7 @@ export class Editor {
       ${this.ship && (!this.ship.still || this.ship.launchBlocked) ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
           ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))
+          : this.canScrap ? button('scrapShip', 'Scrap ship', 'clear', 'danger', busy)
           : button('apply', this.kind === 'refit' ? 'Apply' : this.short ? 'Core parts' : 'Position', 'check', this.short ? 'warn' : 'hot', !!pending || !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
