@@ -1,6 +1,16 @@
-import { units, type AutomationEndpoint } from '../shared';
+import { exchanges, units, type AutomationEndpoint } from '../shared';
 import { toStock } from './bag';
-import type { Corp, Transfer } from './state';
+import type { Corp, State, Transfer } from './state';
+
+// The isolated factory yard has its own workers. Colonies never lend any.
+let shipCrewsOnly = false;
+export function withShipCrews60<T>(play: () => T): T {
+  const before = shipCrewsOnly;
+  shipCrewsOnly = true;
+  try { return play(); } finally { shipCrewsOnly = before; }
+}
+export const staffedDepot = (state: State, corp: Corp, station: number | undefined) =>
+  !shipCrewsOnly && station !== undefined && station >= 0 && station < exchanges(state.world) && state.accounts[corp.seat].kind === 'corp';
 
 // Up to 28.58 the company queue refused a ninth shipment, including paid pickups.
 // Keep those refusals and the old dispatch order only during journal replay.

@@ -19,9 +19,10 @@
 // Lobby options include a host-selected pirate level for new matches.
 // Both phones must agree on the weapon catalogue used to display damage.
 // Cargo sales carry the reviewed bid levels and use one receipt for the whole selection.
-export const CONTRACT = 35;
+// Depot workers and end-of-match history only. Keep this wire format distinct from contract 36.
+export const CONTRACT = 37;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 60;
+export const RULES_VERSION = 61;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
@@ -38,6 +39,8 @@ export const CREDIT = 100;
 
 /** Units of one good a bot carries at a time. */
 export const CARRY = 5;
+/** A fixed shared crew at each exchange. Idle bots stay inside the depot. */
+export const DEPOT_BOTS = 30;
 /** Energy in one packet. A bot carries one packet at a time. */
 export const PACKET = 75;
 /** How far bots fly between an airlock and another airlock, a loose pile or the depot's edge. */

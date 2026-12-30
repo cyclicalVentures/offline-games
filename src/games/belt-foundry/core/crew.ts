@@ -1,3 +1,4 @@
+import { bringBack, dispatchDepots, linked } from './depot-crew';
 import { finishLoad, replaying52 } from './transfer-history';
 import { buildAllocations } from './build-order';
 import { CARRY, CELL, PACKET, distance } from '../shared';
@@ -46,6 +47,7 @@ import { notify } from './notices';
  * in the same tick, and one that rests is called as soon as there is work.
  */
 export function runCrew(state: State) {
+  dispatchDepots(state);
   for (const corp of state.corps) {
     if (corp.purchases) runPurchases(state, corp);
     for (const bot of corp.bots) {
@@ -131,6 +133,10 @@ function act(state: State, corp: Corp, bot: Bot) {
     rest(state, corp, bot);
     return;
   }
+  if (bot.depot !== undefined && !linked(state, corp, bot, job)) {
+    delete bot.act;
+    return bot.n ? reroute(state, corp, bot) : quit(state, bot);
+  }
   const peer = shipTrip(job);
   if (peer && !continueHaul(state, corp, bot, job, peer)) {
     delete bot.act;
@@ -156,7 +162,7 @@ function act(state: State, corp: Corp, bot: Bot) {
     const from = job.from!;
     if (!sourceHas(state, corp, job)) return quit(state, bot);
     const checked = job.transfer !== undefined && corp.transfers.some((t) => t.id === job.transfer && t.parcels);
-    const went = goTo(state, bot, from, fetchSpot(state, bot, job), !!peer || checked || !!direct || (job.shared && job.task !== 'build'));
+    const went = goTo(state, bot, from, fetchSpot(state, bot, job), bot.depot !== undefined || !!peer || checked || !!direct || (job.shared && job.task !== 'build'));
     if (went === 'stuck') return quit(state, bot);
     const shelves = went === 'there' && liftAt(state, from);
     if (shelves) {
@@ -183,7 +189,7 @@ function act(state: State, corp: Corp, bot: Bot) {
   }
   if (job.step === 'toTarget') {
     if (!wanted(state, bot, job)) return reroute(state, corp, bot);
-    const went = goTo(state, bot, job.to, targetSpot(state, bot, job), !!peer || !!direct || (job.shared && job.task !== 'build'));
+    const went = goTo(state, bot, job.to, targetSpot(state, bot, job), (bot.depot !== undefined && 'part' in job.to) || !!peer || !!direct || (job.shared && job.task !== 'build'));
     if (went === 'stuck') {
       if (!mayOpen(state, bot, job)) return reroute(state, corp, bot);
       job.noWay ??= state.tick;
@@ -405,10 +411,15 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
   const to = find(state, job.to)!;
   const transfer = corp.transfers.find((t) => t.id === job.transfer);
   const give = (n: number) => {
-    if (job.parcels) delivered(corp, job.parcels, n);
+    if (job.returning) {
+      if (job.parcels) returnParcels(corp, takeParcels(job.parcels, n));
+      // Paid lots become available through their purchase again. A
+      // manual request instead regains the same undelivered quantity.
+      if (transfer && !transfer.parcels) transfer.left[job.good!] += n;
+    } else if (job.parcels) delivered(corp, job.parcels, n);
     bot.n -= n;
     if (!bot.n) bot.good = null;
-    if (transfer) transfer.moved += n;
+    if (transfer && !job.returning) transfer.moved += n;
   };
   if ('station' in to) {
     const colony = colonyAt(state, to.station);
@@ -512,6 +523,13 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   bot.job = null;
   bot.due = state.tick;
   if (!bot.n && !bot.packet) return;
+  if (bot.depot !== undefined && bot.n && old) {
+    // Unload cargo still has its original destination. A pickup with
+    // nowhere to go must physically return before releasing its claim.
+    if ('station' in old.to) bot.job = { ...old, step: 'toTarget' };
+    else bringBack(bot, old);
+    return;
+  }
   const here = bot.at.on === 'hull' ? hullOf(state, bot.at.hull) : undefined;
   const claims = claimsFor(state, corp);
   const trip = old && shipTrip(old);
@@ -600,6 +618,10 @@ export function letGo(state: State, bot: Bot) {
 function rest(state: State, corp: Corp, bot: Bot) {
   if (bot.n || bot.packet) {
     reroute(state, corp, bot);
+    return;
+  }
+  if (bot.depot !== undefined) {
+    if (goTo(state, bot, { station: bot.depot }) === 'stuck') bot.due = state.tick + NO_WAY.again;
     return;
   }
   const home = hullOf(state, bot.home);

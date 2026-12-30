@@ -3,6 +3,7 @@ import { visibleName } from './identity';
 import { depotAt, exchangesOf, stationName, stationNear } from './station';
 import {
   BOT_RANGE,
+  DEPOT_BOTS,
   GOOD_INFO,
   GOODS,
   goodsIn,
@@ -323,7 +324,7 @@ export class Haul {
       const status = !carried && !left ? 'Finishing delivery' : t.state === 'moving' ? carried + ' with bots · ' + left + ' to collect' : words(t.state);
       const total = t.moved + carried + left;
       return { id, html: `<div class="haul-progress" data-key="haul-${id}">
-        <div role="status"><b>${t.moved}/${total} ${t.manifest && Object.keys(t.manifest).length === 1 ? GOOD_INFO[good].name : 'units'} delivered</b><small>${status}</small></div>
+        <div role="status"><b>${t.moved}/${total} ${t.manifest && Object.keys(t.manifest).length === 1 ? GOOD_INFO[good].name : 'units'} delivered</b><small>${status}${depotHelp(t)}</small></div>
         ${button('cancelTransfer:' + id, 'Cancel', undefined, 'danger')}</div>` };
     }
   }
@@ -365,7 +366,7 @@ export class Haul {
   maximum(v: View, id: number, good = this.good) {
     const at = this.at(v, id);
     const ship = v.ships[id];
-    if (this.peer === 'depot' && (v.map.stations[at]?.colony || !ship?.own || !ship.crew.bots)) return 0;
+    if (this.peer === 'depot' && (v.map.stations[at]?.colony || !ship?.own)) return 0;
     const [from, to] = this.receive
       ? [store(v, this.peer, good, at), store(v, id, good, at)]
       : [store(v, id, good, at), store(v, this.peer, good, at)];
@@ -409,8 +410,7 @@ export class Haul {
     );
     if (!b) return controls + '<p>Pick a destination.</p>';
     const max = this.maximum(v, id);
-    const empty = other === 'depot' && !ship.crew.bots ? 'No bots aboard.' :
-      this.receive ? 'No free goods fit aboard.' : 'No free cargo fits at this destination.';
+    const empty = this.receive ? 'No free goods fit aboard.' : 'No free cargo fits at this destination.';
     return (
       `<div class="haul-grid"><div class="stack">${controls}${this.recent(v, id)}${near || v.practice ? '' : nearbyShip(v, id, ship)}</div>
         <div class="line haul-way">${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
@@ -421,7 +421,7 @@ export class Haul {
         ).join('') || '<p>' + empty + '</p>'}</div>
         <div class="stack haul-count">
           ${max ? `<div class="row">${stepper('amount', 'Quantity', this.n, 1, max)}${button('maximum', 'Max')}</div>` : ''}
-          <small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : this.receive && max ? 'Ready for pickup · Out of range' : 'Out of range'} · ${cells(BOT_RANGE)} from airlock</small>
+          <small class="${near ? 'mint' : 'coral'}">${near ? (other === 'depot' ? 'Depot bots in range' : 'In range') : this.receive && max ? 'Ready for pickup · Out of range' : 'Out of range'} · ${cells(BOT_RANGE)} from airlock</small>
           ${max ? `<b>${GOOD_INFO[this.good].name} · ${max} available</b>
             <small>${title(v, id)} · ${free(a, this.good)} free · ${a.held[this.good] ?? 0} reserved</small>
             <small>${title(v, other, at)} · ${free(b, this.good)} free · ${b.held[this.good] ?? 0} reserved</small>`
@@ -443,6 +443,13 @@ export class Haul {
     );
   }
 }
+function depotHelp(t: TransferView) {
+  if (t.depotBots === undefined || (!units(t.left) && !units(t.carried))) return '';
+  return t.depotBots ? ' · ' + t.depotBots + '/' + DEPOT_BOTS + ' depot bots' +
+    (t.returningBots ? ' · ' + t.returningBots + ' returning cargo' : '') :
+    t.state === 'moving' && !units(t.carried) ? ' · Waiting for depot bots' : '';
+}
+
 export function pendingSale(v: View, id: string, t: TransferView) {
   if (!t.sale) return '';
   const { good, ready, qty, limit, stop, fetching, bids } = t.sale;
@@ -453,7 +460,7 @@ export function pendingSale(v: View, id: string, t: TransferView) {
     carried || fetching || t.moved ? 'Transferring' : 'Staged';
   return `<div class="rule sale-progress" data-key="sale-${id}">
     <div class="row"><b>Sell ${qty} ${GOOD_INFO[good].name} · ${stationName(v, t.station!)}</b>${button('cancelTransfer:' + id, 'Cancel sale')}</div>
-    <strong class="${status.includes('Blocked') ? 'coral' : 'mint'}">${status}</strong> · ${there}/${qty} ready · ${carried} carried
+    <strong class="${status.includes('Blocked') ? 'coral' : 'mint'}">${status}</strong> · ${there}/${qty} ready · ${carried} carried${depotHelp(t)}
     <p>${title(v, t.from)} · ${bids ? 'Checked bids only' : limit === null ? 'Market' : 'Limit ' + credits(limit)}${stop ? ' · Trigger ' + credits(stop) : ''} on delivery</p>
     <small>${there === qty ? 'Cancel an open order to continue.' : 'Cancel to stop pickups. Bots deliver what they carry.'}</small>
   </div>`;
@@ -463,7 +470,7 @@ export function transfers(v: View, hideAutomatic = false, except?: string) {
     .filter(([id, t]) => id !== except && (!hideAutomatic || t.automatic === undefined))
     .map(
       ([id, t]) => t.sale ? pendingSale(v, id, t) :
-        `<div class="rule" data-key="transfer-${id}"><div class="row"><b>#${id} · ${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved}/${t.moved + units(t.left) + units(t.carried)} delivered${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
+        `<div class="rule" data-key="transfer-${id}"><div class="row"><b>#${id} · ${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved}/${t.moved + units(t.left) + units(t.carried)} delivered${depotHelp(t)}${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
     )
     .join('');
 }

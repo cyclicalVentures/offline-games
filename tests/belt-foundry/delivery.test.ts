@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCommand, payloadHash, usedDepot, type Command, type GameMode, type OwnShipView } from '../../src/games/belt-foundry/shared';
+import { CELL, parseCommand, payloadHash, usedDepot, type Command, type GameMode, type OwnShipView } from '../../src/games/belt-foundry/shared';
 import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { indexOf, STEEL } from '../../src/games/belt-foundry/core/bag';
 import { runCrew } from '../../src/games/belt-foundry/core/crew';
@@ -17,7 +17,7 @@ import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { Haul, spaceFor } from '../../src/games/belt-foundry/ui/controls';
 import { TransferPlan } from '../../src/games/belt-foundry/ui/expedition/transfer';
 import { Unload } from '../../src/games/belt-foundry/ui/unload';
-import { liner, park, shipAt } from './colony/people-ships';
+import { along, liner, park, shipAt } from './colony/people-ships';
 import { endow } from './settled';
 import { UNARMED } from './unarmed';
 
@@ -56,7 +56,15 @@ function scene(mode: GameMode) {
     expect(usedDepot(depot)).toBe(depot.capacity - freeSpace(state, 0));
     expect(freeSpace(state, 0)).toBeGreaterThanOrEqual(0);
   };
-  return { state, ship, id: ship.id, corp, me, buyer, view, cargo, send, until, check };
+  // Make the buyer occupy 27 of 30 workers before a sale. This creates
+  // genuinely separate waves instead of assuming different walking times.
+  const startOtherLoad = () => {
+    const other = shipAt(state, 0, along(['command', 'smallStorage']), { steel: 135 }, 1);
+    other.y += 14 * CELL;
+    send({ type: 'unload', station: 0, loads: [{ ship: other.id, goods: { steel: 135 } }] }, 1);
+    until(() => state.corps[1].bots.filter(b => b.depot === 0).length === 27);
+  };
+  return { state, ship, id: ship.id, corp, me, buyer, view, cargo, send, until, check, startOtherLoad };
 }
 
 describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
@@ -243,11 +251,12 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
   });
 
   it('combines staged stock and several loads, protects every arrival, then rests and cancels the limit balance', () => {
-    const { state, id, me, corp, send, until, check } = scene(mode);
+    const { state, id, me, corp, send, until, check, startOtherLoad } = scene(mode);
     send({ type: 'unload', station: 0, loads: [{ ship: id, goods: { steel: 3 } }] });
     until(() => !corp.transfers.length);
     send(bid(4, 401), 1);
     send(bid(6, 399), 1);
+    startOtherLoad();
     send(sell(id, 45, 400, 3));
     expect(freeGoods(state, 0, 0, STEEL)).toBe(0);
     until(() => me.stock[0][STEEL] > 3);
@@ -268,8 +277,9 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
   });
 
   it('cancels before pickup or after some loads land, without taking goods back from a bot in flight', () => {
-    const { state, id, corp, me, cargo, send, until, check } = scene(mode);
+    const { state, id, corp, me, cargo, send, until, check, startOtherLoad } = scene(mode);
     const start = me.cash;
+    startOtherLoad();
     send(sell(id, 68));
     send({ type: 'cancelTransfer', transfer: 1 });
     expect(cargo().held).toEqual({});

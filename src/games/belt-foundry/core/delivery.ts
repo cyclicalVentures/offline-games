@@ -6,7 +6,7 @@ import { hullOf } from './hull';
 import { freeSpace, placeOrder, reportUnfilled } from './market';
 import { useDepotParcels } from './parcels';
 import type { Answer } from './orders';
-import { oldQueueFull } from './transfer-history';
+import { oldQueueFull, staffedDepot } from './transfer-history';
 import type { Corp, Hull, State, Transfer } from './state';
 
 /** Only accessible storage. Leave gun magazines, machine inputs, meals and unfinished work alone. */
@@ -25,7 +25,7 @@ export function pickup(state: State, corp: Corp, c: Extract<Command, { type: 'pi
   if (station >= exchanges(state.world)) return { ok: false, code: 'noTarget' };
   if (!tradable(state, good)) return { ok: false, code: 'notInMode' };
   if (!hull || hull.owner !== corp.seat) return { ok: false, code: 'noShip' };
-  if (!corp.bots.some((b) => b.home === ship)) return { ok: false, code: 'noBots' };
+  if (!staffedDepot(state, corp, station) && !corp.bots.some((b) => b.home === ship)) return { ok: false, code: 'noBots' };
   if (stationBy(state, hull) !== station) return { ok: false, code: 'outOfRange' };
   if (oldQueueFull(corp)) return { ok: false, code: 'tooManyTransfers' };
   const claims = claimsFor(state, corp);
@@ -79,7 +79,7 @@ export function unload(state: State, corp: Corp, c: Extract<Command, { type: 'un
     const hull = hullOf(state, ship);
     if (!hull || hull.owner !== corp.seat) return no('noShip');
     if (stationBy(state, hull) !== station) return no('outOfRange');
-    if (!corp.bots.some((b) => b.home === ship)) return no('noBots');
+    if (!staffedDepot(state, corp, station) && !corp.bots.some((b) => b.home === ship)) return no('noBots');
     const left = bag(goods);
     if (left.some((n, g) => n && !tradable(state, g))) return no('notInMode');
     const free = c.type === 'sellHold' ? (aboard ??= availableCargo(corp, hull, claims, saved))

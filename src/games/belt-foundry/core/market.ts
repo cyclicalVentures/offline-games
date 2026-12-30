@@ -16,6 +16,14 @@ const KEEP_TRADES = 20;
 const KEEP_CANDLES = 60;
 const CANDLE = 60 * TICK_RATE;
 
+// Older journals discarded history beyond the last 60 trading minutes.
+let recentOnly = false;
+export function withMarket60<T>(run: () => T): T {
+  const previous = recentOnly;
+  recentOnly = true;
+  try { return run(); } finally { recentOnly = previous; }
+}
+
 export interface Ticket {
   destination?: number | null;
   kind: OrderKind;
@@ -301,6 +309,28 @@ function fill(state: State, order: Order, other: Order, n: number, price: number
   if (account.fills.length > KEEP_FILLS) account.fills.shift();
 }
 
+/** The normal order book keeps its most recent 60 active minutes intact.
+ * Save the overflow by time interval so extensions retain the opening too.
+ * Keep at most 60 older points. Neither quotes nor account data enter it. */
+function archive(book: Book, [start, , , , close, volume]: Book['candles'][number]) {
+  const history = book.earlier ??= { span: CANDLE, bars: [] };
+  const add = (time: number, price: number, qty: number) => {
+    const base = time - time % history.span;
+    const prev = history.bars.at(-1);
+    if (prev && prev[0] === base) {
+      prev[1] = price;
+      prev[2] += qty;
+    } else history.bars.push([base, price, qty]);
+  };
+  add(start, close, volume);
+  while (history.bars.length > KEEP_CANDLES) {
+    history.span *= 2;
+    const old = history.bars;
+    history.bars = [];
+    for (const point of old) add(...point);
+  }
+}
+
 function record(state: State, book: Book, side: Side, station: number, qty: number, price: number) {
   book.last = { price, qty, tick: state.tick };
   book.volume += qty;
@@ -315,7 +345,10 @@ function record(state: State, book: Book, side: Side, station: number, qty: numb
     candle[5] += qty;
   } else {
     book.candles.push([start, price, price, price, price, qty]);
-    if (book.candles.length > KEEP_CANDLES) book.candles.shift();
+    if (book.candles.length > KEEP_CANDLES) {
+      const oldest = book.candles.shift()!;
+      if (!recentOnly) archive(book, oldest);
+    }
   }
 }
 

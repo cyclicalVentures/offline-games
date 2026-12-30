@@ -161,7 +161,7 @@ export class Exchange {
     );
   }
   private eligible(item: Instrument, station: number) {
-    return item.cargo.filter((c) => c.station === station && c.bots && c.free);
+    return item.cargo.filter((c) => c.station === station && c.free);
   }
   /** Pin both endpoints while the player edits. Never silently switch to another ship as one leaves range. */
   source(item: Instrument, stops: readonly Stop[], preferred: number, station = this.place(item, stops)?.station) {
@@ -178,7 +178,6 @@ export class Exchange {
     const sum = (all: typeof eligible, key: 'free' | 'held' = 'free') => all.reduce((n, c) => n + c[key], 0);
     return { station, ready, aboard, eligible, ship, near: sum(eligible),
       far: sum(item.cargo.filter((c) => c.station !== station)),
-      idle: sum(item.cargo.filter((c) => c.station === station && !c.bots)),
       held: sum(item.cargo, 'held') };
   }
   /** One tap says where. Only the exchange stations have depots. */
@@ -266,7 +265,7 @@ export class Exchange {
   preview(item: Instrument, cash: number, space: number, stops: readonly Stop[] = []) {
     const side = this.buy ? item.asks : item.bids;
     const market = !this.resting;
-    const { station, aboard, ship, idle, far, near } = this.supply(item, stops);
+    const { station, aboard, ship, far, near } = this.supply(item, stops);
     const walk = sweep(item, this.buy, this.qty, this.budget, station);
     const p = market ? walk : preview(offers(item, this.buy, station), this.buy, this.qty, this.price, station);
     const dollars = market ? (this.buy ? this.budget : 1) : this.price;
@@ -292,7 +291,7 @@ export class Exchange {
           : aboard > (ship?.free ?? 0)
             ? ship ? 'Reduce the quantity or choose another ship.' :
               near ? 'Choose a ship still in range.' :
-              idle ? 'No bots on the ship in range.' : far ? 'Out of range. Fly closer to this depot to transfer.' :
+              far ? 'Out of range. Fly closer to this depot to transfer.' :
               'No free cargo here. Check reservations or another depot.'
             : '';
     const own = this.buy ? askDepth(item, station)?.ownAsk : item.ownBid;
@@ -321,7 +320,7 @@ export class Exchange {
   /** Where the goods get to, what a freighter has to bring first, and how long that takes. */
   private delivery({ apart, size }: { apart: number; size: number }, where: string, place: Stop | undefined, many: boolean, item: Instrument) {
     if (!this.buy) return `Sold from ${where}.`;
-    const fetch = this.destination === null ? `Goods stay at ${where}.` : `Your bots fetch them at ${where}.`;
+    const fetch = this.destination === null ? `Goods stay at ${where}.` : `Depot bots load them at ${where}.`;
     if (!place || !many) return fetch;
     if (this.stop || !size) return `${fetch} Freighters bring stock from other depots.`;
     if (!apart) return fetch;
@@ -343,12 +342,12 @@ export class Exchange {
       : pick('buyTo', 'Delivery', options, String(this.destination ?? 'depot'));
     if (!target) return select;
     const n = spaceFor(target, item.id);
-    const note = !target.crew.bots ? 'Waiting for bots' : target.near.station !== station ? 'Out of range · No auto flight' :
+    const note = target.near.station !== station ? 'Out of range · No auto flight' :
       n < this.qty ? 'In range · Extra waits at depot' : 'In range';
     return `<div class="buy-to">${select}<small>${n} fit · ${note}</small></div>`;
   }
   private stock(item: Instrument, stops: readonly Stop[], space: number) {
-    const { station, ready, near, far, held, ship, eligible, idle } = this.supply(item, stops);
+    const { station, ready, near, far, held, ship, eligible } = this.supply(item, stops);
     const name = this.place(item, stops)?.name ?? 'Depot';
     const choose = eligible.length > 1 || (!ship && eligible.length) ?
       pick('saleShip', 'Source ship', eligible.map((c) => ({
@@ -357,7 +356,7 @@ export class Exchange {
     return `<div class="sale-stock">
       <div class="row"><b>${name} · ${ready} ready</b><span>${fmt(space)} / ${fmt(item.capacity)} free</span></div>
       <div class="row"><span class="${near ? 'mint' : ''}">${near} in range</span><span class="${far ? 'coral' : ''}">${far} out of range</span></div>
-      <small>Reserved · ${item.reserved[station]} at depot · ${held} aboard${idle ? ' · ' + idle + ' without bots' : ''}</small>
+      <small>Reserved · ${item.reserved[station]} at depot · ${held} aboard</small>
     </div>${choose}`;
   }
   ticket(item: Instrument, cash: number, space: number, stops: readonly Stop[] = [], v?: View) {

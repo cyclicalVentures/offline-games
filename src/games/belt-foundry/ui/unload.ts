@@ -18,7 +18,7 @@ export class Unload {
     const ship = v.ships[id];
     const row = this.checked.get(id) ?? {};
     if (row[g] !== undefined) delete row[g];
-    else if (ship?.own && ship.near.station === this.station && ship.crew.bots) {
+    else if (ship?.own && ship.near.station === this.station) {
       const n = Math.min(free(ship, g), space(v) - this.plan(v).count);
       if (n > 0) row[g] = n;
     }
@@ -41,7 +41,7 @@ export class Unload {
     let problem = '';
     for (const { ship, goods } of loads) {
       const s = v.ships[ship];
-      if (!s?.own || s.near.station !== this.station || !s.crew.bots) problem = 'Ship unavailable. Clear its selection.';
+      if (!s?.own || s.near.station !== this.station) problem = 'Ship unavailable. Clear its selection.';
       else if (Object.entries(goods).some(([g, n]) => !Number.isInteger(n) || n < 1 || n > free(s, g as Good)))
         problem = 'Check quantities against free cargo.';
     }
@@ -64,12 +64,11 @@ export class Unload {
     const rows = owned(v).sort((a, b) => Number(b.s.near.station === this.station) - Number(a.s.near.station === this.station)).map(({ s, id }) => {
       const selected = this.checked.get(id);
       const near = s.near.station === this.station;
-      const able = near && !!s.crew.bots;
-      const goods = goodsIn(v.mode).filter((g) => selected?.[g] !== undefined || (able && left && free(s, g)))
+      const goods = goodsIn(v.mode).filter((g) => selected?.[g] !== undefined || (near && left && free(s, g)))
         .sort((a, b) => free(s, b) - free(s, a));
-      const reason = !near ? 'Out of range' : !able ? 'No bots' : !left ? 'No space left' : !goods.length ? 'No cargo' : 'In range';
+      const reason = !near ? 'Out of range' : !left ? 'No space left' : !goods.length ? 'No cargo' : 'In range';
       return `<div data-key="ship-${id}"><div class="row"><b>${esc(s.name)}</b>
-        <small class="${able ? 'mint' : 'coral'}">${reason}</small></div>
+        <small class="${near ? 'mint' : 'coral'}">${reason}</small></div>
         ${goods.map((g) => {
           const active = selected?.[g] !== undefined;
           const max = Math.min(free(s, g), left + (selected?.[g] ?? 0));

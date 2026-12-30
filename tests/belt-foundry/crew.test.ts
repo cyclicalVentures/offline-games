@@ -122,18 +122,21 @@ describe('moving goods', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.strip(hull);
-    scene.give(hull, { steel: 120 });
+    // Leave more than a full wave of 30 depot workers can collect.
+    scene.give(hull, { steel: 160 });
+    // Begin near the outer edge of bot range. Docking right next to
+    // the depot lets even a second wave finish before a ship can leave.
     Object.assign(hull, { x: 0, y: 60 * CELL });
-    scene.ok({ type: 'visitDepot', ship: hull.id, station: null, queue: false });
-    scene.until(() => scene.own(hull).near.station === 0 && !hull.route.length, 900);
-    scene.ok({ type: 'transfer', from: hull.id, to: 'depot', goods: { steel: 120 } });
-    scene.until(() => scene.state.accounts[0].stock[0][g('steel')] >= 15, 900);
+    expect(scene.own(hull).near.station).toBe(0);
+    scene.ok({ type: 'transfer', from: hull.id, to: 'depot', goods: { steel: 160 } });
+    scene.until(() => scene.state.corps[0].bots.some(b => b.depot === 0 && b.n > 0), 900);
     scene.ok({ type: 'move', ship: hull.id, x: 0, y: 160 * CELL, heading: null, queue: false });
     scene.until(() => scene.own(hull).near.station === null, 900);
     scene.run(200);
+    expect(scene.state.accounts[0].stock[0][g('steel')]).toBeGreaterThan(0);
     expect(Object.values(scene.view().me.transfers)).toMatchObject([{ state: 'outOfRange' }]);
     scene.ok({ type: 'visitDepot', ship: hull.id, station: null, queue: false });
-    scene.until(() => scene.state.accounts[0].stock[0][g('steel')] === 120, 3000);
+    scene.until(() => scene.state.accounts[0].stock[0][g('steel')] === 160, 3000);
     scene.ok({ type: 'transfer', from: 'depot', to: hull.id, goods: { steel: 40 } });
     scene.until(() => scene.stock(hull, 'steel') === 40, 1500);
   });

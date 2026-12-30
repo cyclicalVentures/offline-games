@@ -1,13 +1,13 @@
 import { bindSurface, type Camera, type Point } from './gestures';
 
-/** Full-screen, read-only inspection shared by ships and the starting map.
+/** Full-screen, read-only inspection shared by ships, price history and the starting map.
  * No gameplay shortcuts, camera or orders pass through a report. */
 export function openReport(
   root: HTMLElement,
   modal: HTMLDialogElement,
   signal: AbortSignal,
   cam: Camera,
-  keyPrefix: 'ship' | 'startMap',
+  keyPrefix: 'ship' | 'startMap' | 'price',
   draw: (fit?: boolean) => void,
   action?: (key: string) => void,
   tap?: (p: Point) => void,

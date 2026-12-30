@@ -1,4 +1,4 @@
-import { GOODS, MODULES, canonical, hashText, type ModuleDef } from '../shared';
+import { DEPOT_BOTS, GOODS, MODULES, canonical, hashText, type ModuleDef } from '../shared';
 import { KINDS, bag, goBy, pour, type Bag } from './bag';
 import { personProblems } from './colony/people';
 import { underWay } from './freight';
@@ -133,11 +133,17 @@ export function problems(state: State): string[] {
         list.push(`hull ${hull.id} part ${part.id} energy ${part.energy}`);
     }
   }
+  const borrowed = new Set<number>();
   for (const corp of state.corps) {
     const posts = new Set<string>();
     for (const bot of corp.bots) {
       const home = hullOf(state, bot.home);
-      if (!home || !partOf(home, bot.bed)) list.push(`bot ${bot.id} has no home`);
+      if (bot.depot !== undefined) {
+        const pool = state.depotCrews?.[bot.depot];
+        if (!pool || bot.id < pool.first || bot.id >= pool.first + DEPOT_BOTS || borrowed.has(bot.id))
+          list.push(`invalid or duplicate depot bot ${bot.id}`);
+        borrowed.add(bot.id);
+      } else if (!home || !partOf(home, bot.bed)) list.push(`bot ${bot.id} has no home`);
       if (bot.at.on === 'hull' && !hullOf(state, bot.at.hull)) list.push(`bot ${bot.id} is on a hull that is gone`);
       if (bot.n && bot.packet) list.push(`bot ${bot.id} carries two things`);
       if (bot.n && bot.good === null) list.push(`bot ${bot.id} carries nothing it can name`);

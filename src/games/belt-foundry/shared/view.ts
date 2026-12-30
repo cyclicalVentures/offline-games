@@ -502,6 +502,10 @@ export interface CompletedTransfer {
 }
 
 export interface TransferView {
+  /** Owner only. Omitted for routes without a depot team. */
+  depotBots?: number;
+  /** Part of the count above. A ship left or its storage became unavailable. */
+  returningBots?: number;
   /** Manual quantities, including between last handover and job removal. */
   manifest?: Stock;
   automatic?: OrderId;
@@ -552,6 +556,8 @@ export type BotPlace =
   | 'depot';
 
 export interface BotView {
+  /** A borrowed depot worker has no ship or bunk (-1 in home). */
+  depot?: number;
   /** The quarters it lives in. */
   home: { ship: ShipId; module: ModuleId };
   place: BotPlace;
@@ -688,7 +694,17 @@ export interface PileView {
 
 /** Price in cents, total units at that price from everybody, and for goods on offer the station where they lie. */
 export type Level = [price: number, qty: number, station?: number];
+/** A small history of the fills that aged out of the live minute chart.
+ * Store the last execution and sum of units, only for intervals with fills.
+ * Merge neighbouring time buckets when needed. Never pad inactive periods. */
+export interface EarlierTrades {
+  span: number;
+  bars: [start: Tick, close: number, volume: number][];
+}
+
 export interface BookView {
+  /** Only in the end report of long games. */
+  earlier?: EarlierTrades;
   /** The ten best prices, best first. Owners are never shown. */
   bids: Level[];
   asks: Level[];

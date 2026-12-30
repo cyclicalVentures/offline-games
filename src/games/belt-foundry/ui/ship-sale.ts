@@ -47,7 +47,7 @@ export class ShipSale {
     const waiting = ack && v.tick <= ack.tick && !v.me.transfers[ack.id];
     const reason = v.result || v.practice ? 'Market closed' : waiting ? 'Waiting for host update' :
       !near ? 'Out of bot range' : isShut(s) ? 'Needs a working airlock' :
-      !s.crew.bots ? 'No bots aboard' : !space ? 'Depot full' :
+      !space ? 'Depot full' :
       v.me.liquidation?.orderLimit ? 'Order limit reached' : '';
     let room = space, qty = 0, cash = 0;
     const lines: Sale['lines'] = [];
@@ -125,7 +125,7 @@ export class ShipSale {
       ${progress}${recent ? '<h3>Recent sales</h3>' + recent : ''}</div>
       <div class="row cargo-total"><div aria-live="polite">
       <b>${p.reason || (p.qty + ' units · Est. ' + money(p.cash))}</b>
-      <small>${esc(this.message) || (p.near ? 'Bots deliver first. Unsold goods stay at the depot if bids fall.' : 'Fly into range, then sell. No sale queued.')}</small></div>${action}</div>
+      <small>${esc(this.message) || (p.near ? 'Depot bots unload first. Unsold goods stay at the depot.' : 'Fly into range, then sell. No sale queued.')}</small></div>${action}</div>
     </section>`;
   }
 }

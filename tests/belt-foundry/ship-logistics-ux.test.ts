@@ -3,7 +3,7 @@ import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Haul } from '../../src/games/belt-foundry/ui/controls';
+import { Haul, transfers } from '../../src/games/belt-foundry/ui/controls';
 import { park } from './colony/people-ships';
 
 describe.each(['warp', 'colony'] as const)('%s transfer feedback', mode => {
@@ -58,8 +58,15 @@ describe.each(['warp', 'colony'] as const)('%s transfer feedback', mode => {
     expect(h.active(view(), id)).toBeUndefined();
     h.station = 2;
     for (let i = 0; i < 180 && !Object.values(view().me.transfers).some(t => t.carried.steel); i++) step(state);
-    expect(h.active(view(), id)?.html).toContain('1 with bots · 0 to collect');
-    for (let i = 0; i < 300 && h.active(view(), id); i++) step(state);
+    // There is still free steel. The footer accepts another order and
+    // the transfer list shows the active carrier and its cancel action.
+    expect(h.maximum(view(), id)).toBe(67);
+    const live = transfers(view());
+    expect(live).toContain('Depot 3');
+    expect(live).toContain('1/30 depot bots');
+    expect(live).toContain('cancelTransfer:1');
+    expect(view().me.transfers[1]).toMatchObject({ station: 2, carried: { steel: 1 }, left: {} });
+    for (let i = 0; i < 300 && view().me.transfers[1]; i++) step(state);
     expect(h.active(view(), id)).toBeUndefined();
     h.receive = true;
     expect(h.maximum(view(), id)).toBe(1);

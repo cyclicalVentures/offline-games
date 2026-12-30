@@ -7,7 +7,7 @@ import { carriedIn, halt } from './moves';
 import { opens, roomFor } from './store';
 import type { Answer } from './orders';
 import { amount, landed, returnParcels, takeParcels } from './parcels';
-import { oldQueueFull } from './transfer-history';
+import { oldQueueFull, staffedDepot } from './transfer-history';
 import type { Corp, Hull, Parcel, Purchase, State, Transfer } from './state';
 
 const reachable = (state: State, hull: Hull, station: number) =>
@@ -99,7 +99,7 @@ export function collectPurchases(state: State, corp: Corp, c: Extract<Command, {
   if (!hull || hull.owner !== corp.seat) return { ok: false, code: 'noShip' };
   if (c.station >= exchanges(state.world)) return { ok: false, code: 'noTarget' };
   if (!reachable(state, hull, c.station)) return { ok: false, code: 'outOfRange' };
-  if (!corp.bots.some((b) => b.home === c.ship)) return { ok: false, code: 'noBots' };
+  if (!staffedDepot(state, corp, c.station) && !corp.bots.some((b) => b.home === c.ship)) return { ok: false, code: 'noBots' };
   if (oldQueueFull(corp, c.lines.length)) return { ok: false, code: 'tooManyTransfers' };
   const claims = claimsFor(state, corp);
   const available = availableParcels(state, corp, claims);
@@ -155,7 +155,7 @@ export function runPurchases(state: State, corp: Corp) {
     const check = !(state.tick % 5) || corp.bots.some((b) =>
       b.job?.transfer === t.id && b.job.step === 'loading' && b.due <= state.tick);
     if (!hull || hull.owner !== corp.seat || !reachable(state, hull, t.station!) ||
-      !corp.bots.some((b) => b.home === t.to) || (check && !stillFits(state, corp, hull, t, claims ??= claimsFor(state, corp)))) {
+      (!staffedDepot(state, corp, t.station) && !corp.bots.some((b) => b.home === t.to)) || (check && !stillFits(state, corp, hull, t, claims ??= claimsFor(state, corp)))) {
       stopTransfer(state, corp, t);
       claims = undefined;
     }
@@ -174,7 +174,7 @@ export function runPurchases(state: State, corp: Corp) {
     const lots = landed(p);
     if (!lots.length) continue;
     const hull = hullOf(state, p.ship)!;
-    if (!reachable(state, hull, p.station) || !corp.bots.some((b) => b.home === hull.id)) continue;
+    if (!reachable(state, hull, p.station) || (!staffedDepot(state, corp, p.station) && !corp.bots.some((b) => b.home === hull.id))) continue;
     claims ??= claimsFor(state, corp);
     const n = reserveUpTo(claims, hull, corp.nextTransfer, p.good, amount(lots), state.world.stations[p.station]);
     if (!n) continue;
@@ -209,7 +209,7 @@ export function purchasesView(state: State, corp: Corp, claims: Claims): View['m
     const status: PurchaseView['status'] = busy ? 'Loading' : p.lost && (ready.length || transit.length || p.open) ? 'Ship lost' :
       ready.length ? ship === null ? 'Ready for pickup' :
         !hull || !reachable(state, hull, station) ? 'Waiting for range' :
-        !corp.bots.some((b) => b.home === ship) ? 'Waiting for bots' :
+        !staffedDepot(state, corp, station) && !corp.bots.some((b) => b.home === ship) ? 'Waiting for bots' :
         !bestStore(hull, claims, p.good, carriedIn(hull, state.world.stations[station]))
           ? 'Waiting for space' : 'Ready for pickup' :
       transit.length ? 'In transit' : p.open ? 'Waiting for fill' : paid && delivered === paid ? 'Complete' : 'Released';

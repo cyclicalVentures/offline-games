@@ -1,6 +1,6 @@
 import { CREDIT, EXTRA_MINUTES, GOODS, GOOD_INFO, MODULES, PROJECT, isRaw, type ColonyReport, type ColonyTally, type CompanyReport, type Good, type NeutralReport, type Placed, type Seat, type Stock, type TallyReport, type View } from '../shared';
 import { badge } from './atlas';
-import { button, esc, fmt, icon } from './icons';
+import { button, esc, fmt, icon, tool } from './icons';
 import { displayTime } from './presentation';
 import { picture } from './shelf';
 import { tabs } from './widgets';
@@ -99,12 +99,17 @@ function table(list: Company[], sections: [title: string, rows: Row[]][]) {
 const named = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
 /** Every good that somebody has some of. */
 const kinds = (list: Company[], of: (t: TallyReport) => Stock) => GOODS.filter((g) => list.some((c) => c.data?.tally && of(c.data.tally)[g]));
-const units = (list: Company[], of: (t: TallyReport) => Stock, which = kinds(list, of)): Row[] => which.map((g) => [named(g), (t) => fmt(of(t)[g] ?? 0)]);
+const details = (g: Good) => tool('inspectPrice:' + g, GOOD_INFO[g].name + ' price history', 'chart', 'trade-detail') + named(g);
+const units = (list: Company[], of: (t: TallyReport) => Stock, which = kinds(list, of)): Row[] => which.map((g) => [details(g), (t) => fmt(of(t)[g] ?? 0)]);
 
 function goods(v: View, list: Company[]) {
   const { prices } = v.report!;
   const value = (s: Stock) => cr(GOODS.reduce((n, g) => n + (s[g] ?? 0) * (prices[g] ?? 0), 0));
   const found = kinds(list, (t) => t.gathered);
+  // A product may only have changed hands at the exchange. Give it
+  // one row here too, without repeating goods already in the report.
+  const present = new Set([...found, ...kinds(list, t => t.made), ...kinds(list, t => t.returned ?? {})]);
+  const traded = GOODS.filter(g => !present.has(g) && v.market[g]?.volume > 0);
   const ore = (s: Stock): Stock => Object.fromEntries(GOODS.filter((g) => isRaw(g) && s[g]).map((g) => [g, s[g]]));
   const parts = (s: Stock): Stock => Object.fromEntries(GOODS.filter((g) => !isRaw(g) && s[g]).map((g) => [g, s[g]]));
   return (
@@ -113,6 +118,8 @@ function goods(v: View, list: Company[]) {
       ['Made', [...units(list, (t) => t.made), ['Worth', (t) => value(t.made)]]],
       ['Materials from ship edits', units(list, (t) => t.returned ?? {})],
       ['Parts picked up in space', units(list, (t) => parts(t.gathered))],
+      ['Other traded goods · units bought / sold', traded.map((g): Row =>
+        [details(g), t => fmt(t.bought[g] ?? 0) + ' / ' + fmt(t.sold[g] ?? 0)])],
     ]) + '<p class="note">Worth: at the last price paid in this match, or the usual price for what nobody traded.</p>'
   );
 }

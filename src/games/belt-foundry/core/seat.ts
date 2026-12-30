@@ -77,7 +77,7 @@ import { colonyAt, dealLeft } from './colony/deals';
 import { launchSlow, replaying46 } from './worksite';
 import { isStill } from './refit';
 import { Materials, transferPath } from './materials';
-import { replaying52 } from './transfer-history';
+import { replaying52, staffedDepot } from './transfer-history';
 import { productionView } from './production';
 import { automationView, corePowered } from './automation';
 import { opted, orderViews } from './ship-production';
@@ -397,12 +397,19 @@ const orderView = (o: Order) => ({
 });
 function transfers(state: State, corp: Corp, claims: Claims): View['me']['transfers'] {
   const list: Record<number, TransferView> = {};
+  const workers = new Map<number, number>(), returning = new Map<number, number>();
+  for (const { depot, job } of corp.bots) if (depot !== undefined && job?.transfer !== undefined) {
+    const id = job.transfer;
+    workers.set(id, (workers.get(id) ?? 0) + 1);
+    if (job.returning) returning.set(id, (returning.get(id) ?? 0) + 1);
+  }
   for (const transfer of corp.transfers) {
     const { id, station, from, to, left, moved, deal } = transfer;
     const colony = deal ? colonyAt(state, station) : null;
     const source = from === 'depot' ? null : hullOf(state, from),
       target = to === 'depot' ? null : hullOf(state, to);
     const ship = source ?? target;
+    const staffed = staffedDepot(state, corp, station);
     let how: TransferView['state'] = 'moving';
     if (ship && !claims.fetching.has(id) && !claims.carried.has(id)) {
       const pair = source && target && !replaying52();
@@ -419,12 +426,14 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       const access = (h: Hull | undefined | null) => h && portsOf(h, state).length;
       if (!(pair ? [source, target].every(access) : [source, target].some(access))) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
-      else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
+      else if (!staffed && ![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
       else if (!goods.some(has)) how = 'noStock';
       else if (colony && !goods.some((g) => dealLeft(state, colony, corp, claims, transfer, g) > 0)) how = 'noDeal';
       else if (!goods.some(fits)) how = 'noRoom';
     }
     list[id] = {
+      ...(staffed && { depotBots: workers.get(id) ?? 0 }),
+      ...(returning.has(id) && { returningBots: returning.get(id) }),
       ...(transfer.manifest && { manifest: { ...transfer.manifest } }),
       ...(transfer.automatic !== undefined && { automatic: transfer.automatic }),
       ...(station === undefined ? {} : { station }),
@@ -444,7 +453,7 @@ const none = bag();
 
 function book(state: State, good: number): BookView {
   const stations = state.world.stations.length;
-  const { bids, asks, last, volume, trades, candles } = state.books[good];
+  const { bids, asks, last, volume, trades, candles, earlier } = state.books[good];
   return {
     bids: depth(bids, LEVELS),
     asks: depth(asks, LEVELS),
@@ -453,6 +462,7 @@ function book(state: State, good: number): BookView {
     volume,
     trades: trades.map((t) => [...t]),
     candles: candles.map((c) => [...c]),
+    ...(state.result && earlier && { earlier: structuredClone(earlier) }),
   };
 }
 
@@ -863,6 +873,7 @@ function botView(state: State, bot: Bot): BotView {
   const resting =
     !job && home && bot.at.on === 'hull' && bot.at.hull === home.id && planOf(home).at.get(cellUnder(bot.at))?.id === bot.bed;
   return {
+    ...(bot.depot !== undefined && { depot: bot.depot }),
     home: { ship: bot.home, module: bot.bed },
     place: placeOf(bot.at),
     carrying: bot.packet ? 'energy' : bot.n ? { good: GOODS[bot.good!], n: bot.n } : null,

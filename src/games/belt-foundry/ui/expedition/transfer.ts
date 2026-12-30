@@ -274,11 +274,11 @@ export class TransferPlan {
     const free = (store: typeof source) => (store?.stock[good] ?? 0) - (store?.held[good] ?? 0);
     return {
       body: `${way}
-        ${options.length ? pick('transferGood', 'Goods', options, good) : !s.crew.bots ? '<p>No bots aboard.</p>' : '<p>No free goods fit at this destination.</p>'}
+        ${options.length ? pick('transferGood', 'Goods', options, good) : '<p>No free goods fit at this destination.</p>'}
         ${max ? amount(n, max) : ''}
         ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}
         <div class="row haul-stock"><span>Free aboard · ${fmt(free(s.cargo))}</span><span>At ${peerShip && peerShip.own ? esc(peerShip.name) : 'depot'} · ${fmt(free(other))}</span></div>
-        <small>${receive && !this.near(s) && max ? 'Ready for pickup · Out of range.' : 'Your bots carry the goods.'}</small>`,
+        <small>${receive && !this.near(s) && max ? 'Ready for pickup · Out of range.' : peer === 'depot' ? 'Depot bots carry the goods.' : 'Your bots carry the goods.'}</small>`,
       action: max ? `${action} ${fmt(n)} ${GOOD_INFO[good].name}` : 'No cargo selected',
     };
   }

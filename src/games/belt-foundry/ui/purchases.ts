@@ -89,7 +89,7 @@ export class PickupDraft {
     const rooms = Object.values(target?.modules ?? {}).flatMap((m) => m.storage ?
       [{ ...m, storage: { ...m.storage, incoming: { ...m.storage.incoming } } }] : []);
     const lines: Collect['lines'] = [];
-    let problem = !target || station == null ? 'Waiting for range' : !target.crew.bots ? 'Waiting for bots' : '';
+    let problem = !target || station == null ? 'Waiting for range' : '';
     for (const [key, qty] of this.selected) {
       const row = rows.find((r) => r.key === key);
       if (!row || row.station !== station || qty > row.qty || !Number.isInteger(qty) || qty < 1) {

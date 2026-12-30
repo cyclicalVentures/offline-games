@@ -235,7 +235,9 @@ describe.each(['warp', 'colony'] as const)('%s paid pickup', (mode) => {
     const { state, ship, corp, mine, send, until, run, info } = shop(mode);
     sell(state, 6);
     send(buy(ship.id, 6));
-    until(() => corp.bots.some((b) => b.job?.transfer && b.at.on === 'space' && !b.n));
+    // The carrier now starts at the goods, so the first flight is loaded.
+    until(() => corp.bots.some((b) => b.depot === 0 && b.at.on === 'space' && b.n));
+    expect(mine.stock[0][indexOf.wire]).toBe(0);
     const module = ship.parts.find((p) => p.store)!.id;
     send({ type: 'setStorage', ship: ship.id, module, allow: ['iron'] });
     run(120);
@@ -334,20 +336,21 @@ describe.each(['warp', 'colony'] as const)('%s paid pickup', (mode) => {
 
   it('separates stopping pickup from the remaining bid and finishes carried units', () => {
     const { state, ship, mine, corp, send, until, run, info } = shop(mode);
-    sell(state, 47);
-    send({ ...buy(ship.id, 60), kind: 'limit', limit: 100, maxSpend: null });
+    // One wave of 30 carriers can collect 150. Leave seven units behind.
+    sell(state, 157);
+    send({ ...buy(ship.id, 170), kind: 'limit', limit: 100, maxSpend: null });
     until(() => corp.bots.some((b) => b.job?.parcels && b.n));
     const carried = corp.bots.reduce((n, b) => n + (b.job?.parcels ? b.n : 0), 0);
     expect(carried).toBeGreaterThan(0);
-    expect(carried).toBeLessThan(47);
+    expect(carried).toBeLessThan(157);
     send({ type: 'routePurchase', ship: null, order: 1 });
     expect(mine.cashHeld).toBe(1300);
-    expect(freeGoods(state, 0, 0, indexOf.wire)).toBe(47 - carried);
+    expect(freeGoods(state, 0, 0, indexOf.wire)).toBe(157 - carried);
     sell(state, 13);
     run(300);
-    expect(info()).toMatchObject({ paid: 60, ship: null, delivered: carried });
+    expect(info()).toMatchObject({ paid: 170, ship: null, delivered: carried });
     expect(cargoOf(ship)[indexOf.wire]).toBe(carried);
-    expect(mine.stock[0][indexOf.wire]).toBe(60 - carried);
+    expect(mine.stock[0][indexOf.wire]).toBe(170 - carried);
   });
 
   it('protects a waiting purchase from other orders, handles a departing ship and reroutes only pending loads', () => {

@@ -44,6 +44,7 @@ import {
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
 import { TransferPlan } from './expedition/transfer';
+import { inspectPrice } from './price-detail';
 import { inspectHull } from './final-ship';
 import { inspectStart } from './starting-map';
 import { numberPad } from './number-pad';
@@ -1731,6 +1732,10 @@ export class Bridge {
     }
     if (key === 'startingMap') {
       if (this.page && v.result) inspectStart(this.query('.console'), v.report?.startingMap, this.signal);
+      return;
+    }
+    if (key === 'inspectPrice') {
+      if (this.page === 'goods' && v.result && isGood(arg)) inspectPrice(this.query('.console'), v, arg, this.signal);
       return;
     }
     if (key === 'inspectHull') {

@@ -21,7 +21,7 @@ import {
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, underLimit } from './industry';
 import { storedBy } from './market';
-import { replaying52 } from './transfer-history';
+import { replaying52, staffedDepot } from './transfer-history';
 import { batchShort, Materials, transferPath } from './materials';
 import { inPieces } from './floor';
 import { inReach, sent } from './claiming';
@@ -600,6 +600,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   for (const transfer of corp.transfers) {
     const { from, to, id, left } = transfer;
     if (hull.id !== from && hull.id !== to) continue;
+    if (staffedDepot(state, corp, transfer.station)) continue;
     const pair = from !== 'depot' && to !== 'depot' && !replaying52();
     if (replaying52() && [from, to].find(end => end !== 'depot' && corp.bots.some(b => b.home === end)) !== hull.id) continue;
     const source = from === 'depot' ? null : hullOf(state, from);

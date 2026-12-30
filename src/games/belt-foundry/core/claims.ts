@@ -170,6 +170,9 @@ export function claim(claims: Claims, bot: Bot) {
   if (good === null) return;
   const n = fetching ? job.n : bot.n;
   if (!n) return;
+  // Keep room to return a loaded outbound depot bot if the ship departs.
+  // A bot already returning counts via its station destination below.
+  if (bot.depot !== undefined && bot.n && 'part' in to) claims.depotIn += bot.n;
   // During assignment the job replaces an existing reservation. Both out and depotIn already include it.
   const load = job.transfer === undefined ? undefined : claims.loads?.get(job.transfer);
   if (load && fetching && from) {

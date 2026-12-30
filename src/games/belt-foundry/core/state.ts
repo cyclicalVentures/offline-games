@@ -2,6 +2,7 @@ import type {
   ActView,
   AutomationPlan,
   CompletedTransfer,
+  EarlierTrades,
   Cell,
   EventView,
   GameMode,
@@ -81,6 +82,9 @@ export interface State {
   nextBody: number;
   nextModule: number;
   nextBot: number;
+  /** Each exchange owns a consecutive range of bot IDs. A borrowed worker joins
+   * the cargo owner's physical bot list until back at this depot empty. */
+  depotCrews?: { first: number; nextSeat: number; last: Record<number, number> }[];
   nextPile: number;
   /** Rich rocks still to drift in. Never sent to anyone. */
   arrivals: Arrival[];
@@ -557,6 +561,8 @@ export type Position =
   | { on: 'depot'; station: number };
 
 export interface Bot {
+  /** Exchange instead of a ship's bunk. Home and bed are -1 for these workers. */
+  depot?: number;
   id: number;
   /** The hull and the quarters it lives in. */
   home: number;
@@ -584,6 +590,8 @@ export interface Act {
   end: Tick | null;
 }
 export interface Job {
+  /** An undeliverable pickup is going back with its original goods. */
+  returning?: true;
   /** Paid units already in hand, including after a pickup was stopped. */
   parcels?: Parcel[];
   task: Task;
@@ -693,6 +701,7 @@ export interface Fill {
   price: number;
 }
 export interface Book {
+  earlier?: EarlierTrades;
   /** Best price first, then earliest. */
   bids: Order[];
   asks: Order[];
