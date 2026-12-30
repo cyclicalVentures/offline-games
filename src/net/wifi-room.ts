@@ -1,3 +1,5 @@
+import { browserPage } from '../lobby/page';
+import { linkStatus } from '../lobby/state';
 import { GuestSave } from './guest-checkpoint';
 import { HostSave } from './host-checkpoint';
 import { keepScreenAwake } from '../transport/wifi/awake';
@@ -45,17 +47,18 @@ export const openWifiRoom: OpenRoom = async (role, name, game, options, changed)
       async () => close(),
       playerId,
       () => {
-        if (link.reconnecting) return 'Reconnecting over Wi-Fi… Keep both phones on the same network.';
-        return (
-          problem ||
-          (link.connected ? '' : link.problem || 'Pair the other phone to connect over local Wi-Fi.')
-        );
+        const state = link.state;
+        if (state === 'reconnecting' || state === 'pairing') return linkStatus(state);
+        return problem || (state === 'connected' ? '' : link.problem || linkStatus(state));
       },
     );
+    let revision = 0;
     function sync() {
       if (clock.paused || lifetime.signal.aborted || !link.connected) return;
       problem = '';
+      const current = ++revision;
       void room.requestUpdate?.().catch((e) => {
+        if (current !== revision || lifetime.signal.aborted || !link.connected) return;
         problem = e instanceof Error ? e.message : 'Could not reconnect to the game.';
         changed();
       });
@@ -63,22 +66,19 @@ export const openWifiRoom: OpenRoom = async (role, name, game, options, changed)
     function suspend() {
       if (clock.paused) return;
       clock.pause();
-      link.visibility(true);
       if (room.started) room.save?.();
     }
     function resume() {
       if (document.hidden) return;
       if (!clock.paused) return;
       clock.resume();
-      link.visibility(false);
       sync();
     }
     link.onRecovered = sync;
     const { signal } = lifetime;
-    document.addEventListener('visibilitychange', () => (document.hidden ? suspend() : resume()), { signal });
-    window.addEventListener('pagehide', suspend, { signal, capture: true });
-    window.addEventListener('pageshow', resume, { signal });
-    if (document.hidden) suspend();
+    const stop = browserPage.watch(() => (browserPage.hidden ? suspend() : resume()));
+    signal.addEventListener('abort', stop);
+    if (browserPage.hidden) suspend();
     keepScreenAwake(signal);
     room.pair = async () => {
       problem = '';

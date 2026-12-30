@@ -1,7 +1,6 @@
-import { onRevocation } from '../transport/wifi/identity';
+import { GameNetwork } from '../lobby/game';
+import type { GameRoute } from '../lobby/route';
 import { keepScreenAwake } from '../transport/wifi/awake';
-import { pairGame } from '../lobby/room';
-import type { GameChannel, GamePeer } from '../lobby/session';
 import type { Verified } from '../transport/wifi/identity';
 import { isScenario, scenarios, type Scenario } from './scenarios/catalog';
 
@@ -18,9 +17,7 @@ import {
 } from './saves';
 import { recordWifi } from '../transport/wifi/diagnostics';
 
-// Adapts a local tab channel to a hub of reliable, ordered WebRTC connections.
-// The endpoints have authenticated each other. Keep its control frames
-// (strings) separate from application data (bounded binary chunks).
+// The table adapter exchanges bounded binary messages on the authenticated game stream.
 const chunk = 12 * 1024,
   limit = 2 * 1024 * 1024;
 const marker = 0xbd;
@@ -74,8 +71,7 @@ export class Messages {
   }
 }
 interface Endpoint {
-  peer: GamePeer;
-  channel?: GameChannel;
+  peer: GameRoute;
   id?: string;
   route: string;
   token?: string;
@@ -98,22 +94,22 @@ function reset(end: Endpoint) {
   end.token = end.pending = undefined;
 }
 function send(end: Endpoint, packet: Wire) {
-  const dc = end.channel;
-  if (dc?.readyState !== 'open') return;
+  const dc = end.peer;
+  if (!dc.up) return;
   try {
-    if (dc.bufferedAmount > 4 * limit) throw Error('Table queue full.');
+    if (dc.backlog > 4 * limit) throw Error('Table queue full.');
     for (const part of pieces(packet)) dc.send(part);
   } catch {
-    dc.close();
+    dc.fail();
   }
 }
 
 export class TableLink {
-  private peers = new Set<Endpoint>();
+  private network: GameNetwork<Endpoint>;
+  private get peers() { return this.network.peers; }
   private lifetime = new AbortController();
   private join?: Envelope;
   private joining = new Map<string, string>();
-  private hidden = false;
   private moveAttempts = 0;
   onChannel?: () => void;
   onProblem?: (message: string) => void;
@@ -123,41 +119,28 @@ export class TableLink {
   get host() {
     return this.table.role === 'host';
   }
-  get full() {
-    // Lost peers may pair fresh without waiting for the away grace period.
-    return (
-      [...this.peers].filter((e) => e.peer.stage === 'linked' && !e.peer.remoteAway).length >=
-      (this.host ? 3 : 1)
-    );
-  }
-  get linked() {
-    return [...this.peers].filter((e) => e.ready && e.peer.stage === 'linked').length;
-  }
-  get reconnecting() {
-    return [...this.peers].some((e) => e.peer.stage === 'reconnecting' || e.peer.remoteAway);
-  }
-  get syncing() {
-    return [...this.peers].some((e) => !e.ready);
-  }
+  get full() { return this.network.full; }
+  get linked() { return this.network.connected; }
+  get state() { return this.network.state; }
+  get reconnecting() { return this.state === 'reconnecting'; }
+  get syncing() { return this.state === 'syncing'; }
   constructor(private table: Table) {
-    const { signal } = this.lifetime;
-    keepScreenAwake(signal);
-    onRevocation(signal, (id) => {
-      for (const end of this.peers)
-        if (end.peer.identity?.id === id) this.drop(end, 'This phone was blocked.');
+    keepScreenAwake(this.lifetime.signal);
+    this.network = new GameNetwork<Endpoint>(this.host, {
+      options: () => this.options(),
+      attach: (peer) => this.attach(peer),
+      refresh: (end, recovered) => {
+        if (recovered) reset(end);
+        this.refresh(end);
+      },
+      remove: (end, problem) => {
+        reset(end);
+        if (this.lifetime.signal.aborted) return;
+        if (this.host && end.id) this.onOffline?.(end.peer.identity!.client);
+        if (problem) this.onProblem?.(problem);
+      },
+      changed: () => this.changed?.(),
     });
-    const visibility = (hidden: boolean) => {
-      if (this.hidden === hidden) return;
-      this.hidden = hidden;
-      for (const end of this.peers) {
-        if (hidden) reset(end);
-        end.peer.visibility(hidden);
-      }
-      this.changed?.();
-    };
-    document.addEventListener('visibilitychange', () => visibility(document.hidden), { signal });
-    window.addEventListener('pagehide', (e) => (e.persisted ? visibility(true) : this.close()), { signal });
-    window.addEventListener('pageshow', () => visibility(document.hidden), { signal });
   }
   private wait(end: Endpoint) {
     clearTimeout(end.timeout);
@@ -203,35 +186,12 @@ export class TableLink {
     }
     this.changed?.();
   }
-  private drop(end: Endpoint, problem?: string) {
-    if (!this.peers.delete(end)) return;
-    reset(end);
-    end.peer.close();
-    if (this.host && end.id) this.onOffline?.(end.peer.identity!.client);
-    this.changed?.();
-    if (problem) this.onProblem?.(problem);
+  private drop(end: Endpoint, problem: string) {
+    this.network.drop(end, problem);
   }
   private refresh(end: Endpoint) {
-    const peer = end.peer;
     if (!this.peers.has(end)) return;
-    if (peer.stopped || peer.stage === 'failed') return this.drop(end, peer.problem);
-    if (peer.channel && peer.channel !== end.channel) {
-      reset(end);
-      const dc = (end.channel = peer.channel);
-      dc.binaryType = 'arraybuffer';
-      const messages = new Messages();
-      dc.addEventListener('message', (e) => {
-        if (peer.stopped || peer.channel !== dc) return;
-        try {
-          const msg = messages.read(e.data);
-          if (msg && !this.hidden && !peer.remoteAway && peer.stage === 'linked') this.receive(end, msg);
-        } catch {
-          recordWifi('Invalid table message');
-          this.drop(end, 'The table update was invalid. Pair again.');
-        }
-      });
-    }
-    if (this.hidden || peer.remoteAway || peer.stage !== 'linked') reset(end);
+    if (!end.peer.up) reset(end);
     else if (!end.timeout && !end.ready) {
       this.wait(end);
       if (this.host) send(end, { type: 'resync', token: crypto.randomUUID(), match: this.table.id });
@@ -440,8 +400,7 @@ export class TableLink {
         this.publish(msg);
       }
   }
-  async pair() {
-    if (this.full) throw Error('All connections are in use.');
+  private options() {
     const t = this.table;
     const check = (phone: Verified) => {
       checkSeat(t, phone);
@@ -457,50 +416,40 @@ export class TableLink {
       )
         throw Error('That seat belongs to another phone.');
     };
-    const peer = await pairGame(this.host, this.lifetime.signal, {
+    return {
       local: { game: 'catan-web-v2', name: t.name, client: t.client, match: t.id, revision: t.revision },
       check,
-      sound: Object.keys(t.bindings).length
-        ? (phone) => phone.match === t.id && t.bindings[phone.client] === phone.id
-        : undefined,
-    });
-    if (this.lifetime.signal.aborted) {
-      peer.close();
-      return;
-    }
+    };
+  }
+  pair() { return this.network.pair(); }
+  private attach(peer: GameRoute): Endpoint {
+    const t = this.table;
     const identity = peer.identity!;
-    try {
-      check(identity);
-    } catch (e) {
-      peer.close();
-      throw e;
-    }
-    for (const old of this.peers)
-      if (!this.host || old.peer.identity?.id === identity.id) {
-        reset(old);
-        this.peers.delete(old);
-        old.peer.close();
-      }
     if (!this.host) {
       t.id = identity.match;
       t.bindings[identity.client] = identity.id;
       this.moveAttempts = 0;
     }
-    const end: Endpoint = { peer, route: 'bc_' + crypto.randomUUID() };
-    this.peers.add(end);
-    peer.changed = () => this.refresh(end);
-    if (document.hidden) {
-      this.hidden = true;
-      peer.visibility(true);
-    }
-    this.refresh(end);
+    const end: Endpoint = { peer, route: 'bc_' + crypto.randomUUID(), ready: false };
+    let generation = peer.route;
+    let messages = new Messages();
+    peer.receive = (bytes) => {
+      if (peer.route !== generation) {
+        generation = peer.route;
+        messages = new Messages();
+      }
+      try {
+        const msg = messages.read(bytes.buffer);
+        if (msg) this.receive(end, msg);
+      } catch {
+        recordWifi('Invalid table message');
+        this.drop(end, 'The table update was invalid. Pair again.');
+      }
+    };
+    return end;
   }
   close(announce = false) {
     this.lifetime.abort();
-    for (const end of this.peers) {
-      reset(end);
-      end.peer.close(announce);
-    }
-    this.peers.clear();
+    this.network.close(announce);
   }
 }

@@ -73,18 +73,7 @@ export interface LobbyView {
   canStart: boolean;
 }
 
-export type LinkState =
-  /** Playing alone. */
-  | 'none'
-  | 'unpaired'
-  | 'pairing'
-  /** Paired. Checking the seat, the match and the build. */
-  | 'syncing'
-  | 'connected'
-  /** The route dropped and may come back by itself. */
-  | 'reconnecting'
-  /** Pair again to continue. */
-  | 'lost';
+export type LinkState = import('../../../lobby/state').LinkState;
 export interface LinkView {
   state: LinkState;
   /** Words for the player, or empty. */

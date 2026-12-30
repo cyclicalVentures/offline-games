@@ -1,9 +1,9 @@
 import { loadPlayerId } from '../../../settings';
-import { recordWifi } from '../../../transport/wifi/diagnostics';
-import { onRevocation, type PairOptions } from '../../../transport/wifi/identity';
+import type { PairOptions } from '../../../transport/wifi/identity';
 import { addPhone, keepTogether, meetGame } from '../../../lobby/room';
-import type { GameChannel as Stream, GamePeer as Phone } from '../../../lobby/session';
-import type { Line, Meeting, Page, PairRequest, Partner } from './device';
+import { GameRoute } from '../../../lobby/route';
+export { browserPage } from '../../../lobby/page';
+import type { Line, Meeting, PairRequest } from './device';
 import { Joiner, chunks } from './wire';
 
 const GAME = 'belt-foundry';
@@ -31,7 +31,7 @@ export function meetPhones({ got, nearby, ...meeting }: Meeting): () => void {
     host: meeting.host,
     options: claim(meeting),
     signal,
-    got: (phone) => got(new PhoneLine(phone, phone.identity!)),
+    got: (phone) => got(phoneLine(new GameRoute(phone, { label: 'belt-positions', id: 7 }))),
     nearby,
   });
   return () => life.abort();
@@ -44,186 +44,39 @@ export function keepPhones(host: boolean, who: () => readonly { id: string; name
   return () => life.abort();
 }
 
-let asleep = false;
-// For as long as the page lives. A link can end while the page sleeps, and the next one has to know that it woke up.
-if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => (asleep = true));
-  window.addEventListener('pageshow', () => (asleep = false));
-  // Some phones wake a page without telling it so.
-  document.addEventListener('visibilitychange', () => (asleep &&= document.hidden));
-}
-export const browserPage: Page = {
-  get hidden() {
-    return document.hidden || asleep;
-  },
-  watch(change) {
-    const life = new AbortController();
-    const { signal } = life;
-    document.addEventListener('visibilitychange', change, { signal });
-    window.addEventListener('pagehide', change, { signal });
-    window.addEventListener('pageshow', change, { signal });
-    return () => life.abort();
-  },
-};
-
-/** Both ends open this lane by number, because the shared link turns away channels it does not know. */
-const LANE = 7;
-const LANE_FULL = 16 * 1024;
-
-/** A match's messages over the shared Wi-Fi link, which moves to its backup connection by itself. */
-class PhoneLine implements Line {
-  up = false;
-  route = 0;
-  receive: Line['receive'] = () => {};
-  changed = () => {};
-  readonly partner: Partner;
-  private life = new AbortController();
-  private channel: Stream | null = null;
-  private pc: RTCPeerConnection | null = null;
-  private lane: RTCDataChannel | null = null;
-  private blocked = false;
-
-  constructor(
-    private readonly phone: Phone,
-    { id, name, match }: Partner,
-  ) {
-    this.partner = { id, name, match };
-    const { signal } = this.life;
-    onRevocation(signal, (forgotten) => {
-      if (forgotten !== id) return;
-      this.blocked = true;
-      phone.close();
-      this.follow();
-    });
-    const stop = browserPage.watch(() => phone.visibility(browserPage.hidden));
-    signal.addEventListener('abort', stop);
-    // This page will not come back. Say so, or the other phone waits for it.
-    window.addEventListener('pagehide', (e) => !e.persisted && phone.close(true), { signal });
-    phone.changed = () => this.follow();
-    if (browserPage.hidden) phone.visibility(true);
-    this.follow();
-  }
-
-  get away() {
-    return this.phone.remoteAway;
-  }
-  get lost() {
-    return this.blocked || this.phone.stopped || this.phone.stage === 'failed';
-  }
-  get problem() {
-    if (this.blocked) return 'This phone was removed from your remembered phones.';
-    return this.lost ? this.phone.problem || 'The connection ended. Pair again.' : '';
-  }
-  get fast() {
-    return this.up && this.lane?.readyState === 'open';
-  }
-  get backlog() {
-    return this.channel?.bufferedAmount ?? 0;
-  }
-
-  async gameStats() {
-    const pc = this.phone.pc;
-    if (!this.up || !pc?.getStats) return;
-    const report = await pc.getStats();
-    if (this.up && this.phone.pc === pc) return report;
-  }
-
-  private follow() {
-    const { phone } = this;
-    if (phone.channel && phone.channel !== this.channel) this.attach(phone.channel);
-    const up =
-      !this.lost &&
-      !phone.remoteAway &&
-      !browserPage.hidden &&
-      phone.stage === 'linked' &&
-      this.channel?.readyState === 'open';
-    if (up && !this.up) {
-      this.route++;
-      this.openLane();
-      recordWifi('Belt route ready');
+/** Belt's messages span several ordered frames. A new route starts a new message. */
+function phoneLine(peer: GameRoute): Line {
+  const { id, name, match } = peer.identity!;
+  let generation = peer.route;
+  let joiner = new Joiner();
+  const line: Line = {
+    partner: { id, name, match },
+    get up() { return peer.up; },
+    get lost() { return peer.lost; },
+    get problem() { return peer.problem; },
+    get away() { return peer.away; },
+    get route() { return peer.route; },
+    get fast() { return peer.fast; },
+    get backlog() { return peer.backlog; },
+    gameStats: () => peer.gameStats(),
+    receive() {},
+    changed() {},
+    send(message) {
+      for (const chunk of chunks(message)) peer.send(chunk);
+    },
+    sendFast: (bytes) => peer.sendFast(bytes),
+    close: () => peer.drain(),
+  };
+  peer.changed = () => line.changed();
+  peer.receive = (bytes, fast) => {
+    if (fast) return line.receive(bytes, true);
+    if (generation !== peer.route) {
+      generation = peer.route;
+      joiner = new Joiner();
     }
-    this.up = up;
-    this.changed();
-  }
-
-  private attach(channel: Stream) {
-    this.channel = channel;
-    this.up = false;
-    channel.binaryType = 'arraybuffer';
-    const joiner = new Joiner();
-    channel.addEventListener('message', ({ data }) => {
-      // The link's own control messages are text.
-      if (channel !== this.channel || this.lost || !(data instanceof ArrayBuffer)) return;
-      let message: Uint8Array | null;
-      try {
-        message = joiner.add(new Uint8Array(data));
-      } catch {
-        this.fail(channel);
-        return;
-      }
-      if (message) this.receive(message, false);
-    });
-  }
-  /** Messages are missing. A new route starts over with a complete view. */
-  private fail(channel: Stream) {
-    recordWifi('Belt channel failed');
-    channel.close();
-    this.follow();
-  }
-
-  private openLane() {
-    const pc = this.phone.pc ?? null;
-    if (!pc || pc === this.pc) return;
-    this.pc = pc;
-    try {
-      const lane = pc.createDataChannel('belt-positions', {
-        negotiated: true,
-        id: LANE,
-        ordered: false,
-        maxRetransmits: 0,
-      });
-      lane.binaryType = 'arraybuffer';
-      lane.onmessage = ({ data }) => {
-        if (lane === this.lane && data instanceof ArrayBuffer && !this.lost)
-          this.receive(new Uint8Array(data), true);
-      };
-      lane.onopen = lane.onclose = () => lane === this.lane && this.changed();
-      this.lane = lane;
-    } catch {
-      // Positions use the reliable channel instead.
-      this.lane = null;
-    }
-  }
-
-  send(message: Uint8Array) {
-    const { channel } = this;
-    if (channel?.readyState !== 'open') return;
-    try {
-      for (const chunk of chunks(message)) channel.send(chunk);
-    } catch {
-      this.fail(channel);
-    }
-  }
-  sendFast(message: Uint8Array) {
-    const { lane } = this;
-    if (lane?.readyState !== 'open' || lane.bufferedAmount > LANE_FULL) return;
-    try {
-      lane.send(new Uint8Array(message));
-    } catch {
-      // The next position replaces this one.
-    }
-  }
-
-  async close() {
-    if (this.life.signal.aborted) return;
-    this.life.abort();
-    this.phone.changed = () => {};
-    const { channel } = this;
-    // A goodbye needs a moment to leave.
-    if (channel?.readyState === 'open')
-      for (let i = 0; i < 6 && (i < 2 || channel.bufferedAmount); i++)
-        await new Promise((resolve) => setTimeout(resolve, 30));
-    this.lane?.close();
-    this.phone.close(true);
-  }
+    let message;
+    try { message = joiner.add(bytes); } catch { return peer.fail(); }
+    if (message) line.receive(message, false);
+  };
+  return line;
 }

@@ -3,6 +3,8 @@ import { onRevocation, trusted, type PairOptions } from '../transport/wifi/ident
 import { pairWifi } from '../transport/wifi/pair';
 import type { PeerSession } from '../transport/wifi/peer';
 import { recoverBySound, soundRecovery } from '../transport/wifi/recover';
+import { linkState, linkStatus } from './state';
+import { browserPage } from './page';
 import { choosePlayer } from './choose';
 import { Mender, type Known, type Mending } from './mend';
 import { gameFrame, MatchPort, unpack, type GamePeer } from './session';
@@ -64,6 +66,7 @@ let lifetime: AbortController | undefined;
 const asleep = new Set<string>();
 /** Phones whose player ended the connection on purpose. Nobody calls them back. */
 const farewell = new Set<string>();
+export const canRejoin = (id: string) => !farewell.has(id) && trusted(id);
 /** The last lobby: who was in it, and which side this phone had. */
 const MEMORY = 'offline-games.lobby.last';
 interface Memo extends Known {
@@ -101,7 +104,7 @@ const mender = new Mender(
         ready: c.ready,
         silent: c.silent,
       })),
-    welcome: (id) => trusted(id) && !farewell.has(id),
+    welcome: canRejoin,
     away: (id) => asleep.has(id),
     role: (id) => returning.get(id)?.host ?? memos().find((m) => m.id === id)?.host,
     idle: () => document.hidden || pairing || updates.manualTransfer,
@@ -146,13 +149,9 @@ class Connection {
     );
   }
   get status() {
-    return this.peer.remoteAway
-      ? 'Away'
-      : !this.ready
-        ? 'Reconnecting'
-        : this.peer.standby?.ready
-          ? 'Connected · backup ready'
-          : 'Connected';
+    if (this.peer.remoteAway) return 'Away';
+    const state = linkState(false, [{ up: this.ready }]);
+    return linkStatus(state) + (this.ready && this.peer.standby?.ready ? ' · backup ready' : '');
   }
   get buffered() {
     return this.channel?.bufferedAmount ?? 0;
@@ -284,7 +283,7 @@ function settle(peer: PeerSession) {
   const c = new Connection(peer);
   phones.set(id, c);
   problem = '';
-  peer.visibility(document.hidden);
+  peer.visibility(browserPage.hidden);
   c.refresh();
   // The match on the old link ends only now, and finds the new one ready.
   before?.replace();
@@ -310,16 +309,11 @@ function start() {
     if (hidden) mender.look();
     else mender.retry();
   };
-  document.addEventListener('visibilitychange', () => visibility(document.hidden), { signal });
-  window.addEventListener('pageshow', () => visibility(document.hidden), { signal });
-  window.addEventListener(
-    'pagehide',
-    (event) => {
-      if (event.persisted) visibility(true);
-      else for (const c of phones.values()) c.leave();
-    },
-    { signal },
-  );
+  const stop = browserPage.watch(() => visibility(browserPage.hidden));
+  signal.addEventListener('abort', stop);
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) for (const c of phones.values()) c.leave();
+  }, { signal });
 }
 export async function pairLobby(host: boolean, name: string, signal: AbortSignal) {
   if (pairing || phones.size >= 3) return;
@@ -463,6 +457,8 @@ export function watchLobby(
 }
 
 interface Meeting {
+  /** Manual matches resume only the authenticated phones admitted earlier. */
+  include?(id: string): boolean;
   host: boolean;
   options: PairOptions;
   signal: AbortSignal;
@@ -477,7 +473,10 @@ const AGAIN = 1500,
  * Brings phones that are already in the lobby to the same match, without a
  * screen and without anybody tapping Pair. Goes on until the signal ends it.
  */
-export function meetGame({ host, options, signal, got, nearby }: Meeting) {
+export function meetGame(meeting: Meeting) {
+  const { host, signal, got, nearby, include } = meeting;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  signal.addEventListener('abort', () => clearTimeout(retry), { once: true });
   const asking = new Set<Connection>();
   /** How often in a row it did not work out with a phone, and when to try it again. */
   const rests = new WeakMap<Connection, { times: number; until: number }>();
@@ -489,8 +488,8 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
     asking.add(c);
     let trouble = '';
     try {
-      const peer = await c.port.open(host, options, signal, true);
-      if (signal.aborted || peer.stopped || phones.get(c.identity.id) !== c) {
+      const peer = await c.port.open(host, meeting.options, signal, true);
+      if (signal.aborted || peer.stopped || phones.get(c.identity.id) !== c || (include && !include(c.identity.id))) {
         asking.delete(c);
         peer.close();
         return;
@@ -514,14 +513,18 @@ export function meetGame({ host, options, signal, got, nearby }: Meeting) {
     look(trouble);
   };
   const look = (trouble = '') => {
-    if (signal.aborted) return;
+    clearTimeout(retry);
+    if (signal.aborted || (include && pairing)) return;
+    let soonest = Infinity;
     for (const c of phones.values()) {
+      if (include && !include(c.identity.id)) continue;
       if (c.port.busy || asking.has(c) || !c.ready) continue;
       if (host !== (c.peer.role === 'host')) continue;
       const wait = (rests.get(c)?.until ?? 0) - Date.now();
-      if (wait > 0) setTimeout(look, wait + 10);
+      if (wait > 0) soonest = Math.min(soonest, wait);
       else void ask(c);
     }
+    if (soonest < Infinity) retry = setTimeout(look, soonest + 10);
     nearby(
       [...phones.values()]
         .filter((c) => c.ready && !c.port.playing)

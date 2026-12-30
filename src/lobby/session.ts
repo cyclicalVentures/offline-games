@@ -13,9 +13,10 @@ export interface GameChannel {
 }
 export type GamePeer = Pick<
   PeerSession,
-  'identity' | 'stage' | 'remoteAway' | 'stopped' | 'changed' | 'visibility' | 'close' | 'problem'
+  'identity' | 'ready' | 'stage' | 'remoteAway' | 'stopped' | 'changed' | 'visibility' | 'close' | 'problem'
 > & {
   channel: GameChannel | null;
+  readonly disconnected?: boolean;
   /** The connection below, for a second lane that may lose things. */
   readonly pc?: RTCPeerConnection | null;
 };
@@ -77,6 +78,12 @@ class Session implements GamePeer {
     readonly identity: Verified,
     private remove: () => void,
   ) {}
+  get ready() {
+    return !this.stopped && this.root.ready;
+  }
+  get disconnected() {
+    return this.root.stopped;
+  }
   get stage() {
     return this.stopped ? 'failed' : this.root.stage;
   }

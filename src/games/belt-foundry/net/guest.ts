@@ -1,3 +1,4 @@
+import { linkState } from '../../../lobby/state';
 import {
   CONTRACT,
   DEFAULT_OPTIONS,
@@ -204,11 +205,10 @@ export class GuestSession implements BeltSession {
   }
   private state(): LinkState {
     const { line } = this;
-    if (this.pairing) return 'pairing';
-    if (!line) return this.problem ? 'lost' : 'unpaired';
-    if (!line.up || this.behind || (this.epoch && this.silent)) return 'reconnecting';
-    if (!this.epoch || (this.table?.phase === 'playing' && !this.rev)) return 'syncing';
-    return 'connected';
+    return linkState(!!this.pairing, line ? [{
+      up: line.up && !this.behind && !(this.epoch && this.silent),
+      synced: !!this.epoch && !(this.table?.phase === 'playing' && !this.rev),
+    }] : [], this.problem);
   }
   private describe(): LobbyView {
     const here = this.link.state === 'connected';

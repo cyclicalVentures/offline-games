@@ -1,3 +1,4 @@
+import { linkState } from '../../../lobby/state';
 import {
   DEFAULT_OPTIONS,
   isGameMode,
@@ -227,13 +228,10 @@ export class HostSession implements BeltSession {
   }
   private linkState(): LinkState {
     if (this.mode === 'solo') return 'none';
-    if (this.pairing) return 'pairing';
-    if (!this.chairs.length) return this.problem ? 'lost' : 'unpaired';
-    if (this.chairs.every((c) => c.remote?.connected)) return 'connected';
-    if (this.chairs.some((c) => !c.remote)) return 'lost';
-    return this.chairs.every(({ remote }) => remote!.connected || (remote!.line.up && !remote!.silent))
-      ? 'syncing'
-      : 'reconnecting';
+    return linkState(!!this.pairing, this.chairs.map(({ remote }) => remote && ({
+      up: remote.connected || (remote.line.up && !remote.silent),
+      synced: remote.connected,
+    })), this.problem);
   }
 
   /** Works out everything that surrounds the match, and tells whoever needs to know what changed. */
