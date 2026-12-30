@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.43', 'Room priority applies to all bot positions.',
+    'Bots work in teams if a room needs a full crew.',
+    'Bots finish deliveries in progress.'),
   release('0.22.42', 'Use Attack to cut an enemy ship with a drill at close range.',
     'Drills cut the rock that blocks the fastest route to ore.',
     'When no ore is in range, drills clear the remaining rock.'),
