@@ -45,7 +45,7 @@ async function run(pirate: boolean, width: number, height: number) {
   const edge = width > 800 ? 54 : 0;
   await viewport(p, cdp, width, height, edge);
   const picture = (id: number) => p.evaluate(id => window.watchBelt.picturedShip(id), id);
-  const snap = (name: string) => shot(p, mode + '-' + name);
+  const snap = (name: string) => shot(p, engine.name() + '-' + mode + '-' + name);
   const hand = await fingers(p);
   const buttons = await action(p, 'in').count();
   async function zoom(up: boolean, id: number) {
@@ -71,6 +71,57 @@ async function run(pirate: boolean, width: number, height: number) {
     return first;
   }
 
+  if (process.argv.includes('--auto')) {
+    // Center the live rival at map scale without selecting it. The player
+    // has issued no attack and the pilot's ship is still the active one.
+    const focus = () => p.evaluate(() => window.watchBelt.focus?.id);
+    const aim = async () => {
+      await p.evaluate(id => window.watchBelt.lookAt(id, 10), target);
+      assert(!(await picture(target))?.follow);
+      assert.notEqual(await focus(), target);
+      for (let i = 0; i < 4 && !(await picture(target))?.follow; i++) await zoom(true, target);
+      await wait(550);
+      const start = (await picture(target))!;
+      await wait(550);
+      const next = (await picture(target))!;
+      const travel = Math.hypot(next.pose.x - start.pose.x, next.pose.y - start.pose.y) / CELL;
+      console.log(engine.name(), mode, 'no tap', { travel, off: next.off, following: next.follow });
+      await snap('automatic');
+      assert(travel > 0.05 && next.follow && next.off < 40 && Math.abs(next.off - start.off) < 3);
+      assert.equal(next.pilot, pilot);
+      assert.notEqual(await focus(), target);
+      assert.equal(await p.locator('.sheet:visible').count(), 0);
+      return next;
+    };
+    const ship = await aim();
+    if (pirate) {
+      await p.waitForFunction(id => !window.watchBelt.view.ships[id] && !!window.watchBelt.view.contacts[id], target, { timeout: 42000 });
+      assert(!await p.evaluate(() => window.watchBelt.following.on));
+      const here = await p.evaluate(() => window.watchBelt.camera);
+      await wait(450);
+      assert.deepEqual(await p.evaluate(() => window.watchBelt.camera), here);
+      await snap('fog');
+    } else {
+      await hand.drag(ship, { x: ship.x + 47, y: ship.y + 8 });
+      assert(!(await picture(target))?.follow);
+      const here = await p.evaluate(() => window.watchBelt.camera);
+      await wait(350);
+      assert.deepEqual(await p.evaluate(() => window.watchBelt.camera), here);
+      await aim();
+      for (let i = 0; i < 4 && (await picture(target))?.follow; i++) await zoom(false, target);
+      assert(!(await picture(target))?.follow);
+      await tap(p, 'takeAim');
+      await wait(500);
+      assert((await picture(target))?.follow);
+      assert.equal((await picture(target))?.pilot, pilot);
+      await snap('attack');
+      await tap(p, 'cancel');
+    }
+    assert.deepEqual(await p.evaluate(() => window.watchBelt.ship!.route), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+    return;
+  }
   await tap(p, 'center');
   for (let i = 0; i < 3; i++) await zoom(false, pilot);
   await snap('wide');

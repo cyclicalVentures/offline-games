@@ -71,7 +71,7 @@ export type Picked =
   | { kind: 'freighter'; id: number }
   | { kind: 'factory'; id: number };
 /** A camera subject outside the active fleet tab. Valid for one sighting only. */
-type Watch = { kind: 'ship'; id: number; sighting: number } | Extract<Picked, { kind: 'freighter' | 'factory' }>;
+type Watch = { kind: 'ship'; id: number; sighting: number; own: boolean; automatic?: true } | Extract<Picked, { kind: 'freighter' | 'factory' }>;
 /** A place and how far it reaches. */
 type Around = Point & { radius: number };
 export type Course = Point & { heading: number | null };
@@ -320,7 +320,7 @@ export class Belt {
         this.watch = undefined;
       } else {
         if (previous?.kind === 'ship' && previous.id === hit.id && previous.sighting === ship.sighting) return;
-        this.watch = { kind: 'ship', id: hit.id, sighting: ship.sighting };
+        this.watch = { kind: 'ship', id: hit.id, sighting: ship.sighting, own: false };
       }
       subject = subjectOf(ship, this.poseOf(hit.id)!);
     } else if (hit?.kind === 'freighter' || hit?.kind === 'factory') {
@@ -341,7 +341,7 @@ export class Belt {
     const v = this.session.view!;
     if (w.kind === 'ship') {
       const ship = v.ships[w.id];
-      if (ship && !ship.own && ship.sighting === w.sighting) return;
+      if (ship && ship.own === w.own && ship.sighting === w.sighting) return;
     } else if (w.kind === 'freighter' ? v.freighters?.[w.id] : v.factories?.[w.id]) return;
     if (state.focus?.kind === w.kind && state.focus.id === w.id) state.focus = undefined;
     this.watch = undefined;
@@ -385,14 +385,46 @@ export class Belt {
   /** The player pushed the map. */
   pushed(state: SceneState) {
     this.tracking.release(state);
+    this.dropAutomatic();
+  }
+  private dropAutomatic() {
+    if (this.watch?.kind === 'ship' && this.watch.automatic) this.watch = undefined;
+  }
+  /** Pinching a hull needs no prior tap. Only consider current seat-visible
+   * ships, in the uncovered center of the map, at their drawn positions. */
+  private zoomTarget(state: SceneState): { subject?: Subject; watch?: Watch } {
+    if (state.follow || this.watch || (state.steady && !state.aiming))
+      return { subject: this.subject(state) };
+    const { cam } = this;
+    let nearest = Math.min(cam.wide, cam.high) * 0.2 / cam.scale;
+    let subject: Subject | undefined, watch: Watch | undefined;
+    const now = performance.now();
+    for (const [key, ship] of Object.entries(this.session.view!.ships)) {
+      const id = +key;
+      const pose = this.poseOf(id, now)!;
+      if (distance(cam.center, pose) > nearest + ship.radius) continue;
+      const candidate = subjectOf(ship, pose);
+      const off = distance(cam.center, candidate.middle);
+      if (off > nearest) continue;
+      nearest = off;
+      subject = candidate;
+      watch = id === state.ship ? undefined : { kind: 'ship', id, sighting: ship.sighting, own: ship.own, automatic: true };
+    }
+    return { subject: subject ?? this.subject(state), watch };
   }
   /** Fingers or a wheel change the size. */
-  resizing(state: SceneState) {
+  resizing(state: SceneState, target = this.zoomTarget(state), sight = 0) {
     this.centered = false;
-    this.tracking.resizing(state, this.subject(state), this.mayFollow(state));
+    const may = this.mayFollow(state) || !!(state.aiming && target.watch);
+    this.tracking.resizing(state, target.subject, may, sight);
+    // Commit a camera target only after the normal size and visibility
+    // thresholds engage. The pilot and any pending command are unchanged.
+    if (state.follow && target.watch) this.watch = target.watch;
+    if (!state.follow) this.dropAutomatic();
   }
   settle(state: SceneState, moved?: number) {
     this.tracking.settle(state, this.subject(state), moved);
+    if (!state.follow) this.dropAutomatic();
   }
   /** Something other than the ship is selected, or an order is pointed at. */
   suspend(state: SceneState, why: 'selection' | 'order') {
@@ -431,7 +463,8 @@ export class Belt {
   /** One step of a button, around the middle. A ship that was in sight before is meant, even if this step pushes it out. */
   zoom(factor: number, state: SceneState) {
     const { cam, tracking } = this;
-    const subject = this.subject(state);
+    const target = factor > 1 ? this.zoomTarget(state) : { subject: this.subject(state) };
+    const { subject } = target;
     const sight = subject && frameOf(cam, subject).seen;
     const center = subject && (state.follow ? tracking.middleOf(subject) : subject.middle);
     // The contact sheet may now cover the point that was tapped. The + button
@@ -439,9 +472,9 @@ export class Belt {
     const at = subject && this.watch && this.mayFollow(state) && !state.follow && factor > 1 && cam.project(subject.middle);
     if (at && at.x >= 0 && at.x <= cam.width && at.y >= 0 && at.y <= cam.height) cam.zoom(factor, at, cam.middle);
     else cam.zoom(factor);
-    this.centered = false;
-    tracking.resizing(state, subject, this.mayFollow(state), sight);
+    this.resizing(state, target, sight);
     tracking.settle(state, subject, 0, center);
+    if (!state.follow) this.dropAutomatic();
   }
   fit(s?: ShipView) {
     this.watch = undefined;

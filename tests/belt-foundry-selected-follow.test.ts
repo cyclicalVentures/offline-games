@@ -35,6 +35,69 @@ function map() {
 }
 
 describe('selected hull camera', () => {
+  it.each(['map', 'attack', 'another owned ship'])('acquires a centered moving hull on zoom without a tap in %s', mode => {
+    const { state, scene, view, cam, pose, other, frame } = map();
+    if (mode === 'attack') state.aiming = state.steady = true;
+    if (mode === 'another owned ship') {
+      const pilot = view.ships[1];
+      if (!pilot.own) throw Error('Expected an owned ship');
+      view.ships[2] = { ...pilot, modules: { 42: { ...Object.values(pilot.modules)[0], ...other.modules[42] } },
+        ghosts: {}, pivot: other.pivot, sighting: 7 };
+    }
+    scene.zoom(1.1, state);
+    expect(state.follow).toBe(false);
+    frame();
+    scene.zoom(1.6, state);
+    frame();
+    expect(state.follow).toBe(true);
+    pose.x += 3 * CELL;
+    frame();
+    expect(cam.center).toEqual({ x: pose.x, y: pose.y });
+    expect(state.ship).toBe(1);
+    expect(state.focus).toBeUndefined();
+    scene.pushed(state);
+    const here = { ...cam.center };
+    pose.y += CELL;
+    scene.back(state);
+    frame();
+    expect(state.follow).toBe(false);
+    expect(cam.center).toEqual(here);
+  });
+
+  it.each(['pan', 'zoom out', 'tap away', 'fog', 'new sighting'])('releases an automatic pinch lock on %s', why => {
+    const { state, scene, view, other, cam, pose, frame, at } = map();
+    cam.zoom(1.7);
+    scene.resizing(state);
+    scene.settle(state);
+    frame();
+    expect(state.follow).toBe(true);
+    if (why === 'pan') scene.pushed(state);
+    else if (why === 'zoom out') scene.zoom(0.5, state);
+    else if (why === 'tap away') scene.inspect(state);
+    else if (why === 'fog') delete view.ships[2];
+    else other.sighting++;
+    const here = { ...cam.center };
+    at.mockClear();
+    pose.x += CELL;
+    frame();
+    expect(state.follow).toBe(false);
+    expect(cam.center).toEqual(here);
+    expect(at).not.toHaveBeenCalledWith(2, expect.anything());
+  });
+
+  it('leaves orders, distant contacts and hidden poses alone', () => {
+    for (const reason of ['order', 'away', 'hidden']) {
+      const { state, scene, view, cam, at, frame } = map();
+      if (reason === 'order') state.steady = true;
+      if (reason === 'away') cam.center.x += 3 * CELL;
+      if (reason === 'hidden') delete view.ships[2];
+      scene.zoom(1.7, state);
+      frame();
+      expect(state.follow).toBe(false);
+      if (reason === 'hidden') expect(at).not.toHaveBeenCalledWith(2, expect.anything());
+    }
+  });
+
   it('uses the displayed pose, keeps the pilot and lets go on zoom out', () => {
     const { state, cam, pose, select, scene, frame } = map();
     select();
