@@ -9,7 +9,7 @@ import { oreIn, rockCell } from '../../src/games/belt-foundry/core/rocks';
 import { discover } from '../../src/games/belt-foundry/core/sight';
 import type { Rock } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Authority, goesBack } from '../../src/games/belt-foundry/net/authority';
+import { Authority, goesBack, RULES } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { Scene, at } from './scene';
 
@@ -191,6 +191,6 @@ describe.each(['warp', 'colony'] as const)('%s ore-first mining', mode => {
     const restored = await Authority.restore(store, match);
     expect(hashOf(restored.state)).toBe(hashOf(s));
     await restored.flush(true);
-    expect((await store.load(match))!.checkpoint!.rules).toMatch(/^31\./);
+    expect((await store.load(match))!.checkpoint!.rules).toBe(RULES);
   });
 });

@@ -22,8 +22,11 @@ export function staffed(state: State, part: Part): number {
   }
   return known.at.get(part.id) ?? 0;
 }
-/** Bots it takes for a module to do anything. One gets a drill going, everything else waits for its whole crew. */
-export const fewest = (part: Part) => (defOf(part).drill ? 1 : (defOf(part).posts?.length ?? 0));
+/** The same minimum applies when scheduling operators and running the room. */
+export function fewest(part: Part) {
+  const def = defOf(part);
+  return def.minimumCrew ?? def.posts?.length ?? 0;
+}
 /** Whole, switched on and with enough bots at its posts. A bot on its way does not count. */
 export const manned = (state: State, part: Part) => working(part) && staffed(state, part) >= fewest(part);
 /** Manned and with energy left in its store. */
@@ -42,6 +45,9 @@ export const piloted = (state: State, hull: Hull) => planOf(hull).commands.some(
 /** Bots at a post must not be sent away from these for anything else. */
 export const vital = (part: Part) => part.type === 'command' || !!defOf(part).reactor;
 
+/** Base value of starting productive work, before the player's priority. */
+export const PRODUCTION = 1000;
+
 /** How much a module needs its operators now. Null when they would have nothing to do. */
 export function staffScore(state: State, hull: Hull, part: Part): number | null {
   if (!working(part)) return null;
@@ -59,8 +65,8 @@ export function staffScore(state: State, hull: Hull, part: Part): number | null 
   if (isProject(part.type)) return 3000 + rank;
   if (def.sight) return 600 + rank;
   const has = part.energy > 0;
-  if (def.drill) return has && (part.dig || part.busy > state.tick) ? 1000 + rank : null;
-  if (def.fab) return has && (part.fab!.left > 0 || part.busy > state.tick) ? 1000 + rank : null;
+  if (def.drill) return has && (part.dig || part.busy > state.tick) ? PRODUCTION + rank : null;
+  if (def.fab) return has && (part.fab!.left > 0 || part.busy > state.tick) ? PRODUCTION + rank : null;
   return 500 + rank;
 }
 

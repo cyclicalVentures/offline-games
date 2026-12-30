@@ -61,8 +61,10 @@ export interface ModuleDef {
    * Absent: solid, bots serve it from the corridor beside it. Only corridors lead on.
    */
   floor?: 'room' | 'machine';
-  /** Where its operators stand. It works only while a bot stands on every one of them, but for a drill, see there. */
+  /** Where its operators stand. Each post can hold one bot. */
   posts?: readonly Spot[];
+  /** The smallest useful team. By default every post is required together. */
+  minimumCrew?: number;
   /**
    * So many cells in front of its front edge must stay empty, over its whole width: before a
    * drill, a gun or an airlock, and behind the nozzle of a thruster. A bigger one needs more.
@@ -417,6 +419,7 @@ const catalogue = {
     mass: 12,
     integrity: 200,
     floor: 'machine',
+    minimumCrew: 1,
     posts: [
       { x: 0.36, y: 0.4 },
       { x: 0.36, y: 1.6 },
@@ -437,6 +440,7 @@ const catalogue = {
     mass: 34,
     integrity: 420,
     floor: 'machine',
+    minimumCrew: 1,
     posts: [
       { x: 0.4, y: 0.42 },
       { x: 0.4, y: 2.58 },

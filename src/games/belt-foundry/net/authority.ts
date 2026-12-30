@@ -4,7 +4,7 @@ import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { withTransfers49, withTransferCrews52, withTransfers58, withShipCrews60 } from '../core/transfer-history';
-import { withCrew53 } from '../core/crew';
+import { withCrew53, withStaffing63 } from '../core/crew';
 import { withEnergy56 } from '../core/needs';
 import { withMarket60 } from '../core/market';
 import { withMiningOnly61 } from '../core/drill-attack';
@@ -121,7 +121,8 @@ export class Authority {
       // Up to 28.58 both dismantling and the company transfer cap affect receipts.
       // 29.60 added wreck mining but retained ship-only transfer crews
       // and discarded older prices. Replay both limits before upgrading.
-      const paths = () => rules <= 62 ? withNearest62(play) : play();
+      const staffing = () => rules <= 63 ? withStaffing63(state, play) : play();
+      const paths = () => rules <= 62 ? withNearest62(staffing) : staffing();
       // A drill-only Attack was rejected and mixed hulls could only fire their guns.
       const attacks = () => rules <= 61 ? withMiningOnly61(paths) : paths();
       const trades = () => rules <= 60 ? withShipCrews60(() => withMarket60(attacks)) : attacks();
@@ -339,7 +340,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || rules === '31.62' || rules === '30.62' || rules === '30.61' || rules === '29.60' || rules === '29.59' || rules === '28.58' || rules === '28.57' || rules === '28.56' || rules === '28.55' || rules === '28.54' || rules === '28.53' || rules === '28.52' || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === '31.63' || rules === '31.62' || rules === '30.62' || rules === '30.61' || rules === '29.60' || rules === '29.59' || rules === '28.58' || rules === '28.57' || rules === '28.56' || rules === '28.55' || rules === '28.54' || rules === '28.53' || rules === '28.52' || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

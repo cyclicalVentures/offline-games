@@ -1,7 +1,7 @@
 import { bringBack, dispatchDepots, linked } from './depot-crew';
 import { finishLoad, replaying52 } from './transfer-history';
 import { buildAllocations } from './build-order';
-import { CARRY, CELL, PACKET, distance } from '../shared';
+import { CARRY, CELL, PACKET, TICK_RATE, distance } from '../shared';
 import { BATCHES, BINS, bag, type Bag } from './bag';
 import {
   bestStore,
@@ -22,15 +22,16 @@ import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
 import { ACROSS, TOUCH, between, cellUnder, find, ghostAt, goTo, halt, restSpot, salvageRoute, timeTo, waysIn, worldOf } from './moves';
-import { hasInputs, hasSpace, underLimit } from './industry';
+import { canStartBatch, hasInputs, hasSpace, underLimit } from './industry';
+import { drillOrder } from './drill-attack';
 import { connected, Materials, sharedTrip, stillFree, transferPath } from './materials';
 import { canDrawPacket, freeSpaceAt, needsOf, type Need } from './needs';
 import { releaseSale, sellDelivered } from './delivery';
 import { delivered, returnParcels, takeParcels, useDepotParcels } from './parcels';
 import { runPurchases } from './purchases';
 import { drop } from './rocks';
-import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE } from './rules';
-import { crewOf, fewest, inFight, staffScore, vital } from './staff';
+import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE, RANK, TRIP } from './rules';
+import { PRODUCTION, crewOf, fewest, inFight, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import { countIn } from './tally';
 import { takeOver } from './claiming';
@@ -648,6 +649,15 @@ export function withCrew53<T>(state: State, play: () => T): T {
   }
 }
 
+// Neutral factories run their own state in the same world. Include their
+// crews in the old rules while the saved journal is replayed.
+const legacyStaffing = new WeakSet<State['world']>();
+export function withStaffing63<T>({ world }: State, play: () => T): T {
+  if (legacyStaffing.has(world)) return play();
+  legacyStaffing.add(world);
+  try { return play(); } finally { legacyStaffing.delete(world); }
+}
+
 export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const idle = crew.filter(isFree);
   const claims = claimsFor(state, corp);
@@ -655,20 +665,13 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const since = (key: string) => corp.waits[prefix + key];
   const materials = new Materials(state, corp, claims);
   const needs = needsOf(state, corp, hull, claims, materials);
-  let candidates: Bot[] | undefined;
-  const urgent = needs.filter((n) => {
-    if (!n.urgent || n.sources?.length === 0 || state.tick - (since(n.key) ?? state.tick) < PATIENCE) return false;
-    // A construction hold can leave an urgent factory trip with no legal
-    // source. Probe only affected trips before withholding an operator.
-    const { task, good, from, sources } = n;
-    if (!n.urgent.fab || good === null || (task !== 'supply' && task !== 'store') || legacyReservations.has(state)) return true;
-    const plan = buildAllocations(materials);
-    if (!plan || !(from ? plan.held(from, good) : sources?.some(source => plan.held(source, good)))) return true;
-    candidates ??= crew.filter(b => isFree(b) || b.job?.task === 'operate');
-    // match can shrink a load. Do not change the request or claim it.
-    return !!match(state, corp, { ...n }, candidates, claims, materials, hull);
-  });
-  staffPosts(state, hull, crew, idle, claims, needs.length, urgent);
+  const old = legacyStaffing.has(state.world) || legacyReservations.has(state);
+  if (old) {
+    legacyPosts(state, corp, hull, crew, idle, claims, materials, needs, since);
+  } else {
+    // An accepted trip finishes. Only free bots and operators can change jobs.
+    idle.push(...crew.filter(b => b.job?.task === 'operate'));
+  }
   if (!idle.length) {
     // Nobody is free. What is missing still counts how long it has been waiting.
     const open = new Set(needs.map((n) => prefix + n.key));
@@ -678,19 +681,37 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   }
   for (const need of needs) {
     const from = since(need.key);
-    if (from !== undefined) need.score += Math.min(AGEING.most, ((state.tick - from) / 10) * AGEING.each);
+    if (from === undefined) continue;
+    const wait = state.tick - from;
+    let age = (wait / TICK_RATE) * AGEING.each;
+    if (!old && !need.refill && wait >= PATIENCE) {
+      // A blocked room or a trip still waiting past the ageing cap can
+      // displace even a minimum team. Otherwise promote it one priority
+      // step, allowing a trip already in service time to finish.
+      if (need.urgent || age > AGEING.most) need.score += PRODUCTION;
+      else if (wait >= TRIP * TICK_RATE || !crew.some(b => b.job?.task === need.task)) age += RANK.high;
+    }
+    need.score += Math.min(AGEING.most, age);
   }
   // Filling a battery room never gets ahead of a module that is about to run dry, however long it waits.
   const dry = Math.min(...needs.filter((n) => n.task === 'energy' && n.urgent && n.sources!.length).map((n) => n.score));
   for (const need of needs) if (need.refill) need.score = Math.min(need.score, dry - 1);
-  needs.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : 1));
+  const work = old ? needs : [...needs, ...postWork(state, hull, claims)];
+  work.sort(byPriority);
   const open = new Set<string>();
-  for (const need of needs) {
+  for (const need of work) {
+    if ('part' in need) {
+      fillPost(state, hull, idle, need);
+      continue;
+    }
     if (idle.length) {
-      const found = match(state, corp, need, idle, claims, materials, hull);
+      const free = old ? idle : idle.filter(isFree);
+      let found = free.length ? match(state, corp, need, free, claims, materials, hull) : null;
+      if (!found && free.length < idle.length) found = match(state, corp, need, idle, claims, materials, hull);
       if (found) {
         const { bot, from } = found;
         idle.splice(idle.indexOf(bot), 1);
+        if (bot.job) delete bot.act;
         begin(state, bot, {
           task: need.task,
           good: need.good,
@@ -707,6 +728,11 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
       }
     }
     open.add(prefix + need.key);
+  }
+  for (const bot of idle) if (bot.job?.task === 'operate') {
+    bot.job = null;
+    delete bot.act;
+    halt(state, bot);
   }
   for (const key of Object.keys(corp.waits)) if (key.startsWith(prefix) && !open.has(key)) delete corp.waits[key];
   for (const key of open) corp.waits[key] ??= state.tick;
@@ -848,13 +874,122 @@ function energyFree(state: State, claims: Claims, spot: Spot): number {
   return at.part.energy - (claims.packetsOut.get(at.part.id) ?? 0);
 }
 
+/** Useful hands right now. A drill needs its minimum team to clear its
+ * backlog timer. Fabricators need a batch to run or the means to start one. */
+function usefulPosts(state: State, hull: Hull, part: Part) {
+  const def = defOf(part);
+  if (def.energy && !part.energy && !vital(part)) return 0;
+  if (part.fab) {
+    if (state.tick < (part.fab.until ?? 0)) return 0;
+    if (!part.fab.left && !canStartBatch(state, hull, part)) return 0;
+  }
+  if (def.drill) {
+    if (!part.dig && !drillOrder(state, hull)) return 0;
+    if (part.dig && part.timer) return fewest(part);
+  }
+  return def.posts!.length;
+}
+
+/** A minimum team competes as a unit. Additional posts compete individually. */
+type Post = { part: Part; score: number; offset: number; size: number; filled: Set<number> };
+
+function postWork(state: State, hull: Hull, claims: Claims): Post[] {
+  const posts: Post[] = [];
+  for (const part of planOf(hull).posts) {
+    const base = staffScore(state, hull, part);
+    if (base === null) continue;
+    const minimum = fewest(part), useful = usefulPosts(state, hull, part);
+    const assigned = claims.posts.get(part.id)?.length ?? 0;
+    const filled = new Set<number>();
+    const rank = RANK[part.priority];
+    const offer = (offset: number, size: number, value: number) => {
+      const n = offset + size;
+      if (n > useful && n > assigned) return;
+      // Retain a walk for one patience interval's worth of ageing.
+      // Idle operators may linger between batches only if no work needs them.
+      const keep = n <= assigned ? AGEING.each * PATIENCE / TICK_RATE : 0;
+      const score = n <= useful ? value + keep : -Infinity;
+      posts.push({ part, score, offset, size, filled });
+    };
+    offer(0, minimum, base);
+    for (let i = minimum; i < Math.max(useful, assigned); ++i) {
+      // Each extra hand contributes a smaller share. Cap its base at the
+      // most a waiting trip can earn. Player priority still applies in full.
+      offer(i, 1, rank + Math.min(AGEING.most, (base - rank) * minimum / (i + 1)));
+    }
+  }
+  return posts;
+}
+
+function byPriority(a: Post | Need, b: Post | Need) {
+  const essential = Number('part' in b && vital(b.part)) - Number('part' in a && vital(a.part));
+  if (essential) return essential;
+  if (a.score !== b.score) return b.score - a.score;
+  if (!('part' in a)) return 'part' in b ? 1 : a.key < b.key ? -1 : 1;
+  if (!('part' in b)) return -1;
+  return RANK[b.part.priority] - RANK[a.part.priority] || a.offset - b.offset || a.part.id - b.part.id;
+}
+
+/** Hold the whole team only if they can get there. Retain existing posts
+ * (including bots en route), then prefer idle hands to moving operators. */
+function fillPost(state: State, hull: Hull, pool: Bot[], { part, score, size, offset, filled }: Post) {
+  if (pool.length < size || filled.size !== offset) return;
+  const to = spotOf(hull, part);
+  const group: { bot: Bot; post?: number }[] = [];
+  for (let i = 0; i < size; ++i) {
+    let best: { bot: Bot; post?: number; rank: number; time: number } | undefined;
+    for (const bot of pool) {
+      if (group.some(m => m.bot === bot)) continue;
+      const job = bot.job;
+      const here = job?.task === 'operate' && 'part' in job.to && job.to.part === part.id;
+      if (!here && score === -Infinity) continue;
+      const rank = here ? (job.step === 'working' ? 0 : 1) : (job ? 3 : 2);
+      if (best && rank > best.rank) continue;
+      const time = timeTo(state, bot.at, to);
+      if (time >= FAR || (best && rank === best.rank && time >= best.time)) continue;
+      best = { bot, rank, time, post: here ? job.post : undefined };
+    }
+    if (!best) return;
+    group.push(best);
+  }
+  for (const member of group) if (member.post !== undefined) filled.add(member.post);
+  for (const { bot, post } of group) {
+    pool.splice(pool.indexOf(bot), 1);
+    if (post !== undefined) continue;
+    let vacant = 0;
+    while (filled.has(vacant)) ++vacant;
+    filled.add(vacant);
+    delete bot.act;
+    begin(state, bot, { task: 'operate', good: null, n: 0, from: null, to, step: 'toTarget', post: vacant });
+  }
+}
+
+// Legacy journal only. Keep the prior urgency calculation and crew order.
+function legacyPosts(state: State, corp: Corp, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims,
+  materials: Materials, needs: Need[], since: (key: string) => number | undefined) {
+  let candidates: Bot[] | undefined;
+  const urgent = needs.filter((n) => {
+    if (!n.urgent || n.sources?.length === 0 || state.tick - (since(n.key) ?? state.tick) < PATIENCE) return false;
+    // A construction hold can leave an urgent factory trip with no legal
+    // source. Probe only affected trips before withholding an operator.
+    const { task, good, from, sources } = n;
+    if (!n.urgent.fab || good === null || (task !== 'supply' && task !== 'store') || legacyReservations.has(state)) return true;
+    const plan = buildAllocations(materials);
+    if (!plan || !(from ? plan.held(from, good) : sources?.some(source => plan.held(source, good)))) return true;
+    candidates ??= crew.filter(b => isFree(b) || b.job?.task === 'operate');
+    // match can shrink a load. Do not change the request or claim it.
+    return !!match(state, corp, { ...n }, candidates, claims, materials, hull);
+  });
+  legacyStaffPosts(state, hull, crew, idle, claims, needs.length, urgent);
+}
+
 /**
  * Fills the posts that matter most and frees bots whose post has nothing to do. Nobody is kept back for
  * carrying. When there are not enough bots, what rooms urgently wait for counts like a post. A machine
  * keeps its operators until its batch is done, and another one starts only when nothing urgent is left lying.
  * A drill gets its first bot like that. More of them go there only while nobody has any other use for them.
  */
-function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims, open: number, urgent: Need[]) {
+function legacyStaffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims, open: number, urgent: Need[]) {
   const wants: { part: Part; score: number }[] = [];
   for (const part of planOf(hull).posts) {
     const score = staffScore(state, hull, part);

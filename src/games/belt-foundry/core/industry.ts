@@ -75,6 +75,9 @@ export const hasSpace = (part: Part) => {
   return good !== null && total(part.output!) + BATCHES[good]!.output <= BATCHES_KEPT * BATCHES[good]!.output;
 };
 
+export const canStartBatch = (state: State, hull: Hull, part: Part) =>
+  hasInputs(part) && hasSpace(part) && underLimit(state, hull, part);
+
 function runFab(state: State, hull: Hull, part: Part) {
   const fab = part.fab!;
   if (!(state.tick % 100)) {
@@ -91,7 +94,7 @@ function runFab(state: State, hull: Hull, part: Part) {
   if (!fab.left) {
     // Keep idle polling staggered. An operating room with more inputs can start the very next tick.
     if ((state.tick + part.id) % 3 && (!tieredFabs() || !operating(state, part))) return;
-    if (!hasInputs(part) || !hasSpace(part) || !underLimit(state, hull, part)) return;
+    if (!canStartBatch(state, hull, part)) return;
     // Worth having operators for, even before they are there.
     part.busy = state.tick + LINGER;
     if (!operating(state, part)) return;

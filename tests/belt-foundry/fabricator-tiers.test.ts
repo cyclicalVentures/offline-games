@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FABRICATED, GOOD_INFO, RECIPES, RECIPE_LIST, baseSeconds, batchSeconds, type GameMode } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { goBy } from '../../src/games/belt-foundry/core/bag';
+import { withStaffing63 } from '../../src/games/belt-foundry/core/crew';
 import { productionSeconds } from '../../src/games/belt-foundry/core/rivals/colony/program';
 import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
@@ -86,7 +87,10 @@ describe.each(['warp', 'colony'] as const)('%s fabricator', mode => {
   it.each([false, true])('replays the journal with a live batch, legacy %s', async legacy => {
     const { scene, ship, part } = workshop(mode, legacy);
     const { state } = scene;
-    scene.until(() => !!part.fab!.left && (legacy || !!part.fab!.half), 1000);
+    // Generate a legacy journal and its reference state with the same
+    // dispatcher used when that journal is reopened, including factory yards.
+    const run = (play: () => void) => legacy ? withStaffing63(state, play) : play();
+    run(() => scene.until(() => !!part.fab!.left && (legacy || !!part.fab!.half), 1000));
     const view = scene.module(ship, part).fab!;
     expect(view.batch!.pace).toBeCloseTo(1 / (legacy ? 70 : 17));
     expect(view.bestRate).toBeCloseTo(360 / (legacy ? 7 : 1.75));
@@ -94,7 +98,7 @@ describe.each(['warp', 'colony'] as const)('%s fabricator', mode => {
       state: JSON.stringify(legacy ? { ...state, schema: 21 } : state), tick: state.tick, after: 0, seats: [{ last: 0, receipts: [] }],
       rules: legacy ? '21.44' : RULES,
     };
-    scene.run(96);
+    run(() => scene.run(96));
     expect(state.ledger.produced[g('polymer')]).toBeGreaterThanOrEqual(legacy ? 6 : 12);
     const { tick, match } = state;
     const journal = [{ n: 1, tick, action: null }];
