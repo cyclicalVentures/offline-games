@@ -168,3 +168,7 @@
   .lib-session .lib-bar:has([data-role=pair]:not([hidden])) span { width: auto; flex: 1 }
   .lib-session .lib-bar [data-role=pair] { order: 2 }
 }
+.catan-modes > :first-child:nth-last-child(odd) {
+  grid-column: 1 / -1;
+  min-height: 44px;
+}

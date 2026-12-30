@@ -122,7 +122,7 @@ export async function mountExternal(root: HTMLElement) {
     toggle.hidden = !game || game.status === 'finished';
     toggle.setAttribute('aria-pressed', String(automatic));
     const end = root.querySelector<HTMLButtonElement>('[data-role=auto-end]')!;
-    end.hidden = toggle.hidden;
+    end.hidden = toggle.hidden || current.scenario === 'watch';
     end.setAttribute('aria-pressed', String(ending));
     // Only offer a durable board. A rejoining guest must first apply the
     // private view, confirm its seat and settle any outstanding move.
@@ -133,7 +133,7 @@ export async function mountExternal(root: HTMLElement) {
       !document.querySelector('html[data-mending],dialog[open]') &&
       !current.pendingAction &&
       (current.role !== 'guest' || link?.linked);
-    const canEnd = ready && ending && game?.phase === 'action' && !link?.reconnecting &&
+    const canEnd = ready && ending && !end.hidden && game?.phase === 'action' && !link?.reconnecting &&
       !link?.syncing && game.players.every((p) => p.isConnected || p.isBot);
     app.postMessage({
       type: 'auto-roll',
@@ -429,7 +429,7 @@ export async function mountExternal(root: HTMLElement) {
         for (const option of root.querySelectorAll('[data-role=mode]'))
           option.setAttribute('aria-pressed', String(option === b));
         root.querySelector('[data-scenario-hint]')!.textContent = selected
-          ? scenarios[selected].hint + (selected === 'twin-isles' ? ' Custom' : ' Variant') + ' · 3–4 on Wi-Fi. Guests follow the host.'
+          ? scenarios[selected].hint + (selected === 'twin-isles' ? ' Custom · ' : selected === 'watch' ? ' ' : ' Variant · ') + '3–4 on Wi-Fi. Guests follow the host.'
           : 'Games save automatically on this phone. Play with 2–4 people on Wi-Fi.';
       } else if (role === 'install') {
         b.disabled = true;

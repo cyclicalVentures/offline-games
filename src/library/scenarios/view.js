@@ -22,6 +22,12 @@ const scenarioBindings = `
     Im = (game, seat) => {
       const view = filter(game, seat);
       delete view.private;
+      if (api.watch) for (const p of view.players) {
+        if (p.hiddenResourceCount != null) {
+          const owner = game.players.find(q => q.id === p.id);
+          p.hiddenResourceCount = api.watch.count(owner);
+        }
+      }
       return view;
     };
     sC = ({onVertexClick}) => onVertexClick();
@@ -39,6 +45,8 @@ function scenarioTable(api, store, host, scenario, mode) {
   const { createElement: h, useMemo, useState, useEffect, Fragment } = api.React;
   const local = mode === 'local', onlineHost = mode === 'host';
   const ocean = scenario.id === 'twin-isles';
+  const watch = scenario.id === 'watch' ? watchRules() : null;
+  api.watch = watch;
   const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
   const primary = (label, click, disabled = false) =>
     button(label, click, { disabled, className: 'sc-btn sc-main' });
@@ -56,7 +64,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     }));
     const stream = { seed: mapSeed() };
     const order = shuffled(stream, players.map((p) => p.id));
-    const deck = shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
+    const deck = watch ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
       ...scenarioMap(players.length, seed, ocean),
@@ -71,6 +79,7 @@ function scenarioTable(api, store, host, scenario, mode) {
       specialBuildPhaseActive: false, specialBuildOrder: [], specialBuildIndex: 0,
       pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
     };
+    watch?.prepare(gameState);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;
     store.setState({
       gameState, gameMode, devCardDeckOrder: deck, isLobby: false, localPlayerId,
@@ -99,7 +108,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     const ready = local || roster.length >= 3 && roster.every((p) => p.isConnected && p.isReady);
     return h('div', { className: 'sc-lobby' },
       h('div', { className: 'sc-heading' },
-        h('div', null, h('small', null, scenario.family + (ocean ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
+        h('div', null, h('small', null, scenario.family + (ocean || watch ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
         h('strong', null, scenario.target + ' points')),
       h('p', null, scenario.hint),
       h('div', { className: 'sc-preview' },
@@ -147,6 +156,16 @@ function scenarioTable(api, store, host, scenario, mode) {
   }
 
   function pieces(g) {
+    if (watch) return h('g', { pointerEvents: 'none' },
+      g.vertices.filter((v) => v.knight || v.metro || v.wall).map((v) => {
+        const [x,y] = location(v), k = v.knight;
+        return h('g', { key:v.id, transform:'translate(' + x + ' ' + y + ')' },
+          k && h('path', {d:'M-19 -15L0 -22L19 -15V2Q19 15 0 23Q-19 15 -19 2Z',
+            fill:byId(g,k.playerId).color, stroke:k.active ? '#ffec78' : '#152438', strokeWidth:5}),
+          k && h('text', {textAnchor:'middle', y:7, fontSize:22, fontWeight:900, fill:'#101522'}, k.rank),
+          v.wall && h('path',{d:'M-20 8v10h40V8', stroke:'#fff4dc', strokeWidth:5, fill:'none'}),
+          v.metro && h('path',{d:'M-14 -17l-4-14 11 6 7-12 7 12 11-6-4 14z', fill:'#ffe279', stroke:'#483c12',strokeWidth:2}));
+      }));
     if (!ocean) return null;
     return h('g', { pointerEvents: 'none' },
       g.edges.filter((e) => e.port).map((e) => {
@@ -188,7 +207,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     useEffect(cancel, [phase, id, active.id]);
     const send = (action) => {
       const result = dispatchAction(id, action);
-      if (result.valid) { cancel(); play(null); }
+      if (result.valid) { cancel(); play(null); open(null); }
       return result;
     };
     const targets = (kind) => g.edges.filter((e) => canLink(g, id, e, kind, from));
@@ -210,6 +229,11 @@ function scenarioTable(api, store, host, scenario, mode) {
     };
     function highlights() {
       if (!mine || g.pendingTradeOffer || g.status === 'finished') return null;
+      if (watch && build && tool) {
+        const sites = watch.sites(g, player, tool);
+        if (sites.length) return sites.map((v) => target(...location(v), tool + ' ' + v.id,
+          () => send({ type:'WATCH', kind:tool, vertexId:v.id }), 27));
+      }
       if (raid) return h('g', { className: 'robber-targets' }, g.hexes.filter((t) => canRaid(g, t.id)).map((t) => {
         const { x, y } = center(t);
         return target(x, y, (t.type === 'sea' ? 'Pirate ' : 'Robber ') + t.id, () => chooseTile(t.id), 45);
@@ -247,6 +271,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     let prompt = special ? 'Special build' : 'Build or trade';
     if (phase === 'roll') prompt = 'Roll';
     if (phase === 'initial_settlement') prompt = 'Place a settlement · ' + g.initialPlacementRound + '/2';
+    if (phase === 'initial_settlement' && watch && g.initialPlacementRound === 2) prompt = 'Place your city · 2/2';
     if (initial) prompt = ships.length ? 'Start with a road or ship' : 'Place a road';
     if (phase === 'discard') prompt = 'Discard';
     if (phase === 'gold') prompt = 'Choose a resource';
@@ -262,11 +287,12 @@ function scenarioTable(api, store, host, scenario, mode) {
     const summary = g.players.map((p) => h('div', { key: p.id, className: 'sc-summary' },
       h('strong', null, dot(p), p.name, ' · ', score(p), ' pts'),
       h('small', null, p.settlementsBuilt + ' settlements · ' + p.citiesBuilt + ' cities · Route ' + p.route +
-        (p.hasLongestRoad ? ' (+2)' : '') + ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '') +
+        (p.hasLongestRoad ? ' (+2)' : '') + (watch ? '' : ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '')) +
         (ocean ? ' · Islands +' + 2 * p.islands.length + ' · Ships ' + p.shipsBuilt + '/15' : '') +
         (g.scenario === 'harbors' ? ' · Ports ' + (p.portPoints ?? 0) + (p.strongestPorts ? ' (+2)' : '') : '') +
         ' · Hand ' + (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b, 0)) +
-        ' · Cards ' + (p.hiddenDevCardCount ?? p.devCards.length))));
+        ' · Cards ' + (p.hiddenDevCardCount ?? p.devCards.length) +
+        (watch ? ' · Strength ' + watch.strength(g,p) + ' · Defense +' + p.defenses + ' · Metropolis +' + 2*p.metropolises : ''))));
     if (g.status === 'finished') return panel(byId(g, g.winnerId).name + ' wins', null, ...summary);
     return h('div', { className: 'sc-game' },
       h('header', null,
@@ -280,10 +306,13 @@ function scenarioTable(api, store, host, scenario, mode) {
           h('b', { 'aria-live': 'polite' }, mine ? prompt : active.name + ' · ' + prompt),
           !local && button(unreadChatCount ? 'Chat •' : 'Chat', () => open('chat')),
           button(scenario.name + ' · ' + scenario.target, () => open('rules')))),
+      watch && h('div', { className:'sc-fleet' }, h('b',null,'Fleet ' + g.fleet + '/7'),
+        h('span',null,g.event ?? 'City Watch'), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
       h('main', null, h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
         onVertexClick: () => h(Fragment, null, pieces(g), highlights()) })),
       h('footer', null,
-        h('div', { className: 'sc-row' }, h(api.Hand, props), h(api.Cards, { ...props,
+        h('div', { className: 'sc-row' }, h(api.Hand, props), watch ?
+          button('Watch · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : h(api.Cards, { ...props,
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
         h('div', { className: 'sc-row' },
           (phase === 'action' && !free) && h(api.Trade, { ...props, onDispatch: send }),
@@ -291,7 +320,7 @@ function scenarioTable(api, store, host, scenario, mode) {
             free > 0 && button('Done', () => send({ type: 'SKIP_ROUTES' }))),
           mine && raid && g.pirate !== null && button('Pirate off map', () => hit(null)),
           mine && build && !tool && !free && h(Fragment, null,
-            Object.keys(labels).filter((k) => ocean || k !== 'ship').map(buildChoice)),
+            Object.keys(labels).filter((k) => (ocean || k !== 'ship') && (!watch || k !== 'card')).map(buildChoice)),
           mine && tool && !initial && !free && button('Cancel', cancel),
           (!mine || !build || !tool) && !initial && !free && !raid &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
@@ -299,7 +328,8 @@ function scenarioTable(api, store, host, scenario, mode) {
             send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
             { className: 'sc-btn sc-main', 'data-end-turn': special ? undefined : '' })),
         mine && build && !tool && !free && !!movable?.length && button('Move ship', () => choose('move'))),
-      mine && phase === 'discard' && h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) }),
+      mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
+        h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) })),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,
         ...goods.map((key) => button(h(Fragment, null, api.icons[key], key),
           () => send({ type: 'TAKE_GOLD', resource: key }), { disabled: !g.bank[key], key }))),
@@ -308,13 +338,73 @@ function scenarioTable(api, store, host, scenario, mode) {
       card && h(api.Card, { ...props, cardType: card, onConfirm: send, onClose: () => play(null) }),
       show === 'score' && panel('Players · ' + scenario.target + ' points', close, ...summary,
         h(api.Bank, { state: g }), h('div', { className: 'sc-log' }, h(api.Log, { log: g.log, players: g.players }))),
+      show === 'watch' && h(WatchPanel, {g, p:player, close, send, select: (kind) => {close(); choose(kind);} }),
       show === 'rules' && panel(scenario.name, close, h('p', null, scenario.hint),
+        watch && h(Fragment,null,
+          h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
+          h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
+          h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. The first eligible city is chosen automatically.')),
         ocean && h(Fragment, null,
           h('p', null, 'Start on the mainland. A coastal start can take a ship. Change between road and ship at your own building. Both count for longest route.'),
           h('p', null, 'Move one open end per turn. New ships wait a turn. A pirate freezes ships and blocks new launches on its tile. Use a seven or a knight to move it.'),
           h('p', null, 'Gold pays a resource you choose, twice for a city.'))),
       show === 'chat' && h(api.Chat, { isOpen: true, onClose: close }),
       error && button(error + ' ×', dismissError, { className: 'sc-btn sc-error' }));
+  }
+
+  function WatchDiscard({p,send}) {
+    const [cards, set] = useState({});
+    const total = Object.values(cards).reduce((a,b) => a+b, 0);
+    const required = Math.floor(watch.count(p)/2);
+    return panel('Discard ' + total + ' / ' + required, null,
+      ...Object.entries(p.resources).filter(([,n]) => n > 0).map(([key,n]) => {
+        const chosen = cards[key] || 0;
+        const change = (step) => set({...cards,[key]:chosen+step});
+        return h('div', { key, className:'sc-row' },
+          button('−', () => change(-1), { disabled:!chosen }),
+          key + ' · ' + chosen + ' / ' + n,
+          button('+', () => change(1), { disabled:chosen >= n || total === required }));
+      }),
+      primary('Discard', () => send({type:'WATCH',kind:'discard',cards}), total !== required));
+  }
+
+  function WatchPanel({ g,p,close,send,select }) {
+    const canAct = p.id === actor(g) && g.phase === 'action' && !g.pendingTradeOffer;
+    const [offer, set] = useState(null);
+    const exchange = p.levels.cloth >= 3 ? 2 : 4;
+    const action = (kind, rest) => send({type:'WATCH',kind,...rest});
+    const tasks = {recruit:'Recruit · wool + ore', activate:'Activate · wheat',
+      promote:'Promote · wool + ore', wall:'Wall · 2 brick'};
+    const perks = {paper:'Blank roll choice',cloth:'2 for 1 market',coin:'Rank 3 knights'};
+    return panel('City Watch',close,
+      h('div', {className:'sc-fleet'}, h('span',null,'Fleet ' + g.fleet + '/7'),
+        h('span',null,'Guard ' + watch.force(g) + '/' + watch.threat(g)), h('span',null,'Yours ' + watch.strength(g,p))),
+      h('div',{className:'sc-roster'},Object.entries(tasks).map(([kind,title]) =>
+        button(title, () => select(kind), {key:kind,disabled:!canAct || !watch.sites(g,p,kind).length}))),
+      h('small',null,'Recruit beside a road. A gold rim means active. Each wall protects two extra cards.'),
+      h('b',null,'Improvements'),
+      ...watch.materials.map((key) => {
+        const level = p.levels[key];
+        return h('div', {key,className:'sc-row'},
+          h('div',null,watch.tracks[key] + ' ' + level + ' · ' + p.resources[key] + ' ' + key,
+            h('small',{className:'sc-perk'}, (level >= 3 ? '✓ ' : 'III · ') + perks[key])),
+          button(level < 5 ? 'Raise · ' + (level+1) : 'Max', () => action('improve',{key}),
+            { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
+      }),
+      h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
+      p.devCards.length > 0 && h('b',null,'Progress'),
+      ...p.devCards.map((card,i) => {
+        const [title,description,gain] = watch.effects[card];
+        return button(title + ' · ' + description, () => action('progress',{key:card}),
+          {key:i,disabled:!canAct || (gain ? !g.bank[gain] :
+            !g.vertices.some((v) => v.knight?.playerId === p.id && !v.knight.active))});
+      }),
+      h('b',null,'Market · ' + exchange + ' for 1'),
+      h('div',{className:'sc-row'},watch.materials.map((key) => button(key, () => set(key === offer ? null : key),
+        {key,disabled:!canAct || p.resources[key] < exchange,'aria-pressed':offer === key}))),
+      offer && h('div',{className:'sc-roster'},Object.keys(g.bank).filter((k) => k !== offer).map((resource) =>
+        button('Get ' + resource, () => action('market',{key:offer,resource}),
+          {key:resource,disabled:!canAct || !g.bank[resource]}))));
   }
 
   function App() {

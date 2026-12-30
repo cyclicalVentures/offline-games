@@ -84,13 +84,48 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
   await p.screenshot({ path: resolve(files, 'play-' + count + '.png') });
-  if (count === 3) await endChecks(p, true);
+  if (mode === 'watch') await cityChecks(p);
+  else if (count === 3) await endChecks(p, true);
   else await tap(p, 'End');
   await tap(p, 'Show Cards');
   if (count > 4) await tap(p, 'Pass');
   await exit(p);
   assert.equal((await record(p)).scenario, mode);
   console.log('Shared setup, resume, auto roll and end turn', mode, count);
+}
+
+async function cityChecks(p: Page) {
+  const f = app(p);
+  assert.equal(await role(p, 'auto-end').isVisible(), false);
+  // Supply a known hand in the browser test only, then use the real buttons.
+  const frame = p.frames().find((frame) => frame.parentFrame() === p.mainFrame())!;
+  await frame.evaluate(async () => {
+    const store = await window.testStore;
+    const gameState = structuredClone(store.getState().gameState);
+    const me = gameState.players.find((q) => q.id === gameState.currentPlayerId)!;
+    for (const key of ['wool','ore','wheat','cloth']) {
+      ++me.resources[key];
+      --gameState.bank[key];
+    }
+    (store as unknown as { setState(input: object): void }).setState({ gameState });
+  });
+  for (const action of ['Recruit','Activate','Improve cloth']) {
+    await tap(p,'Watch · 0');
+    if (action === 'Recruit') await p.screenshot({path:resolve(files,'watch.png')});
+    if (action === 'Improve cloth') await tap(p,action);
+    else {
+      await f.getByRole('button',{name:new RegExp('^'+action+' ·')}).tap();
+      await f.locator('.sc-target').first().tap();
+    }
+  }
+  await f.getByText('Guard 1/3',{exact:true}).waitFor();
+  await exit(p);
+  await role(p,'resume').first().tap();
+  await f.getByText('Guard 1/3',{exact:true}).waitFor();
+  await tap(p,'Watch · 0');
+  await f.getByText(/^Trade 1 ·/).waitFor();
+  await tap(p,'Done');
+  await tap(p,'End');
 }
 
 async function endChecks(p: Page, ocean: boolean) {
@@ -168,9 +203,9 @@ async function record(p: Page, id?: string): Promise<Table> {
   }, id);
 }
 
-async function paired(group: Page[]) {
+async function paired(group: Page[], mode = 'twin-isles') {
   const [host, ...guests] = group;
-  await host.locator('[data-mode=twin-isles]').tap();
+  await host.locator('[data-mode="' + mode + '"]').tap();
   const pair = async (guest: Page) => {
     await role(host, 'pair').tap();
     await exchangeCodes(host, guest);
@@ -190,8 +225,9 @@ async function paired(group: Page[]) {
   async function check() {
     const saved = await record(host, id);
     const g = saved.state!.gameState!;
-    assert.equal(g.scenario, 'twin-isles');
-    assert.ok('private' in g && saved.state!.devCardDeckOrder.length);
+    assert.equal(g.scenario, mode);
+    assert.ok('private' in g);
+    assert.equal(saved.state!.devCardDeckOrder.length > 0, mode !== 'watch');
     for (const guest of guests) {
       await guest.waitForFunction(({id, revision}) => {
         const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table;
@@ -215,7 +251,7 @@ async function paired(group: Page[]) {
     const seats = await Promise.all(group.map((p) => record(p, id)));
     const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
     const f = app(active);
-    if (i % 2) {
+    if (i % 2 && mode === 'twin-isles') {
       const ship = f.getByRole('button', { name: 'Ship', exact: true });
       await ship.waitFor();
       if (await ship.isEnabled()) await ship.tap();
@@ -250,7 +286,8 @@ try {
   const chrome = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   browsers.push(chrome);
   const host = await phone(chrome);
-  const variants = process.argv.includes('--variants');
+  const watch = process.argv.includes('--watch');
+  const variants = watch || process.argv.includes('--variants');
   if (!process.argv.includes('--paired') && !variants) {
     await classic(host);
     await shared(host, 3);
@@ -258,11 +295,14 @@ try {
   const safari = process.argv.includes('--webkit') ? await webkit.launch() : chrome;
   if (safari !== chrome) browsers.push(safari);
   const guest = await phone(safari, 320, 640);
-  if (variants) {
+  if (watch) {
+    await host.screenshot({ path: resolve(files, 'modes.png') });
+    await shared(host, 3, 'watch');
+  } else if (variants) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
-  if (!process.argv.includes('--shared')) await paired([host, guest, await phone(chrome)]);
+  if (!process.argv.includes('--shared')) await paired([host, guest, await phone(chrome)], watch ? 'watch' : 'twin-isles');
   assert.deepEqual(errors, []);
 } catch (e) {
   console.error(errors);

@@ -5,6 +5,12 @@ export const scenarios = {
     hint: 'Sail to two gold islands. Earn 2 extra points for your first settlement on each.',
     target: 13,
   },
+  watch: {
+    name: 'City Watch',
+    family: 'Cities & Knights',
+    hint: 'Train a garrison, improve cities and fight off raids. Custom rules with stationary knights and six progress effects.',
+    target: 13,
+  },
   harbors: {
     name: 'Harbors',
     family: 'Traders & Barbarians',

@@ -11,7 +11,8 @@ export const costs = {
 export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
 const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
-  + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0);
+  + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
+  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0);
 export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
 
 function updatePorts(g) {
@@ -40,7 +41,7 @@ export function actor(g) {
 }
 
 export function canSettle(g, id, v) {
-  if (v.island === null || v.building || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
+  if (v.island === null || v.building || v.knight || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
   if (g.phase === 'initial_settlement') return v.island === 0;
   return v.adjacentEdgeIds.some((i) => (g.edges[i].road ?? g.edges[i].ship)?.playerId === id);
 }
@@ -51,6 +52,7 @@ export function canLink(g, id, edge, kind, removed) {
   return edge.vertexIds.some((i) => {
     const v = g.vertices[i];
     if (v.building) return v.building.playerId === id;
+    if (v.knight && v.knight.playerId !== id) return false;
     return v.adjacentEdgeIds.some((j) => j !== removed && g.edges[j][kind]?.playerId === id);
   });
 }
@@ -72,7 +74,7 @@ export function routeLength(g, id) {
   function visit(i, previous) {
     best = Math.max(best, used.size);
     const v = g.vertices[i];
-    if (previous && v.building && v.building.playerId !== id) return;
+    if (previous && (v.building ?? v.knight) && (v.building ?? v.knight).playerId !== id) return;
     for (const j of v.adjacentEdgeIds) {
       const e = g.edges[j];
       if (used.has(j) || (e.road ?? e.ship)?.playerId !== id) continue;
@@ -151,6 +153,7 @@ function roll(g, id, base, random) {
   const a = random(g.private, 6) + 1, b = random(g.private, 6) + 1;
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
+  if (g.scenario === 'watch') return base.watch.event(g,a,b,random);
   if (a + b === 7) {
     g.pendingDiscarders = g.turnOrder.filter((seat) =>
       Object.values(byId(g, seat).resources).reduce((n, x) => n + x, 0) > 7);
@@ -201,7 +204,7 @@ function raid(g, p, action, random) {
   record(g, p.id, (type === 'PLAY_KNIGHT' ? 'played a knight and ' : '') +
     (pirate ? 'moved the pirate' : 'moved the robber'));
   if (victim) {
-    const hand = goods.flatMap((k) => Array(victim.resources[k]).fill(k));
+    const hand = Object.keys(g.bank).flatMap((k) => Array(victim.resources[k]).fill(k));
     if (hand.length) {
       const k = hand[random(g.private, hand.length)];
       --victim.resources[k];
@@ -230,6 +233,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.lastDistribution = null;
   let newDeck = deck;
   switch (type) {
+    case 'WATCH':
+      if (g.scenario !== 'watch' || !base.watch.play(g,p,action)) return invalid();
+      if (action.kind === 'recruit') awardRoutes(g);
+      break;
     case 'ROLL_DICE':
       if (phase !== 'roll') return invalid();
       roll(g, id, base, random);
@@ -238,7 +245,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (phase !== 'gold' || !goods.includes(action.resource) || !g.bank[action.resource]) return invalid();
       transfer(g, p, action.resource, 1);
       g.gold.shift();
-      record(g, id, 'took ' + action.resource + ' from gold');
+      record(g, id, 'took ' + action.resource + (g.scenario === 'watch' ? ' from science' : ' from gold'));
       goldPhase(g);
       break;
     case 'MOVE_ROBBER':
@@ -265,9 +272,15 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (!canPay(p, costs.settlement)) return invalid();
         pay(g, p, costs.settlement);
       }
-      ++p.settlementsBuilt;
-      v.building = { playerId: id, type: 'settlement' };
-      record(g, id, 'built a settlement');
+      if (setup && g.scenario === 'watch' && g.initialPlacementRound === 2) {
+        ++p.citiesBuilt;
+        v.building = { playerId: id, type: 'city' };
+        record(g, id, 'founded a city');
+      } else {
+        ++p.settlementsBuilt;
+        v.building = { playerId: id, type: 'settlement' };
+        record(g, id, 'built a settlement');
+      }
       if (v.island && !p.islands.includes(v.island)) {
         p.islands.push(v.island);
         record(g, id, 'reached a new island (+2)');
@@ -307,12 +320,15 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       record(g, id, 'finished building routes');
       break;
     default: {
+      if (g.scenario === 'watch' &&
+          (type === 'DISCARD_CARDS' || type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
       // Existing phase checks, development deck, trades, discard and special building order.
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
       if (!result.valid) return result;
       g = result.newState;
       newDeck = result.newDeck ?? deck;
       if (type === 'END_TURN') {
+        for (const v of g.vertices) if (v.knight?.playerId === id) v.knight.promoted = false;
         g.newShips = [];
         g.movedShip = false;
       }

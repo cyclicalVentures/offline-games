@@ -10,6 +10,9 @@ const sheep = `<g fill="none" stroke="none">
 </g>`;
 
 const icons = {
+  paper: '<path fill="#fff2cc" d="M5 2h11l4 4v16H5z"/><path stroke="#765132" stroke-width="2" d="M8 9h9M8 13h9M8 17h6"/>',
+  coin: '<circle cx="12" cy="12" r="10" fill="#ffc247" stroke="#995e18" stroke-width="2"/><path fill="#fff4a4" d="M12 4l5 8-5 8-5-8z"/>',
+  cloth: '<path fill="#bc93ff" d="M3 6l11-4 7 3v13l-11 4-7-3z"/><path fill="#7852ad" d="M10 9l11-4v13l-11 4z"/><path stroke="#e7d6ff" stroke-width="2" d="M6 9v9m7-7 6-2"/>',
   wool: sheep,
   wood: '<path fill="#a3693a" d="M10 13h4v10h-4z"/><path fill="#48d2a2" d="M12 1 4 11h4l-6 8h20l-6-8h4Z"/><path fill="#178470" d="M12 1v18h10l-6-8h4Z"/>',
   brick:
@@ -65,7 +68,10 @@ export function rollEvent(state) {
       if (index < 0 || hexes[index].numberToken !== total || hexes[index].hasRobber) continue;
       awards.push({ index, player, kind, amount: item.amount });
     }
-  return { key: log.timestamp + '/' + log.playerId, dice, total, roller, awards };
+  const note = state.scenario === 'watch' && total === 7 && !state.attacks ? 'The robber waits'
+    : state.scenario === 'twin-isles' && total === 7 ? 'Robber or pirate'
+    : state.gold?.length ? 'Choose resources' : undefined;
+  return { key: log.timestamp + '/' + log.playerId, dice, total, roller, awards, note };
 }
 
 const el = (parent, tag, cls, text) => {
@@ -212,7 +218,7 @@ function play(root, board, event, announce, throwDice) {
     announce.textContent =
       event.roller.name + ' rolled ' + event.total + '. ' + (detail || 'No resources this roll.');
     if (!event.awards.length) {
-      el(stage, 'span', 'og-none', event.total === 7 ? 'The robber moves' : 'No resources this roll');
+      el(stage, 'span', 'og-none', event.note ?? (event.total === 7 ? 'The robber moves' : 'No resources this roll'));
       after(920, stop);
       return;
     }
