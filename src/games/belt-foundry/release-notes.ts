@@ -3,6 +3,7 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.49', 'Catan has an optional Auto-end function when no legal action remains.'),
   release('0.22.48', 'The map shows the planned routes for all your ships.',
     'The game continues to check both Wi-Fi connections during recovery.',
     'An old connection error does not remain after the phone reconnects.'),
