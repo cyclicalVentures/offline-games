@@ -20,7 +20,8 @@
 // Both phones must agree on the weapon catalogue used to display damage.
 // Cargo sales carry the reviewed bid levels and use one receipt for the whole selection.
 // Depot workers and end-of-match history only. Keep this wire format distinct from contract 36.
-export const CONTRACT = 37;
+// Contract 38 is reserved. Both seats must agree when a drill can accept Attack.
+export const CONTRACT = 39;
 /** Also part of the local empty trip cache key. */
 export const RULES_VERSION = 62;
 

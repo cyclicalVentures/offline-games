@@ -175,7 +175,8 @@ export class GuestSession implements BeltSession {
     // Contracts 26 through 29 add optional tally and private ship fields.
     // A completed result has no pending commands and needs no new field.
     // Contract 35 results already carry real minute fills. Older history is optional.
-    if (ended?.result && [20, 25, 26, 27, 28, 35].includes(ended.contract))
+    // Contract 37 has the same completed report, including its price history.
+    if (ended?.result && [20, 25, 26, 27, 28, 35, 37].includes(ended.contract))
       ended = { ...ended, contract: CONTRACT };
     if (ended?.contract === CONTRACT) {
       this.view = ended;

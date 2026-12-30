@@ -49,6 +49,22 @@ it('can still open a 0.22.17 guest report without the optional returned material
   await table.guest.close();
 });
 
+it('opens a completed contract 37 report offline and leaves the saved copy intact', async () => {
+  const table = await over();
+  await table.guest.close();
+  await table.host.close();
+  const store = table.phones.guest.device.store;
+  const { guest } = (await store.load('table'))!;
+  guest!.ended!.contract = 37;
+  await store.commit('table', { guest: guest! });
+  await table.reopenGuest();
+  expect(table.guest.phase).toBe('over');
+  expect(table.guest.view!.contract).toBe(39);
+  expect(table.guest.view!.report).toEqual(guest!.ended!.report);
+  expect((await store.load('table'))!.guest!.ended!.contract).toBe(37);
+  await table.guest.close();
+});
+
 it('does not wait for a host that leaves after the end', async () => {
   const table = await over();
   await table.host.close();
