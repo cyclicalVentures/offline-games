@@ -291,8 +291,9 @@ function scenarioTable(api, store, host, scenario, mode) {
           mine && tool && !initial && !free && button('Cancel', cancel),
           (!mine || !build || !tool) && !initial && !free && !raid &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
-          mine && build && !tool && !free && primary(special ? 'Pass' : 'End', () =>
-            send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }))),
+          mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
+            send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
+            { className: 'sc-btn sc-main', 'data-end-turn': special ? undefined : '' })),
         mine && build && !tool && !free && !!movable?.length && button('Move ship', () => choose('move'))),
       mine && phase === 'discard' && h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) }),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,

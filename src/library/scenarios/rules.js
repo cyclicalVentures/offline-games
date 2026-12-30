@@ -308,3 +308,13 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.log = g.log.slice(-200);
   return { valid: true, newState: g, newDeck };
 }
+
+// The remaining universal choices (city, cards and ports) are checked by mayEnd.
+export function scenarioIdle(g, p) {
+  if (g.scenario !== 'twin-isles') return false;
+  if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
+    return false;
+  if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;
+  if (p.shipsBuilt < 15 && canPay(p, costs.ship) && g.edges.some((e) => canLink(g, p.id, e, 'ship'))) return false;
+  return !g.edges.some((e) => openShip(g, p.id, e) && g.edges.some((to) => canLink(g, p.id, to, 'ship', e.id)));
+}

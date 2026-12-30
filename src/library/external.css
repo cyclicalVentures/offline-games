@@ -109,23 +109,23 @@
   flex: none;
 }
 
-.lib-session button[data-role='auto-roll'] {
+.lib-session button:is([data-role='auto-roll'],[data-role='auto-end']) {
   font-size: 15px;
   gap: 5px;
   padding-inline: 6px;
   white-space: nowrap;
 }
-.lib-session [data-role='auto-roll']::before {
+.lib-session :is([data-role='auto-roll'],[data-role='auto-end'])::before {
   content: '';
   width: 20px;
   height: 12px;
   border-radius: 8px;
   background: radial-gradient(circle at 6px, #c1d6d3 4px, transparent 5px) #092b32;
 }
-.lib-session [data-role='auto-roll'][aria-pressed='true']::before {
+.lib-session :is([data-role='auto-roll'],[data-role='auto-end'])[aria-pressed='true']::before {
   background: radial-gradient(circle at 14px, #12343d 4px, transparent 5px) var(--gold);
 }
-@media (max-width: 359px) {
+@media (max-width: 470px) {
   .lib-session .lib-bar {
     flex-wrap: wrap;
   }
@@ -160,4 +160,11 @@
 }
 .catan-modes small {
   font: 600 12px system-ui;
+}
+.lib-session [data-end-info] p { margin-top: 10px }
+.lib-session .lib-bar:has([data-role=pair]:not([hidden])) { flex-wrap: wrap }
+@media (max-width: 470px) {
+  .lib-session .lib-bar { justify-content: space-between; gap: 3px }
+  .lib-session .lib-bar:has([data-role=pair]:not([hidden])) span { width: auto; flex: 1 }
+  .lib-session .lib-bar [data-role=pair] { order: 2 }
 }

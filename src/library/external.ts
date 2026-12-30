@@ -6,6 +6,7 @@ import { scenarios, type Scenario } from './scenarios/catalog';
 import sandbox from './guest-window.js?raw';
 import dice from './dice.js?raw';
 import autoRoll from './auto-roll.js?raw';
+import autoEnd from './auto-end.js?raw';
 import rollEffects from './roll-feedback.js?raw';
 import rollStyles from './roll-feedback.css?raw';
 import { escape, icon } from '../games/naval/fleet/ui/visuals';
@@ -104,39 +105,49 @@ export async function mountExternal(root: HTMLElement) {
   let current: Table | undefined;
   let selected: Scenario | undefined;
   const rollPreference = 'offline-games.catan.auto-roll';
+  const endPreference = 'offline-games.catan.auto-end';
   let automatic = true;
+  let ending = false;
   try {
     automatic = localStorage.getItem(rollPreference) !== 'off';
+    ending = localStorage.getItem(endPreference) === 'on';
   } catch {
     // The switch still works for this visit.
   }
   let away = document.hidden;
-  function syncAutoRoll() {
+  function syncTurnTimers() {
     if (!app || !current || !started) return;
     const game = current.state?.gameState;
     const toggle = root.querySelector<HTMLButtonElement>('[data-role=auto-roll]')!;
     toggle.hidden = !game || game.status === 'finished';
     toggle.setAttribute('aria-pressed', String(automatic));
+    const end = root.querySelector<HTMLButtonElement>('[data-role=auto-end]')!;
+    end.hidden = toggle.hidden;
+    end.setAttribute('aria-pressed', String(ending));
     // Only offer a durable board. A rejoining guest must first apply the
     // private view, confirm its seat and settle any outstanding move.
     const ready =
-      automatic &&
-      game?.phase === 'roll' &&
       !away &&
       !saving &&
       !failed &&
       !document.querySelector('html[data-mending],dialog[open]') &&
       !current.pendingAction &&
       (current.role !== 'guest' || link?.linked);
-    app.postMessage({ type: 'auto-roll', revision: ready ? current.revision : 0 });
+    const canEnd = ready && ending && game?.phase === 'action' && !link?.reconnecting &&
+      !link?.syncing && game.players.every((p) => p.isConnected || p.isBot);
+    app.postMessage({
+      type: 'auto-roll',
+      revision: ready && automatic && game?.phase === 'roll' ? current.revision : 0,
+      endRevision: canEnd ? current.revision : 0,
+    });
   }
   // Pairing, exit and the shared lobby's recovery prompt cover the table.
-  const covers = new MutationObserver(syncAutoRoll);
+  const covers = new MutationObserver(syncTurnTimers);
   covers.observe(document.documentElement, { subtree: true, attributeFilter: ['open', 'data-mending'] });
   const life = new AbortController();
   const visible = () => {
     away = document.hidden;
-    syncAutoRoll();
+    syncTurnTimers();
   };
   document.addEventListener('visibilitychange', visible, { signal: life.signal });
   window.addEventListener('pageshow', visible, { signal: life.signal });
@@ -144,7 +155,7 @@ export async function mountExternal(root: HTMLElement) {
     'pagehide',
     () => {
       away = true;
-      syncAutoRoll();
+      syncTurnTimers();
     },
     { signal: life.signal },
   );
@@ -214,7 +225,7 @@ export async function mountExternal(root: HTMLElement) {
   function update() {
     const pair = root.querySelector<HTMLButtonElement>('[data-role=pair]');
     if (!current || !pair || failed) return;
-    syncAutoRoll();
+    syncTurnTimers();
     const frame = root.querySelector('iframe');
     if (frame)
       frame.inert = saving || (current.role === 'guest' && (!link?.linked || !!current.pendingAction));
@@ -235,7 +246,7 @@ export async function mountExternal(root: HTMLElement) {
   function failure(error: unknown) {
     recordWifi('Table save or restore failed');
     failed = true;
-    syncAutoRoll();
+    syncTurnTimers();
     saving = false;
     link?.close();
     const frame = root.querySelector('iframe');
@@ -268,7 +279,7 @@ export async function mountExternal(root: HTMLElement) {
         ${rollEffects}
         watchTable(document.getElementById('root'), throwDice);
       </script>
-      <script type="module" nonce="${nonce}">${autoRoll}\n${extra?.code ?? ''}\n${sandbox}</script></body></html>`;
+      <script type="module" nonce="${nonce}">${autoRoll}\n${autoEnd}\n${extra?.code ?? ''}\n${sandbox}</script></body></html>`;
     app.onmessage = (event) => {
       if (current !== t || app !== pipe.port1 || failed) return;
       const msg = event.data;
@@ -355,9 +366,15 @@ export async function mountExternal(root: HTMLElement) {
     root.innerHTML = `<main class="lib-session"><div class="lib-bar">
       <button data-role="leave">${icon('back')} Exit</button><span role="status">Opening table…</span>
       <button hidden data-role="auto-roll" title="Turn off to play a Knight before rolling">Auto roll</button>
+      <button hidden data-role="auto-end" title="Count down when only player trades remain">Auto-end</button>
       <button hidden class="lib-bright" data-role="pair">${t.role === 'host' ? 'Pair a phone' : 'Pair again'}</button></div>
       <div data-loading>Opening Catan Web…</div>
-      <dialog><p></p><button data-role="choose">Save and exit</button><button data-role="stay">Stay</button></dialog></main>`;
+      <dialog><p></p><button data-role="choose">Save and exit</button><button data-role="stay">Stay</button></dialog>
+      <dialog data-end-info><h2>Auto-end turns?</h2>
+        <p>When only player trades remain, a 5-second countdown starts. Tap Keep turn or open Trade to cancel it.</p>
+        <p>This applies to everyone playing on this phone.</p>
+        <button data-role="enable-end">Turn on</button><button data-role="cancel-end">Cancel</button>
+      </dialog></main>`;
     if (t.role !== 'local') {
       link = new TableLink(t);
       link.changed = update;
@@ -448,9 +465,22 @@ export async function mountExternal(root: HTMLElement) {
         await phoneAction(b);
       } else if (role === 'auto-roll') {
         automatic = !automatic;
-        syncAutoRoll();
+        syncTurnTimers();
         try {
           localStorage.setItem(rollPreference, automatic ? 'on' : 'off');
+        } catch {
+          // Keep the in-memory choice if storage is unavailable.
+        }
+      } else if (role === 'auto-end' && !ending) {
+        root.querySelector<HTMLDialogElement>('[data-end-info]')!.showModal();
+      } else if (role === 'cancel-end') {
+        b.closest('dialog')!.close();
+      } else if (role === 'auto-end' || role === 'enable-end') {
+        ending = role === 'enable-end';
+        b.closest('dialog')?.close();
+        syncTurnTimers();
+        try {
+          localStorage.setItem(endPreference, ending ? 'on' : 'off');
         } catch {
           // Keep the in-memory choice if storage is unavailable.
         }

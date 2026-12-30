@@ -7,6 +7,7 @@ import { chromium, webkit, type Page, type Browser } from 'playwright-core';
 import { createServer } from 'vite';
 import publisher from '../src/library/publisher.json';
 import { exchangeCodes, background } from './wifi-pair';
+import { installActionChecks } from './catan-actions';
 import type { Table } from '../src/library/saves';
 
 const files = process.argv[2];
@@ -23,6 +24,7 @@ const tap = (p: Page, name: string) => app(p).getByRole('button', { name, exact:
 async function phone(browser: Browser, width = 390, height = 844) {
   const p = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true });
   phones.push(p);
+  await installActionChecks(p);
   p.setDefaultTimeout(7000);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 300)); });
@@ -77,11 +79,79 @@ async function shared(p: Page, count: number) {
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
   await p.screenshot({ path: resolve(files, 'play-' + count + '.png') });
-  await tap(p, 'End');
+  if (count === 3) await endChecks(p, true);
+  else await tap(p, 'End');
   await tap(p, 'Show Cards');
   if (count > 4) await tap(p, 'Pass');
   await exit(p);
   console.log('Shared setup, resume, auto roll and end turn', count);
+}
+
+async function endChecks(p: Page, ocean: boolean) {
+  const f = app(p);
+  const toggle = role(p, 'auto-end');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await toggle.tap();
+  await role(p, 'enable-end').tap();
+  const keep = f.locator('.og-keep-turn');
+  if (ocean && await f.getByText('Move ship', { exact: true }).count()) {
+    await p.waitForTimeout(500);
+    assert.equal(await keep.isVisible(), false);
+  }
+  // Only the test page stages the exact empty-hand and ship-already-moved
+  // conditions. The game uses the normal store subscription and save pipeline.
+  const active = p.frames().find((frame) => frame.parentFrame() === p.mainFrame())!;
+  await active.evaluate(async () => {
+    const store = await window.testStore;
+    const gameState = structuredClone(store.getState().gameState);
+    const me = gameState.players.find((q) => q.id === gameState.currentPlayerId)!;
+    for (const key in me.resources) {
+      gameState.bank[key] += me.resources[key];
+      me.resources[key] = 0;
+    }
+    if ('movedShip' in gameState) gameState.movedShip = true;
+    Object.assign(gameState, { phase: 'action', status: 'playing', lastDiceRoll: [2, 3] });
+    (store as unknown as { setState(input: object): void }).setState({ gameState });
+  });
+  await keep.waitFor();
+  const before = await record(p);
+  await keep.tap();
+  await keep.waitFor({ state: 'hidden' });
+  const reopen = async () => {
+    await exit(p);
+    await p.locator('[data-save="' + before.id + '"] [data-role=resume]').tap();
+    await keep.waitFor();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    assert.equal((await record(p, before.id)).revision, before.revision);
+  };
+  await reopen();
+  await f.getByRole('button', { name: 'Trade', exact: true }).tap();
+  await keep.waitFor({ state: 'hidden' });
+  await f.getByText('Bank & Player Trade', { exact: true }).waitFor();
+  await p.waitForTimeout(5300);
+  await reopen();
+  await p.screenshot({ path: resolve(files, 'countdown-' + (ocean ? 'isles' : 'classic') + '.png') });
+  await f.getByRole('button', { name: /show cards/i }).waitFor({ timeout: 8000 });
+  assert.equal((await record(p, before.id)).revision, before.revision + 1);
+  await toggle.tap();
+  console.log(ocean ? 'Twin Isles' : 'Classic', 'Keep turn, trade draft, restored countdown and single end passed');
+}
+
+async function classic(p: Page) {
+  await role(p, 'local').tap();
+  await tap(p, '3');
+  await tap(p, 'Start Game');
+  const f = app(p);
+  for (let i = 0; i < 6; ++i) {
+    if (i && i !== 3) await tap(p, 'Show Cards');
+    await f.locator('circle[fill=transparent][style*="pointer"]').first().dispatchEvent('click');
+    await f.locator('line[stroke=transparent][style*="pointer"]').first().dispatchEvent('click');
+  }
+  await f.locator('.og-announcement').filter({ hasText: /rolled/ }).waitFor({ state: 'attached' });
+  await f.locator('.og-show').waitFor({ state: 'detached' });
+  await endChecks(p, false);
+  assert.equal((await record(p)).scenario, undefined);
+  await exit(p);
 }
 
 async function record(p: Page, id?: string): Promise<Table> {
@@ -174,12 +244,15 @@ try {
   const chrome = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   browsers.push(chrome);
   const host = await phone(chrome);
-  await shared(host, 3);
+  if (!process.argv.includes('--paired')) {
+    await classic(host);
+    await shared(host, 3);
+  }
   const safari = process.argv.includes('--webkit') ? await webkit.launch() : chrome;
   if (safari !== chrome) browsers.push(safari);
   const guest = await phone(safari, 320, 640);
-  await shared(guest, 6);
-  await paired([host, guest, await phone(chrome)]);
+  if (!process.argv.includes('--paired')) await shared(guest, 6);
+  if (!process.argv.includes('--shared')) await paired([host, guest, await phone(chrome)]);
   assert.deepEqual(errors, []);
 } catch (e) {
   console.error(errors);

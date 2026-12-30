@@ -1,13 +1,13 @@
 // Runs in the Catan frame. The publisher owns turn order, bot turns and dice.
 // A shared phone's current human can differ from its original local player.
-export function rollSeat(state, mode, clientId) {
+export function rollSeat(state, mode, clientId, phase = 'roll') {
   const game = state.gameState;
   if (
     state.isLobby ||
     state.awaitingDevicePass ||
     state.error ||
     game?.status !== 'playing' ||
-    game.phase !== 'roll' ||
+    game.phase !== phase ||
     game.winnerId ||
     game.pendingTradeOffer ||
     game.pendingDiscarders?.length ||

@@ -45,7 +45,7 @@ window.addEventListener('message', async function connect(event) {
   };
   try {
     const channels = new Set();
-    let activeRequest, replayTo, autoRoll;
+    let activeRequest, replayTo, autoRoll, autoEnd, legal;
     let boardVersion = 0,
       connectionOnly = false;
     class LocalTabs extends EventTarget {
@@ -58,7 +58,10 @@ window.addEventListener('message', async function connect(event) {
       postMessage(data) {
         if (replayTo && data.to !== replayTo) return;
         // A manual guest move can precede the parent's pending-action write.
-        if (mode === 'join' && data.payload?.type === 'PLAYER_ACTION') autoRoll(0);
+        if (mode === 'join' && data.payload?.type === 'PLAYER_ACTION') {
+          autoRoll(0);
+          autoEnd(0);
+        }
         if (channels.has(this)) port.postMessage({ type: 'send', name: this.name, data });
       }
       close() {
@@ -80,9 +83,15 @@ window.addEventListener('message', async function connect(event) {
     const style = document.createElement('style');
     style.textContent = new TextDecoder().decode(css);
     document.head.appendChild(style);
-    // These two bindings are specific to the pinned, verified release. Keep the
+    // These bindings are specific to the pinned, verified release. Keep the
     // store and the live host controller entirely inside the opaque frame.
-    const bridge = '\nexport {Oe as tableStore}; export const tableHost = () => rt;';
+    const bridge = `
+      export {Oe as tableStore};
+      export const tableHost = () => rt;
+      export const legalActions = {
+        afford: Ze, city: $d, settlement: qi, road: os, playable: Cl, robber: bl, rates: vl
+      };
+    `;
     const parts = scenario ? [scenarioEntry, script, bridge, scenarioBindings] : [script, bridge];
     const moduleUrl = URL.createObjectURL(new Blob(parts, { type: 'text/javascript' }));
     let store, host;
@@ -90,12 +99,15 @@ window.addEventListener('message', async function connect(event) {
       const pkg = await import(moduleUrl);
       store = pkg.tableStore;
       host = pkg.tableHost;
+      legal = pkg.legalActions;
+      if (scenario) legal.scenarioIdle = scenarioIdle;
       if (scenario) pkg.installScenario((api) => scenarioTable(api, store, host, scenario, mode));
     } finally {
       URL.revokeObjectURL(moduleUrl);
     }
     await wait(() => store.getState().previewBoard);
     autoRoll = watchAutoRoll(store, mode, clientId);
+    autoEnd = watchAutoEnd(store, mode, clientId, legal, rollSeat);
     const snapshot = () => {
       const {
         gameState,
@@ -128,7 +140,11 @@ window.addEventListener('message', async function connect(event) {
       else if (flush) port.postMessage({ type: 'empty' });
     };
     port.onmessage = ({ data: m }) => {
-      if (m.type === 'auto-roll') return autoRoll(m.revision);
+      if (m.type === 'auto-roll') {
+        autoRoll(m.revision);
+        autoEnd(m.endRevision || 0);
+        return;
+      }
       if (m.type === 'flush') return save(true);
       if (m.type === 'offline' && host()?.lobby) {
         const member = host().lobby.players.find((p) => p.id === m.client && !p.isHost && !p.isBot);
@@ -165,7 +181,10 @@ window.addEventListener('message', async function connect(event) {
             }
             // Also catch a local move between the parent receiving this
             // command and the frame handling its MessagePort event.
-            if (m.result !== 'apply' || m.boardVersion !== boardVersion) {
+            const action = m.data.payload.action;
+            if (m.result !== 'apply' || m.boardVersion !== boardVersion ||
+                (action.type === 'END_TURN' && action.autoEnd &&
+                  !mayEnd(store.getState().gameState, m.request.client, legal))) {
               host().transport.sendToPeer(m.data.peerId, {
                 type: 'ACTION_ERROR',
                 actionType: m.data.payload.action.type,
