@@ -91,8 +91,10 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
   });
 
   it('bounds the longest opening trip and the difference between companies', () => {
-    // Four and eight equidistant starts cannot all face the vertices of a triangle.
-    const spread = [0, 0, 10, 20, 95, 125, 20, 145, 165][seats];
+    // At a common radius of 261 (150 hazard + 60 gap + 50 safe + 1 rounding),
+    // even ideal alignment gives spreads of 104.8, 134.6 and 149.9 for 4, 5
+    // and 7 starts. The previous 95/125/145 required unequal depot radii.
+    const spread = [0, 0, 10, 20, 105, 135, 20, 151, 165][seats];
     for (const { world } of matches) {
       const near = world.zones.map((zone) => Math.min(...world.stations.map((s) => apart(zone, s))));
       expect(Math.max(...near)).toBeLessThan(460);

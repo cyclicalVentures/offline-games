@@ -23,8 +23,13 @@ export const OUT = { colony: 3000 * CELL, reach: 3800 * CELL };
 export function colonyPlace(stations: readonly Station[], streams: Streams): Station {
   const [a, b] = stations;
   const vertex = stations.length === 3 && stations[below(streams, 'town', 3)];
-  const out = vertex ? headingTo(vertex.x, vertex.y) :
-    wrapHeading(headingTo(b.x - a.x, b.y - a.y) + TURN / 4 + (below(streams, 'town', 2) * TURN) / 2);
+  // Project the actual rounded vertex. Quantising its heading again
+  // would introduce a lateral offset at the distant colony.
+  if (vertex) {
+    const scale = OUT.colony / Math.sqrt(vertex.x ** 2 + vertex.y ** 2);
+    return { x: Math.round(vertex.x * scale), y: Math.round(vertex.y * scale), radius: DEPOT.radius, safe: 80 * CELL, colony: true };
+  }
+  const out = wrapHeading(headingTo(b.x - a.x, b.y - a.y) + TURN / 4 + (below(streams, 'town', 2) * TURN) / 2);
   return { x: Math.round(cosine(out) * OUT.colony), y: Math.round(sine(out) * OUT.colony), radius: DEPOT.radius, safe: 80 * CELL, colony: true };
 }
 
