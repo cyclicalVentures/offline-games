@@ -54,7 +54,7 @@ import { accommodation, supplyPlan } from './expedition/planning';
 import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp, type Point } from './gestures';
 import { brush, dragGrid } from './manipulate';
-import { connectCorridors } from './corridors';
+import { connectCorridors, disconnected } from './corridors';
 import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
@@ -68,7 +68,7 @@ import { TripMeter } from './trip-meter';
 import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, turnAdvice, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
 import { drawClearance, drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
-import { foldersIn, pathTo, thumbnail, tree } from './tree';
+import { foldersIn, pathTo, thumbnail, PartsTree } from './tree';
 
 /** Folders of the parts list that are open. They stay open when the builder closes. */
 const opened = new Set<string>();
@@ -129,7 +129,7 @@ export class Editor {
   private ring: HTMLElement;
   private holding: () => boolean;
   private choice?: Piece;
-  private treeKey = '';
+  private tree: PartsTree;
   private metersKey = '';
   private trip?: TripMeter;
   private observer: ResizeObserver;
@@ -213,6 +213,7 @@ export class Editor {
     this.ring = el.querySelector('.brush-ring')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
+    this.tree = new PartsTree(aside, opened);
     this.holding = dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
     this.observer = new ResizeObserver(() => {
       const { framed, cam } = this;
@@ -273,12 +274,20 @@ export class Editor {
     // Only while the hand is on something. It takes over the present rooms when it lets go.
     if (s && plan.stale(s)) return 'The ship just changed.';
     if (s?.launchBlocked && this.kind !== 'refit') return REASONS.launchSpeed;
-    const { problem, warning } = validate(this.pieces, this.kind, this.plan.original);
+    const { problem, warning } = this.draft;
     if (problem) return problem;
     if (this.view && this.kind !== 'refit' && this.pieces.length && !this.core) return warning || REASONS.coreApart;
     const { move } = plan.change;
     for (const m of move) if (this.lock(m)) return this.lock(m);
     return '';
+  }
+  /** Draft arrays are replaced by every edit, history step or live rebase.
+   * Ghosts and corridor proposals never change the committed draft's warnings. */
+  private checked?: { pieces: Piece[]; result: ReturnType<typeof validate> };
+  private get draft() {
+    if (this.checked?.pieces !== this.pieces)
+      this.checked = { pieces: this.pieces, result: validate(this.pieces, this.kind, this.plan.original) };
+    return this.checked.result;
   }
   command(location?: Pose): Command | undefined {
     if (this.connecting || this.issue || (this.ghost && !this.laid)) return;
@@ -569,11 +578,9 @@ export class Editor {
         this.keepOpen = !this.folded;
         break;
       case 'category':
-      case 'family': {
-        const folder = key + ':' + arg;
-        if (!opened.delete(folder)) opened.add(folder);
+      case 'family':
+        this.tree.toggle(key + ':' + arg);
         break;
-      }
       case 'part':
         this.pickPart(arg as ModuleType, false);
         break;
@@ -653,12 +660,6 @@ export class Editor {
         break;
     }
     this.refresh();
-    // Bring in what a folder holds, as far as there is space, but never lose the folder itself.
-    if (opened.has(key + ':' + arg)) {
-      const limb = this.el.querySelector(`[data-key="${key}:${arg}"]`);
-      limb?.scrollIntoView({ block: 'nearest' });
-      limb?.firstElementChild!.scrollIntoView({ block: 'nearest' });
-    }
   }
   /** Installed rooms can be inspected even when the catalogue no longer offers them. */
   chooseButton(type: ModuleType) {
@@ -680,7 +681,7 @@ export class Editor {
       const status = g ? deliveries([g]) : deliveries([], [m?.repairing ?? {}]);
       return facts(t, true, this.mode) + (g || m?.lacks ? status + bill(view, this.id, data, order?.funds) : '<p>Already installed.</p>');
     }
-    const d = validate(this.pieces, this.kind, this.plan.original).report;
+    const d = this.draft.report;
     const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
     const about = `<h3>${esc(plan.name)}</h3>
@@ -761,11 +762,8 @@ export class Editor {
     const issue = this.issue;
     this.el.firstElementChild!.classList.toggle('folded', this.folded);
     const spare = view && budget(view, this.id, plan).spare;
-    const treeKey = [...opened, ghost?.type, view?.project.variant, JSON.stringify(spare)].join('/');
-    if (treeKey !== this.treeKey) {
-      this.treeKey = treeKey;
-      paint(this.el.querySelector('aside')!, tree(view ?? { ...HOME, mode: this.mode }, opened, ghost?.type, spare));
-    }
+    this.tree.update(view ?? { ...HOME, mode: this.mode }, ghost?.type, spare);
+    const split = this.draft.report.issues.some(disconnected);
     const missing = this.missing;
     const home = this.kind === 'design',
       unsaved = home && this.unsaved;
@@ -777,7 +775,8 @@ export class Editor {
       this.el.querySelector('header')!,
       `${this.folded ? button('fold', 'Parts', 'layers', 'active') : tool('fold', 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
-      ${tool('connect', 'Connect corridors', 'connect', pending ? 'active' : '')}
+      ${tool('connect', split ? 'Connect corridors · Disconnected' : 'Connect corridors', 'connect',
+        (pending ? 'active ' : '') + (split ? 'disconnected' : ''))}
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
       <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship · ' + esc(plan.name) : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
       ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', this.purchaseScope && this.short ? 'Whole bill' : this.purchaseScope ? 'Materials' : missing ? missing + ' missing' : this.folded ? 'Bill' : 'Parts', 'cargo', !this.purchaseScope && missing ? 'warn' : '')}
@@ -845,7 +844,7 @@ export class Editor {
     c.globalAlpha = 1;
     const pending = this.connecting ? this.corridors : undefined;
     const list = preview ?? pending?.layout ?? (ghost ? [...this.pieces, ghost] : this.pieces);
-    const { problem, warning: warn, marked, report } = validate(list, this.kind, this.plan.original);
+    const { problem, warning: warn, marked, report } = list === this.pieces ? this.draft : validate(list, this.kind, this.plan.original);
     const shut = new Set(report.issues.flatMap((i) => (i.code === 'blockedFront' ? [list[i.at!]] : [])));
     const skin = skinFor(list);
     underbody(c, skin, s, frost);

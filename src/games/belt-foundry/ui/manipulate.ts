@@ -63,6 +63,7 @@ type Grab = {
   type?: ModuleType;
   /** On the part itself, not on the button beside it. */
   row?: boolean;
+  button?: HTMLButtonElement | null;
   held?: Piece;
   original?: Piece;
   /** Where on the room the hand is, in cells. */
@@ -106,6 +107,7 @@ export function dragGrid(
   let quiet = 0;
   const world = (p: Point) => cam.world(local(surface, p));
   function drop() {
+    grab?.button?.removeAttribute('data-held');
     grab = undefined;
     cancelAnimationFrame(edge);
     clearTimeout(resting);
@@ -132,7 +134,7 @@ export function dragGrid(
   function down(e: PointerEvent, source: 'list' | 'grid') {
     if (e.button !== 0) return;
     const at = { x: e.clientX, y: e.clientY };
-    const rolled = rolling;
+    // Stop inertia at the touched row. Only movement past the slop starts another scroll.
     cancelAnimationFrame(rolling);
     rolling = quiet = 0;
     if (source === 'grid') points.set(e.pointerId, at);
@@ -167,8 +169,8 @@ export function dragGrid(
       const target = e.target as Element;
       grab.row = !!target.closest('[data-part]');
       grab.type = target.closest('.partrow')?.querySelector<HTMLElement>('[data-part]')?.dataset.part as ModuleType | undefined;
-      // The tap that stops a rolling list does nothing else.
-      if (rolled && finger) grab.doing = 'scroll';
+      grab.button = target.closest('button');
+      grab.button?.setAttribute('data-held', '');
       return;
     }
     if (edit.select) {
@@ -225,6 +227,7 @@ export function dragGrid(
     if (!strayed(g, g.at.x, g.at.y)) return;
     clearTimeout(resting);
     if (g.source === 'list') {
+      g.button?.removeAttribute('data-held');
       // Up or down moves the list. Anything that goes sideways as much takes the part along.
       if (g.finger && (!g.type || Math.abs(dy) > Math.abs(dx) * 1.2)) g.doing = 'scroll';
       else if (g.type) take(g);
@@ -383,8 +386,13 @@ export function dragGrid(
     else if (g.doing === 'group') edit.shiftBy(way(g), true);
     else if (g.doing === 'press') {
       if (g.source === 'list') {
-        // Folders and the button that tells about a part get their click from the browser.
         if (g.row) edit.pickPart(g.type!, false);
+        else if (g.finger && g.button && !strayed(g, g.at.x, g.at.y) && inside(g.button, g.at)) {
+          // A touch that interrupted a flick may never produce a browser click.
+          // Activate once on release and suppress any subsequent compatibility click.
+          g.button.click();
+          quiet = performance.now();
+        }
       } else if (edit.select) {
         const room = roomAt(g.at);
         if (room) edit.toggle(room);
@@ -408,14 +416,16 @@ export function dragGrid(
   }
   /** The list rolls on and slows down like any other list on a phone. */
   function roll(speed: number) {
-    let y = tree.scrollTop;
+    let fraction = 0;
     let last = performance.now();
     const step = (now: number) => {
       const dt = Math.min(40, Math.max(0, now - last));
       last = now;
-      y -= speed * dt;
+      // A stock update may have changed the height of rows above this one.
+      const y = tree.scrollTop + fraction - speed * dt;
       speed *= 0.998 ** dt;
       tree.scrollTop = y;
+      fraction = y - tree.scrollTop;
       rolling =
         Math.abs(speed) > 0.03 && y > 0 && y < tree.scrollHeight - tree.clientHeight ? requestAnimationFrame(step) : 0;
     };
@@ -434,7 +444,7 @@ export function dragGrid(
   tree.addEventListener(
     'click',
     (e) => {
-      if (e.detail && performance.now() - quiet < 400) e.stopPropagation();
+      if (e.detail && quiet && performance.now() - quiet < 400) e.stopPropagation();
       quiet = 0;
     },
     { signal, capture: true },

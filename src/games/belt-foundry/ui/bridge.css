@@ -376,7 +376,15 @@
 }
 .bf .console .sheet > .scroll {
   flex: 1;
-  padding: 10px 12px 14px;
+  padding: 10px 12px calc(14px + var(--fold-space, 0px));
+}
+.bf .sheet > .scroll:has(.advanced) {
+  overflow-anchor: none;
+}
+.bf .sheet .advanced :is(summary, button):active {
+  transform: none;
+  background-color: #285269;
+  box-shadow: inset 0 0 0 2px var(--sky);
 }
 .bf .sheet :is(.row, .actions, .line) {
   gap: 5px;

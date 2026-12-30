@@ -93,6 +93,8 @@ try {
     await p.mouse.up();
     assert.deepEqual((await pieces(p)).slice(before.length), [{ type: 'interceptor', rot: 0, x: -5, y: -3 }], 'dragged out once');
     await tap(p, 'undo');
+    // Narrow screens fold the parts list after placing a room.
+    if (await p.locator('.drydock.folded').count()) await tap(p, 'fold');
     await tap(p, 'partInfo:heavyCannon');
     await action(p, 'use:heavyCannon').waitFor();
     await shot(p, name('about'));

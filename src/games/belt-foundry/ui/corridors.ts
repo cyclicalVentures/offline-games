@@ -162,6 +162,10 @@ function invalid(report: Layout, layout: readonly Piece[], original: readonly Pi
   return objection({ issues: report.issues.filter(geometry) }, layout, original);
 }
 
+/** The draft and the proposed corridor network use the same access rules. */
+export const disconnected = ({ code }: LayoutIssue) =>
+  code === 'detached' || code === 'cutOff' || code === 'noAccess' || code === 'byAirlock';
+
 export function connectCorridors(layout: readonly Piece[], original: readonly Piece[] = []): Connection {
   if (!layout.length) return failure('Place a room first.');
   const full = `Too many tiles for the ${MAX_BLUEPRINT}-module limit. Move sections closer.`;
@@ -214,7 +218,7 @@ export function connectCorridors(layout: readonly Piece[], original: readonly Pi
   const next = [...layout, ...added];
   const check = inspect(next);
   const conflict = invalid(check, next, original) ??
-    check.issues.find(i => ['noAccess', 'cutOff', 'byAirlock', 'detached'].includes(i.code));
+    check.issues.find(disconnected);
   if (conflict) return failure(issues[conflict.code]);
   return { status: 'preview', added, blocked: [], message: '' };
 }

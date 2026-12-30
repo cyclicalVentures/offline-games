@@ -49,3 +49,35 @@ export function paint(target: HTMLElement, html: string) {
   temp.innerHTML = html;
   children(target, temp.content);
 }
+
+/** Preserve the position of a visible row in its own scrollport through a
+ * synchronous update. Keep only the extra room needed to fold the last
+ * section without a jump. Scrolling back up gives that space back. */
+function trimEnd(this: HTMLElement) {
+  const extra = parseFloat(this.style.getPropertyValue('--fold-space')) || 0;
+  const left = Math.min(extra, Math.ceil(extra + this.scrollTop + this.clientHeight - this.scrollHeight));
+  if (left > 0) this.style.setProperty('--fold-space', left + 'px');
+  else {
+    this.style.removeProperty('--fold-space');
+    this.removeEventListener('scroll', trimEnd);
+  }
+}
+
+export function holdRow(scroll: HTMLElement, row: Element) {
+  const rect = row.getBoundingClientRect();
+  const bounds = scroll.getBoundingClientRect();
+  if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) return;
+  return () => {
+    if (!scroll.contains(row)) return;
+    const delta = row.getBoundingClientRect().top - rect.top;
+    const target = scroll.scrollTop + delta;
+    const gap = Math.ceil(target + scroll.clientHeight - scroll.scrollHeight);
+    const extra = parseFloat(scroll.style.getPropertyValue('--fold-space')) || 0;
+    if (gap > 0) {
+      scroll.style.setProperty('--fold-space', extra + gap + 'px');
+      scroll.addEventListener('scroll', trimEnd);
+    }
+    if (delta) scroll.scrollTop = target;
+    if (extra && gap < 0) trimEnd.call(scroll);
+  };
+}

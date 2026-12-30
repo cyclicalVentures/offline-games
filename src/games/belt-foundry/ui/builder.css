@@ -19,6 +19,19 @@
 .bf .drydock header {
   grid-area: top;
 }
+.bf .console .drydock [data-do='connect'].disconnected {
+  color: #ffda83;
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px #ffda83, 0 0 8px #ffb728a8;
+}
+.bf .console .drydock [data-do='connect']:active,
+.bf .console .tree button[data-held] {
+  filter: brightness(1.4);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.bf .console .drydock :is(.tree button, [data-do='connect']):active {
+  transform: none;
+}
 .bf .drydock header small {
   display: block;
   font-size: var(--size-meta);
@@ -56,6 +69,8 @@
   grid-area: parts;
   background: #132636;
   overflow-y: auto;
+  overflow-anchor: none;
+  padding-bottom: var(--fold-space, 0px);
   overscroll-behavior: contain;
 }
 .bf .console .tree .branch {
@@ -190,6 +205,9 @@
 }
 .bf .console .partrow.short .cost:not(.lacks) {
   color: #91a5b2;
+}
+.bf .console .partrow .lacks:empty {
+  display: none;
 }
 .bf .console .partrow .lacks {
   align-items: center;

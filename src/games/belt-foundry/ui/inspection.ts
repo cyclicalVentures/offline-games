@@ -301,7 +301,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(own ? automationPanel(m, own, mid) : '')}
     ${slot(steered && m.type === 'automationCore' && m.on ? toggle : '')}
     ${slot(m.storage ? storage(m, v) : '')}
-    ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
+    ${slot(m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : '')}
     ${slot(fab?.queue ? `<b>Construction queue · ${fab.queue.paused ? 'Paused' : esc(v.ships[fab.queue.site]?.name ?? 'Active')}</b>
       <small>Afterward · ${fab.queue.manual ? GOOD_INFO[fab.queue.manual].name + (fab.queue.limit ? ' up to ' + fab.queue.limit : ' without a limit') : 'No recipe'}. Changing the recipe or limit ends this queue.</small>` : '')}
     ${slot(fab ? factory(m, mid, own, v.mode) : '')}

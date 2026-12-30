@@ -56,7 +56,7 @@ import { coverageOn, switchCoverage } from './coverage';
 import { pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
 import { badge, stockKinds } from './atlas';
-import { paint } from './dom';
+import { holdRow, paint } from './dom';
 import { bindSurface, heading, distance, type Point, type Pointers } from './gestures';
 import { Belt, type SceneState, type Picked } from './belt';
 import { factoryInfo, freighterInfo, onTheWay, tripsOf } from './freight';
@@ -366,6 +366,14 @@ export class Bridge {
     el.addEventListener(
       'click',
       (e) => {
+        const advanced = (e.target as Element).closest('.sheet .advanced > summary')?.parentElement;
+        if (advanced instanceof HTMLDetailsElement) {
+          const restore = holdRow(advanced.closest<HTMLElement>('.scroll')!, advanced);
+          e.preventDefault();
+          advanced.open = !advanced.open;
+          restore?.();
+          return;
+        }
         const b = (e.target as Element).closest<HTMLElement>('[data-do]');
         if (!b || b.closest(':disabled,[inert]')) return;
         if (b.hasAttribute('data-part') && (e as MouseEvent).detail > 0) return;
@@ -2811,12 +2819,16 @@ export class Bridge {
     const key = this.panel === 'contact' && this.contact
       ? 'contact-' + this.contact.target + '-' + (this.contact.module ?? '')
       : this.panel + '-' + (this.panel === 'person' ? this.person : this.moduleId ?? '');
+    // Storage stacks, workers and alerts above Advanced can change between touch down and release.
+    const advanced = this.panel === 'module' && this.scrollKey === key && panel.querySelector('.advanced');
+    const restoreAdvanced = advanced ? holdRow(advanced.closest<HTMLElement>('.scroll')!, advanced) : undefined;
     paint(
       panel,
       data
         ? sheet(data, key)
         : '',
     );
+    restoreAdvanced?.();
     paint(
       this.query('.holding'),
       this.session.pause && !this.peeking && !this.view.result && !editing && !open ? holdCard(this.session, v, !!data) : '',

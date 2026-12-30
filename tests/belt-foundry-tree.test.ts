@@ -74,7 +74,7 @@ describe('the parts tree', () => {
     const open = tree({ ...view, mode }, new Set(['category:Propulsion']));
     expect(parts(open)).toEqual(['reactionWheel', 'thruster', 'mediumThruster', 'largeThruster']);
     expect(pathTo('reactionWheel', foldersIn(mode))).toEqual(['category:Propulsion']);
-    expect(parts(tree({ ...view, mode }, new Set(['category:Command'])))).toEqual(['command', 'radar']);
+    expect(parts(tree({ ...view, mode }, new Set(['category:Command'])))).toEqual(['command', 'radar', 'automationCore']);
     expect(branches(open).filter((b) => b.startsWith('family:'))).toEqual([]);
     expect(['thruster', 'mediumThruster', 'largeThruster'].map((t) => span(t as ModuleType))).toEqual(['2 cells free behind', '3 cells free behind', '4 cells free behind']);
   });
