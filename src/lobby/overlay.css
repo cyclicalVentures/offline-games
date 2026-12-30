@@ -125,6 +125,7 @@
   animation: none;
 }
 .mend[data-phase='done'] .mend-card {
+  pointer-events: none;
   grid-template-columns: auto minmax(0, 1fr);
   width: auto;
   border-color: #66f4c0;

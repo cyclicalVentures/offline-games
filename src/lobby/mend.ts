@@ -53,7 +53,7 @@ export const GRACE = 3500;
 /** How long to look for a phone that no match needs. Its player may simply have gone home. */
 export const PATIENCE = 45000;
 /** How long the good news stays. */
-const CHEER = 1400;
+const CHEER = 1000;
 
 export class Mender {
   private readonly wants = new Set<Want>();
@@ -162,6 +162,7 @@ export class Mender {
     this.timer = undefined;
     if (world.idle()) {
       // Time in the background proves nothing about a link.
+      this.cheer = null;
       this.quiet.clear();
       this.stop();
       return this.tell();

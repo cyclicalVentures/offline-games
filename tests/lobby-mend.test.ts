@@ -111,9 +111,26 @@ describe('a phone that comes back from another app', () => {
     search.found(found(ben));
     expect(search.signal.aborted).toBe(true);
     expect(p.mender.status).toMatchObject({ done: true, phones: [{ name: 'Ben' }] });
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(950);
+    p.mender.look();
+    expect(p.mender.status?.done).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
     expect(p.mender.status).toBeNull();
     expect(p.running).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('replaces the success notice on another reconnect and drops it when the page hides', () => {
+    const p = new Phone();
+    for (const phone of [ben, cleo]) {
+      p.drop(phone);
+      const [search] = p.running;
+      search.step({ phase: 'joining', phone: phone.id, progress: 0.85, attempt: 1, attempts: 5, problem: '' });
+      search.found(found(phone));
+      vi.advanceTimersByTime(600);
+      expect(cardOf(p.mender.status!).title).toBe(phone.name + ' is back');
+    }
+    p.show(true);
+    expect(p.mender.status).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });
   it('stops at once when the old link wakes up in the middle of it', async () => {
