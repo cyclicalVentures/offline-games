@@ -332,3 +332,39 @@
   .bf .auto-console:is([data-page=add], [data-page=rooms]) .auto-list,
   .bf .auto-console[data-page=job] .auto-list > :not(:has([aria-pressed=true])) { display: none; }
 }
+/* Upright there is no room for the route beside the title. The job itself shows it. */
+@media (max-width: 540px) {
+  .bf .auto-list .auto-route { display: none; }
+}
+/* Tap order is the priority. Six across, or three on a narrow phone. */
+.bf .auto-ores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  gap: 6px;
+}
+.bf .console .auto-ores button {
+  position: relative;
+  min-height: 52px;
+  min-width: 44px;
+  padding: 5px 3px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+}
+.bf .console .auto-ores button[aria-pressed=true] {
+  background: #1c425c;
+  border-color: #69c5ff;
+  color: #fff;
+}
+.bf .auto-ores b {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 17px;
+  border-radius: 9px;
+  background: #69c5ff;
+  color: #071628;
+  line-height: 17px;
+  text-align: center;
+}

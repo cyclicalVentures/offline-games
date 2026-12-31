@@ -1,7 +1,7 @@
 {
   "name": "offline-games",
   "private": true,
-  "version": "0.22.77",
+  "version": "0.22.78",
   "type": "module",
   "scripts": {
     "dev": "vite --host",

@@ -45,6 +45,8 @@ export interface MovementState {
   retry?: number;
   blocked?: AutomationStatus;
   pause?: 'manualRoute' | 'threat';
+  /** Rocks the pilot could not work, for a job that may pick any other. */
+  avoid?: { rock: number; until: number }[];
 }
 
 function regionOf(state: State, hull: Hull, id: number) {
@@ -64,7 +66,7 @@ export function validateMovement(state: State, hull: Hull, plan: Plan): RejectCo
     : !!peer(state, hull, p);
   if (plan.to == null ? plan.kind !== 'mine' : !valid(plan.to)) return 'noTarget';
   if (plan.kind === 'mine') {
-    if (!isRaw(plan.ore) || !regionOf(state, hull, plan.region)) return 'noTarget';
+    if (!isRaw(plan.ore) || (plan.region !== null && !regionOf(state, hull, plan.region))) return 'noTarget';
   } else {
     if (!valid(plan.from)) return 'noTarget';
     if ('station' in plan.from ? 'station' in plan.to && plan.from.station === plan.to.station
@@ -78,19 +80,20 @@ export function validateMovement(state: State, hull: Hull, plan: Plan): RejectCo
 
 /** Use the corporation's sensor record. A stale mark is never tested against
  * the current world, even if the real rock has drifted or been mined away. */
-function deposit(state: State, hull: Hull, plan: Extract<Plan, { kind: 'mine' }>, preferred?: number) {
-  const area = regionOf(state, hull, plan.region);
-  if (!area) return;
+function deposit(state: State, hull: Hull, plan: Extract<Plan, { kind: 'mine' }>, m?: MovementState) {
+  const area = plan.region === null ? null : regionOf(state, hull, plan.region);
+  if (area === undefined) return;
   const g = indexOf[plan.ore];
   let best: Find | undefined, least = Infinity;
   for (const f of state.corps[hull.owner].finds) {
     if (f.kind === 'wreck' && (replaying59() || !f.live)) continue;
-    if (!f.ores.includes(g) || distance(area.x, area.y, f.x, f.y) > area.radius) continue;
+    if (!f.ores.includes(g) || (area && distance(area.x, area.y, f.x, f.y) > area.radius)) continue;
+    if (m?.avoid?.some(a => a.rock === f.rock && state.tick < a.until)) continue;
     if (f.live) {
       const rock = rockOf(state, f.rock);
       if (!rock || rock.ship || !oreIn(rock)[g]) continue;
     }
-    if (f.rock === preferred) return f;
+    if (f.rock === m?.rock) return f;
     const far = distance(hull.x, hull.y, f.x, f.y);
     if (far < least || (far === least && best && f.rock < best.rock)) {
       least = far;
@@ -143,8 +146,13 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
   if (job.paused) return wait(m?.pause ?? 'paused');
   if (plan.kind === 'industry') return wait('queued');
   if (inFight(state, hull)) return wait('threat');
-  if (hull.route.length && !m?.leg)
-    return wait(hull.automation?.jobs.some(j => j.active && j.movement?.leg) ? 'queued' : 'manualRoute');
+  const noRock = () => wait(m?.avoid?.some(a => state.tick < a.until) ? 'route'
+    : m?.rock && plan.kind === 'mine' && plan.region !== null ? 'depleted' : 'noOre');
+  if (hull.route.length && !m?.leg) {
+    if (!hull.automation?.jobs.some(j => j.active && j.movement?.leg)) return wait('manualRoute');
+    // Its turn would not help a job without a deposit.
+    return plan.kind === 'mine' && !deposit(state, hull, plan, m) ? noRock() : wait('queued');
+  }
   if (m?.retry && state.tick < m.retry) return wait(m.blocked ?? 'route');
   const corp = state.corps[hull.owner];
   const crew = crewOf(state, hull);
@@ -188,7 +196,9 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
     (!replaying52() && corp.bots.some(b => b.home !== hull.id && b.at.on === 'hull' && b.at.hull === hull.id));
   const travel = (leg: Leg, order: Order): Decision => {
     if (grounded(hull)) return wait('route');
-    if (m?.leg === leg && hull.route.length) return keep(leg === 'mine' && planOf(hull).drills.some(d => d.dig) ? 'mining' : 'moving');
+    // Nothing is left here of the ore it came for. The rest of the rock can wait.
+    const onward = order.type === 'mine' && plan.kind === 'mine' && plan.region === null && m?.rock !== order.rock;
+    if (m?.leg === leg && hull.route.length && !onward) return keep(leg === 'mine' && planOf(hull).drills.some(d => d.dig) ? 'mining' : 'moving');
     if (crossing) return { ...keep('hauling'), hold: true };
     return { ...keep('moving'), leg, order };
   };
@@ -243,7 +253,7 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
     return visit('from', plan.from, qty);
   }
 
-  const rock = deposit(state, hull, plan, m?.rock);
+  const rock = deposit(state, hull, plan, m);
   const end = m?.gathering || !space || !rock || (m?.leg === 'mine' && (!hull.route.length || m.rock !== rock.rock));
   // Finish fetching loose ore after the last cell is cut. The normal crew
   // allocator, storage filters, locks and bot path checks apply throughout.
@@ -255,7 +265,7 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
     const acceptsOre = unloadStores(hull).some(p => opens(p) && accepts(p, g));
     return wait(!plan.to && acceptsOre ? 'cargoFull' : 'storage');
   }
-  if (!rock) return wait(m?.rock ? 'depleted' : 'noOre');
+  if (!rock) return noRock();
   if (plan.to && !destination) return wait('destinationFull');
   if (!planOf(hull).drills.some(d => working(d) && !d.leaving)) return wait('noDrill');
   return travel('mine', { type: 'mine', ship: hull.id, rock: rock.rock, queue: false });
@@ -263,10 +273,10 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
 
 export function movementView(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap<Place, Bag>) {
   const { plan } = job;
-  const { status, runnable } = decide(state, hull, job, held);
+  const { status, runnable, order } = decide(state, hull, job, held);
   const progress = plan.kind === 'industry' ? 0 : cargoOf(hull)[indexOf[plan.kind === 'mine' ? plan.ore : plan.good]];
   const modules = plan.kind === 'mine' ? planOf(hull).drills.map(p => p.id) : [];
-  return { status, runnable, progress, modules };
+  return { status, runnable, progress, modules, nextRock: order?.type === 'mine' };
 }
 
 /** An automatic leg owns a single unqueued waypoint. Never clear a manual
@@ -316,6 +326,12 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
     m.retry = state.tick + 15 * TICK_RATE;
     m.blocked = status;
   };
+  // A job for the nearest deposit tries the others for two minutes.
+  const roams = job.plan.kind === 'mine' && job.plan.region === null;
+  const avoid = () => {
+    if (roams && m.rock !== undefined)
+      m.avoid = [...(m.avoid ?? []).filter(a => state.tick < a.until), { rock: m.rock, until: state.tick + 120 * TICK_RATE }];
+  };
   if (m.transfer !== undefined) {
     const t = state.corps[hull.owner].transfers.find(t => t.id === m.transfer);
     if (t) {
@@ -345,6 +361,7 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
       } else if (state.tick - m.since! > 60 * TICK_RATE) {
         delete m.gathering;
         if (job.plan.to && aboard > (m.keep ?? 0)) m.returning = true;
+        avoid();
         rest('route');
         return;
       }
@@ -352,8 +369,12 @@ export function runMovement(state: State, hull: Hull, job: AutomationJob, held?:
   }
   const { order, leg } = d;
   if (!order || !leg) return;
-  if (leg === m.leg && !hull.route.length && (order.type === 'mine' || order.type === 'move' || order.type === 'visitDepot')) {
+  // Going on to another rock is no failure.
+  const onward = roams && order.type === 'mine' && order.rock !== m.rock;
+  if (leg === m.leg && !hull.route.length && !onward &&
+      (order.type === 'mine' || order.type === 'move' || order.type === 'visitDepot')) {
     // The pilot gave up or the other ship moved. Do not spam new orders.
+    if (order.type === 'mine') avoid();
     rest('route');
     return;
   }

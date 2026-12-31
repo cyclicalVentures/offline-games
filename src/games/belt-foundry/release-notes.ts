@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.78', 'Set mining priorities and find the nearest deposit automatically.',
+    'Pause automatic mining with a manual move.',
+    'Keep mining orders when you save and resume.'),
   release('0.22.77', 'Play New Shores, Four or Six Islands, and Fog Islands in Catan.',
     'Move ships around open loops and resume exploration choices.',
     'Rebuild a lost settlement first in Knight Patrol.'),

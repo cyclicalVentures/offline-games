@@ -8,7 +8,7 @@ const message: Record<AutomationStatus, string> = {
   ...reasons,
   queued: 'Waiting for its turn', noCore: 'Needs an Automation Core', corePower: 'Core needs power',
   moving: 'In flight', mining: 'Mining', loading: 'Loading', unloading: 'Unloading',
-  noOre: 'No known deposit here', noSource: 'Source unavailable', noDestination: 'Destination unavailable',
+  noOre: 'No known deposit', noSource: 'Source unavailable', noDestination: 'Destination unavailable',
   noDrill: 'Needs a working drill', minCargo: 'Waiting for minimum load', busy: 'Ship busy',
   manualRoute: 'Manual route · Resume when ready', threat: 'Danger nearby', depleted: 'Deposit exhausted',
   destinationFull: 'Destination full', sourceLow: 'Waiting for stock at source', cargoFull: 'Full · Waiting for pickup',

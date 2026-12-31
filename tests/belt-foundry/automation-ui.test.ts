@@ -122,6 +122,7 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     expect(manager.plan(v)).toEqual({ kind: 'freight', from: { station: 0 }, to: { station: 2 }, good: 'niu', minStock: 0, minCargo: 7 });
     manager.act(v, own(), 'autoType', 'mine', '');
     manager.pick('autoRegion', '1');
+    manager.act(v, own(), 'auto', 'details', '');
     expect(manager.html(v, own(), false)).toContain(v.map.regions![0].name);
     manager.pick('autoRegion', '999999');
     expect(manager.plan(v)).toBeUndefined();
@@ -131,13 +132,13 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     const { manager, view, own, ship, tap, html } = factory(mode);
     const v = view();
     manager.act(v, own(), 'autoType', 'mine', '');
-    const wait = { kind: 'mine', ore: 'iron', region: 0, to: null };
+    const wait = { kind: 'mine', ore: 'iron', region: null, to: null };
     expect(manager.plan(v)).toEqual(wait);
-    expect(html()).toContain('Wait for pickup');
+    expect(html()).toContain('data-do="autoFull:wait"');
     const other = destinations(v, ship).find(o => o.value.startsWith('s'))!;
     manager.pick('autoMineTo', other.value);
     expect(manager.plan(v)).toEqual({ ...wait, to: { ship: +other.value.slice(1) } });
-    expect(html()).toContain('Unload at ' + other.label + ', then return');
+    expect(html()).toContain('Unload · ' + other.label);
     manager.pick('autoMineTo', 'd2');
     expect(manager.plan(v)).toEqual({ ...wait, to: { station: 2 } });
     manager.pick('autoMineTo', 's' + ship);
@@ -145,7 +146,7 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     manager.pick('autoMineTo', 'wait');
     expect(tap('submit')).toEqual({ type: 'automate', ship, plan: wait });
     expect(own().automation!.jobs[0].plan).toEqual(wait);
-    expect(html()).toContain('Starting zone · Wait for pickup');
+    expect(html()).toContain('Nearest deposit · Wait when full');
     expect(jobStatus({ ...own().automation!.jobs[0], status: 'cargoFull' })).toBe('Full · Waiting for pickup');
   });
 

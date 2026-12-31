@@ -4,8 +4,9 @@ import type { ProductionView } from './view';
 export type AutomationEndpoint = { station: number } | { ship: number };
 export type AutomationPlan =
   | { kind: 'industry'; good: FabGood; target: 'make' | 'maintain'; qty: number }
-  /** Omit the destination or send null to keep ore aboard for pickup. */
-  | { kind: 'mine'; ore: RawGood; region: number; to?: AutomationEndpoint | null }
+  /** Omit the destination or send null to keep ore aboard for pickup. Without
+   * a region the ship goes on to the nearest known deposit, wherever it is. */
+  | { kind: 'mine'; ore: RawGood; region: number | null; to?: AutomationEndpoint | null }
   | { kind: 'freight'; good: Good; from: AutomationEndpoint; to: AutomationEndpoint; minStock: number; minCargo: number };
 
 export type AutomationStatus = ProductionView['status'] | 'queued' | 'noCore' | 'corePower'

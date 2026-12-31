@@ -79,9 +79,9 @@ function known(v: View, s: OwnShipView, p: Extract<Plan, { kind: 'mine' }>) {
   const region = p.region ? v.map.regions?.[p.region - 1] : v.map.zones[v.seat];
   const radius = p.region ? 150 * CELL : v.map.zones[v.seat]?.radius;
   let nearest: RockView | undefined, best = Infinity, count = 0;
-  if (region) for (const rock of Object.values(v.rocks)) {
+  if (region || p.region === null) for (const rock of Object.values(v.rocks)) {
     if ((rock.kind === 'wreck' && (!rock.live || rock.ship)) || !rock.ores.includes(p.ore) || (rock.live && !rock.stock?.[p.ore])) continue;
-    if (distance(rock.x, rock.y, region.x, region.y) > radius) continue;
+    if (p.region !== null && region && distance(rock.x, rock.y, region.x, region.y) > radius) continue;
     count++;
     const gap = distance(rock.x, rock.y, s.x, s.y);
     if (gap < best) { best = gap; nearest = rock; }
@@ -101,7 +101,7 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
   let key = '', warning = false, wait: string | undefined;
   if (p.kind === 'mine') {
     const { nearest, count } = known(v, s, p);
-    const target = nearest ? `${count} known · ${flight(s, s, nearest)}` : 'No known deposit here';
+    const target = nearest ? `${count} known · ${flight(s, s, nearest)}` : 'No known deposit';
     if (nearest && to) detail.push('Deposit to unload point · ' + flight(s, nearest, to));
     detail.push(target);
     if (nearest && !nearest.live) detail.push('Last sighting only. Ore may have changed.');
@@ -110,7 +110,7 @@ export function forecast(v: View, ship: number, s: OwnShipView, p: Plan, job?: J
     key = job ? active || observed : target + (room ? ` · Fits ${room}` : ' · No room');
     if (job && active) detail.push(observed);
     warning = !job && (!room || !nearest);
-    if (!job && !nearest) wait = 'No known deposit here';
+    if (!job && !nearest) wait = 'No known deposit';
     else if (!job && !room && !p.to) wait = 'Free space for ' + GOOD_INFO[g].name;
   } else {
     const from = location(v, p.from);

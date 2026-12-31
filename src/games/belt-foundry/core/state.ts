@@ -400,7 +400,8 @@ export interface Part {
   /** Weapon cooldown, in ticks. */
   timer: number;
   /** The cell a drill cuts, and the work done on it: one for each bot and tick. */
-  dig: { rock: number; cell: number; done: number } | null;
+  /** Wanted marks the way to the ore of the job that sent the ship here. */
+  dig: { rock: number; cell: number; done: number; wanted?: true } | null;
   /** Paid work below one point of hull damage, in 1/TICK_RATE units. */
   drillRemainder?: number;
   /** Fraction of rated thrust paid for on this tick. */

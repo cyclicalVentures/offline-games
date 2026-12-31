@@ -52,6 +52,7 @@ import { drillOrder } from './drill-attack';
 import { timeTo } from './moves';
 import { notify } from './notices';
 import { rockShape, shove, wallsOf } from './physics';
+import { wantedOre } from './ore-path';
 import { goodIn } from './rocks';
 import { solvePose, type Axis, type Burn, type Clear } from './pose';
 import { bendSpeed, gap, lengthOf, wayAround, type Round } from './route';
@@ -944,8 +945,15 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
       const brake = approachingRock(hull, rock, handling);
       if (brake) return brake;
     }
+    const every = MINE_LOOK * TICK_RATE;
+    const look = state.tick % every === hull.id % every;
+    // Drills busy with something else do not keep a job from its own ore.
+    const wanted = wantedOre(hull);
+    if (wanted >= 0 && look && !planOf(hull).drills.some((d) => d.dig?.wanted))
+      Object.assign(point, mineSpot(state, hull, rock, wanted));
     // While cutting, stay alongside the visible rock even if it is drifting.
-    if (digging(hull) && closeTo(hull, point)) {
+    if (digging(hull) && closeTo(hull, point) && (wanted < 0 || planOf(hull).drills.some((d) => d.dig?.wanted) ||
+        distance(hull.x, hull.y, point.x, point.y) < 4 * CELL)) {
       delete point.held;
       // The drill may engage before the approach is finished. Stop relative
       // to a stationary face immediately when a working brake can do it.
@@ -954,8 +962,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
         return halt(hull, handling, point.heading);
       return hold(hull, point, handling, rock);
     }
-    const every = MINE_LOOK * TICK_RATE;
-    if (state.tick % every === hull.id % every || point.heading === null) Object.assign(point, mineSpot(state, hull, rock));
+    if (look || point.heading === null) Object.assign(point, mineSpot(state, hull, rock, wanted));
   }
   if (point.kind === 'attack') {
     const done = pursue(state, hull, point);
@@ -1911,8 +1918,9 @@ function facing(parts: readonly Part[]): { rot: number; x: number; y: number } |
   }
   return { rot: most[0].rot, x, y };
 }
-/** Pose with the drills a few cells in front of the nearest part of a rock where the ship has room. */
-export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
+/** Pose with the drills a few cells in front of the nearest part of a rock where the ship has room.
+ * With a wanted ore it is the face from which that ore is the least cutting away. */
+export function mineSpot(state: State, hull: Hull, rock: Rock, wanted = -1): Pose {
   if (replayingFlight39()) return previous.mineSpot(state, hull, rock);
   const { drills, radius } = planOf(hull);
   const face = facing(drills.filter(working)) ?? facing(drills);
@@ -1920,6 +1928,8 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
   const cos = cosine(rock.heading),
     sin = sine(rock.heading);
   const middle = toWorld(rock, shape.pivot, shape.centre);
+  const veins = wanted < 0 ? [] : rock.rows.flatMap((row, y) =>
+    [...row].flatMap((c, x) => (goodIn(c.charCodeAt(0)) === wanted ? [{ x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }] : [])));
   const near: Round[] = [];
   for (const other of [...state.rocks, ...state.hulls]) {
     if (other.id === rock.id || other === hull) continue;
@@ -1930,7 +1940,7 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
   const pose = (x: number, y: number): Pose => {
     let dx = x - middle.x,
       dy = y - middle.y;
-    if (!near.length) {
+    if (!near.length && !veins.length) {
       // With all the room in the world it comes in the way it already is.
       dx = hull.x - middle.x;
       dy = hull.y - middle.y;
@@ -1961,6 +1971,8 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
     // Going for the side with ore is worth a few cells more.
     const rich = ore && goodIn(rock.rows[Math.floor(c.y / CELL)].charCodeAt(Math.floor(c.x / CELL))) >= 0;
     let far = distance(x, y, hull.x, hull.y) - (rich ? 3 * CELL : 0);
+    // Flying round costs less than cutting through, which also fills the hold with other ore.
+    if (veins.length) far += 10 * Math.min(...veins.map((v) => distance(v.x, v.y, c.x, c.y)));
     if (far >= least) continue;
     const spot = pose(x, y);
     for (const o of near) far += 6 * Math.max(0, o.r - distance(spot.x, spot.y, o.x, o.y));

@@ -35,7 +35,10 @@ export function runIndustry(state: State) {
     for (const part of plan.fabs) runFab(state, hull, part);
     // Ordinary drills cut nearby rocks even with an empty route. Stop
     // cutting while a full miner waits, without changing the user's switch.
-    const waiting = !hull.route.length && hull.automation?.jobs.some(j => !j.paused && j.movement?.waitingPickup);
+    // A job for the nearest deposits rests them until its crew is back with the
+    // last of its ore. Otherwise there would always be another load to fetch.
+    const waiting = !hull.route.length && hull.automation?.jobs.some(j => !j.paused && (j.movement?.waitingPickup ||
+      (j.active && j.plan.kind === 'mine' && j.plan.region === null)));
     // One tool cannot mine and cut a ship in the same tick.
     const attacking = drillOrder(state, hull);
     for (const part of plan.drills) {

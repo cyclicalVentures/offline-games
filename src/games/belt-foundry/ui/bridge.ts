@@ -1727,18 +1727,21 @@ export class Bridge {
     if (this.busy) return;
     const command = manager.act(this.view, s, key, arg, n, qty);
     if (!command) return;
-    const send = async () => {
-      const steps = command.type === 'automationJob' && (command.action === 'up' || command.action === 'down')
-        ? prioritySteps(s, command.job, command.action) : 1;
+    const send = async (order: Command): Promise<void> => {
+      const steps = order.type === 'automationJob' && (order.action === 'up' || order.action === 'down')
+        ? prioritySteps(s, order.job, order.action) : 1;
       for (let i = 0; i < steps; i++) {
         if (this.automation !== manager || this.id !== manager.ship || !unlocked(this.ship?.automation)) return;
         let accepted = false;
-        await this.send(command, () => {
+        await this.send(order, () => {
           accepted = true;
-          manager.accepted(s, command);
-        }, error => { manager.error = error; });
+          manager.accepted(s, order);
+        }, error => manager.refused(error));
         if (!accepted) return;
       }
+      // Several ores make several jobs. The host has to take each before the next goes out.
+      const next = manager.more();
+      if (next) await send(next);
     };
     if ((command.type === 'automationJob' || command.type === 'productionOrder') && command.action === 'cancel') {
       const job = command.type === 'automationJob' ? activeJobs(s).find(j => j.id === command.job) :
@@ -1746,9 +1749,9 @@ export class Bridge {
       if (!job) return;
       const title = 'plan' in job ? jobTitle(job) : orderTitle(job);
       this.sure({ title: 'Remove ' + title + '?', yes: 'Remove job', no: 'Keep job' }, () => {
-        if (this.ship && manager.act(this.view, this.ship, key, arg, n)) void send();
+        if (this.ship && manager.act(this.view, this.ship, key, arg, n)) void send(command);
       });
-    } else void send();
+    } else void send(command);
   }
 
   run(action: string) {
@@ -1933,7 +1936,7 @@ export class Bridge {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);
     } else if (key === 'automation' && s && !e && !v.result) {
-      this.openAutomation(new Automation(v, ship, arg));
+      this.openAutomation(new Automation(v, ship, arg, v.rocks[+n]?.ores));
     } else if (this.floor === 'automation' && !this.panel) this.manage(key, arg, n);
     else if (this.floor && this.floor !== 'automation') this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
@@ -2615,7 +2618,9 @@ export class Bridge {
               'mine',
               rock.ship ? '' : 'hot',
               !ready(s) || !Object.values(s.modules).some((m) => MODULES[m.type].drill),
-            ) + (rock.ship && !this.state.queue ? '' : queue),
+            ) + (rock.kind === 'asteroid' && unlocked(s.automation) && Object.values(s.modules).some((m) => MODULES[m.type].drill)
+              ? button('automation:mine:' + focus.id, 'Auto mine', 'automation') : '') +
+            (rock.ship && !this.state.queue ? '' : queue),
         };
       }
       case 'depot':

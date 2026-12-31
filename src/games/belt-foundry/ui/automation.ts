@@ -17,7 +17,7 @@ import { exchangesOf, stationName, stationNear } from './station';
 import { meter, quantityField, stepper, tabs } from './widgets';
 
 const kinds = { industry: 'Industry', mine: 'Mining', freight: 'Freight' };
-const regionName = (v: View, index: number) => index ? v.map.regions?.[index - 1]?.name ?? 'Unknown region' : 'Starting zone';
+const regionName = (v: View, index: number | null) => index === null ? 'Nearest deposit' : index ? v.map.regions?.[index - 1]?.name ?? 'Unknown region' : 'Starting zone';
 const endpoint = (key: string): End => key.startsWith('s') ? { ship: +key.slice(1) } : { station: +key.slice(1) };
 const endLabel = (v: View, end: End) => 'ship' in end ? (v.ships[end.ship]?.own ? v.ships[end.ship].name : 'Lost ship')
   : end.station < exchangesOf(v).length ? stationName(v, end.station) : 'Lost depot';
@@ -28,7 +28,7 @@ export function destinations(v: View, id: number): Option[] {
     +k !== id && h.own ? [{ value: 's' + k, label: h.name, icon: icon('ship') }] : []));
 }
 
-const afterMining = (name?: string) => name === undefined ? 'Wait for pickup' : 'Unload at ' + name + ', then return';
+const afterMining = (name?: string) => name === undefined ? 'Wait when full' : 'Unload at ' + name;
 
 function summary(v: View, p: Plan) {
   if (p.kind === 'industry') return p.target === 'maintain' ? 'Keep ' + p.qty + ' aboard' : 'Produce ' + p.qty + ' units';
@@ -72,8 +72,12 @@ export class Automation {
   private product: FabGood = 'steel';
   private target: 'make' | 'maintain' = 'make';
   private qty = 1;
-  private ore: RawGood = 'iron';
-  private region = 0;
+  /** In order of priority. */
+  private ores: RawGood[] = ['iron'];
+  /** Null goes to the nearest deposit of each ore, wherever it is. */
+  private region: number | null = null;
+  /** Orders that follow once the host has taken the one before. */
+  private rest: Command[] = [];
   private freight: Good = 'steel';
   private from = '';
   private to = '';
@@ -84,7 +88,7 @@ export class Automation {
   room?: number;
   error = '';
 
-  constructor(v: View, readonly ship: number, start?: string) {
+  constructor(v: View, readonly ship: number, start?: string, ores: readonly Good[] = []) {
     const stops = destinations(v, ship);
     this.from = 'd' + stationNear(v, ship);
     this.to = stops.find(o => o.value !== this.from)?.value ?? '';
@@ -98,6 +102,8 @@ export class Automation {
     if (start === 'mine' || start === 'freight') {
       this.page = 'add';
       this.kind = start;
+      const known = RAW.filter(g => ores.includes(g));
+      if (known.length) this.ores = known;
     } else if (start && jobs.some(j => j.id === +start)) {
       this.selected = +start;
       this.page = 'job';
@@ -119,8 +125,7 @@ export class Automation {
         this.product = value as FabGood;
         this.qty = RECIPES[this.product].output;
         break;
-      case 'autoRegion': this.region = +value; break;
-      case 'autoOre': this.ore = value as RawGood; break;
+      case 'autoRegion': this.region = value === 'near' ? null : +value; break;
       case 'autoMineTo': this.mineTo = value; break;
       case 'autoGood': this.freight = value as Good; break;
       case 'autoFrom':
@@ -131,25 +136,48 @@ export class Automation {
     }
   }
 
-  plan(v: View): Plan | undefined {
+  plan(v: View, ore = this.ores[0]): Plan | undefined {
     const has = (key: string) => destinations(v, this.ship).some(o => o.value === key);
     if (this.kind === 'industry') return { kind: 'industry', good: this.product, target: this.target, qty: this.qty };
     if (this.kind === 'mine') {
       const wait = this.mineTo === 'wait';
-      if ((!wait && !has(this.mineTo)) || this.region > (v.map.regions?.length ?? 0)) return;
-      return { kind: 'mine', ore: this.ore, region: this.region, to: wait ? null : endpoint(this.mineTo) };
+      if (!ore || (!wait && !has(this.mineTo)) || (this.region ?? 0) > (v.map.regions?.length ?? 0)) return;
+      return { kind: 'mine', ore, region: this.region, to: wait ? null : endpoint(this.mineTo) };
     }
     if (this.from !== this.to && has(this.from) && has(this.to))
       return { kind: 'freight', good: this.freight, from: endpoint(this.from), to: endpoint(this.to),
         minStock: this.reserve, minCargo: this.minimum };
   }
 
+  /** One job for each chosen ore that no job on this ship mines yet, first choice first. */
+  private mining(v: View, s: OwnShipView) {
+    const jobs = s.automation?.jobs ?? [];
+    return this.ores.flatMap(ore => {
+      const plan = this.plan(v, ore);
+      return plan?.kind === 'mine' && !jobs.some(({ plan: p }) => p.kind === 'mine' && p.ore === ore && p.region === plan.region) ? [plan] : [];
+    });
+  }
+
+  /** The next order of a series, if the last one was taken. */
+  more() {
+    return this.rest.shift();
+  }
+
+  refused(error: string) {
+    this.rest = [];
+    this.error = error;
+  }
+
   act(v: View, s: OwnShipView, key: string, arg: string, n: string, qty?: number): Command | undefined {
     if (!s.automation || !unlocked(s.automation)) return;
     const ship = this.ship, jobs = activeJobs(s);
     this.error = '';
+    this.rest = [];
     if (key === 'autoType' && arg !== this.kind) this.expanded = false;
     if (key === 'autoType' && (arg === 'industry' || arg === 'mine' || arg === 'freight')) this.kind = arg;
+    const ore = key === 'autoOre' && RAW.find(g => g === arg);
+    if (ore) this.ores = this.ores.includes(ore) ? this.ores.filter(g => g !== ore) : [...this.ores, ore];
+    if (key === 'autoFull') this.mineTo = arg === 'unload' ? 'd' + stationNear(v, ship) : 'wait';
     if (key === 'autoTarget' && (arg === 'make' || arg === 'maintain')) this.target = arg;
     if (key === 'autoWork' && (arg === 'pause' || arg === 'resume' || arg === 'cancel')) {
       const order = basicOrders(s).find(o => o.id === +n);
@@ -166,8 +194,16 @@ export class Automation {
       this.page = 'job';
     }
     if (arg === 'submit' && this.page === 'add') {
-      const plan = this.plan(v);
-      if (plan && s.automation.jobs.length < MAX_AUTOMATION_JOBS) return { type: 'automate', ship, plan };
+      const plans = this.kind === 'mine' ? this.mining(v, s) : [this.plan(v)];
+      const [first, ...rest] = plans.flatMap((plan): Command[] => plan ? [{ type: 'automate', ship, plan }] : [])
+        .slice(0, MAX_AUTOMATION_JOBS - s.automation.jobs.length);
+      this.rest = rest;
+      return first;
+    }
+    if (arg === 'resumeAll') {
+      const [first, ...rest] = jobs.filter(j => j.paused).map((j): Command => ({ type: 'automationJob', ship, job: j.id, action: 'resume' }));
+      this.rest = rest;
+      return first;
     }
     if (arg === 'quantity' && qty !== undefined && Number.isInteger(qty) && qty >= 1 && qty <= 100000) {
       const job = jobs.find(j => j.id === +n);
@@ -188,7 +224,8 @@ export class Automation {
     }
     if (command.type !== 'automate') return;
     this.expanded = false;
-    this.addingAfter = new Set(before.automation?.jobs.map(j => j.id));
+    // After a series the whole list is of interest, not its last job.
+    this.addingAfter = command.plan.kind === 'mine' && this.ores.length > 1 ? undefined : new Set(before.automation?.jobs.map(j => j.id));
     this.page = 'list';
   }
 
@@ -202,20 +239,26 @@ export class Automation {
         `<small>${esc(contents(r.inputs))} → ${r.output} ${esc(GOOD_INFO[r.good].name)} per batch</small>`;
     }
     if (this.kind === 'mine') {
-      const regions = [{ label: regionName(v, 0), value: '0' },
-        ...(v.map.regions ?? []).map((r, i) => ({ label: r.name, value: String(i + 1) }))];
-      const actions = [{ value: 'wait', label: afterMining(), icon: icon('cargo') },
-        ...stops.map(stop => ({ ...stop, label: afterMining(stop.label) }))];
-      return field('Ore', pick('autoOre', 'Ore', RAW.map(material), this.ore)) +
-        field('Region', pick('autoRegion', 'Region', regions, String(this.region))) +
-        field('When full', pick('autoMineTo', 'When full', actions, this.mineTo)) +
-        (this.mineTo === 'wait' ? '<small>Fly to known deposits. Wait at the asteroid until there’s room.</small>' :
-          '<small>Fly to known deposits. Unload the mined ore and repeat.</small>');
+      const stop = stops.find(o => o.value === (this.mineTo === 'wait' ? 'd' + stationNear(v, this.ship) : this.mineTo));
+      return `<div class="auto-ores" role="group" aria-label="Ores in order of priority">${RAW.map(g => {
+        const rank = this.ores.indexOf(g) + 1;
+        return `<button type="button" data-do="autoOre:${g}" aria-pressed="${rank > 0}" aria-label="${GOOD_INFO[g].name}${rank ? ', priority ' + rank : ''}">
+          ${badge(g)}<span>${GOOD_INFO[g].name.replace(' ore', '')}</span>${rank ? `<b>${rank}</b>` : ''}</button>`;
+      }).join('')}</div>` + field('When full', tabs('autoFull', { wait: 'Wait', unload: 'Unload' + (stop ? ' · ' + esc(stop.label) : '') },
+        this.mineTo === 'wait' ? 'wait' : 'unload'));
     }
     return field('Cargo', pick('autoGood', 'Cargo', goodsIn(v.mode).map(material), this.freight)) +
       '<div class="auto-pair">' + field('From', pick('autoFrom', 'Freight source', stops, this.from)) +
       field('To', pick('autoTo', 'Freight destination', stops.filter(o => o.value !== this.from), this.to)) +
       '</div><small>Fly between stops. Existing cargo stays aboard.</small>';
+  }
+
+  /** Where to mine and to unload. The nearest of each unless the player says otherwise. */
+  private places(v: View) {
+    const regions = [{ label: regionName(v, null), value: 'near' }, { label: regionName(v, 0), value: '0' },
+      ...(v.map.regions ?? []).map((r, i) => ({ label: r.name, value: String(i + 1) }))];
+    return field('Region', pick('autoRegion', 'Region', regions, this.region === null ? 'near' : String(this.region))) +
+      (this.mineTo === 'wait' ? '' : field('Unload at', pick('autoMineTo', 'Unload at', destinations(v, this.ship), this.mineTo)));
   }
 
   private limits() {
@@ -242,7 +285,9 @@ export class Automation {
     const estimate = unlocked(a) && plan ? forecast(v, this.ship, s, plan) : undefined;
     const existing = plan?.kind === 'industry' && s.production?.some(o => o.good === plan.good && o.status !== 'done');
     const fail = !a || !unlocked(a) ? '' : a.jobs.length >= MAX_AUTOMATION_JOBS ?
-      'Remove a job before adding another.' : existing ? 'This product already has an order.' : !plan ? 'Choose a valid route.' : '';
+      'Remove a job before adding another.' : existing ? 'This product already has an order.' :
+      this.kind === 'mine' && !this.ores.length ? 'Pick an ore' : !plan ? 'Choose a valid route.' :
+      this.kind === 'mine' && !this.mining(v, s).length ? 'Already in the list' : '';
     const showing = !!(this.expanded && plan && estimate);
     const wait = unlocked(a) && !fail && plan && (this.requirement(s, plan) || estimate?.wait);
     const reason = fail || wait || estimate?.key || '';
@@ -260,12 +305,12 @@ export class Automation {
       ${tabs('autoType', kinds, this.kind)}
       <div class="auto-fields scroll" data-key="${this.kind}-${showing}">
         ${showing && estimate ? heading + readings(this.kind === 'industry' ? { ...estimate, detail: estimate.detail.slice(1) } : estimate,
-          this.kind === 'freight' ? this.limits() : '') : this.fields(v)}
+          this.kind === 'freight' ? this.limits() : this.kind === 'mine' ? this.places(v) : '') : this.fields(v)}
       </div>
       <div class="auto-submit">${estimate ? `<button type="button" class="auto-summary" data-do="auto:details" aria-expanded="${showing}">
           <span class="decision-summary"><b class="${estimate.warning || wait || fail ? 'gold' : ''}">${esc(reason)}</b><small>${label}</small></span>
           ${icon(showing ? 'back' : 'next')}</button>` : fail ? `<small>${esc(fail)}</small>` : ''}
-      ${button('auto:submit', wait ? 'Queue & wait' : 'Queue job', wait ? undefined : 'check', wait ? 'warn' : 'go', busy || !!fail)}</div></div>`;
+      ${button('auto:submit', this.kind === 'mine' ? 'Auto mine' : wait ? 'Queue & wait' : 'Queue job', wait ? undefined : 'check', wait ? 'warn' : 'go', busy || !!fail)}</div></div>`;
   }
 
   private job(v: View, s: OwnShipView, j: Job, rank: number, count: number, busy: boolean) {
@@ -357,6 +402,7 @@ export class Automation {
         ${free ? '' : nav}
         ${page === 'add' && !locked ? '' : `<div class="auto-list scroll">
           ${page === 'list' ? error : ''}
+          ${jobs.filter(j => j.paused).length > 1 ? button('auto:resumeAll', 'Resume all', 'play', 'go', busy) : ''}
           ${count ? jobs.map(row).join('') + basic : '<h3>No jobs yet</h3>'}
           ${locked || !count ? '' : `<small>${free ? 'One flight at a time.' : 'Running jobs keep their slots. Ready jobs start in order. One flight at a time.'}</small>`}
           ${!locked && full ? '<small class="gold">Queue full. Remove a job to add another.</small>' : ''}

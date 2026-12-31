@@ -111,7 +111,10 @@ export function automationCommand(state: State, hull: Hull, command: Manage,
     if (error) return error;
   } else if (action !== 'resume') stopMovement(state, hull, job);
   if (action === 'cancel') jobs.splice(i, 1);
-  else if (action === 'resume') delete job.paused;
+  else if (action === 'resume') {
+    delete job.paused;
+    delete job.movement?.avoid;
+  }
   else {
     job.paused = true;
     delete job.active;
@@ -128,17 +131,28 @@ export function chooseJobs(state: State, hull: Hull, apply: boolean, held: Held,
   if (!jobs?.length) return;
   const { slots } = capacity(hull);
   const selected = new Set<AutomationJob>();
-  let flight: AutomationJob | undefined;
+  let flight: AutomationJob | undefined, between = false;
   for (const active of [true, false]) for (const job of jobs) {
     if (!!job.active !== active) continue;
     const allowed = !job.paused && selected.size < slots;
     if (job.plan.kind === 'industry') {
       const order = hull.production?.orders.find(o => o.id === job.order && o.job === job.id);
       if (order && industry(order, allowed) && allowed) selected.add(job);
-    } else if (allowed && !flight && inspect(state, hull, job, held).runnable) {
+    } else if (allowed && !flight) {
+      const { runnable, nextRock } = inspect(state, hull, job, held);
+      if (!runnable) continue;
       selected.add(job);
       flight = job;
+      between = active && nextRock && job.plan.kind === 'mine' && job.plan.region === null;
     }
+  }
+  // Mining the nearest deposits need never end. Before each new rock,
+  // an earlier job that can fly by now takes over.
+  const first = between && jobs.slice(0, jobs.indexOf(flight!))
+    .find(j => !j.paused && j.plan.kind !== 'industry' && inspect(state, hull, j, held).runnable);
+  if (first) {
+    selected.delete(flight!);
+    selected.add(flight = first);
   }
   if (!apply) return;
   for (const job of jobs) {

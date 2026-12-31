@@ -243,7 +243,7 @@ function automationPlan(v: unknown) {
   const fields = (...names: string[]) => Object.keys(v).length === names.length + 1 && names.every(k => Object.hasOwn(v, k));
   if (v.kind === 'industry') return fields('good', 'target', 'qty') && oneOf(FABRICATED)(v.good) &&
     (v.target === 'make' || v.target === 'maintain') && whole(v.qty, 1, MAX_QTY);
-  if (v.kind === 'mine') return oneOf(RAW)(v.ore) && id(v.region) &&
+  if (v.kind === 'mine') return oneOf(RAW)(v.ore) && orNull(v.region, id) &&
     (Object.hasOwn(v, 'to') ? fields('ore', 'region', 'to') && orNull(v.to, endpoint) : fields('ore', 'region'));
   return v.kind === 'freight' && fields('good', 'from', 'to', 'minStock', 'minCargo') && isGood(v.good) &&
     endpoint(v.from) && endpoint(v.to) && whole(v.minStock, 0, MAX_QTY) && whole(v.minCargo, 1, MAX_QTY);

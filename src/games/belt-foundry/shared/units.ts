@@ -25,7 +25,7 @@
 // A wheel shows its signed travel to owner and observers.
 export const CONTRACT = 41;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 68;
+export const RULES_VERSION = 69;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
