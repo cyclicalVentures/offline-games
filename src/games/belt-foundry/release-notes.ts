@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.62', 'Catan shows the number of paired phones on one horizontal line.',
+    'The controls fit smaller phone screens in portrait and landscape.'),
   release('0.22.61', 'You can play Signal Ridge, a two-player game of Stratego.',
     'Choose a player from the lobby and start the game.',
     'Other phones can watch the game without seeing hidden ranks.'),

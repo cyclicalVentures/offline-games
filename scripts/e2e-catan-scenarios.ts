@@ -272,6 +272,34 @@ async function record(p: Page, id?: string): Promise<Table> {
   }, id);
 }
 
+async function phoneBar(page: Page, label: string) {
+  const initial = page.viewportSize()!;
+  const header = page.locator('.lib-session .lib-bar');
+  await header.locator('[role=status]').filter({hasText:label}).waitFor();
+  for (const [width,height] of [[320,640],[360,780],[412,915],[480,940],[640,320],[780,360],[915,412],[940,480]]) {
+    await page.setViewportSize({width,height});
+    const result = await header.evaluate(async (bar) => {
+      await document.fonts.ready;
+      const status = bar.querySelector<HTMLElement>('[role=status]')!;
+      const text = document.createRange();
+      text.selectNodeContents(status);
+      const controls = [...bar.querySelectorAll('button:not([hidden]),[role=status]')];
+      const bounds = controls.map((b) => b.getBoundingClientRect());
+      return {
+        lines:new Set([...text.getClientRects()].map((rect) => Math.round(rect.top))).size,
+        clipped:status.scrollWidth > status.clientWidth || status.scrollHeight > status.clientHeight,
+        overflow:bounds.some((r) => r.x < 0 || r.right > innerWidth + 1),
+        overlap:bounds.some((a,i) => bounds.slice(i+1).some((b) =>
+          Math.min(a.right,b.right) - Math.max(a.x,b.x) > 1 && Math.min(a.bottom,b.bottom) - Math.max(a.y,b.y) > 1)),
+      };
+    });
+    assert.deepEqual(result,{lines:1,clipped:false,overflow:false,overlap:false},width+'×'+height+' '+JSON.stringify(result));
+    if (width === 412 || width === 640)
+      await page.screenshot({path:resolve(files,'paired-' + width + '-' + label[0] + '.png')});
+  }
+  await page.setViewportSize(initial);
+}
+
 async function paired(group: Page[], mode = 'twin-isles') {
   const [host, ...guests] = group;
   await host.locator('[data-mode="' + mode + '"]').tap();
@@ -325,6 +353,10 @@ async function paired(group: Page[], mode = 'twin-isles') {
     return saved;
   }
   let saved = await check();
+  if (process.argv.includes('--layout')) {
+    await Promise.all([phoneBar(host,'2 phones paired'),phoneBar(guests[0],'1 phone paired')]);
+    console.log('Paired host and guest status stays horizontal at 8 mobile sizes');
+  }
   for (let i = 0; i < 4 * group.length; i++) {
     const seats = await Promise.all(group.map((p) => record(p, id)));
     const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
