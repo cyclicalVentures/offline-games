@@ -166,6 +166,9 @@ function scenarioTable(api, store, scenario, mode, start) {
     const player = byId(g, id), active = byId(g, actor(g)), mine = active.id === id;
     const { phase, freeRoadsRemaining: free } = g;
     const decision = g.raidChoices?.[0]?.kind;
+    const reply = g.progressChoice?.kind;
+    const ranks = mine && reply === 'enlist' ? watch.politics.ranks(g,player,g.progressChoice.rank) : [];
+    const rank = ranks.includes(from) ? from : ranks.at(-1);
     const metro = tool?.startsWith('metro:') ? tool.slice(6) : null;
     const forecast = mine && patrol && phase === 'roll' && player.devCards.includes('forecast');
     const initial = phase === 'initial_road', special = phase === 'special_building';
@@ -215,6 +218,25 @@ function scenarioTable(api, store, scenario, mode, start) {
         const {x,y} = center(v);
         return target(x,y,'Merchant on ' + v.type + ' ' + v.id,() => progress('merchant',{hexId:v.id}),43);
       });
+      if (tool === 'reroute') {
+        if (from != null) return targets('road').map((e) => target(...edgeCenter(g,e),'Relocate road to ' + e.id,
+          () => progress(tool,{edgeId:from,to:e.id})));
+        return watch.politics.openRoads(g).map((e) => {
+          const own = e.road.playerId === id;
+          return target(...edgeCenter(g,e),(own ? 'My road ' : 'Remove rival road ') + e.id,
+            () => own ? moveFrom(e.id) : progress(tool,{edgeId:e.id}));
+        });
+      }
+      if (tool === 'collection') return g.hexes.filter((v) => !v.hasRobber).map((v) => {
+        const {x,y} = center(v);
+        return target(x,y,'Sweep tile ' + v.id,() => progress(tool,{hexId:v.id}),43);
+      });
+      if (tool === 'oust') return watch.politics.expellable(g,player).map((v) =>
+        target(...location(v),'Expel knight ' + v.id,() => progress(tool,{vertexId:v.id}),28));
+      if (reply === 'surrender') return g.vertices.filter((v) => v.knight?.playerId === id).map((v) =>
+        target(...location(v),'Return knight ' + v.id,() => send({type:'WATCH',kind:reply,vertexId:v.id}),28));
+      if (reply === 'enlist') return watch.recruitSites(g,player).map((v) =>
+        target(...location(v),'Enlist at ' + v.id,() => send({type:'WATCH',kind:reply,rank,vertexId:v.id}),28));
       if (tool === 'sail' && !sailing)
         return fleet.map((e) => target(...edgeCenter(g,e), 'Choose ship ' + e.id, () => moveFrom(e.id), 28));
       if (tool === 'sail' && sailing) return [...options.routes.keys()].map((edgeId) => {
@@ -322,8 +344,12 @@ function scenarioTable(api, store, scenario, mode, start) {
       'Swap ' + g.hexes[from].numberToken + ' with another number';
     if (tool === 'forge') prompt = from == null ? 'Choose a knight to promote' : 'Promote a second knight or finish';
     if (tool === 'merchant') prompt = 'Place the merchant beside your building';
-    if (g.progressChoice?.kind === 'dues') prompt = 'Choose goods';
-    if (g.progressChoice?.kind === 'dock_reply') prompt = 'Choose a commodity';
+    if (tool === 'reroute') prompt = from == null ? 'Choose an open road' : 'Rebuild for free or remove the road';
+    if (tool === 'oust') prompt = 'Choose a rival knight beside your road';
+    if (tool === 'collection') prompt = 'Move the robber · Steal from each rival here';
+    if (reply) prompt = {dues:'Choose goods',dock_reply:'Choose a commodity',gifts:'Give goods',losses:'Discard goods',
+      intel:'Inspect progress cards',surrender:'Choose your knight to return',
+      enlist:'Place a new ' + (g.progressChoice.active ? 'active' : 'inactive') + ' knight'}[reply];
     if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
     if (decision === 'return_progress') prompt = 'Return excess progress cards';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
@@ -398,8 +424,12 @@ function scenarioTable(api, store, scenario, mode, start) {
             options.boost && button('+2 · wool', () => sail('boost'))),
           forecast && primary('Set dice',() => open('forecast')),
           tool === 'forge' && from != null && primary('Promote one',() => progress('forge',{first:from})),
+          tool === 'reroute' && from != null && button('Remove only',() => progress(tool,{edgeId:from})),
+          mine && reply === 'enlist' && h(Fragment,null,
+            ...ranks.map((n) => button('Rank ' + n,() => moveFrom(n),{key:n,'aria-pressed':rank === n})),
+            button('Skip',() => send({type:'WATCH',kind:reply,pass:true}))),
           mine && tool && !initial && !free && button('Cancel', cancel),
-          (!mine || !build || !tool) && !initial && !free && !raid &&
+          (!mine || !build || !tool) && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
             patrol && player.devCards.length > 4 ? open('return') : send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
@@ -411,7 +441,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       patrol && (show === 'market' || g.pendingTradeOffer) &&
         h(Market,{g,p:player,send,close,open}),
       patrol && show === 'dock' && player.docks && h(Dock,{g,p:player,send,close}),
-      patrol && mine && g.progressChoice && h(ProgressChoice,{g,p:player,send}),
+      patrol && mine && ['dues','dock_reply','intel'].includes(reply) && h(ProgressChoice,{g,p:player,send}),
+      mine && ['losses','gifts'].includes(reply) && h(WatchDiscard,{key:id,p:player,send,kind:reply}),
       patrol && mine && (decision === 'return_progress' || show === 'return') &&
         h(ReturnProgress,{p:player,send,close:decision ? null : close}),
       mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
@@ -431,9 +462,10 @@ function scenarioTable(api, store, scenario, mode, start) {
         g,p:player,close,send,select,site:g.vertices[show?.site],
       }),
       patrol && show === 'progress' && h(ProgressPanel,{g,p:player,close,open,select,progress}),
-      patrol && show === 'dues' && panel('Collect dues',close,
-        ...watch.higherScores(g,player,visiblePoints).map((q) => button(h(Fragment,null,dot(q),q.name,
-          ' · ' + visiblePoints(q) + ' points'),() => progress('dues',{targetId:q.id}),{key:q.id}))),
+      patrol && ['dues','defection','intel'].includes(show) && panel(watch.cardInfo(show)[0],close,
+        ...(show === 'dues' ? watch.higherScores(g,player,visiblePoints) : watch.politics.rivals(g,player,show))
+          .map((q) => button(h(Fragment,null,dot(q),q.name,' · ' + visiblePoints(q) + ' points'),
+            () => progress(show,{targetId:q.id}),{key:q.id}))),
       patrol && ['levy','tariff','freight'].includes(show) && panel(watch.cardInfo(show)[0],close,
         h('div',{className:'sc-roster'},
           (show === 'levy' ? goods : show === 'tariff' ? watch.materials : Object.keys(g.bank)).map((resource) =>
@@ -453,7 +485,9 @@ function scenarioTable(api, store, scenario, mode, start) {
           patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
           h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. ',
             patrol ? 'Use Trade to exchange them.' : 'Trade commodities at the bank in Watch.'),
-          patrol && g.progressStock?.cloth != null && h('p',null,
+          patrol && g.progressStock?.coin != null && h('p',null,
+            'Each track has 18 cards. Set dice pauses Auto roll. The merchant gives a point and a 2:1 rate. Some cards pass control to a rival for a private choice.'),
+          patrol && g.progressStock?.cloth != null && g.progressStock?.coin == null && h('p',null,
             'Science and Trade each have 18 cards. Set dice pauses Auto roll. The merchant gives its owner a point and a 2:1 rate on that tile’s resource. Politics uses custom pairs.'),
           patrol && g.progressStock?.cloth == null && h('p',null,g.progressStock ?
             'Science has 18 cards. Set dice pauses Auto roll until you choose. Trade and Politics use custom pairs.' :
@@ -539,6 +573,11 @@ function scenarioTable(api, store, scenario, mode, start) {
       ...watch.materials.filter((k) => p.resources[k]).map((resource) =>
         button('Give ' + resource,() => send({type:'WATCH',kind,resource}),{key:resource})));
     const q = byId(g,targetId);
+    if (kind === 'intel') return panel('Spyglass · ' + q.name,null,
+      h('small',null,'Choose a progress card to take.'),
+      ...(g.inspection ?? q.devCards).map((card,index) => button(watch.cardInfo(card)[0],
+        () => send({type:'WATCH',kind,index}),{key:index})),
+      button('Pass',() => send({type:'WATCH',kind,pass:true})));
     const hand = g.inspection ?? q.resources;
     const needed = Math.min(2,Object.values(hand).reduce((sum,n) => sum+n,0));
     return panel('Collect dues · ' + q.name,null,
@@ -583,14 +622,19 @@ function scenarioTable(api, store, scenario, mode, start) {
         const resource = key === 'harvest' ? 'wheat' : key === 'quarry' ? 'ore' : null;
         const enabled = mine && (key === 'forecast' ? g.phase === 'roll' : g.phase === 'action');
         const placed = ['clinic','stonework','exchange','forge','hoist'].includes(key);
-        const allowed = key === 'dues' ? watch.higherScores(g,p,visiblePoints).length > 0 :
+        const allowed = ['defection','intel'].includes(key) ? watch.politics.rivals(g,p,key).length > 0 :
+          key === 'collection' ? g.attacks > 0 :
+          key === 'muster' ? watch.sites(g,p,'activate',true).length > 0 :
+          key === 'reroute' ? watch.politics.openRoads(g).length > 0 :
+          key === 'oust' ? watch.politics.expellable(g,p).length > 0 :
+          key === 'dues' ? watch.higherScores(g,p,visiblePoints).length > 0 :
           key === 'merchant' ? watch.merchantTiles(g,p).length > 0 :
           key === 'pier' ? g.pairLead == null && !g.settings.maritimeOnly :
           placed ? watch.scienceTargets(g,p,key).length > 0 :
           key === 'paving' ? p.roadsBuilt < 15 : legacyPlayable(g,p,key);
         const play = () => {
-          if (['forecast','hoist','levy','tariff','freight','dues'].includes(key)) open(key);
-          else if (placed || key === 'merchant') select(key);
+          if (['forecast','hoist','levy','tariff','freight','dues','intel','defection'].includes(key)) open(key);
+          else if (placed || ['merchant','reroute','oust','collection'].includes(key)) select(key);
           else if (key === 'pier') { if (progress(key).valid) open('dock'); }
           else progress(key);
         };
@@ -622,20 +666,21 @@ function scenarioTable(api, store, scenario, mode, start) {
         indices.length !== needed));
   }
 
-  function WatchDiscard({p,send}) {
+  function WatchDiscard({p,send,kind = 'discard'}) {
     const [cards, set] = useState({});
     const total = Object.values(cards).reduce((a,b) => a+b, 0);
-    const required = Math.floor(watch.count(p)/2);
-    return panel('Discard ' + total + ' / ' + required, null,
+    const required = watch.politics.required(p,kind);
+    const label = kind === 'gifts' ? 'Give' : 'Discard';
+    return panel(label + ' ' + total + ' / ' + required, null,
       ...Object.entries(p.resources).filter(([,n]) => n > 0).map(([key,n]) => {
         const chosen = cards[key] || 0;
         const change = (step) => set({...cards,[key]:chosen+step});
         return h('div', { key, className:'sc-row' },
-          button('−', () => change(-1), { disabled:!chosen }),
+          button('−', () => change(-1), { disabled:!chosen,'aria-label':'Remove ' + key }),
           key + ' · ' + chosen + ' / ' + n,
-          button('+', () => change(1), { disabled:chosen >= n || total === required }));
+          button('+', () => change(1), { disabled:chosen >= n || total === required,'aria-label':'Add ' + key }));
       }),
-      primary('Discard', () => send({type:'WATCH',kind:'discard',cards}), total !== required));
+      primary(label, () => send({type:'WATCH',kind,cards}), total !== required));
   }
 
   function WatchPanel({ g,p,close,send,select,site }) {

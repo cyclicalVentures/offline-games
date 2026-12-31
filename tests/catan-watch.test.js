@@ -842,3 +842,161 @@ it('saves a face-down offer and accepts only the recipient’s commodity, once p
   expect(tryMove(blank,{...offer,targetId:'2'}).valid).toBe(false);
   expect(move(move(blank,card('pier')),offer).phase).toBe('progress_choice');
 });
+
+function council(keys,n=3) {
+  const g=patrol(n);
+  watch.prepare(g,shuffled);
+  g.players[0].roadsBuilt=5;
+  g.players[1].roadsBuilt=2;
+  deal(g,keys,0,'coin');
+  return g;
+}
+it.each([3,4,5,6])('deals 54 progress cards at %i seats, including a second automatic public point', (n) => {
+  const g=newPatrol(n);
+  const deck=g.private.piles.coin;
+  expect(g.progressStock).toEqual({paper:18,cloth:18,coin:18});
+  expect(deck).toEqual(newPatrol(n).private.piles.coin);
+  for (const key of ['reroute','muster','intel','oust','losses','collection','defection','charter','gifts'])
+    expect(deck.filter((v) => v===key)).toHaveLength(key==='intel'?3:key==='charter'?1:2);
+  deck.push(...deck.splice(deck.indexOf('charter'),1));
+  g.players[0].levels.coin=1;
+  g.players[0].progressPoints=1;
+  const result=roll(g,1,3,5);
+  expect(score(result.players[0])).toBe(2);
+  expect(result.players[0].devCards).toEqual([]);
+  expect(result.progressStock.coin).toBe(17);
+});
+it('distinguishes a true road end from an interrupted route and resolves removal or relocation atomically', () => {
+  const g=council(['reroute']);
+  expect(watch.politics.openRoads(g).map((e) => e.id)).toEqual([4,6]);
+  for (const fields of [{edgeId:0},{edgeId:1},{edgeId:5},{edgeId:6,to:4},{edgeId:4,to:0},{edgeId:'4'}])
+    expect(tryMove(g,card('reroute',fields)).valid).toBe(false);
+  const lost=move(g,card('reroute',{edgeId:6}));
+  expect(lost.players[1].roadsBuilt).toBe(1);
+  expect(lost.edges[6].road).toBeNull();
+  g.edges[6].road=null;
+  expect(tryMove(g,card('reroute',{edgeId:4,to:6})).valid).toBe(false);
+  delete g.vertices[2].knight;
+  g.edges[5].road=null;
+  g.longestRoadPlayerId='0';
+  const placed=move(g,card('reroute',{edgeId:4,to:5}));
+  expect(placed.players[0].roadsBuilt).toBe(5);
+  expect(placed.edges[4].road).toBeNull();
+  expect(placed.edges[5].road.playerId).toBe('0');
+  const gone=move(g,card('reroute',{edgeId:4}));
+  expect(gone.players[0].roadsBuilt).toBe(4);
+  expect(gone.longestRoadPlayerId).toBeNull();
+  city(g,5);
+  expect(tryMove(g,card('reroute',{edgeId:4})).valid).toBe(false);
+});
+it('activates resting knights without spending or locking those already ready', () => {
+  const g=council(['muster']);
+  expect(tryMove(g,card('muster')).valid).toBe(false);
+  g.vertices[5].knight={playerId:'0',active:false,rank:1};
+  const next=move(g,card('muster'));
+  expect(next.vertices[5].knight).toMatchObject({activated:true,active:true});
+  expect(next.vertices[0].knight.activated).toBeUndefined();
+  expect(watch.targets(next,next.players[0],'march').map((v) => v.id)).toEqual([0]);
+});
+it('spies by index only, allows a pass, and never puts the seized card in the deck or the log', () => {
+  const g=council(['intel']);
+  deal(g,['forge','clinic'],1);
+  for(const targetId of ['0','2','missing']) expect(tryMove(g,card('intel',{targetId})).valid).toBe(false);
+  const pending=move(g,card('intel',{targetId:'1'}));
+  expect(pending.progressChoice).toEqual({kind:'intel',id:'0',targetId:'1'});
+  for (const index of ['0',-1,2,1.5]) expect(tryMove(pending,command('intel',{index})).valid).toBe(false);
+  const claim=command('intel',{index:1});
+  expect(tryMove(pending,claim,'1').valid).toBe(false);
+  const next=move(JSON.parse(JSON.stringify(pending)),claim);
+  expect(next.players[0].devCards).toEqual(['clinic']);
+  expect(next.players[1].devCards).toEqual(['forge']);
+  expect(next.progressStock.paper).toBe(16);
+  expect(next.progressStock.coin).toBe(18);
+  expect(JSON.stringify(next.log)).not.toContain('clinic');
+  expect(move(pending,command('intel',{pass:true})).players[1].devCards).toHaveLength(2);
+});
+it('expels a stronger rival touching a road, then hands off a saved retreat and restores scoring', () => {
+  const g=council(['oust']);
+  g.vertices[2].knight.rank=3;
+  g.vertices[7].knight={playerId:'1',active:false,rank:1};
+  for(const vertexId of [0,1,7]) expect(tryMove(g,card('oust',{vertexId})).valid).toBe(false);
+  const pending=move(g,card('oust',{vertexId:2}));
+  expect(pending.vertices[2].knight).toBeUndefined();
+  expect(actor(pending)).toBe('1');
+  const done=move(JSON.parse(JSON.stringify(pending)),command('retreat',{vertexId:6}));
+  expect(done.vertices[6].knight).toMatchObject({rank:3,active:true});
+  expect(done.longestRoadPlayerId).toBe('0');
+  expect(actor(done)).toBe('0');
+});
+it('moves a robber only after the first attack and takes one random good per distinct rival', () => {
+  const g=council(['collection']);
+  const sweep=card('collection',{hexId:0});
+  city(g,1,1);
+  city(g,3,1);
+  city(g,4,2);
+  grant(g,'cloth',2,1);
+  grant(g,'wheat',1,2);
+  grant(g,'coin',1,2);
+  expect(tryMove(g,sweep).valid).toBe(false);
+  g.attacks=1;
+  g.hexes[1].hasRobber=true;
+  expect(tryMove(g,card('collection',{hexId:1})).valid).toBe(false);
+  const done=move(g,sweep);
+  expect(done.hexes[0].hasRobber).toBe(true);
+  expect(done.hexes[1].hasRobber).toBe(false);
+  expect(done.players[0].resources.cloth).toBe(1);
+  expect(watch.count(done.players[0])).toBe(2);
+  expect(done.bank).toEqual(g.bank);
+  expect(done.players).toEqual(move(JSON.parse(JSON.stringify(g)),sweep).players);
+});
+it('takes the chosen rival’s knight, then offers legal ranks and sites even without Politics III', () => {
+  const g=council(['defection']);
+  g.vertices[2].knight.rank=3;
+  const pending=move(g,card('defection',{targetId:'1'}));
+  const loss=command('surrender',{vertexId:2});
+  expect(tryMove(pending,loss,'0').valid).toBe(false);
+  expect(tryMove(pending,command('surrender',{vertexId:0})).valid).toBe(false);
+  const ready=move(pending,loss);
+  expect(actor(ready)).toBe('0');
+  expect(ready.progressChoice).toMatchObject({kind:'enlist',rank:3,active:true});
+  for (const fields of [{rank:4,vertexId:2},{rank:1,vertexId:7},{rank:2,vertexId:0}])
+    expect(tryMove(ready,command('enlist',fields)).valid).toBe(false);
+  const next=move(JSON.parse(JSON.stringify(ready)),command('enlist',{rank:3,vertexId:2}));
+  expect(next.vertices[2].knight).toEqual({rank:3,playerId:'0',active:true});
+  expect(next.phase).toBe('action');
+  expect(move(ready,command('enlist',{pass:true})).vertices[2].knight).toBeUndefined();
+  g.vertices[2].knight.rank=1;
+  g.vertices[3].knight={playerId:'0',rank:1,active:false};
+  g.vertices[4].knight={playerId:'0',rank:1,active:false};
+  const full=move(move(g,card('defection',{targetId:'1'})),loss);
+  expect(full.phase).toBe('action');
+  expect(full.vertices[2].knight).toBeUndefined();
+});
+it.each(['gifts','losses'])('queues %s by public scores, validates privately and restores the next seat', (key) => {
+  const g=newPatrol(5);
+  deal(g,[key],0,'coin');
+  g.players[0].defenses=g.players[1].defenses=1;
+  g.players[2].defenses=g.players[4].defenses=2;
+  for(const i of [1,2,3,4]) grant(g,'paper',i===4?1:3,i);
+  grant(g,'ore',2,2);
+  const pending=move(g,card(key));
+  expect(actor(pending)).toBe(key==='gifts'?'2':'1');
+  expect(tryMove(pending,command(key,{cards:{paper:5}})).valid).toBe(false);
+  expect(tryMove(pending,command(key,{cards:{ore:2}}),'0').valid).toBe(false);
+  expect(tryMove(pending,command('discard',{cards:{paper:1}})).valid).toBe(false);
+  const decision=key==='losses'?move(pending,command(key,{cards:{paper:1}})):pending;
+  expect(actor(decision)).toBe('2');
+  const next=move(JSON.parse(JSON.stringify(decision)),command(key,{cards:{ore:1,paper:1}}));
+  expect(next.players[2].resources).toMatchObject({ore:1,paper:2});
+  if (key==='gifts') {
+    expect(actor(next)).toBe('4');
+    const done=move(next,command(key,{cards:{paper:1}}));
+    expect(done.players[0].resources).toMatchObject({ore:1,paper:2});
+    expect(done.bank).toEqual(g.bank);
+    expect(actor(done)).toBe('0');
+  } else {
+    expect(actor(next)).toBe('0');
+    expect(next.bank.paper).toBe(g.bank.paper+2);
+    expect(next.bank.ore).toBe(g.bank.ore+1);
+  }
+});

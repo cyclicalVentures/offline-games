@@ -281,9 +281,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (action.kind === 'land') awardRoutes(g);
       break;
     case 'WATCH':
-      if (!defenseGame(g) || !base.watch.play(g,p,action,random,visiblePoints)) return invalid();
+      if (!defenseGame(g) || !base.watch.play(g,p,action,random,visiblePoints,canLink)) return invalid();
       if (action.kind === 'progress' && action.key === 'forecast') roll(g,id,base,random,action.dice);
-      if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
+      if (['recruit','march','retreat','surrender','enlist'].includes(action.kind) ||
+          (action.kind === 'progress' && ['reroute','oust'].includes(action.key))) awardRoutes(g);
       break;
     case 'ROLL_DICE':
       if (phase !== 'roll') return invalid();

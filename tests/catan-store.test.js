@@ -81,6 +81,11 @@ it.each([['JOIN_ACCEPTED','gameState'],['GAME_STATE','state']])(
     expect(view('p').private).toBeUndefined();
     expect(JSON.stringify(view('p'))).not.toContain('levy');
     for (const seat of ['q','r','unknown']) expect(view(seat).inspection).toBeUndefined();
+    game.progressChoice.kind='intel';
+    expect(view('p').inspection).toEqual(['levy']);
+    expect(view('p').players[1].resources).toEqual({});
+    expect(view('r').inspection).toBeUndefined();
+    expect(view('q').inspection).toBeUndefined();
     delete game.progressChoice;
     expect(view('p').inspection).toBeUndefined();
   });

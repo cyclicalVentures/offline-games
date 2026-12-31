@@ -68,7 +68,7 @@ export const guides: Record<Scenario | 'classic', Guide> = {
   knights: {
     edition: 'Custom scenario', time: '90–120',
     hook: 'March along your roads to cut a rival’s route, or leave your knight ready for the next raid.',
-    detail: 'Activate with grain. Next turn, move or displace a weaker knight. Score with cities, metropolises and defense. Science and Trade each have 18 cards. Change production or claim the merchant for a point and better rates. Politics uses simpler custom cards. Paired turns for 5–6.',
+    detail: 'Activate with grain. Next turn, move or displace a weaker knight. Score with cities, metropolises and defense. Three tracks of 18 progress cards let you change production, claim the merchant or recruit a rival’s knight. Paired turns for 5–6.',
   },
   watch: {
     edition: 'Custom scenario', time: '90–120',

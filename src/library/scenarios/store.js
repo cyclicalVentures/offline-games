@@ -37,13 +37,14 @@ export function scenarioMessage(message, game, watch) {
   if (!field || !payload[field]) return message;
   const view = {...payload[field]};
   delete view.private;
-  // Only the already-filtered view for the entitled seat may inspect a
-  // rival's goods. Never reveal their progress cards or mutate the source.
+  // Authorize inspection only on the already-filtered view for one seat.
+  // A card grants access to one category of goods or cards at a time.
+  delete view.inspection;
   const choice = game?.progressChoice;
   const viewers = view.players?.filter((p) => p.hiddenResourceCount == null);
-  if (choice?.kind === 'dues' && viewers?.length === 1 && viewers[0].id === choice.id) {
+  if (['dues','intel'].includes(choice?.kind) && viewers?.length === 1 && viewers[0].id === choice.id) {
     const rival = game.players.find((p) => p.id === choice.targetId);
-    view.inspection = {...rival.resources};
+    view.inspection = choice.kind === 'dues' ? {...rival.resources} : [...rival.devCards];
   }
   if (watch) view.players = view.players.map((p) => {
     if (p.hiddenResourceCount == null) return p;

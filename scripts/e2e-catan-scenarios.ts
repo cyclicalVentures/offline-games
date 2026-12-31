@@ -711,6 +711,85 @@ async function pairedMarket(group: Page[], id: string) {
   console.log('Mixed offer, decline, guest acceptance and private commodity counts passed');
 }
 
+async function pairedPolitics(group:Page[],id:string) {
+  const [host,guest,other]=group;
+  const client=(await record(guest,id)).client;
+  await host.frames().find((fr) => fr.parentFrame() === host.mainFrame())!.evaluate(async (client) => {
+    const store=await window.testStore;
+    const board=structuredClone(store.getState().gameState);
+    const game=board as unknown as {private:{seed:number;piles:{coin:string[];paper:string[]}};
+      progressStock:{coin:number;paper:number};edges:{road?:{playerId:string}}[]};
+    const {coin,paper}=game.private.piles;
+    if(coin.length!==18) throw Error('Expected a new Politics pile');
+    const me=board.players.find((q) => (q as unknown as {isHost:boolean}).isHost)!;
+    const next=board.players.find((q) => q.id===client)!;
+    board.currentPlayerId=me.id;
+    board.turnOrder=[me.id,client,...board.turnOrder.filter((id) => id!==me.id && id!==client)];
+    me.devCards=paper.splice(paper.indexOf('clinic'),1);
+    Object.assign(me,{defenses:1});
+    for(const k of ['wood','coin']) { ++me.resources[k]; --board.bank[k]; }
+    next.devCards=['intel','defection','gifts'].flatMap((k) => coin.splice(coin.indexOf(k),1));
+    Object.assign(game.progressStock,{coin:coin.length,paper:paper.length});
+    const site=board.vertices.find((v) => !v.building &&
+      v.adjacentEdgeIds.some((i) => game.edges[i].road?.playerId===me.id))!;
+    Object.assign(site,{knight:{rank:3,playerId:me.id,active:true}});
+    board.phase='action';
+    game.private.seed=3;
+    (store as unknown as {setState(input:object):void}).setState({gameState:board});
+  },client);
+  const chooseHost=() => app(guest).getByRole('button',{name:/^Kay · \d+ points$/}).tap();
+  await tap(host,'End');
+  await app(guest).getByRole('button',{name:'End',exact:true}).waitFor();
+  await app(guest).locator('.og-show').waitFor({state:'detached'});
+  await tap(guest,'Progress cards · 3');
+  await tap(guest,'Spyglass');
+  await chooseHost();
+  await app(guest).getByRole('dialog',{name:'Spyglass · Kay'}).waitFor();
+  const pending=await record(host,id);
+  await other.waitForFunction(({id,revision}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.revision===revision,
+    {id,revision:pending.revision});
+  const rival=(await record(other,id)).state!.gameState!;
+  assert.ok(!JSON.stringify(rival).includes('clinic'));
+  assert.equal('inspection' in rival,false);
+  await interruptPhone(guest,650);
+  await pairedStatus(group);
+  assert.equal((await record(guest,id)).revision,pending.revision);
+  await guest.screenshot({path:resolve(files,'guest-spy-restored.png')});
+  await tap(guest,'Clinic');
+  await app(guest).getByRole('dialog',{name:'Spyglass · Kay'}).waitFor({state:'detached'});
+  await tap(guest,'Progress cards · 3');
+  await tap(guest,'Defection');
+  await chooseHost();
+  await app(host).locator('[aria-label^="Return knight "]').tap();
+  await app(guest).getByRole('button',{name:'Rank 3',exact:true}).waitFor();
+  const before=await record(host,id);
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  assert.equal((await record(guest,id)).revision,before.revision);
+  await tap(guest,'Rank 2');
+  await guest.screenshot({path:resolve(files,'guest-enlist-restored.png')});
+  await app(guest).locator('[aria-label^="Enlist at "]').first().tap();
+  await app(guest).locator('[aria-label^="Rank 2 knight at "]').waitFor();
+  await tap(guest,'Progress cards · 2');
+  await tap(guest,'Celebration');
+  await tap(host,'Add wood');
+  await tap(host,'Add coin');
+  await tap(host,'Give');
+  await app(guest).getByRole('button',{name:'End',exact:true}).waitFor();
+  const after=await record(host,id);
+  const board=after.state!.gameState!;
+  const sites=board.vertices as {knight?:{rank:number;playerId:string;active:boolean}}[];
+  assert.deepEqual(sites.flatMap((v) => v.knight ? [v.knight] : []),[{playerId:client,active:true,rank:2}]);
+  assert.deepEqual((board.players.find((q) => q.id===client) as unknown as {devCards:string[]}).devCards,['clinic']);
+  assert.equal(board.phase,'action');
+  assert.equal(board.currentPlayerId,client);
+  assert.equal(after.revision,before.revision+3);
+  console.log('Private spy after channel loss, host surrender, saved guest rank and gift handoff passed');
+}
+
 async function pairedCommerce(group:Page[],id:string) {
   const [host,guest,other]=group;
   const client=(await record(guest,id)).client;
@@ -974,6 +1053,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
     await pairedMarket(group,id);
     if (process.argv.includes('--science')) await pairedScience(group,id);
     if (process.argv.includes('--commerce')) await pairedCommerce(group,id);
+    if (process.argv.includes('--politics')) await pairedPolitics(group,id);
     saved = await check();
   }
   if (process.argv.includes('--recover')) {
