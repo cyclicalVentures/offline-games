@@ -70,7 +70,7 @@ export function rollEvent(state) {
     }
   const note = state.scenario === 'watch' && total === 7 && !state.attacks ? 'The robber waits'
     : state.scenario === 'voyage' && total === 7 ? 'Move the pirate'
-    : state.scenario === 'twin-isles' && total === 7 ? 'Robber or pirate'
+    : (state.scenario === 'twin-isles' || state.settings?.routes) && total === 7 ? 'Robber or pirate'
     : state.gold?.length ? 'Choose resources' : undefined;
   return { key: log.timestamp + '/' + log.playerId, dice, total, roller, awards, note };
 }

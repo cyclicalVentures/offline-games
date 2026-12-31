@@ -250,3 +250,111 @@ it('counts the first landing once per island, forbids sea settlements and finish
   p.islands = [1];
   expect(apply(g,build).players[0].islands).toEqual([1]);
 });
+
+function shores(count,seed) {
+  const g = Object.assign(table(count,seed), scenarioMap(count,seed,true,false,'coast'));
+  g.scenario = 'far-shores';
+  Object.assign(g.settings, {victoryPoints:14,routes:'coast',paired:count > 4});
+  return g;
+}
+
+it.each([3,4,5,6])('connects all four Far Shores islands and seeds legal starts for %i seats', (n) => {
+  for (let seed=0; seed<24; seed++) {
+    const g = shores(n,seed);
+    const tiles = g.hexes;
+    expect(new Set(tiles.map((h) => h.q + '/' + h.r)).size).toBe(tiles.length);
+    expect(tiles.every((h) => Number.isInteger(h.q) && Number.isInteger(h.r))).toBe(true);
+    expect(tiles.filter((h) => h.type === 'gold')).toHaveLength(2);
+    expect(tiles.filter((h) => h.hasRobber)).toHaveLength(1);
+    expect(g.edges.filter((e) => e.port)).toHaveLength(n <= 4 ? 9 : 11);
+    const reached = new Set([home(g)]);
+    for (const v of reached) for (const i of v.adjacentEdgeIds) {
+      if (g.edges[i].sea.length) for (const j of g.edges[i].vertexIds) reached.add(g.vertices[j]);
+    }
+    for (const island of [1,2,3,4]) {
+      const options = [...reached].filter((v) => v.island === island);
+      expect(options.length).toBeGreaterThanOrEqual(6);
+      expect(options.some((v) => canSettle(g,'0',v))).toBe(false);
+    }
+  }
+  let g = shores(n,42);
+  expect(g.hexes).toEqual(shores(n,42).hexes);
+  expect(g.hexes).not.toEqual(shores(n,43).hexes);
+  for (let i=0; i<n*2; i++) {
+    const site = g.vertices.find((v) => canSettle(g,actor(g),v) &&
+      v.adjacentEdgeIds.some((k) => g.edges[k].sea.length));
+    g = apply(g,{type:'PLACE_INITIAL_SETTLEMENT',vertexId:site.id});
+    const ship = g.edges.find((e) => canLink(g,actor(g),e,'ship'));
+    expect(attempt(g,{type:'PLACE_INITIAL_ROAD',edgeId:ship.id}).valid).toBe(false);
+    g = apply(g,{type:'BUILD_SHIP',edgeId:ship.id});
+  }
+  expect(g.phase).toBe('roll');
+  expect(g.players.every((p) => p.shipsBuilt === 2 && score(p) === 2)).toBe(true);
+});
+
+it.each([5,6])('rotates paired actions, clears the correct ship and card flags and resumes at %i seats', (n) => {
+  let g = {...shores(n,27), status:'playing',phase:'roll'};
+  for (let i=0; i<n; i++) {
+    expect(g.phase).toBe('roll');
+    expect(actor(g)).toBe(String(i));
+    expect(attempt(g,{type:'END_TURN'}).valid).toBe(false);
+    g = apply(g,{type:'ROLL_DICE'},String(i),()=>1);
+    g.players[i].devCardPlayedThisTurn = true;
+    g.players[i].devCardsBoughtThisTurn = [0];
+    g.movedShip = true;
+    g.newShips = [1];
+    g = apply(g,{type:'END_TURN'});
+    const second = String((i+3)%n);
+    expect(actor(g)).toBe(second);
+    expect(g.phase).toBe('action');
+    expect(g.settings.maritimeOnly).toBe(true);
+    expect(g.specialBuildPhaseActive).toBeFalsy();
+    expect(g.players[i].devCardPlayedThisTurn).toBe(false);
+    expect(g.players[i].devCardsBoughtThisTurn).toEqual([]);
+    expect(g.newShips).toEqual([]);
+    expect(g.movedShip).toBe(false);
+    expect(g.lastDiceRoll).toBeNull();
+    const stub = {play:(_,__,state) => ({valid:true,newState:state})};
+    const request = (type) => scenarioPlay(stub,draw,{type},second,g).valid;
+    expect(request('OFFER_TRADE')).toBe(false);
+    expect(request('ROLL_DICE')).toBe(false);
+    expect(request('BANK_TRADE')).toBe(true);
+    expect(attempt(g,{type:'END_TURN'},String(i)).valid).toBe(false);
+    g = apply(JSON.parse(JSON.stringify(g)),{type:'END_TURN'});
+    expect(g.settings.maritimeOnly).toBe(false);
+    expect(g.pairLead).toBeNull();
+  }
+  expect(actor(g)).toBe('0');
+});
+
+it('freezes every ship between buildings even if an opponent breaks the scoring trail', () => {
+  const g = {...shores(4,57),status:'playing',phase:'action'};
+  const tile = g.hexes.find((h) => h.type === 'sea' &&
+    g.vertices.filter((v) => v.adjacentHexIds.includes(h.id) && v.island !== null).length >= 3);
+  const corner = g.vertices.find((v) => v.adjacentHexIds.includes(tile.id) && v.island !== null &&
+    v.adjacentVertexIds.filter((i) => g.vertices[i].adjacentHexIds.includes(tile.id) && g.vertices[i].island !== null).length === 2);
+  const ships = corner.adjacentEdgeIds.map((i) => g.edges[i]).filter((e) => e.sea.includes(tile.id));
+  for (const e of ships) {
+    e.ship = {playerId:'0'};
+    place(g,g.vertices[e.vertexIds.find((i) => i !== corner.id)]);
+  }
+  expect(routeLength(g,'0')).toBe(2);
+  place(g,corner,'1');
+  expect(routeLength(g,'0')).toBe(1);
+  expect(ships.some((e) => openShip(g,'0',e))).toBe(false);
+});
+
+it('awards the second player the win at 14, including island bonuses, before passing the dice', () => {
+  let g = {...shores(6,9), status:'playing',phase:'action'};
+  g = apply(g,{type:'END_TURN'});
+  const p = byId(g,'3');
+  Object.assign(p,{citiesBuilt:3,settlementsBuilt:1,islands:[1,2]});
+  for (const k of goods) resource(g,k,1,p.id);
+  const site = g.vertices.find((v) => v.island === 3);
+  const edge = site.adjacentEdgeIds.map((i) => g.edges[i]).find((e) => e.sea.length);
+  edge.ship = {playerId:p.id};
+  const win = apply(g,{type:'BUILD_SETTLEMENT',vertexId:site.id});
+  expect(score(byId(win,'3'))).toBe(14);
+  expect(win.winnerId).toBe('3');
+  expect(win.status).toBe('finished');
+});

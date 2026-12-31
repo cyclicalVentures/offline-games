@@ -5,6 +5,13 @@ export const scenarios = {
     hint: 'Sail to two gold islands. Earn 2 extra points for your first settlement on each.',
     target: 13,
   },
+  'far-shores': {
+    name: 'Far Shores',
+    family: 'Seafarers',
+    hint: 'Start on the mainland. Race to four outer islands for 2 extra points on your first settlement on each.',
+    target: 14,
+    routes: 'coast',
+  },
   watch: {
     name: 'City Watch',
     family: 'Cities & Knights',
@@ -46,6 +53,11 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: 'Custom scenario', time: '75–120',
     hook: 'Link roads and ships at your settlements. Race to claim both islands before the pirate closes your route.',
     detail: 'Move an older ship from an open end once per turn. Ships count toward longest route. Gold gives a resource of your choice. Each island adds 2 points when you first settle there.',
+  },
+  'far-shores': {
+    edition: '2025 rules · Custom map', time: '75–120',
+    hook: 'Build from one mainland toward four islands. Keep a ship free to pivot if the pirate blocks a crossing.',
+    detail: 'The first settlement you build on each new island earns 2 extra points. Gold yields a resource of your choice. At 5–6 seats a second player acts after each roller and can trade only with the bank.',
   },
   watch: {
     edition: 'Custom scenario', time: '90–120',

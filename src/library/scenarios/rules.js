@@ -10,7 +10,7 @@ export const costs = {
 };
 export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
-const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
+export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
   + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
   + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.catches?.length ?? 0);
 export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
@@ -64,8 +64,11 @@ export function canLink(g, id, edge, kind, removed) {
   });
 }
 export function openShip(g, id, edge) {
-  if (g.scenario === 'voyage' || g.phase !== 'action' || g.movedShip || edge?.ship?.playerId !== id ||
+  if (g.scenario === 'voyage' || g.phase !== 'action' || g.pendingTradeOffer || g.freeRoadsRemaining ||
+      g.currentPlayerId !== id || g.movedShip || edge?.ship?.playerId !== id ||
       g.newShips.includes(edge.id) || edge.sea.includes(g.pirate)) return false;
+  // An opponent can cut the scoring trail without opening a physical end.
+  // Follow our ships through such a junction even when routeLength stops there.
   return edge.vertexIds.some((i) => {
     const v = g.vertices[i];
     return v.building?.playerId !== id &&
@@ -113,7 +116,8 @@ export function victims(g, id, target) {
     (g.scenario !== 'friendly' || visiblePoints(p) > 2));
 }
 export function canRaid(g, target) {
-  if (target === null) return (g.scenario === 'twin-isles' || g.scenario === 'voyage') && g.pirate !== null;
+  if (target === null) return (g.scenario === 'twin-isles' || g.scenario === 'voyage' || !!g.settings?.routes) &&
+    g.pirate !== null;
   const tile = Number.isInteger(target) && g.hexes[target];
   if (!tile) return false;
   if (g.scenario === 'voyage') return tile.type === 'sea' && target !== g.pirate;
@@ -152,6 +156,23 @@ function advanceSetup(g) {
     g.phase = 'initial_settlement';
     g.currentPlayerId = g.turnOrder[g.initialPlacementIndex];
   }
+}
+
+// The paired action is a new turn for purchases, cards and ship movement.
+// Keep the roller on the board so a handoff or reload can advance from it.
+function endPair(g, p) {
+  p.devCardPlayedThisTurn = false;
+  p.devCardsBoughtThisTurn = [];
+  g.movedShip = false;
+  g.newShips = [];
+  g.lastDiceRoll = null;
+  const nextRoll = g.pairLead != null;
+  const lead = g.turnOrder.indexOf(g.pairLead ?? p.id);
+  g.pairLead = nextRoll ? null : p.id;
+  g.settings.maritimeOnly = !nextRoll;
+  g.currentPlayerId = g.turnOrder[(lead + (nextRoll ? 1 : 3)) % g.turnOrder.length];
+  g.phase = nextRoll ? 'roll' : 'action';
+  record(g, p.id, nextRoll ? 'finished the paired turn' : 'passed to the second player');
 }
 function goldPhase(g) {
   g.phase = g.gold.length && goods.some((k) => g.bank[k]) ? 'gold' : 'action';
@@ -223,10 +244,14 @@ function raid(g, p, action, random) {
 }
 
 export function scenarioPlay(base, random, action, id, state, deck) {
+  if (typeof action?.type !== 'string') return reject('Unknown action.');
   const { type, vertexId, edgeId, from } = action;
   const setup = state.status === 'initial_placement', phase = state.phase;
   const reply = type === 'ACCEPT_TRADE' || type === 'REJECT_TRADE';
   if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
+  if (setup && !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
+    return reject('Finish placing the starting pieces.');
+  if (state.pairLead != null && type === 'OFFER_TRADE') return reject('Bank trades only for the second player.');
   if (state.pendingTradeOffer) {
     if (!reply && type !== 'CANCEL_TRADE') return reject('Finish the trade first.');
     if (reply && state.pendingTradeOffer.rejectedByPlayerIds.includes(id)) return reject('Already declined.');
@@ -335,6 +360,14 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       record(g, id, 'finished building routes');
       break;
     default: {
+      if (!['DISCARD_CARDS','BUY_DEV_CARD','PLAY_MONOPOLY','PLAY_ROAD_BUILDING','PLAY_YEAR_OF_PLENTY',
+        'BUILD_CITY','BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE',
+        'END_TURN','PASS_SPECIAL_BUILD'].includes(type)) return invalid();
+      if (type === 'END_TURN' && g.settings.paired) {
+        if (phase !== 'action') return invalid();
+        endPair(g,p);
+        break;
+      }
       if (g.scenario === 'watch' && type === 'DISCARD_CARDS') return invalid();
       if ((g.scenario === 'watch' || g.scenario === 'voyage') &&
           (type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
@@ -368,7 +401,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
-  if (!['twin-isles', 'harbors', 'friendly'].includes(g.scenario)) return false;
+  if (!['twin-isles', 'far-shores', 'harbors', 'friendly'].includes(g.scenario)) return false;
   if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
     return false;
   if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;

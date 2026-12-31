@@ -12,7 +12,7 @@ const scenarioBindings = `
     const api = {
       React: R, Board: Fy, Tile: eC, Harbor: lC, Hand: b_, Cards: v_, Dice: x_, Pass: O_,
       Trade: hg, Discard: E_, Card: N_, Log: Pb, Chat: __, Bank: Rb, icons: rr, tileSize: Jt,
-      player: j5, specs: zn, play: Fk, buy: T5, distribute: vk, center: Tl, colors: jt
+      player: j5, specs: zn, play: Fk, buy: T5, distribute: vk, center: Tl, colors: jt, rates: vl
     };
     const table = create(api);
     Fk = (action, seat, game) => table.reduce(action, seat, game);
@@ -46,7 +46,7 @@ function scenarioTable(api, store, host, scenario, mode) {
   const local = mode === 'local', onlineHost = mode === 'host';
   const voyage = scenario.id === 'voyage' ? voyageRules() : null;
   api.voyage = voyage;
-  const ocean = scenario.id === 'twin-isles' || !!voyage;
+  const ocean = scenario.id === 'twin-isles' || !!scenario.routes || !!voyage;
   const watch = scenario.id === 'watch' ? watchRules() : null;
   api.watch = watch;
   const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
@@ -69,7 +69,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     const deck = watch || voyage ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
-      ...scenarioMap(players.length, seed, ocean, !!voyage),
+      ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.routes),
       scenario: scenario.id, private: stream, players, turnOrder: order, currentPlayerId: order[0],
       settings: { gameMode, expansionMode, victoryPoints: scenario.target, mapSeed: seed },
       status: 'initial_placement', initialPlacementRound: 1, initialPlacementIndex: 0, phase: 'initial_settlement',
@@ -81,6 +81,7 @@ function scenarioTable(api, store, host, scenario, mode) {
       specialBuildPhaseActive: false, specialBuildOrder: [], specialBuildIndex: 0,
       pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
     };
+    if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
     watch?.prepare(gameState);
     voyage?.prepare(gameState, shuffled);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;
@@ -105,7 +106,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     const value = local ? seed : lobby?.settings.mapSeed;
     const preview = useMemo(() => {
       const board = {
-        ...scenarioMap(roster.length, value, ocean, !!voyage), players: [], status: 'lobby', turnOrder: [], pirate: null,
+        ...scenarioMap(roster.length, value, ocean, !!voyage, scenario.routes), players: [], status: 'lobby', turnOrder: [], pirate: null,
       };
       voyage?.prepare(board, shuffled);
       return board;
@@ -115,9 +116,11 @@ function scenarioTable(api, store, host, scenario, mode) {
     const ready = local || roster.length >= 3 && roster.every((p) => p.isConnected && p.isReady);
     return h('div', { className: 'sc-lobby' },
       h('div', { className: 'sc-heading' },
-        h('div', null, h('small', null, scenario.family + (ocean || watch ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
+        h('div', null, h('small', null, scenario.family +
+          (scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
         h('strong', null, scenario.target + ' points')),
       h('p', null, scenario.hint),
+      scenario.routes && roster.length > 4 && h('small',null,'Paired turns · The third player after the roller also gets an action turn with bank trades only.'),
       h('div', { className: 'sc-preview' },
         h(api.Board, { gameState: preview, compact: true, showZoomControls: false,
           onVertexClick: () => pieces(preview) }),
@@ -303,7 +306,7 @@ function scenarioTable(api, store, host, scenario, mode) {
         { key: kind, disabled: !possible[kind] || !canPay(player, price), 'aria-pressed': pressed,
           'aria-label': title, title: title + ' · ' + cost.map(([k,n]) => n + ' ' + k).join(', ') });
     }
-    let prompt = special ? 'Special build' : 'Build or trade';
+    let prompt = special ? 'Special build' : g.pairLead ? 'Second turn · Bank only' : 'Build or trade';
     if (phase === 'roll') prompt = 'Roll';
     if (phase === 'initial_settlement') prompt = 'Place a settlement · ' + g.initialPlacementRound + '/2';
     if (phase === 'initial_settlement' && watch && g.initialPlacementRound === 2) prompt = 'Place your city · 2/2';
@@ -325,8 +328,9 @@ function scenarioTable(api, store, host, scenario, mode) {
       prompt += ' · ' + (g.lastDiceRoll[0] + g.lastDiceRoll[1]);
     const close = () => open(null);
     const props = { state: g, myPlayerId: id };
+    const points = (p) => p.id === id || g.status === 'finished' ? score(p) : visiblePoints(p);
     const summary = g.players.map((p) => h('div', { key: p.id, className: 'sc-summary' },
-      h('strong', null, dot(p), p.name, ' · ', score(p), ' pts'),
+      h('strong', null, dot(p), p.name, ' · ', points(p), ' pts'),
       h('small', null, p.settlementsBuilt + ' settlements · ' + p.citiesBuilt + ' cities · Route ' + p.route +
         (p.hasLongestRoad ? ' (+2)' : '') + (watch || voyage ? '' : ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '')) +
         (ocean ? ' · Islands +' + 2 * p.islands.length + ' · Ships ' + p.shipsBuilt +
@@ -341,7 +345,7 @@ function scenarioTable(api, store, host, scenario, mode) {
         h('div', { className: 'sc-scores' }, g.turnOrder.map((seat) => {
           const p = byId(g, seat);
           const label = p.name.replace(/^Player (\d+)$/, 'P$1');
-          return button(h(Fragment, null, dot(p), h('span', null, label), p.strongestPorts && '⚓', score(p)), () => open('score'),
+          return button(h(Fragment, null, dot(p), h('span', null, label), p.strongestPorts && '⚓', points(p)), () => open('score'),
             { key: seat, title: p.name, className: 'sc-seat', 'aria-current': seat === active.id ? 'true' : undefined });
         })),
         h('div', { className: 'sc-heading' },
@@ -362,7 +366,8 @@ function scenarioTable(api, store, host, scenario, mode) {
           button('Watch · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
         h('div', { className: 'sc-row' },
-          (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) && h(api.Trade, { ...props, onDispatch: send }),
+          (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
+            (g.pairLead ? mine && !tool && button('Bank', () => open('bank')) : h(api.Trade, { ...props, onDispatch: send })),
           mine && (initial || free > 0) && h(Fragment, null, (!voyage || roads.length > 0) && buildChoice('road'),
             ocean && (!voyage || ships.length > 0) && buildChoice('ship'),
             free > 0 && button('Done', () => send({ type: 'SKIP_ROUTES' }))),
@@ -393,7 +398,9 @@ function scenarioTable(api, store, host, scenario, mode) {
       show === 'score' && panel('Players · ' + scenario.target + ' points', close, ...summary,
         h(api.Bank, { state: g }), h('div', { className: 'sc-log' }, h(api.Log, { log: g.log, players: g.players }))),
       show === 'watch' && h(WatchPanel, {g, p:player, close, send, select: (kind) => {close(); choose(kind);} }),
+      show === 'bank' && h(BankTrade, {g,p:player,close,send}),
       show === 'rules' && panel(scenario.name, close, h('p', null, scenario.hint),
+        g.settings.paired && h('p',null,'After the roller, the third player clockwise can build, play cards, move a ship and trade with the bank. Then the dice pass to the roller’s left.'),
         watch && h(Fragment,null,
           h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
           h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
@@ -409,6 +416,17 @@ function scenarioTable(api, store, host, scenario, mode) {
           h('p', null, 'Gold pays a resource you choose, twice for a city.'))),
       show === 'chat' && h(api.Chat, { isOpen: true, onClose: close }),
       error && button(error + ' ×', dismissError, { className: 'sc-btn sc-error' }));
+  }
+
+  function BankTrade({g,p,close,send}) {
+    const rates = api.rates(p.id,g.vertices);
+    const [offer,set] = useState(null);
+    return panel('Bank trade',close,
+      h('div',{className:'sc-row'},goods.map((k) => button(rates[k] + ' ' + k, () => set(k),
+        {key:k,disabled:p.resources[k] < rates[k],'aria-pressed':offer === k}))),
+      offer && h('div',{className:'sc-roster'},goods.filter((k) => k !== offer).map((k) =>
+        button('Get ' + k, () => send({type:'BANK_TRADE',offer:{[offer]:rates[offer]},request:{[k]:1}}),
+          {key:k, disabled:!g.bank[k]}))));
   }
 
   function WatchDiscard({p,send}) {

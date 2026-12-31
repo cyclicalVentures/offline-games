@@ -27,7 +27,7 @@ export function shuffled(stream, values) {
   return out;
 }
 
-export function scenarioMap(count, seed, ocean = true, voyage = false) {
+export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   const stream = { seed };
   const big = count > 4;
   const { rows, numbers, terrain } = big ? largeCoast : smallCoast;
@@ -82,7 +82,18 @@ export function scenarioMap(count, seed, ocean = true, voyage = false) {
     for (let x = 1 - width; x < width; x += 2)
       add(x, i - radius, 0, terrain[tile], numbers[tile++]);
   });
-  if (ocean) {
+  if (routes === 'coast') {
+    // Two pairs of islands. The empty central column makes a passage through
+    // each pair. Alternate their resources so both sides have access to gold.
+    const coasts = [ ...shuffled(stream, big ? ['gmp','wfb'] : ['gm','wf']),
+      ...shuffled(stream, big ? ['gwb','mpf'] : ['gb','mp']) ];
+    const tokens = [[5,10,4],[9,4,11],[9,4,10],[5,10,3]];
+    coasts.forEach((land,i) => {
+      const sign = i % 2 ? 1 : -1;
+      [...land].forEach((code,j) => add(sign * (2 + 2*j), (i < 2 ? -1 : 1) * (radius+2),
+        i+1, code, tokens[i][j]));
+    });
+  } else if (ocean) {
     const shores = shuffled(stream, big ? ['fmgwb', 'bwgpm'] : ['fgb', 'pgw']);
     shores.forEach((coast, i) => {
       const sign = i ? 1 : -1;
@@ -91,9 +102,11 @@ export function scenarioMap(count, seed, ocean = true, voyage = false) {
         add(2 * j - coast.length + 1 + (voyage ? sign : 0), sign * (radius + 2 + Number(voyage)),
           i + 1, code, i ? 14 - tokens[j] : tokens[j]));
     });
-    // Cargo ships also need to reach the far side of the islands.
+  }
+  if (ocean) {
+    // Cargo ships and the larger sea boards also use the outer coast.
     const occupied = new Set(hexes.map(({ q, r }) => q + '/' + r));
-    for (const { q, r } of hexes.slice(0, voyage ? hexes.length : terrain.length)) {
+    for (const { q, r } of hexes.slice(0, voyage || routes ? hexes.length : terrain.length)) {
       for (const [a, b] of [[1,0], [0,1], [-1,1], [-1,0], [0,-1], [1,-1]]) {
         const key = (q + a) + '/' + (r + b);
         if (occupied.has(key)) continue;
