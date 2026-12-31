@@ -46,17 +46,21 @@ export function actor(g) {
   return g.currentPlayerId;
 }
 
+export function newIsland(g, p, v) {
+  return g.settings.routes !== 'fog' && !!v.island && !p.homeIslands?.includes(v.island) && !p.islands.includes(v.island);
+}
 export function canSettle(g, id, v) {
   if (v.island === null || v.building || v.knight || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
   if (g.scenario === 'voyage' && v.adjacentHexIds.some((i) => g.hexes[i].type === 'fog')) return false;
-  if (g.phase === 'initial_settlement') return v.island === 0 &&
+  if (g.phase === 'initial_settlement' && g.settings.routes === 'fog') return v.island > 0;
+  if (g.phase === 'initial_settlement') return (v.island === 0 || g.settings.routes === 'archipelago') &&
     (g.scenario !== 'voyage' || g.initialPlacementRound === 2 || v.adjacentEdgeIds.some((i) => g.edges[i].sea.length));
   return v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === id ||
     (g.scenario !== 'voyage' && g.edges[i].ship?.playerId === id));
 }
 export function canLink(g, id, edge, kind, removed) {
   if (!edge || edge.road || edge.ship) return false;
-  if (kind === 'road' ? !edge.land.length : !edge.sea.length || edge.sea.includes(g.pirate)) return false;
+  if (kind === 'road' ? !edge.land.length : (!edge.sea.length && !edge.frame) || edge.sea.includes(g.pirate)) return false;
   if (g.scenario === 'voyage' && kind === 'road' && edge.land.every((i) => g.hexes[i].type === 'fog')) return false;
   if (g.phase === 'initial_road') return edge.vertexIds.includes(g.startVertex) &&
     (g.scenario !== 'voyage' || kind === (g.initialPlacementRound === 1 ? 'ship' : 'road'));
@@ -75,10 +79,29 @@ export function openShip(g, id, edge) {
       g.newShips.includes(edge.id) || edge.sea.includes(g.pirate)) return false;
   // An opponent can cut the scoring trail without opening a physical end.
   // Follow our ships through such a junction even when routeLength stops there.
-  return edge.vertexIds.some((i) => {
-    const v = g.vertices[i];
-    return v.building?.playerId !== id &&
-      !v.adjacentEdgeIds.some((j) => j !== edge.id && g.edges[j].ship?.playerId === id);
+  const owns = (i) => g.vertices[i].building?.playerId === id;
+  const links = (i) => g.vertices[i].adjacentEdgeIds.filter((j) =>
+    j !== edge.id && g.edges[j].ship?.playerId === id).map((j) =>
+    g.edges[j].vertexIds.find((v) => v !== i));
+  if (edge.vertexIds.some((i) => !owns(i) && !links(i).length)) return true;
+
+  // A loop without a building can open anywhere. With one building,
+  // it can open only beside that building. Search around the other side
+  // of the loop without passing through a friendly building.
+  function walk(i, path, goal) {
+    if (path.has(i)) return false;
+    const next = new Set(path).add(i);
+    return goal(i,next) || (!owns(i) && links(i).some((j) => walk(j,next,goal)));
+  }
+  const [a,b] = edge.vertexIds;
+  if (!links(a).some((j) => walk(j,new Set([a]),(k) => k === b))) return false;
+  // Even a circular link stays closed if it lies on a simple path between
+  // two buildings outside the loop. Each end must reach a distinct building
+  // without reusing a junction from the other end's path.
+  return !walk(a,new Set([b]),(i,path) => {
+    if (!owns(i)) return false;
+    path.delete(b);
+    return walk(b,path,owns);
   });
 }
 
@@ -125,7 +148,7 @@ export function canRaid(g, target) {
   if (target === null) return (g.scenario === 'twin-isles' || g.scenario === 'voyage' || !!g.settings?.routes) &&
     g.pirate !== null;
   const tile = Number.isInteger(target) && g.hexes[target];
-  if (!tile) return false;
+  if (!tile || tile.type === 'fog') return false;
   if (g.scenario === 'voyage') return tile.type === 'sea' && target !== g.pirate;
   if (g.scenario !== 'friendly') return !tile.hasRobber && target !== g.pirate;
   // Only public points count, even on the host. A blocked desert can be
@@ -183,6 +206,43 @@ function endPair(g, p) {
 function goldPhase(g) {
   g.phase = g.gold.length && goods.some((k) => g.bank[k]) ? 'gold' : 'action';
   if (g.phase !== 'gold') g.gold = [];
+}
+
+// Each route reaches at most one new tile. Only revealed sides contribute
+// to the road and shipping graphs. The host draws a disc only for production.
+function discover(g,p,edge) {
+  if (g.settings.routes !== 'fog') return;
+  const index = edge.vertexIds.flatMap((i) => g.vertices[i].adjacentHexIds)
+    .find((i) => g.hexes[i].type === 'fog');
+  if (index == null) return;
+  const h = g.hexes[index];
+  h.type = g.private.fog.tiles.pop();
+  const sea = h.type === 'sea';
+  if (!sea) h.island = 0;
+  for (const side of g.edges) {
+    if (!side.fog?.includes(index)) continue;
+    side.fog = side.fog.filter((i) => i !== index);
+    if (!side.fog.length) delete side.fog;
+    side[sea ? 'sea' : 'land'].push(index);
+    if (!sea) {
+      if (side.land.length === 1 && !side.sea.length && !side.fog) side.frame = true;
+      for (const i of side.vertexIds) g.vertices[i].island ??= 0;
+    }
+  }
+  const resource = yieldType[h.type];
+  let label = h.type;
+  if (resource || h.type === 'gold') {
+    h.numberToken = g.private.fog.numbers.pop();
+    if (h.type === 'gold') {
+      g.gold.push(p.id);
+      goldPhase(g);
+    } else if (g.bank[resource]) {
+      transfer(g,p,resource,1);
+      label += ' · +1 ' + resource;
+    }
+  }
+  g.discovery = {index,label};
+  record(g,p.id,'discovered ' + label);
 }
 function roll(g, id, base, random, chosen) {
   const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
@@ -255,7 +315,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   const setup = state.status === 'initial_placement', phase = state.phase;
   const reply = type === 'ACCEPT_TRADE' || type === 'REJECT_TRADE';
   if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
-  if (setup && !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
+  if (setup && !(phase === 'gold' && type === 'TAKE_GOLD') &&
+      !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
   if (phase === 'raid_choice' && type !== 'WATCH') return reject('Resolve the raid first.');
   if (phase === 'progress_choice' && type !== 'WATCH') return reject('Resolve the progress card first.');
@@ -267,11 +328,13 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     if (reply && state.pendingTradeOffer.rejectedByPlayerIds.includes(id)) return reject('Already declined.');
   }
   if (id !== actor(state) && !(reply && state.settings.gameMode === 'online')) return reject('Wait for your turn.');
-  if (state.freeRoadsRemaining && !['BUILD_ROAD', 'BUILD_SHIP', 'SKIP_ROUTES'].includes(type))
+  if (state.freeRoadsRemaining && phase !== 'gold' && !['BUILD_ROAD', 'BUILD_SHIP', 'SKIP_ROUTES'].includes(type))
     return reject('Finish your free routes first.');
+  if (phase === 'gold' && type !== 'TAKE_GOLD' && type !== 'PASS_SCIENCE') return reject('Choose a resource first.');
   const build = phase === 'action' || phase === 'special_building';
   const invalid = () => reject('That move is unavailable.');
   let g = structuredClone(state);
+  delete g.discovery;
   const p = byId(g, id), e = Number.isInteger(edgeId) && g.edges[edgeId], v = Number.isInteger(vertexId) && g.vertices[vertexId];
   g.lastDistribution = null;
   let newDeck = deck;
@@ -290,12 +353,19 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (phase !== 'roll') return invalid();
       roll(g, id, base, random);
       break;
+    case 'PASS_SCIENCE':
+      if (g.scenario !== 'knights' || phase !== 'gold' || p.levels.paper < 3) return invalid();
+      g.gold.shift();
+      record(g,id,'passed on Science');
+      goldPhase(g);
+      break;
     case 'TAKE_GOLD':
       if (phase !== 'gold' || !goods.includes(action.resource) || !g.bank[action.resource]) return invalid();
       transfer(g, p, action.resource, 1);
       g.gold.shift();
       record(g, id, 'took ' + action.resource + (defenseGame(g) ? ' from science' : ' from gold'));
       goldPhase(g);
+      if (setup && g.phase !== 'gold') advanceSetup(g);
       break;
     case 'MOVE_ROBBER':
     case 'PLAY_KNIGHT': {
@@ -331,7 +401,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         v.building = { playerId: id, type: 'settlement' };
         record(g, id, 'built a settlement');
       }
-      if (v.island && !p.islands.includes(v.island)) {
+      if (setup && g.settings.routes === 'archipelago') {
+        p.homeIslands ??= [];
+        if (!p.homeIslands.includes(v.island)) p.homeIslands.push(v.island);
+      } else if (newIsland(g,p,v)) {
         p.islands.push(v.island);
         record(g, id, 'reached a new island (+2)');
       }
@@ -342,9 +415,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       const kind = type === 'BUILD_SHIP' ? 'ship' : 'road';
       const counter = kind === 'ship' ? 'shipsBuilt' : 'roadsBuilt';
       if ((!build && phase !== 'initial_road') || p[counter] >= 15 || !canLink(g, id, e, kind)) return invalid();
-      if (setup) advanceSetup(g);
-      else if (g.freeRoadsRemaining) --g.freeRoadsRemaining;
-      else {
+      if (!setup && g.freeRoadsRemaining) --g.freeRoadsRemaining;
+      else if (!setup) {
         if (!canPay(p, costs[kind])) return invalid();
         pay(g, p, costs[kind]);
       }
@@ -354,6 +426,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         Object.assign(e.ship, {left:4, cargo:setup ? 'settler' : null, boosted:false, stopped:false});
       } else if (kind === 'ship' && phase === 'action') g.newShips.push(edgeId);
       record(g, id, 'built a ' + kind);
+      discover(g,p,e);
+      if (setup && g.phase !== 'gold') advanceSetup(g);
       awardRoutes(g);
       break;
     }
@@ -364,6 +438,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       e.ship = { playerId: id };
       g.movedShip = true;
       record(g, id, 'moved a ship');
+      discover(g,p,e);
       awardRoutes(g);
       break;
     case 'SKIP_ROUTES':
@@ -395,6 +470,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         break;
       }
       if (defenseGame(g) && type === 'DISCARD_CARDS') return invalid();
+      if (type === 'BUILD_CITY' && g.scenario === 'knights') {
+        if (!base.watch.upgradeSites(g,p).includes(v)) return reject('Choose a marked settlement first.');
+        delete v.rebuild;
+      }
       if ((defenseGame(g) || g.scenario === 'voyage') &&
           (type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
       // Existing phase checks, development deck, trades, discard and special building order.
@@ -426,7 +505,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
-  if (!['twin-isles', 'far-shores', 'harbors', 'friendly'].includes(g.scenario)) return false;
+  if (!['twin-isles', 'far-shores', 'new-shores', 'four-islands', 'fog-islands', 'harbors', 'friendly'].includes(g.scenario)) return false;
   if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
     return false;
   if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;

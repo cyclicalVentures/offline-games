@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.77', 'Play New Shores, Four or Six Islands, and Fog Islands in Catan.',
+    'Move ships around open loops and resume exploration choices.',
+    'Rebuild a lost settlement first in Knight Patrol.'),
   release('0.22.76', 'Select multiple purchases for collection in My orders.'),
   release('0.22.75', 'Select cargo from each docked ship and keep necessary supplies.',
     'Repeated transfers show the correct shipment in progress.'),

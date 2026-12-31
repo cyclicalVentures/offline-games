@@ -1000,3 +1000,61 @@ it.each(['gifts','losses'])('queues %s by public scores, validates privately and
     expect(next.bank.ore).toBe(g.bank.ore+1);
   }
 });
+
+it.each([3,4,5,6])('requires a pillaged city using a spare city piece to be rebuilt first at %i seats', (n) => {
+  const g=newPatrol(n);
+  deal(g,['clinic']);
+  const p=g.players[0];
+  for (let i=0;i<5;i++) g.vertices[i].building={type:'settlement',playerId:p.id};
+  p.settlementsBuilt=5;
+  city(g,12);
+  g.vertices[12].wall=true;
+  grant(g,'wheat',1);
+  grant(g,'ore',2);
+  g.fleet=6;
+  const r=JSON.parse(JSON.stringify(roll(g,1,1,0)));
+  expect(r.vertices[12].wall).toBeUndefined();
+  expect(r.vertices[12].rebuild).toBe(true);
+  expect(score(r.players[0])).toBe(6);
+  expect(watch.upgradeSites(r,r.players[0]).map((v) => v.id)).toEqual([12]);
+  expect(tryMove(r,{type:'BUILD_CITY',vertexId:1}).valid).toBe(false);
+  expect(tryMove(r,card('clinic',{vertexId:0})).valid).toBe(false);
+  const rebuilt=move(r,card('clinic',{vertexId:12}));
+  expect(rebuilt.vertices[12].rebuild).toBeUndefined();
+  expect(rebuilt.players[0]).toMatchObject({citiesBuilt:1,settlementsBuilt:5});
+  expect(watch.upgradeSites(rebuilt,rebuilt.players[0])).toHaveLength(5);
+  expect(score(rebuilt.players[0])).toBe(7);
+});
+it('prioritizes every marked site while allowing an ordinary loss to use a spare settlement', () => {
+  const g=newPatrol();
+  city(g,2);
+  g.fleet=6;
+  const r=roll(g,1,1,0);
+  expect(r.vertices[2].rebuild).toBeUndefined();
+  for(const i of [3,4]) {
+    r.vertices[i].building={playerId:'0',type:'settlement'};
+    r.vertices[i].rebuild=true;
+  }
+  r.vertices[5].building={playerId:'1',type:'settlement'};
+  expect(watch.upgradeSites(r,r.players[0]).map((v) => v.id)).toEqual([3,4]);
+  expect(watch.upgradeSites(r,r.players[1]).map((v) => v.id)).toEqual([5]);
+});
+it('allows only the Science III owner to skip a blank roll, keeps stock intact and advances one seat', () => {
+  const g=newPatrol();
+  g.currentPlayerId='1';
+  for(const p of g.players) p.levels.paper=3;
+  const skip={type:'PASS_SCIENCE'};
+  expect(tryMove(g,skip).valid).toBe(false);
+  const wait=roll(g,3,3,0);
+  expect(wait.gold).toEqual(['1','2','0']);
+  expect(tryMove(wait,skip,'0').valid).toBe(false);
+  expect(tryMove({...wait,scenario:'far-shores'},skip).valid).toBe(false);
+  const passed=move(JSON.parse(JSON.stringify(wait)),skip);
+  expect(passed.bank).toEqual(wait.bank);
+  expect(passed.players).toEqual(wait.players);
+  expect(actor(passed)).toBe('2');
+  const paid=move(passed,{type:'TAKE_GOLD',resource:'wood'});
+  expect(paid.players[2].resources.wood).toBe(1);
+  expect(move(paid,skip).phase).toBe('action');
+  expect(roll(g,3,4,0).gold).toEqual([]);
+});

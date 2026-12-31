@@ -158,11 +158,19 @@ export function watchRules() {
     log(g,p.id,'drew a progress card');
   }
   function pillage(g,p,city) {
+    // With no spare settlement this site still uses the player's city
+    // piece. It produces and scores as a settlement until rebuilt.
+    if (g.scenario === 'knights' && p.settlementsBuilt >= 5) city.rebuild = true;
     city.building.type = 'settlement';
     delete city.wall;
     ++p.settlementsBuilt;
     --p.citiesBuilt;
-    log(g,p.id,'lost a city to a raid');
+    log(g,p.id,city.rebuild ? 'lost a city · Rebuild the marked site first' : 'lost a city to a raid');
+  }
+  function upgradeSites(g,p) {
+    const owned = g.vertices.filter((v) => v.building?.playerId === p.id && v.building.type === 'settlement');
+    const rebuilds = owned.filter((v) => v.rebuild);
+    return rebuilds.length ? rebuilds : owned;
   }
   function attack(g,random) {
     const choices = [];
@@ -412,7 +420,7 @@ export function watchRules() {
     if (key === 'hoist') return materials.filter((k) => improve(g,p,k,false,null,1));
     if (key === 'stonework') return sites(g,p,'wall',true);
     if (key === 'clinic') return p.citiesBuilt < 4 && p.resources.wheat >= 1 && p.resources.ore >= 2 ?
-      g.vertices.filter((v) => v.building?.playerId === p.id && v.building.type === 'settlement') : [];
+      upgradeSites(g,p) : [];
     if (key === 'exchange') return g.hexes.filter((h) => h.id !== first && [3,4,5,9,10,11].includes(h.numberToken));
     if (key === 'forge') {
       const available = sites(g,p,'promote',true);
@@ -449,6 +457,7 @@ export function watchRules() {
         give(g,p,'wheat',-1);
         give(g,p,'ore',-2);
         v.building.type = 'city';
+        delete v.rebuild;
         --p.settlementsBuilt;
         ++p.citiesBuilt;
       }
@@ -608,7 +617,7 @@ export function watchRules() {
   }
   return { materials, tracks, effects, cardInfo, scienceTargets, yieldAmount, merchantTiles, higherScores, politics, recruitSites,
     trim, trade, pricesForTrade,
-    terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
+    terms, prepare, event, strength, force, threat, sites, targets, readyCities, upgradeSites, metroClaim, improve, play, count };
 }
 
 // Politics can change the acting seat without changing whose turn it is.

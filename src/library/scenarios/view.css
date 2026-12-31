@@ -64,7 +64,8 @@
 .sc-main { font-weight: 900; text-transform: uppercase }
 .sc-lobby .sc-main { font-size: 17px; min-height: 50px; flex-shrink: 0 }
 .sc-lobby .sc-row .sc-btn { flex: 1 }
-.sc-lobby .sc-shuffle { position: absolute; bottom: 5px; right: 5px }
+.sc-preview .sc-shuffle { position: absolute; bottom: 5px; right: 5px }
+.sc-heading strong:has(.sc-shuffle) { display: grid; gap: 4px; text-align: center; white-space: nowrap }
 .sc-roster {
   display: grid;
   gap: 8px;
@@ -93,6 +94,14 @@
   box-shadow: inset 0 0 0 1px #ffffff70;
 }
 .sc-game main { flex: 1; min-height: 0 }
+/* The outer coast on these charts is playable, including the bottom-right corner. */
+main[data-chart] > div { flex-direction: column }
+main[data-chart] #catan-board-svg { min-height: 0; min-width: 0 }
+main[data-chart] .board-zoom-controls { position: static; flex: none; flex-direction: row; margin: 3px }
+@media (orientation: landscape) {
+  main[data-chart] > div { flex-direction: row }
+  main[data-chart] .board-zoom-controls { flex-direction: column }
+}
 .sc-game header { display: grid; gap: 4px; min-width: 0 }
 .sc-game .sc-heading { min-width: 0; gap: 4px; padding: 4px 8px }
 .sc-heading .sc-btn { min-height: 32px; padding: 4px 7px; font-size: 12px }

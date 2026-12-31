@@ -12,6 +12,27 @@ export const scenarios = {
     target: 14,
     routes: 'coast',
   },
+  'new-shores': {
+    name: 'New Shores',
+    family: 'Seafarers',
+    hint: 'Start on the mainland. Your first settlement on each smaller island earns 2 extra points, even if a rival got there first.',
+    target: 14,
+    routes: 'shores',
+  },
+  'four-islands': {
+    name: 'Four Islands',
+    family: 'Seafarers',
+    hint: 'Start on one or two home islands. Earn 2 extra points the first time you settle each other island.',
+    target: 13,
+    routes: 'archipelago',
+  },
+  'fog-islands': {
+    name: 'Fog Islands',
+    family: 'Seafarers',
+    hint: 'Start on either island. Reach fog with a ship or road to reveal a tile. Find productive land and take a resource right away.',
+    target: 12,
+    routes: 'fog',
+  },
   knights: {
     name: 'Knight Patrol',
     family: 'Cities & Knights',
@@ -64,6 +85,21 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 rules · Custom map', time: '75–120',
     hook: 'Build from one mainland toward four islands. Keep a ship free to pivot if the pirate blocks a crossing.',
     detail: 'The first settlement you build on each new island earns 2 extra points. Gold yields a resource of your choice. At 5–6 seats a second player acts after each roller and can trade only with the bank.',
+  },
+  'new-shores': {
+    edition: '2025 · Scenario 1', time: '75–120',
+    hook: 'Sail from the mainland to reach gold. A short crossing can earn you 2 extra points before a rival blocks the way.',
+    detail: 'Heading for New Shores uses a shuffled mainland. Your first settlement on each small island earns the bonus. Gold lets you choose a resource. At 5–6 seats the outer islands are fixed and turns are paired.',
+  },
+  'four-islands': {
+    edition: '2025 · Scenario 2', time: '75–120',
+    hook: 'Spread your starts across two islands for more routes, or stay on one to leave an extra island worth 2 bonus points.',
+    detail: 'Your starting islands are home. Your first settlement on each other island earns the bonus, even if another player lives there. Shuffled terrain for 3–4. At 5–6 seats play Six Islands with fixed terrain and paired turns.',
+  },
+  'fog-islands': {
+    edition: '2025 · Scenario 3', time: '75–120',
+    hook: 'Follow the fog for free resources. A new coast can open a road inland or leave your ships with open water.',
+    detail: 'Each discovery draws a hidden tile. Productive land gets a number. Gold offers a resource choice. Score through normal building, routes and cards, with no island bonus. At 5–6 seats explore 18 hidden tiles with paired turns.',
   },
   knights: {
     edition: 'Custom scenario', time: '90–120',

@@ -92,6 +92,7 @@ function scenarioStore(api, store, host, scenario, mode) {
       pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (scenario.routes === 'fog') prepareFog(gameState);
     if (scenario.id === 'knights') gameState.settings.paired = players.length > 4;
     watch?.prepare(gameState, shuffled);
     voyage?.prepare(gameState, shuffled);

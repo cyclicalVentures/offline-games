@@ -77,21 +77,45 @@ async function launcher(p: Page) {
   await guide.locator('summary').tap();
   console.log('Mode details, target, timing, seats and phone width passed',p.viewportSize()?.width);
 }
+const shipping = (mode:string) => scenarios[mode as Scenario]?.family === 'Seafarers';
 async function shared(p: Page, count: number, mode = 'twin-isles') {
-  const ocean = mode === 'twin-isles' || mode === 'far-shores';
+  const ocean = shipping(mode);
+  const chart = mode === 'four-islands' || mode === 'new-shores' || mode === 'fog-islands';
+  const label = chart ? mode + '-' : '';
   await p.locator('[data-mode="' + mode + '"]').tap();
   await role(p, 'local').tap();
   await tap(p, String(count));
-  await p.screenshot({ path: resolve(files, 'setup-' + count + '.png') });
+  await p.screenshot({ path: resolve(files, label + 'setup-' + count + '.png') });
   await tap(p, 'Start game');
   const frame = app(p);
   const target = frame.locator('.sc-target').first();
   await target.waitFor();
-  await p.screenshot({ path: resolve(files, 'board-' + count + '.png') });
+  await p.screenshot({ path: resolve(files, label + 'board-' + count + '.png') });
   assert.equal(await role(p, 'auto-roll').getAttribute('aria-pressed'), 'true');
+  if (chart) {
+    const original = p.viewportSize()!;
+    for (const dimensions of [original,{width:original.height,height:original.width}]) {
+      await p.setViewportSize(dimensions);
+      const blocked = await frame.locator('main').evaluate(async (element) => {
+        await new Promise(requestAnimationFrame);
+        const board = element.querySelector('svg')!.getBoundingClientRect();
+        const zoom = element.querySelector('.board-zoom-controls')!.getBoundingClientRect();
+        const overlap = zoom.top < board.bottom - 1 && zoom.left < board.right - 1;
+        const offscreen = board.width < 100 || board.height < 100 || board.left < 0 ||
+          board.right > innerWidth || zoom.right > innerWidth || zoom.bottom > innerHeight;
+        return {overlap,offscreen};
+      });
+      assert.deepEqual(blocked,{overlap:false,offscreen:false});
+      if (dimensions.width > dimensions.height)
+        await p.screenshot({path:resolve(files,label+'landscape-'+count+'.png')});
+    }
+    await p.setViewportSize(original);
+  }
   for (let i = 0; i < count * 2; ++i) {
     if (i && i !== count) await tap(p, 'Show Cards');
-    await target.tap();
+    const launch = mode === 'fog-islands' && !i ? launchIntoFog(await record(p)) : null;
+    if (launch) await frame.locator('[aria-label="settlement '+launch.vertex+'"]').tap();
+    else await target.tap();
     if (ocean) {
       const ship = frame.getByRole('button', { name: 'Ship', exact: true });
       await ship.waitFor();
@@ -101,7 +125,13 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
     } else {
       await frame.locator('[aria-label^="road "]').first().waitFor();
     }
-    await target.tap();
+    if (launch) await frame.locator('[aria-label="ship '+launch.edge+'"]').tap();
+    else await target.tap();
+    if (mode === 'fog-islands') {
+      const state = (await record(p)).state!.gameState!;
+      if (launch) assert.ok((state.hexes[launch.tile] as {type:string}).type !== 'fog');
+      if (state.phase === 'gold') await tap(p,'wood');
+    }
     if (i === 0) {
       await exit(p);
       await role(p, 'resume').first().tap();
@@ -116,14 +146,14 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
     if (await frame.locator('[aria-label="Steal from"]').count())
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
-  await p.screenshot({ path: resolve(files, 'play-' + count + '.png') });
+  await p.screenshot({ path: resolve(files, label + 'play-' + count + '.png') });
   if (mode === 'knights' && process.argv.includes('--science')) return scienceChecks(p);
   if (mode === 'watch' || mode === 'knights') await cityChecks(p,mode === 'knights');
   else if (mode === 'voyage') await voyageChecks(p, count);
   else if (count === 3 && mode === 'twin-isles') await endChecks(p, true);
   else await tap(p, 'End');
   await tap(p, 'Show Cards');
-  if (count > 4 && mode === 'far-shores') {
+  if (count > 4 && ocean && mode !== 'twin-isles') {
     const saved = await record(p);
     const g = saved.state!.gameState!;
     assert.equal(g.currentPlayerId, g.turnOrder[3]);
@@ -711,6 +741,83 @@ async function pairedMarket(group: Page[], id: string) {
   console.log('Mixed offer, decline, guest acceptance and private commodity counts passed');
 }
 
+async function pairedRaid(group:Page[],id:string) {
+  const [host,builder,scientist]=group;
+  const client=(await record(builder,id)).client;
+  const siteId=await host.frames().find((fr) => fr.parentFrame() === host.mainFrame())!.evaluate(async (client) => {
+    const store=await window.testStore;
+    const board=structuredClone(store.getState().gameState);
+    const next=board.players.find((q) => q.id===client)!;
+    const other=board.players.find((q) => q.id!==client && q.id!==board.currentPlayerId)!;
+    board.turnOrder=[board.currentPlayerId,client,other.id];
+    const city=board.vertices.find((v) => v.building?.playerId===client &&
+      (v.building as {type?:string}).type==='city')!;
+    for (const v of board.vertices) {
+      if (next.settlementsBuilt===5) break;
+      if (v.building || v.adjacentVertexIds.some((i) => board.vertices[i].building)) continue;
+      Object.assign(v,{building:{type:'settlement',playerId:client}});
+      ++next.settlementsBuilt;
+    }
+    if (next.settlementsBuilt!==5) throw Error('Expected all five settlements in use');
+    for (const k of ['ore','ore','ore','wheat','wheat']) { ++next.resources[k]; --board.bank[k]; }
+    const state=board as unknown as {private:{seed:number;piles:{paper:string[]}};progressStock:{paper:number}};
+    const cards=state.private.piles.paper;
+    next.devCards=cards.splice(cards.indexOf('clinic'),1);
+    state.progressStock.paper=cards.length;
+    (other as unknown as {levels:{paper:number}}).levels.paper=3;
+    const adjacent=board.vertices.filter((v) => v.building?.playerId===other.id)
+      .flatMap((v) => v.adjacentHexIds.map((i) => board.hexes[i].numberToken));
+    // Each seed gives a fleet face. Pick a roll with no production for the scientist.
+    const seeds=[51,0,27,8,3,null,4,34,5,38,30];
+    state.private.seed=seeds.find((n,i) => n!=null && !adjacent.includes(i+2))!;
+    Object.assign(board,{fleet:6,attacks:0});
+    (store as unknown as {setState(input:object):void}).setState({gameState:board});
+    return city.id;
+  },client);
+  await tap(host,'End');
+  await app(builder).locator('[data-auto-roll]').waitFor();
+  const choice=app(scientist).getByRole('dialog',{name:/Science III/});
+  await choice.waitFor();
+  const before=await record(host,id);
+  assert.equal(before.state!.gameState!.phase,'gold');
+  assert.equal(await app(builder).getByRole('button',{name:'End',exact:true}).count(),0);
+  await interruptPhone(scientist,650);
+  await pairedStatus(group);
+  await choice.waitFor();
+  await scientist.screenshot({path:resolve(files,'science-pass-restored.png')});
+  await tap(scientist,'Pass');
+  const site=app(builder).locator('[data-rebuild="'+siteId+'"]');
+  await site.waitFor();
+  await app(builder).getByRole('button',{name:'End',exact:true}).waitFor();
+  await exit(builder);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await builder.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  await site.waitFor();
+  await tap(builder,'Progress cards · 1');
+  await tap(builder,'Clinic');
+  const discounted=app(builder).locator('[aria-label^="Upgrade settlement "]');
+  assert.equal(await discounted.count(),1);
+  assert.equal(await discounted.first().getAttribute('aria-label'),'Upgrade settlement '+siteId);
+  await tap(builder,'Cancel');
+  await app(builder).locator('.sc-build [title^="City ("]').tap();
+  const targets=app(builder).locator('[aria-label^="city "]');
+  await targets.first().waitFor();
+  assert.equal(await targets.count(),1);
+  assert.equal(await targets.first().getAttribute('aria-label'),'city '+siteId);
+  await builder.screenshot({path:resolve(files,'rebuild-restored.png')});
+  await targets.tap();
+  await Promise.all(group.map((p) => app(p).locator('[data-rebuild]').waitFor({state:'detached'})));
+  const after=await record(host,id);
+  assert.equal(after.revision,before.revision+2);
+  const owner=after.state!.gameState!.players.find((p) => p.id===client) as unknown as
+    {settlementsBuilt:number;citiesBuilt:number;devCards:string[]};
+  assert.equal(owner.settlementsBuilt,5);
+  assert.equal(owner.citiesBuilt,1);
+  assert.deepEqual(owner.devCards,['clinic']);
+  console.log('Raid at full supply, optional Science after primary loss and saved guest city priority passed');
+}
+
 async function pairedPolitics(group:Page[],id:string) {
   const [host,guest,other]=group;
   const client=(await record(guest,id)).client;
@@ -954,6 +1061,198 @@ async function pairedScience(group:Page[],id:string) {
   console.log('Guest-only return, foreground, primary loss, saved seat and host-confirmed chosen dice passed');
 }
 
+type SeaBoard = {
+  vertices:{id:number; island:number|null; adjacentEdgeIds:number[]; adjacentVertexIds:number[];
+    building?:{playerId:string}}[];
+  edges:{id:number; vertexIds:number[]; ship?:{playerId:string}; road?:unknown; frame?:boolean; sea:number[]}[];
+  players:{id:string; homeIslands?:number[]; islands:number[]; hasLongestRoad:boolean; route:number}[];
+};
+
+// Find a real route from a guest's opening pieces. Leave every ship, site,
+// starting island and cost to the game and use the same taps as the player.
+function crossing(g:SeaBoard, id:string) {
+  const home = g.players.find((p) => p.id === id)!.homeIslands ?? [0];
+  const queue = new Map<number,number[]>();
+  for (const v of g.vertices) if (v.building?.playerId === id ||
+      v.adjacentEdgeIds.some((i) => g.edges[i].ship?.playerId === id)) queue.set(v.id,[]);
+  for (const [i,path] of queue) {
+    const v = g.vertices[i];
+    if (v.building && v.building.playerId !== id) continue;
+    if (path.length && v.island && !home.includes(v.island) && !v.building &&
+        !v.adjacentVertexIds.some((j) => g.vertices[j].building))
+      return {path,site:v.id,island:v.island};
+    for (const k of v.adjacentEdgeIds) {
+      const e = g.edges[k];
+      if (e.ship || e.road || !(e.sea.length || e.frame)) continue;
+      const j = e.vertexIds.find((to) => to !== i)!;
+      if (!queue.has(j)) queue.set(j,[...path,k]);
+    }
+  }
+  throw Error('No crossing from guest start');
+}
+async function pairedLanding(group:Page[], id:string, mode:string) {
+  const [host,guest] = group;
+  const client = (await record(guest,id)).client;
+  const first = await record(host,id);
+  const board = first.state!.gameState! as unknown as SeaBoard;
+  const {path,site,island} = crossing(board,client);
+  const home = board.players.find((p) => p.id === client)!.homeIslands;
+  assert.equal(!!home,mode === 'four-islands');
+  // Stage just the next roller, a non-seven and enough supplies on the host.
+  await host.frames().find((f) => f.parentFrame() === host.mainFrame())!.evaluate(async ({client,length}) => {
+    const store = await window.testStore;
+    const g = structuredClone(store.getState().gameState);
+    const player = g.players.find((p) => p.id === client)!;
+    const leader = g.players.find((p) => (p as unknown as {isHost:boolean}).isHost)!;
+    g.turnOrder = [leader.id,client,...g.turnOrder.filter((i) => i !== leader.id && i !== client)];
+    for (const [key,n] of Object.entries({wood:length+1,wool:length+1,brick:1,wheat:1})) {
+      player.resources[key] += n;
+      g.bank[key] -= n;
+    }
+    Object.assign(g,{phase:'action',currentPlayerId:leader.id,pendingDiscarders:[],pirate:null,private:{seed:3}});
+    (store as unknown as {setState(input:object):void}).setState({gameState:g});
+  },{client,length:path.length});
+  await tap(host,'End');
+  const frame = app(guest);
+  await frame.locator('.sc-shipping').waitFor();
+  await frame.locator('.og-show').waitFor({state:'detached'});
+  for (const edge of path) {
+    await tap(guest,'Ship');
+    await frame.locator('[aria-label="ship '+edge+'"]').tap();
+    await guest.waitForFunction(({id,edge,client}) => {
+      const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+      return !t.pendingAction && t.state.gameState.edges[edge].ship?.playerId === client;
+    },{id,edge,client});
+  }
+  await interruptPhone(guest,650);
+  await pairedStatus(group);
+  assert.equal((await record(guest,id)).client,client);
+  await frame.locator('.sc-build [title^="Settlement ("]').tap();
+  const choice = frame.locator('[aria-label="settlement '+site+'"]');
+  await choice.locator('[data-island-bonus]').waitFor();
+  await guest.screenshot({path:resolve(files,mode+'-crossing.png')});
+  await choice.tap();
+  await Promise.all(group.map((p) => p.waitForFunction(({id,site,client}) => {
+    const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+    return !t.pendingAction && t.state.gameState.vertices[site].building?.playerId === client;
+  },{id,site,client})));
+  for (const phone of group) {
+    const g = (await record(phone,id)).state!.gameState! as unknown as SeaBoard;
+    const player = g.players.find((p) => p.id === client)!;
+    assert.deepEqual(player.homeIslands,home);
+    assert.deepEqual(player.islands,[island]);
+    for (const edge of path) assert.equal(g.edges[edge].ship?.playerId,client);
+    // Depending on turn order the crossing may also complete a five-ship route.
+    assert.equal(player.hasLongestRoad,player.route >= 5);
+    const total = player.hasLongestRoad ? 7 : 5;
+    await app(phone).locator('.sc-seat[aria-label^="Lou, '+total+' points,"]').waitFor();
+  }
+  await guest.screenshot({path:resolve(files,mode+'-landed.png')});
+  console.log(mode,'guest tapped',path.length,'ships, recovered primary channel and scored +2 on all screens');
+}
+
+async function pairedLoop(group:Page[], id:string) {
+  const [host,guest] = group;
+  const client = (await record(guest,id)).client;
+  // Complete a single-building loop on an unused coast. The next turn,
+  // legal source selection and relocation all run through the normal UI.
+  const loop = await host.frames().find((f) => f.parentFrame() === host.mainFrame())!.evaluate(async (client) => {
+    const store = await window.testStore;
+    const g = structuredClone(store.getState().gameState);
+    const sea = g as unknown as SeaBoard;
+    for (const tile of g.hexes.filter((t) => t.type === 'sea')) {
+      const ring = sea.edges.filter((e) => e.sea.includes(tile.id));
+      const sites = g.vertices.filter((v) => v.adjacentHexIds.includes(tile.id));
+      if (sites.some((v) => v.building || v.adjacentEdgeIds.some((i) =>
+          sea.edges[i].ship || sea.edges[i].road))) continue;
+      const v = sites.find((v) => sea.vertices[v.id].island &&
+        v.adjacentVertexIds.every((j) => !g.vertices[j].building) &&
+        v.adjacentEdgeIds.some((i) => !ring.includes(sea.edges[i]) &&
+          (sea.edges[i].sea.length || sea.edges[i].frame)));
+      if (!v) continue;
+      const to = v.adjacentEdgeIds.find((i) => !ring.includes(sea.edges[i]))!;
+      v.building = {playerId:client};
+      Object.assign(v.building,{type:'settlement'});
+      for (const e of ring) e.ship = {playerId:client};
+      const p = g.players.find((q) => q.id === client)!;
+      p.settlementsBuilt++;
+      Object.assign(p,{shipsBuilt:sea.edges.filter((e) => e.ship?.playerId === client).length});
+      Object.assign(g,{currentPlayerId:g.turnOrder[0],phase:'action',private:{seed:3}});
+      (store as unknown as {setState(input:object):void}).setState({gameState:g});
+      return {ring:ring.map((e) => e.id), ends:ring.filter((e) => e.vertexIds.includes(v.id)).map((e) => e.id), to};
+    }
+    throw Error('Missing free coast');
+  },client);
+  await tap(host,'End');
+  const f = app(guest);
+  await tap(guest,'Move ship');
+  const moves = await f.locator('[aria-label^="Move ship "]').evaluateAll((els) =>
+    els.map((el) => Number(el.getAttribute('aria-label')!.split(' ').at(-1))));
+  assert.equal(loop.ends.length,2);
+  assert.deepEqual(loop.ring.filter((i) => moves.includes(i)),loop.ends);
+  await guest.screenshot({path:resolve(files,'ship-loop.png')});
+  const from = loop.ends[0];
+  await f.locator('[aria-label="Move ship '+from+'"]').tap();
+  await f.locator('[aria-label="move '+loop.to+'"]').tap();
+  await Promise.all(group.map((p) => p.waitForFunction(({id,from,to,client}) => {
+    const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+    const g = t.state.gameState;
+    return !t.pendingAction && g.movedShip && !g.edges[from].ship && g.edges[to].ship?.playerId === client;
+  },{id,from,to:loop.to,client})));
+  assert.equal(await f.getByRole('button',{name:'Move ship',exact:true}).count(),0);
+  console.log('Loop has two legal ends, guest moved one ship and all three devices agreed');
+}
+
+function launchIntoFog(saved:Table) {
+  const g = saved.state!.gameState! as unknown as SeaBoard & {hexes:{type:string}[]};
+  for (const e of g.edges) {
+    if (!e.sea.length || e.ship || e.road) continue;
+    const vertex = e.vertexIds.find((j) => g.vertices[j].island && !g.vertices[j].building &&
+      g.vertices[j].adjacentVertexIds.every((k) => !g.vertices[k].building));
+    const tile = e.vertexIds.flatMap((j) => (g.vertices[j] as unknown as {adjacentHexIds:number[]}).adjacentHexIds)
+      .find((j) => g.hexes[j].type === 'fog');
+    if (vertex != null && tile != null) return {vertex,edge:e.id,tile};
+  }
+  throw Error('No opening ship reaches fog');
+}
+async function pairedFog(group:Page[],guest:Page,id:string,tile:number,save:Table) {
+  const [host] = group;
+  const stock = (t:Table) => (t.state!.gameState! as unknown as
+    {private:{fog:{tiles:string[];numbers:number[]}}}).private.fog;
+  const before = save.state!.gameState!;
+  assert.equal(before.phase,'gold');
+  assert.equal((before.hexes[tile] as {type:string}).type,'gold');
+  assert.equal(stock(save).tiles.length,11);
+  assert.equal(stock(save).numbers.length,9);
+  const seat = (await record(guest,id)).client;
+  const prompt = app(guest).getByRole('dialog',{name:/Choose a resource/});
+  await prompt.waitFor();
+  for (const p of group.filter((p) => p !== guest)) {
+    assert.equal(await app(p).getByRole('dialog',{name:/Choose a resource/}).count(),0);
+  }
+  await interruptPhone(guest,650);
+  await pairedStatus(group);
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  await prompt.waitFor();
+  assert.equal((await record(guest,id)).client,seat);
+  assert.equal(await app(guest).locator('[data-auto-roll]').count(),0);
+  await guest.screenshot({path:resolve(files,'fog-gold-restored.png')});
+  await tap(guest,'wood');
+  await host.waitForFunction(({id,revision}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.revision > revision,
+    {id,revision:save.revision});
+  const result = await record(host,id);
+  assert.deepEqual(stock(result),stock(save));
+  const wood = (t:Table) => (t.state!.gameState!.players.find((p) => p.id === seat) as unknown as
+    {resources:{wood:number}}).resources.wood;
+  assert.equal(wood(result),wood(save)+1);
+  assert.equal(result.state!.gameState!.phase,'initial_settlement');
+  console.log('Private fog stacks, saved guest gold choice, single award and next seat passed');
+}
+
 async function paired(group: Page[], mode = 'twin-isles') {
   const [host, ...guests] = group;
   await host.locator('[data-mode="' + mode + '"]').tap();
@@ -1001,20 +1300,43 @@ async function paired(group: Page[], mode = 'twin-isles') {
     console.log('Paired host and guest status stays horizontal at 8 mobile sizes');
   }
   if (process.argv.includes('--recover')) await recover(group,id);
+  let fogStart:ReturnType<typeof launchIntoFog> | undefined;
+  let queuedFog = false, checkedFog = false;
   for (let i = 0; i < 4 * group.length; i++) {
     const seats = await Promise.all(group.map((p) => record(p, id)));
     const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
     const f = app(active);
-    if (i % 2 && (mode === 'twin-isles' || mode === 'far-shores')) {
+    if (mode === 'fog-islands' && !queuedFog && active === host) {
+      // Place a real gold tile first before the host's own placement, which
+      // broadcasts the new revision before the next guest sends a move.
+      await host.frames().find((f) => f.parentFrame() === host.mainFrame())!.evaluate(async () => {
+        const store = await window.testStore;
+        const g = structuredClone(store.getState().gameState);
+        const {tiles} = (g as unknown as {private:{fog:{tiles:string[]}}}).private.fog;
+        const i = tiles.indexOf('gold');
+        [tiles[i],tiles[tiles.length-1]] = [tiles[tiles.length-1],tiles[i]];
+        (store as unknown as {setState(input:object):void}).setState({gameState:g});
+      });
+      queuedFog = true;
+    }
+    if (queuedFog && !checkedFog && active !== host && !(i%2)) fogStart = launchIntoFog(saved);
+    if (i % 2 && shipping(mode) && (mode !== 'fog-islands' || fogStart)) {
       const ship = f.getByRole('button', { name: 'Ship', exact: true });
       await ship.waitFor();
       if (await ship.isEnabled()) await ship.tap();
     }
-    await f.locator('.sc-target').first().tap();
+    if (fogStart) await f.locator('[aria-label="'+(i%2 ? 'ship '+fogStart.edge : 'settlement '+fogStart.vertex)+'"]').tap();
+    else await f.locator('.sc-target').first().tap();
     await host.waitForFunction(({id, revision}) =>
       JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table.revision > revision,
       { id, revision: saved.revision });
     saved = await check();
+    if (fogStart && i%2) {
+      await pairedFog(group,active,id,fogStart.tile,saved);
+      saved = await check();
+      checkedFog = true;
+      fogStart = undefined;
+    }
     if (i === 2 && !process.argv.includes('--recover')) {
       await background(guests[0], true);
       await host.locator('.lib-bar [role=status]').filter({ hasText: 'Reconnecting' }).waitFor();
@@ -1027,6 +1349,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
     app(p).locator('.og-announcement').filter({ hasText: /rolled/ }).waitFor({ state: 'attached' })));
   saved = await check();
   assert.ok(Object.keys(saved.receipts ?? {}).length === guests.length);
+  if (mode === 'fog-islands') assert.ok(checkedFog);
   if (mode === 'voyage') {
     const seats = await Promise.all(group.map((p) => record(p, id)));
     const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
@@ -1049,8 +1372,14 @@ async function paired(group: Page[], mode = 'twin-isles') {
   await pairedStatus(group);
   assert.equal((await check()).revision, saved.revision);
   console.log('Paired scenarios, private views, guest moves, auto roll and automatic saved seats passed');
+  if (mode === 'new-shores' || mode === 'four-islands') {
+    await pairedLanding(group,id,mode);
+    if (process.argv.includes('--loop')) await pairedLoop(group,id);
+    saved = await check();
+  }
   if (mode === 'knights') {
     await pairedMarket(group,id);
+    if (process.argv.includes('--raid')) await pairedRaid(group,id);
     if (process.argv.includes('--science')) await pairedScience(group,id);
     if (process.argv.includes('--commerce')) await pairedCommerce(group,id);
     if (process.argv.includes('--politics')) await pairedPolitics(group,id);
@@ -1078,7 +1407,8 @@ try {
   const watch = knights || process.argv.includes('--watch');
   const voyage = process.argv.includes('--voyage');
   const picker = process.argv.includes('--launcher');
-  const shores = process.argv.includes('--shores');
+  const shores = process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
+    'four-islands' : process.argv.includes('--new-shores') ? 'new-shores' : null;
   const two = process.argv.includes('--classic-pair');
   const variants = two || shores || picker || watch || voyage || process.argv.includes('--variants');
   if (!process.argv.includes('--paired') && !variants) {
@@ -1093,7 +1423,7 @@ try {
   } else if (picker) {
     await Promise.all([launcher(host),launcher(guest)]);
   } else if (shores) {
-    await Promise.all([shared(host,3,'far-shores'), shared(guest,6,'far-shores')]);
+    if (!process.argv.includes('--paired')) await Promise.all([shared(host,3,shores), shared(guest,6,shores)]);
   } else if (watch || voyage) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     if (voyage) await Promise.all([shared(host, 3, 'voyage'), shared(guest, 6, 'voyage')]);
@@ -1103,7 +1433,7 @@ try {
     await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
   if (!two && !picker && !process.argv.includes('--shared'))
-    await paired([host, guest, await phone(chrome)], shores ? 'far-shores' : knights ? 'knights' : watch ? 'watch' : voyage ? 'voyage' : 'twin-isles');
+    await paired([host, guest, await phone(chrome)], shores ?? (knights ? 'knights' : watch ? 'watch' : voyage ? 'voyage' : 'twin-isles'));
   assert.deepEqual(errors, []);
 } catch (e) {
   console.error(errors);
