@@ -42,6 +42,7 @@ function boardState(root) {
 // Only the published roll and distribution describe a payout. Hand changes
 // can also be trades or discards, and other players' hands are private.
 export function rollEvent(state) {
+  if (state.phase === 'raid_choice') return; // Production waits for the final decision.
   const dice = state.lastDiceRoll;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every((n) => Number.isInteger(n) && n > 0 && n < 7))
     return;

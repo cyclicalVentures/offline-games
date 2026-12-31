@@ -68,7 +68,7 @@ export const guides: Record<Scenario | 'classic', Guide> = {
   knights: {
     edition: 'Custom scenario', time: '90–120',
     hook: 'March along your roads to cut a rival’s route, or leave your knight ready for the next raid.',
-    detail: 'Activate with grain. From your next turn, move or displace a weaker knight. Earn points with cities, metropolises and defense. Six progress effects, automatic city and raid rewards. Paired turns for 5–6.',
+    detail: 'Activate with grain. From your next turn, move or displace a weaker knight. Earn points with cities, metropolises and defense. Choose which city to protect and which progress track to draw from after a tied defense. Six custom progress effects. Paired turns for 5–6.',
   },
   watch: {
     edition: 'Custom scenario', time: '90–120',

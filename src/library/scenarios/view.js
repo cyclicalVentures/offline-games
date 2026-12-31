@@ -158,6 +158,8 @@ function scenarioTable(api, store, scenario, mode, start) {
     const [show, open] = useState(null);
     const player = byId(g, id), active = byId(g, actor(g)), mine = active.id === id;
     const { phase, freeRoadsRemaining: free } = g;
+    const decision = g.raidChoices?.[0]?.kind;
+    const metro = tool?.startsWith('metro:') ? tool.slice(6) : null;
     const initial = phase === 'initial_road', special = phase === 'special_building';
     const build = (phase === 'action' || special) && !g.pendingTradeOffer;
     const raid = phase === 'move_robber' || tool === 'knight';
@@ -201,6 +203,11 @@ function scenarioTable(api, store, scenario, mode, start) {
       });
       if (tool === 'land' && sailing) return options.sites.map((v) =>
         target(...location(v), 'Outpost ' + v.id, () => sail('land', { vertexId:v.id }), 28));
+      if (patrol && (decision === 'pillage' || metro)) {
+        return watch.readyCities(g,player).map((v) => target(...location(v),
+          (metro ? 'Metropolis at ' : 'Downgrade city ') + v.id,
+          () => send({type:'WATCH',kind:metro ? 'improve' : 'pillage',key:metro,vertexId:v.id}),29));
+      }
       if (patrol && (phase === 'retreat' || tool === 'march' || tool === 'chase')) {
         const kind = phase === 'retreat' ? 'retreat' : tool;
         const start = kind === 'march' && from === null;
@@ -269,6 +276,8 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (tool === 'sail') prompt = !sailing ? 'Choose a ship' :
       (sailing.ship.cargo === 'settler' ? 'Settler' : sailing.ship.cargo === null ? 'Empty' : 'Fish') +
         ' · ' + sailing.ship.left + ' moves';
+    if (metro) prompt = 'Choose a city for ' + watch.tracks[metro];
+    if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
     if (tool === 'march') prompt = from === null ? 'Choose an active knight' : 'Move or displace a weaker knight';
     if (tool === 'chase') prompt = 'Choose a knight beside the robber';
@@ -339,6 +348,8 @@ function scenarioTable(api, store, scenario, mode, start) {
               title:special ? 'Pass' : 'End Turn', 'data-end-turn': special ? undefined : '' })),
         mine && ocean && build && !tool && !free && h('div',{className:'sc-row sc-shipping'},
           routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')))),
+      mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
+        ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),{key}))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
         h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) })),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,
@@ -358,7 +369,8 @@ function scenarioTable(api, store, scenario, mode, start) {
           patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
           h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
           h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
-          h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. The first eligible city is chosen automatically.')),
+          h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. ',
+            patrol ? 'Choose a city when several qualify. Tied defenders choose their own tracks.' : 'The first eligible city is chosen automatically.')),
         voyage && h(Fragment,null,
           h('p',null,'Each ship can move 4 edges per turn. Spend 1 wool once per ship for 2 extra moves. Reaching fog reveals land and stops that ship. Gold gives a resource of your choice.'),
           h('p',null,'Your first ship carries a settler. Sail beside an island and choose Settle island. Load another at your mainland building for the cost of a settlement.'),
@@ -420,10 +432,15 @@ function scenarioTable(api, store, scenario, mode, start) {
       h('b',null,'Improvements'),
       ...watch.materials.map((key) => {
         const level = p.levels[key];
+        const raise = () => {
+          const claim = watch.metroClaim(g,p,key);
+          if (patrol && claim.gain && claim.sites.length > 1) select('metro:' + key);
+          else action('improve',{key});
+        };
         return h('div', {key,className:'sc-row'},
           h('div',null,watch.tracks[key] + ' ' + level + ' · ' + p.resources[key] + ' ' + key,
             h('small',{className:'sc-perk'}, (level >= 3 ? '✓ ' : 'III · ') + perks[key])),
-          button(level < 5 ? 'Raise · ' + (level+1) : 'Max', () => action('improve',{key}),
+          button(level < 5 ? 'Raise · ' + (level+1) : 'Max', raise,
             { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
       }),
       h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),

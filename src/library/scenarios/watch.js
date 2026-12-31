@@ -51,16 +51,26 @@ export function watchRules() {
     p.devCards.push(pile.pop());
     log(g,p.id,'drew a progress card');
   }
+  function pillage(g,p,city) {
+    city.building.type = 'settlement';
+    delete city.wall;
+    ++p.settlementsBuilt;
+    --p.citiesBuilt;
+    log(g,p.id,'lost a city to a raid');
+  }
   function attack(g,random) {
+    const choices = [];
     g.fleet = 0;
     if (++g.attacks === 1) g.hexes.find((h) => h.type === 'desert').hasRobber = true;
     const defense = force(g), enemy = threat(g);
-    if (defense >= enemy && enemy > 0) {
+    if (defense >= enemy && (enemy > 0 || (g.scenario === 'knights' && defense > 0))) {
       const top = Math.max(...g.players.map((p) => strength(g,p)));
       const leaders = g.players.filter((p) => strength(g,p) === top);
       if (leaders.length === 1) {
         ++leaders[0].defenses;
         log(g,leaders[0].id,'led the defense (+1)');
+      } else if (g.scenario === 'knights') {
+        for (const p of leaders) choices.push({id:p.id,kind:'reward'});
       } else {
         for (const p of leaders) progress(g,p,materials[random(g.private,3)],random);
       }
@@ -69,13 +79,15 @@ export function watchRules() {
       const low = Math.min(...exposed.map((p) => strength(g,p)));
       for (const p of exposed) {
         if (strength(g,p) !== low) continue;
-        const city = readyCities(g,p)[0];
-        city.building.type = 'settlement';
-        delete city.wall;
-        ++p.settlementsBuilt;
-        --p.citiesBuilt;
-        log(g,p.id,'lost a city to a raid');
+        const sites = readyCities(g,p);
+        if (g.scenario === 'knights' && sites.length > 1) choices.push({id:p.id,kind:'pillage'});
+        else pillage(g,p,sites[0]);
       }
+    }
+    if (choices.length) {
+      const offset = g.turnOrder.indexOf(g.currentPlayerId);
+      const order = [...g.turnOrder.slice(offset), ...g.turnOrder.slice(0,offset)];
+      g.raidChoices = choices.sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id));
     }
     for (const v of g.vertices) if (v.knight) v.knight.active = false;
     return (defense >= enemy ? 'Held' : 'Raided') + ' · ' + defense + ' vs ' + enemy;
@@ -125,10 +137,37 @@ export function watchRules() {
         if (p.levels[key] && a <= p.levels[key]+1) progress(g,p,key,random);
     }
     log(g,g.currentPlayerId,g.event);
-    if (a+b !== 7) return produce(g,a+b);
+    if (g.raidChoices) {
+      g.phase = 'raid_choice';
+      return;
+    }
+    afterEvent(g,a+b);
+  }
+  function afterEvent(g,sum) {
+    if (sum !== 7) return produce(g,sum);
     g.pendingDiscarders = g.players.filter((p) => count(p) > 7 + 2*cities(g,p).filter((v) => v.wall).length)
       .map((p) => p.id);
     g.phase = g.pendingDiscarders.length ? 'discard' : g.attacks ? 'move_robber' : 'action';
+  }
+  // The triggering roll stays on the board. Resolve all losses/rewards
+  // before counting production and wall protection for that same roll.
+  function resolveRaid(g,p,{kind,key,vertexId},random) {
+    const next = g.raidChoices?.[0];
+    if (next?.id !== p.id || kind !== next.kind) return false;
+    if (kind === 'reward') {
+      if (!materials.includes(key)) return false;
+      progress(g,p,key,random);
+    } else if (kind === 'pillage') {
+      const city = readyCities(g,p).find((v) => v.id === vertexId);
+      if (!city) return false;
+      pillage(g,p,city);
+    } else return false;
+    g.raidChoices.shift();
+    if (!g.raidChoices.length) {
+      delete g.raidChoices;
+      afterEvent(g,g.lastDiceRoll[0]+g.lastDiceRoll[1]);
+    }
+    return true;
   }
   // Follow only this player's continuous roads. You can pass friendly pieces.
   // A foreign piece ends a path, even when its knight is inactive.
@@ -216,16 +255,22 @@ export function watchRules() {
     return room(1) ? g.vertices.filter((v) => !v.building && !v.knight &&
       v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === p.id)) : [];
   }
-  function improve(g,p,key,apply) {
-    if (!materials.includes(key)) return false;
+  function metroClaim(g,p,key) {
     const level = p.levels[key]+1;
-    if (!p.citiesBuilt || level > 5 || p.resources[key] < level) return false;
     const holder = g.vertices.find((v) => v.metro === key);
     const owner = holder && g.players.find((q) => q.id === holder.building.playerId);
     const gain = level >= 4 && (!owner || owner !== p && level > owner.levels[key]);
-    const city = readyCities(g,p)[0];
-    if (level >= 4 && !city && owner !== p) return false;
+    return {level,holder,owner,gain,sites:readyCities(g,p)};
+  }
+  function improve(g,p,key,apply,vertexId) {
+    if (!materials.includes(key)) return false;
+    const {level,holder,owner,gain,sites} = metroClaim(g,p,key);
+    if (!p.citiesBuilt || level > 5 || p.resources[key] < level) return false;
+    if (level >= 4 && !sites.length && owner !== p) return false;
     if (apply) {
+      const choose = g.scenario === 'knights' && gain && (sites.length > 1 || vertexId != null);
+      const city = choose ? sites.find((v) => v.id === vertexId) : sites[0];
+      if (gain && !city) return false;
       give(g,p,key,-level);
       p.levels[key] = level;
       if (gain) {
@@ -241,9 +286,10 @@ export function watchRules() {
     }
     return true;
   }
-  function play(g,p,action) {
+  function play(g,p,action,random) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
+    if (g.phase === 'raid_choice') return resolveRaid(g,p,action,random);
     if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
     if (kind === 'discard') {
       if (g.phase !== 'discard' || !cards || typeof cards !== 'object' || Array.isArray(cards)) return false;
@@ -254,7 +300,7 @@ export function watchRules() {
       g.pendingDiscarders.shift();
       if (!g.pendingDiscarders.length) g.phase = g.attacks ? 'move_robber' : 'action';
     } else if (g.phase !== 'action') return false;
-    else if (kind === 'improve') return improve(g,p,key,true);
+    else if (kind === 'improve') return improve(g,p,key,true,vertexId);
     else if (kind === 'market') {
       if (!materials.includes(key) || !Object.hasOwn(g.bank,resource) || key === resource || !g.bank[resource]) return false;
       const cost = p.levels.cloth >= 3 ? 2 : 4;
@@ -284,5 +330,5 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, targets, improve, play, count };
+  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
 }

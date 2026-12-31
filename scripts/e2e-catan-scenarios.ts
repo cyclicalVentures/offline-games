@@ -238,8 +238,60 @@ async function cityChecks(p: Page, patrol: boolean) {
     assert.equal(restored.state!.gameState!.currentPlayerId,pending.state!.gameState!.currentPlayerId);
     assert.equal(restored.revision,pending.revision + 1);
     console.log('Knight activation, displacement, saved retreat and return to the current turn passed');
+    await raidChecks(p);
   }
   await tap(p,'End');
+}
+
+async function raidChecks(p:Page) {
+  const f = app(p);
+  // Choose a seeded event in the browser fixture. The real roll triggers a
+  // loss, then a tied defense. No synthetic decisions are sent to the host.
+  for (const tie of [false,true]) {
+    await p.frames().find((fr) => fr.parentFrame() === p.mainFrame())!.evaluate(async (tie) => {
+      const store = await window.testStore;
+      const board = structuredClone(store.getState().gameState);
+      const me = board.players.find((q) => q.id === board.currentPlayerId)!;
+      const sites = board.vertices as {building?:{type:string;playerId:string};knight?:{playerId:string;active:boolean;rank:number}}[];
+      for (const v of sites) delete v.knight;
+      if (!tie) {
+        sites.find((v) => v.building?.playerId === me.id && v.building.type === 'settlement')!.building!.type='city';
+        ++me.citiesBuilt;
+        --me.settlementsBuilt;
+      } else {
+        for (const q of board.players) {
+          sites.find((v) => !v.building && !v.knight)!.knight = {playerId:q.id,active:true,rank:1};
+        }
+      }
+      Object.assign(board,{fleet:6,phase:'roll',lastDiceRoll:null});
+      (board as unknown as {private:{seed:number}}).private.seed = 3;
+      (store as unknown as {setState(input:object):void}).setState({gameState:board});
+    },tie);
+    if (!tie) {
+      const choices = f.locator('[aria-label^="Downgrade city "]');
+      await choices.first().waitFor();
+      assert.equal(await choices.count(),2);
+      const before = await record(p);
+      assert.equal(before.state!.gameState!.phase,'raid_choice');
+      await exit(p);
+      await p.locator('[data-save="' + before.id + '"] [data-role=resume]').tap();
+      await choices.last().tap();
+    } else {
+      for (const [i,track] of ['Science','Trade','Politics'].entries()) {
+        if (i) await tap(p,'Show Cards');
+        await tap(p,track);
+      }
+      await tap(p,'Show Cards');
+    }
+    await f.getByRole('button',{name:'End',exact:true}).waitFor();
+    await f.locator('.og-show').waitFor({state:'detached'});
+    const after = await record(p);
+    assert.equal(after.state!.gameState!.phase,'action');
+    if (tie) {
+      assert.ok(after.state!.gameState!.players.every((q) => (q as unknown as {devCards:string[]}).devCards.length===1));
+    }
+  }
+  console.log('Mid-raid resume, chosen city and all tied defense handoffs passed');
 }
 
 async function endChecks(p: Page, ocean: boolean) {
