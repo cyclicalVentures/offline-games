@@ -5,12 +5,25 @@ import { openWifiRoom } from '../../net/wifi-room';
 import type { GameRoom } from '../../play/room';
 import { escape } from '../naval/fleet/ui/visuals';
 import { COLS, ROWS, FourGame, GAME_ID_FOUR, dropEvent, rematchEvent } from './rules';
+import { Drops, fall } from './drop';
 import './four.css';
 
 export function mountFour(root: HTMLElement) {
   document.title = 'Four Fathoms';
   const game = new FourGame();
   const lifetime = new AbortController();
+  const drops = new Drops();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let flight: Animation | undefined;
+  const settle = () => {
+    flight?.cancel();
+    flight = undefined;
+  };
+  reduced.addEventListener('change', settle, { signal: lifetime.signal });
+  document.addEventListener('visibilitychange', () => {
+    settle();
+    drops.update(game, !document.hidden && mode === 'local');
+  }, { signal: lifetime.signal });
   let room: GameRoom | undefined;
   let mode = '',
     name = '',
@@ -30,6 +43,8 @@ export function mountFour(root: HTMLElement) {
       return;
     }
     if (mode !== 'local' && !room?.started) {
+      settle();
+      drops.update(game, false);
       const full = room?.players.length === 2;
       page(`<section class="lib-card"><h1>${mode === 'host' ? 'Your table' : 'Join a table'}</h1>
         <p>${escape(room?.players.map((p) => p.name).join(' & ') || name)}</p>
@@ -61,19 +76,50 @@ export function mountFour(root: HTMLElement) {
           `<div class="four-color" aria-current="${i === game.turn}"><i></i><span>${escape(p.name)}</span> ${game.scores[i]}</div>`,
       )
       .join('');
-    const columns = Array.from({ length: COLS }, (_, col) => {
-      const cells = Array.from({ length: ROWS }, (_, r) => {
-        const i = (ROWS - 1 - r) * COLS + col;
-        return `<span class="four-cell ${game.winLine.includes(i) ? 'four-win' : ''}" data-seat="${game.board[i]}" ${game.lastDrop === i ? 'data-latest' : ''}></span>`;
+    // Keep the board mounted while the turn, link status or score changes.
+    // In particular, a fast acknowledgement must not restart a live drop.
+    let board = root.querySelector<HTMLElement>('.four-board');
+    if (!board) {
+      const columns = Array.from({ length: COLS }, (_, col) => {
+        const cells = Array.from({ length: ROWS }, (_, r) =>
+          `<span class="four-hole"><span class="four-cell" data-index="${(ROWS - 1 - r) * COLS + col}"></span></span>`,
+        ).join('');
+        return `<button data-col="${col}" aria-label="Drop in column ${col + 1}">${cells}</button>`;
       }).join('');
-      return `<button data-col="${col}" aria-label="Drop in column ${col + 1}" ${!allowed || over || game.dropRow(col) < 0 ? 'disabled' : ''}>${cells}</button>`;
-    }).join('');
-    page(`<section class="four-table"><div class="four-scores">${scores}</div>
-      <h1 aria-live="polite">${escape(active)}</h1><div class="four-board">${columns}</div>
-      <p>Game ${game.round} · ${game.moves} moves</p>
-      ${over ? '<button data-again>Play again</button>' : '<p>Tap a column to drop your disc.</p>'}
-      ${room?.status ? '<p role="status">' + escape(room.status) + '</p>' +
-        (room.wifi?.state === 'connected' ? '' : pairButton('four', room.wifi)) : ''}</section>`);
+      page(`<section class="four-table"><div class="four-scores"></div>
+        <h1 aria-live="polite"></h1><div class="four-board">${columns}</div>
+        <p class="four-count"></p><p class="four-tip">Tap a column to drop your disc.</p>
+        <button data-again>Play again</button><p class="four-status" role="status"></p><div class="four-pair"></div></section>`);
+      board = root.querySelector<HTMLElement>('.four-board')!;
+    }
+    const item = (selector: string) => root.querySelector<HTMLElement>(selector)!;
+    item('.four-scores').innerHTML = scores;
+    const heading = item('.four-table h1');
+    if (heading.textContent !== active) heading.textContent = active;
+    item('.four-count').textContent = `Game ${game.round} · ${game.moves} moves`;
+    item('.four-tip').hidden = over;
+    item('[data-again]').hidden = !over;
+    item('.four-status').hidden = !room?.status;
+    const pair = item('.four-pair');
+    const pairHtml = room?.status && room.wifi?.state !== 'connected' ? pairButton('four', room.wifi) : '';
+    if (pair.innerHTML !== pairHtml) pair.innerHTML = pairHtml;
+    pair.hidden = !pairHtml;
+    item('.four-status').textContent = room?.status ?? '';
+    item('.lib-error').textContent = problem;
+    const live = !document.hidden && !room?.catchingUp && !room?.status;
+    const fresh = drops.update(game, live);
+    if (!live || fresh || board.querySelector<HTMLElement>('[data-latest]')?.dataset.index !== String(game.lastDrop))
+      settle();
+    for (const button of board.querySelectorAll('button'))
+      button.disabled = !allowed || over || game.dropRow(Number(button.dataset.col)) < 0;
+    for (const cell of board.querySelectorAll<HTMLElement>('.four-cell')) {
+      const i = Number(cell.dataset.index);
+      const seat = String(game.board[i]);
+      if (cell.dataset.seat !== seat) cell.dataset.seat = seat;
+      cell.classList.toggle('four-win', game.winLine.includes(i));
+      cell.toggleAttribute('data-latest', i === game.lastDrop);
+    }
+    if (fresh && !reduced.matches) flight = fall(board, board.querySelector<HTMLElement>('[data-latest]')!);
   };
   root.addEventListener(
     'click',
@@ -129,6 +175,7 @@ export function mountFour(root: HTMLElement) {
   );
   draw();
   return () => {
+    settle();
     lifetime.abort();
     void room?.close();
   };
