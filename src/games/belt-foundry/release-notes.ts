@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.81', 'Play Fishing on Catan.',
+    'Catch and spend fish for additional actions.',
+    'Pass the boot and resume pending fish choices.'),
   release('0.22.80', 'Play New World, Wonders, and Pirate Islands.',
     'Select ports, build wonders, and capture pirate fortresses.',
     'Keep your hand private when a scenario ends.'),

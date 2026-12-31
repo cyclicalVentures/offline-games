@@ -139,12 +139,46 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     const prev = perimeter[perimeter.length - 1];
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
+  const fishing = routes === 'fish' ? fishingCoast(stream,perimeter,ports.length,hexes,vertices,big) : null;
   ports.forEach((type, i) => {
-    const e = perimeter[Math.floor((i * perimeter.length) / ports.length)];
+    const e = fishing ? fishing.docks[i] : perimeter[Math.floor((i * perimeter.length) / ports.length)];
     for (const v of e.vertexIds) vertices[v].harbor = { type };
     e.port = type;
   });
-  return { hexes, vertices, edges };
+  return fishing ? {hexes,vertices,edges,grounds:fishing.grounds} : {hexes,vertices,edges};
+}
+
+function fishingCoast(stream,ring,n,hexes,vertices,big) {
+  // Move the desert slots inland before filling them with lakes. Swapping
+  // ordinary discs leaves the existing nonadjacent red discs in place.
+  const interior = shuffled(stream,hexes.filter((h) => h.type !== 'desert' && ![6,8].includes(h.numberToken) &&
+    !ring.some((e) => e.land[0] === h.id)));
+  hexes.filter((h) => h.type === 'desert').forEach((h,i) => {
+    const lake = interior.pop();
+    Object.assign(h,{type:lake.type,numberToken:lake.numberToken,hasRobber:false});
+    Object.assign(lake,{type:'desert',numberToken:null,lake:i ? [4,10] : [2,3,11,12]});
+  });
+  // Two coastal sides meeting at an inward bend touch three fishing sites.
+  // Alternate bends around the perimeter and fit ports into the remaining gaps.
+  const bends = ring.map((e,i) => e.land[0] !== ring.at(i-1).land[0] ? i : -1).filter((i) => i>=0);
+  const selected = bends.filter((_,i) => i%2 === 0);
+  const numbers = shuffled(stream,big ? [4,5,5,6,8,9,9,10] : [4,5,6,8,9,10]);
+  const gaps = [];
+  const grounds = selected.map((i,k) => {
+    const a = ring.at(i-1), b = ring[i];
+    const joint = a.vertexIds.find((v) => b.vertexIds.includes(v));
+    const ids = [a.vertexIds.find((v) => v!==joint),joint,b.vertexIds.find((v) => v!==joint)];
+    const number = numbers[k];
+    for (const id of ids) vertices[id].ground = number;
+    const end = selected[k+1] ?? selected[0]+ring.length;
+    const gap = [];
+    for (let j=i+1;j<end-1;j++) gap.push(ring[j%ring.length]);
+    gaps.push(gap);
+    return {ids,number};
+  });
+  const double = shuffled(stream,gaps.filter((a) => a.length>=3)).slice(0,n-gaps.length);
+  const docks = gaps.flatMap((gap) => double.includes(gap) ? [gap[0],gap.at(-1)] : [gap[Math.floor(gap.length/2)]]);
+  return {grounds,docks};
 }
 
 // Random coastlines. Label connected land before dealing numbers so a

@@ -87,6 +87,12 @@ export const scenarios = {
     hint: 'Train a garrison, improve cities and fight off raids. Custom rules with stationary knights and six progress effects.',
     target: 13,
   },
+  fishing: {
+    name: 'Fishing on Catan',
+    family: 'Traders & Barbarians',
+    hint: 'Build beside blue fishing grounds or the lake. Spend fish on actions. The old boot means you need 11 points instead of 10.',
+    target: 10,
+  },
   harbors: {
     name: 'Harbors',
     family: 'Traders & Barbarians',
@@ -182,6 +188,11 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: 'Custom scenario', time: '90–120',
     hook: 'Spend commodities on city improvements or train knights to protect your cities from the next raid.',
     detail: 'Start with a city and a settlement. Stationary knights defend together. Lead a successful defense for 1 point or claim a metropolis for 2. Three tracks unlock six progress effects.',
+  },
+  fishing: {
+    edition: '2025 · Scenario 1', time: '60–90',
+    hook: 'Save a catch for a free road or card, or spend it now to get the robber out of your way.',
+    detail: 'Keep up to seven fish tokens. Pay for one action at a time. A city draws twice. You can pass the old boot to a player with at least your visible points. It raises the target to 11 for its owner. At 5–6 seats use two lakes and paired turns.',
   },
   harbors: {
     edition: 'Variant', time: '60–90',

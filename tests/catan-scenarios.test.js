@@ -3,7 +3,7 @@ import { scenarioMessage } from '../src/library/scenarios/store.js';
 import { draw, prepareFog, scenarioMap, shuffled } from '../src/library/scenarios/map.js';
 import {
   actor, awardRoutes, byId, canLink, canRaid, canSettle, goods, openShip, routeLength, scenarioIdle, scenarioPlay, score,
-  clothEnd, portSites, prepareTribe, prepareWorld, visiblePoints, canClaim, wonders, prepareFleet, navy, atFort,
+  clothEnd, portSites, prepareTribe, prepareWorld, visiblePoints, canClaim, wonders, prepareFleet, navy, atFort, prepareFishing, fishAction, fishPayment, bootTargets,
 } from '../src/library/scenarios/rules.js';
 
 function table(count = 3, seed = 17) {
@@ -1556,4 +1556,173 @@ it('defers a seven until all fleet rewards are taken and never pays twice after 
   expect(g.players.map((p) => p.resources.ore)).toEqual([0,1,1]);
   expect(g.phase).toBe('move_robber');
   expect(apply(g,{type:'FLEET_STEAL',targetId:null}).phase).toBe('action');
+});
+
+function fishingGame(n=3,seed=78) {
+  const g = {...table(n,seed),...scenarioMap(n,seed,false,false,'fish'),scenario:'fishing',phase:'action',status:'playing'};
+  g.settings.victoryPoints = 10;
+  prepareFishing(g);
+  return g;
+}
+it.each([3,4,5,6])('Fishing on Catan uses inland lakes, three sites per ground and the %i-seat supply',(n) => {
+  const big = n>4;
+  for (let seed=0;seed<32;seed++) {
+    const g = fishingGame(n,seed);
+    expect(g.settings.paired).toBe(big);
+    expect(g.hexes.some((h) => h.hasRobber)).toBe(false);
+    expect(g.hexes.flatMap((h) => h.lake ?? []).sort((a,b) => a-b)).toEqual(big ? [2,3,4,10,11,12] : [2,3,11,12]);
+    expect(g.edges.some((e) => e.land.length===1 && g.hexes[e.land[0]].lake)).toBe(false);
+    expect(g.edges.filter((e) => e.port)).toHaveLength(big ? 11 : 9);
+    expect(g.vertices.filter((v) => v.harbor)).toHaveLength(big ? 22 : 18);
+    expect(g.grounds.map((s) => s.number).sort((a,b) => a-b)).toEqual(big ? [4,5,5,6,8,9,9,10] : [4,5,6,8,9,10]);
+    expect(new Set(g.grounds.flatMap((s) => s.ids)).size).toBe(big ? 24 : 18);
+    expect(g.grounds.every((s) => s.ids.every((i) => g.vertices[i].ground===s.number))).toBe(true);
+    expect([0,1,2,3].map((k) => g.private.bag.filter((t) => t===k).length)).toEqual(big ? [1,15,15,13] : [1,11,10,8]);
+  }
+});
+
+it('only pays the second starting fishing settlement and keeps the boot public', () => {
+  for (const round of [1,2]) {
+    const g = {...fishingGame(),status:'initial_placement',phase:'initial_settlement',initialPlacementRound:round};
+    const move = {type:'PLACE_INITIAL_SETTLEMENT',vertexId:g.grounds[0].ids[1]};
+    const boot = apply(g,move,'0',()=>0);
+    expect(boot.boot).toBe(round===1 ? null : '0');
+    expect(boot.players[0].fish).toEqual([]);
+    expect(apply(g,move,'0',()=>1).players[0].fish).toEqual(round===1 ? [] : [1]);
+  }
+});
+
+it('pays lake cities twice and blocks all four lake numbers until the robber is removed', () => {
+  const g = {...fishingGame(),phase:'roll'};
+  const lake = g.hexes.find((h) => h.lake);
+  place(g,g.vertices.find((v) => v.adjacentHexIds.includes(lake.id)),'0','city');
+  for (const number of lake.lake) {
+    const a = Math.min(6,number-1);
+    const produce = () => apply(g,{type:'ROLL_DICE'},'0',dice(a,number-a,2,2));
+    expect(produce().players[0].fish).toEqual([1,1]);
+    lake.hasRobber = true;
+    expect(produce().players[0].fish).toEqual([]);
+    lake.hasRobber = false;
+  }
+  g.phase = 'action';
+  lake.hasRobber = true;
+  g.players[0].fish = [3,1];
+  const result = apply(g,{type:'SPEND_FISH',key:'remove',picks:[0]});
+  expect(result.hexes[lake.id].hasRobber).toBe(false);
+  expect(result.players[0].fish).toEqual([1]);
+  expect(result.fishDiscard).toEqual([3]);
+  expect(canRaid(result,lake.id)).toBe(true);
+});
+
+it('draws clockwise from the roller, shuffles spent tokens back and queues a single full-hand choice per seat', () => {
+  let g = {...fishingGame(),phase:'roll',currentPlayerId:'2'};
+  const site = g.grounds.find((s) => s.number===6);
+  place(g,g.vertices[site.ids[0]],'2','city');
+  place(g,g.vertices[site.ids[2]],'1','city');
+  for (const p of [g.players[1],g.players[2]]) p.fish = Array(7).fill(1);
+  g.private.bag = [3];
+  g.fishDiscard = [2,2];
+  g = apply(g,{type:'ROLL_DICE'},'2',dice(3,3));
+  expect(g.phase).toBe('fish_choice');
+  expect(actor(g)).toBe('2');
+  expect(attempt(g,{type:'FISH_SWAP',index:7}).valid).toBe(false);
+  expect(attempt(g,{type:'END_TURN'}).valid).toBe(false);
+  expect(attempt(g,{type:'FISH_SWAP',index:0},'1').valid).toBe(false);
+  expect(apply(g,{type:'FISH_SWAP',index:null}).players[2].fish).toEqual(Array(7).fill(1));
+  g = apply(JSON.parse(JSON.stringify(g)),{type:'FISH_SWAP',index:0},'2',()=>0);
+  expect(g.players[2].fish).toEqual([1,1,1,1,1,1,3]);
+  expect(actor(g)).toBe('1');
+  g = apply(g,{type:'FISH_SWAP',index:0},'1',()=>0);
+  expect(g.players[1].fish.at(-1)).toBe(2);
+  expect(g.private.bag).toEqual([2,1,1]);
+  expect(g.phase).toBe('action');
+  expect(actor(g)).toBe('2');
+  expect(attempt(g,{type:'FISH_SWAP',index:0}).valid).toBe(false);
+});
+
+it('checks exact fish payment indices, supports overpay and rejects forged, repeated and off-turn spend', () => {
+  const g = fishingGame();
+  g.players[0].fish = [1,2,3];
+  const take = {type:'SPEND_FISH',key:'take',resource:'wheat',picks:[0,2]};
+  expect(fishPayment([1,2,3],4)).toEqual([0,2]);
+  expect(scenarioIdle(g,g.players[0])).toBe(false);
+  for (const picks of [[0,0,0,0],[1,1],[3],[-1],[],[0,1],['2',0]])
+    expect(attempt(g,{...take,picks}).valid).toBe(false);
+  expect(attempt(g,take,'1').valid).toBe(false);
+  expect(attempt(g,{...take,key:'constructor'}).valid).toBe(false);
+  expect(attempt(g,{...take,resource:'fish'}).valid).toBe(false);
+  expect(attempt({...g,freeRoadsRemaining:1},take).valid).toBe(false);
+  expect(attempt({...g,phase:'roll'},take).valid).toBe(false);
+  const next = apply(g,take);
+  expect(next.players[0].resources.wheat).toBe(1);
+  expect(next.players[0].fish).toEqual([2]);
+  expect(attempt(next,take).valid).toBe(false);
+  g.bank.wheat = 0;
+  expect(attempt(g,take).valid).toBe(false);
+  expect(attempt(g,{type:'OFFER_TRADE',offer:{fish:1},request:{wheat:1}}).valid).toBe(false);
+});
+
+it('excludes fish from seven and theft and allows a paid theft only from a rival with a card', () => {
+  const g = fishingGame();
+  g.players[0].fish = [3];
+  g.players[1].fish = Array(7).fill(2);
+  const steal = {type:'SPEND_FISH',key:'steal',picks:[0],targetId:'1'};
+  expect(attempt(g,steal).valid).toBe(false);
+  resource(g,'ore',1,'1');
+  expect(attempt(g,{...steal,targetId:'0'}).valid).toBe(false);
+  expect(apply({...g,phase:'roll'},{type:'ROLL_DICE'},'0',dice(1,6)).phase).toBe('move_robber');
+  const result = apply(g,steal);
+  expect(result.players[0].resources.ore).toBe(1);
+  expect(result.players[1].fish).toEqual(g.players[1].fish);
+});
+
+it('lets the second paired player spend for roads and development cards with normal ownership and timing', () => {
+  let g = apply(fishingGame(6),{type:'END_TURN'});
+  const p = byId(g,actor(g));
+  expect(p.id).toBe('3');
+  p.fish = [2,3,2,2,3];
+  const road = {type:'SPEND_FISH',key:'road',picks:[0,1],edgeId:0};
+  expect(attempt(g,road).valid).toBe(false);
+  place(g,g.vertices[g.edges[0].vertexIds[0]],p.id);
+  g = apply(g,road);
+  expect(g.edges[0].road.playerId).toBe(p.id);
+  expect(byId(g,p.id).roadsBuilt).toBe(1);
+  g.devCardDeckCount = 1;
+  const deck = ['knight'];
+  const card = {type:'SPEND_FISH',key:'card',picks:[0,1,2]};
+  const {newState:next,newDeck} = scenarioPlay(testBase,draw,card,p.id,g,deck);
+  expect(deck).toEqual(['knight']);
+  expect(newDeck).toEqual([]);
+  expect(byId(next,p.id).devCardsBoughtThisTurn).toEqual([0]);
+  expect(attempt(next,{type:'PLAY_KNIGHT',hexId:1}).valid).toBe(false);
+  expect(fishAction(next,byId(next,p.id),'card')).toBe(false);
+});
+
+it('compares public scores to pass the boot and keeps the ten or eleven point victory condition independent', () => {
+  const g = fishingGame();
+  g.boot = '0';
+  Object.assign(g.players[0],{citiesBuilt:4,settlementsBuilt:1,devCards:['victory_point'],fish:[2,2]});
+  Object.assign(g.players[1],{citiesBuilt:4,devCards:['victory_point','victory_point']});
+  Object.assign(g.players[2],{citiesBuilt:4,settlementsBuilt:1});
+  expect(bootTargets(g,g.players[0]).map((p) => p.id)).toEqual(['2']);
+  expect(attempt(g,{type:'PASS_BOOT',targetId:'1'}).valid).toBe(false);
+  expect(apply(g,{type:'PASS_BOOT',targetId:'2'}).winnerId).toBe('0');
+  const take = {type:'SPEND_FISH',key:'take',picks:[0,1],resource:'wood'};
+  expect(apply(g,take).status).toBe('playing');
+  g.players[0].devCards.push('victory_point');
+  expect(apply(g,take).winnerId).toBe('0');
+});
+
+it.each([['JOIN_ACCEPTED','gameState'],['GAME_STATE','state']])('masks all rival fish values for %s and keeps host storage intact', (type,field) => {
+  const g = fishingGame();
+  g.players[0].fish = [1,2,1];
+  g.players[1].fish = [2,3];
+  const masked = structuredClone(g);
+  masked.players[0].hiddenResourceCount = 0;
+  masked.players[2].hiddenResourceCount = 0;
+  const view = scenarioMessage({payload:{type,[field]:masked}},g,null).payload[field];
+  expect(view.players[0]).toMatchObject({fishCount:3,fish:[]});
+  expect(view.players[1].fish).toEqual([2,3]);
+  expect(view.private).toBeUndefined();
+  expect(masked.players[0].fish).toEqual([1,2,1]);
 });

@@ -75,6 +75,16 @@ The frame checks the saved action phase, active human, visible End button and pi
 
 Use the scenario browser script with `--shared` for Classic and Twin Isles handoffs and countdowns, `--variants --shared` for Harbors and Friendly Robber or `--paired` for a separate three-phone Twin Isles check. The countdown tests use a test-only empty-hand fixture after setup and the first roll. The test reads the publisher store through the existing Playwright helper. No browser test hook is shipped.
 
+## Fishing on Catan
+
+**Fishing on Catan** (`fishing`) is a standalone Traders & Barbarians scenario using the [2025 setup and prices](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=9), [paired extension](https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf#page=5) and [FAQ](https://www.catan.com/faq/traders-barbarians). The seeded mainland uses six blue coastal grounds, each touching three sites, and an inland lake. Five and six seats add two grounds, a second lake for 4 and 10, fourteen tokens and paired turns. The coast is generated from alternating inward bends. The second starting settlement draws once on a fishing ground or lake. The robber starts off the map and blocks the whole lake when moved there.
+
+Token values and the undrawn supply stay private. The host draws in seat order. A settlement earns one draw and a city two on a matching roll. With seven tokens and a pending draw the player can keep their hand or replace one token, then stop. A boot is public and does not occupy a slot. Its owner needs 11 points instead of 10 and may pass it to a rival with at least as many visible points. Auto-end waits for every legal fishing action or pass.
+
+Fish actions cost 2 to remove the robber, 3 to steal a random resource, 4 to take a resource, 5 to build a road or 7 to buy a development card. Each action has its own payment. The panel suggests a low-waste selection and lets players change it. Fish tokens cannot be traded, stolen or counted for a seven. The two-player combination is omitted.
+
+Run `--fishing` for three and six shared seats with rotated bounds checks, then a linked host and two guests. The paired fixture stages a full private hand, boot owner and a six for a rival's roll. A guest loses a channel and reopens the seat during the out-of-turn replacement. The guest replaces one token, passes the boot and pays for a road. The other guest must receive only the token count.
+
 ## City Watch
 
 **City Watch** is an original 13-point defense scenario based on [Cities & Knights](https://www.catan.com/cities-knights) and the [rules index](https://www.catan.com/understand-catan/game-rules). It uses the mainland and the same 3–6 shared or 3–4 Wi-Fi seats as the other custom games. Start with a settlement and a city. The Watch panel shows commodities, three five-level improvements, defensive strength and progress cards. The deck order for the three tracks stays in the host's private random state. Guests see other players' hand sizes.

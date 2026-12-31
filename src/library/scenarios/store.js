@@ -40,6 +40,9 @@ export function scenarioMessage(message, game, watch) {
   // Authorize inspection only on the already-filtered view for one seat.
   // A card grants access to one category of goods or cards at a time.
   delete view.inspection;
+  if (view.scenario === 'fishing') view.players = view.players.map((p) =>
+    view.status !== 'finished' && p.hiddenResourceCount == null ? p :
+      {...p,fishCount:p.fishCount ?? p.fish.length,fish:[]});
   // The publisher unmasks every hand on completion. A scenario's final
   // screen needs only the VP adjustment and counts, including after rejoin.
   if (view.status === 'finished') {
@@ -92,7 +95,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     const deck = watch || voyage ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
-      pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.routes),
+      pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.id === 'fishing' ? 'fish' : scenario.routes),
       scenario: scenario.id, private: stream, players, turnOrder: order, currentPlayerId: order[0],
       settings: { gameMode, expansionMode, victoryPoints: scenario.target, mapSeed: seed },
       status: 'initial_placement', initialPlacementRound: 1, initialPlacementIndex: 0, phase: 'initial_settlement',
@@ -105,6 +108,7 @@ function scenarioStore(api, store, host, scenario, mode) {
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (scenario.id === 'fishing') prepareFishing(gameState);
     if (scenario.routes === 'fleet') prepareFleet(gameState,deck);
     if (scenario.routes === 'wonders') for (const p of players) Object.assign(p,{islandValue:1,wonderLevel:0});
     if (scenario.routes === 'world') prepareWorld(gameState,shuffled);

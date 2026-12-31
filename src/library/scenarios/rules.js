@@ -33,6 +33,7 @@ function updatePorts(g) {
 const defenseGame = (g) => g.scenario === 'watch' || g.scenario === 'knights';
 
 export function actor(g) {
+  if (g.phase === 'fish_choice') return g.haul[0].id;
   if (g.phase === 'fleet_choice') return g.defenders[0];
   if (g.phase === 'progress_choice') return g.progressChoice.id;
   if (g.phase === 'raid_choice') return g.raidChoices[0].id;
@@ -462,6 +463,120 @@ function battle(g,p,random) {
   record(g,p.id,'attacked fortress · rolled ' + strength + ' · ' + result);
 }
 
+export const fishPrices = {remove:2,steal:3,take:4,road:5,card:7};
+export function prepareFishing(g) {
+  const big = g.players.length>4;
+  g.settings.paired = big;
+  g.private.bag = [0,...(big ? [15,15,13] : [11,10,8]).flatMap((n,i) => Array(n).fill(i+1))];
+  g.fishDiscard = [];
+  g.boot = null;
+  g.haul = [];
+  for (const p of g.players) p.fish = [];
+}
+function drawFish(g,p,random) {
+  if (!g.private.bag.length) {
+    g.private.bag = g.fishDiscard;
+    g.fishDiscard = [];
+  }
+  if (!g.private.bag.length) return;
+  const [value] = g.private.bag.splice(random(g.private,g.private.bag.length),1);
+  if (!value) {
+    g.boot = p.id;
+    record(g,p.id,'drew the old boot');
+  } else p.fish.push(value);
+}
+function collectFish(g,random) {
+  while (g.haul.length) {
+    const claim = g.haul[0], p = byId(g,claim.id);
+    if (!claim.count) { g.haul.shift(); continue; }
+    if (p.fish.length===7) {
+      g.phase = 'fish_choice';
+      return;
+    }
+    drawFish(g,p,random);
+    --claim.count;
+  }
+  g.phase = 'action';
+}
+function fishProduction(g,total,random) {
+  const start = g.turnOrder.indexOf(g.currentPlayerId);
+  for (let i=0;i<g.turnOrder.length;i++) {
+    const id = g.turnOrder[(start+i)%g.turnOrder.length];
+    let count = 0;
+    for (const v of g.vertices) {
+      if (v.building?.playerId!==id) continue;
+      const lakes = v.adjacentHexIds.filter((j) => !g.hexes[j].hasRobber && g.hexes[j].lake?.includes(total));
+      count += (Number(v.ground===total)+lakes.length)*(v.building.type==='city' ? 2 : 1);
+    }
+    if (count) g.haul.push({id,count});
+  }
+  collectFish(g,random);
+}
+export function bootTargets(g,p) {
+  return g.boot===p.id ? g.players.filter((q) => q!==p && visiblePoints(q)>=visiblePoints(p)) : [];
+}
+export function fishAction(g,p,key) {
+  if (g.scenario!=='fishing' || g.phase!=='action' || g.pendingTradeOffer || g.freeRoadsRemaining ||
+      g.currentPlayerId!==p.id || !Object.hasOwn(fishPrices,key) ||
+      p.fish.reduce((n,x) => n+x,0)<fishPrices[key]) return false;
+  if (key==='remove') return g.hexes.some((h) => h.hasRobber);
+  if (key==='steal') return g.players.some((q) => q!==p &&
+    (q.hiddenResourceCount ?? Object.values(q.resources).reduce((n,x) => n+x,0))>0);
+  if (key==='take') return goods.some((k) => g.bank[k]);
+  if (key==='road') return p.roadsBuilt<15 && g.edges.some((e) => canLink(g,p.id,e,'road'));
+  return g.devCardDeckCount>0;
+}
+// Choose a low-waste payment for one tap. A player can change the selection
+// to make space for a future draw. The host validates the actual indices.
+export function fishPayment(hand,price) {
+  let best = [], least = Infinity;
+  for (let mask=1;mask < (1<<hand.length);mask++) {
+    const picks = hand.map((_,i) => i).filter((i) => mask & (1<<i));
+    const sum = picks.reduce((n,i) => n+hand[i],0);
+    if (sum>=price && (sum<least || sum===least && picks.length<best.length)) {
+      best = picks;
+      least = sum;
+    }
+  }
+  return best;
+}
+function spendFish(g,p,action,deck,random) {
+  const {key,picks,resource,targetId,edgeId} = action;
+  if (typeof key!=='string' || !fishAction(g,p,key) || !Array.isArray(picks) ||
+      picks.length>p.fish.length || new Set(picks).size!==picks.length ||
+      !picks.every((i) => Number.isInteger(i) && i>=0 && i<p.fish.length)) return false;
+  const spent = picks.map((i) => p.fish[i]);
+  if (spent.reduce((n,x) => n+x,0)<fishPrices[key]) return false;
+  if (key==='remove') {
+    for (const h of g.hexes) h.hasRobber = false;
+  } else if (key==='steal') {
+    const q = byId(g,targetId);
+    if (!q || q===p) return false;
+    const k = randomCard(g,q,random);
+    if (!k) return false;
+    --q.resources[k];
+    ++p.resources[k];
+  } else if (key==='take') {
+    if (!goods.includes(resource) || !g.bank[resource]) return false;
+    transfer(g,p,resource,1);
+  } else if (key==='road') {
+    if (!Number.isInteger(edgeId) || !canLink(g,p.id,g.edges[edgeId],'road')) return false;
+    g.edges[edgeId].road = {playerId:p.id};
+    ++p.roadsBuilt;
+    awardRoutes(g);
+  } else {
+    if (!deck?.length) return false;
+    p.devCardsBoughtThisTurn.push(p.devCards.length);
+    p.devCards.push(deck.pop());
+    g.devCardDeckCount = deck.length;
+  }
+  p.fish = p.fish.filter((_,i) => !picks.includes(i));
+  g.fishDiscard.push(...spent);
+  record(g,p.id,'spent fish to ' + ({remove:'send the robber away',steal:'steal a card',take:'take a resource',
+    road:'build a road',card:'buy a card'})[key]);
+  return true;
+}
+
 function roll(g, id, base, random, chosen) {
   const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
   g.lastDiceRoll = [a, b];
@@ -475,9 +590,9 @@ function roll(g, id, base, random, chosen) {
     }
     g.defenders = [];
   }
-  afterPatrol(g,id,base);
+  afterPatrol(g,id,base,random);
 }
-function afterPatrol(g,id,base) {
+function afterPatrol(g,id,base,random) {
   const [a,b] = g.lastDiceRoll;
   if (a + b === 7) {
     g.pendingDiscarders = g.turnOrder.filter((seat) =>
@@ -505,6 +620,7 @@ function afterPatrol(g,id,base) {
     }
   }
   goldPhase(g);
+  if (g.scenario==='fishing') fishProduction(g,a+b,random);
 }
 function raid(g, p, action, random) {
   const { hexId, stealFromPlayerId, type } = action;
@@ -567,7 +683,7 @@ export function canClaim(g,p,key) {
   return g.vertices.some((v) => v.wonderSite === key && v.building?.playerId === p.id);
 }
 function hasWon(g,p) {
-  const enough = score(p) >= g.settings.victoryPoints;
+  const enough = score(p) >= g.settings.victoryPoints + Number(g.boot===p.id);
   if (g.settings?.routes === 'fleet') return !p.layers && enough;
   if (g.settings?.routes === 'wonders')
     return p.wonderLevel === 4 || (enough && p.wonderLevel > 0 &&
@@ -585,6 +701,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
   const fleet = state.settings?.routes === 'fleet';
+  if (phase === 'fish_choice' && type !== 'FISH_SWAP') return reject('Keep or replace a token.');
+  if (state.scenario==='fishing' && type==='OFFER_TRADE' &&
+      [action.offer,action.request].some((o) => Object.keys(o ?? {}).some((k) => !goods.includes(k))))
+    return reject('Only resources can be traded.');
   if (phase === 'fleet_choice' && type !== 'FLEET_REWARD') return reject('Choose the fleet reward first.');
   if (fleet && phase === 'move_robber' && type !== 'FLEET_STEAL') return reject('Resolve the seven first.');
   if (phase === 'raid_choice' && type !== 'WATCH') return reject('Resolve the raid first.');
@@ -610,6 +730,27 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.lastDistribution = null;
   let newDeck = deck;
   switch (type) {
+    case 'FISH_SWAP':
+      if (g.scenario!=='fishing' || phase!=='fish_choice' || p.fish.length!==7) return invalid();
+      if (action.index!==null) {
+        if (!Number.isInteger(action.index) || action.index<0 || action.index>=p.fish.length) return invalid();
+        g.fishDiscard.push(...p.fish.splice(action.index,1));
+        drawFish(g,p,random);
+      }
+      g.haul.shift();
+      collectFish(g,random);
+      break;
+    case 'PASS_BOOT':
+      if (g.scenario!=='fishing' || !['roll','action'].includes(phase) ||
+          !bootTargets(g,p).some((q) => q.id===action.targetId)) return invalid();
+      g.boot = action.targetId;
+      record(g,id,'passed the old boot to ' + byId(g,g.boot).name);
+      break;
+    case 'SPEND_FISH':
+      if (g.scenario!=='fishing') return invalid();
+      if (action.key==='card') newDeck = [...(deck ?? [])];
+      if (!spendFish(g,p,action,newDeck,random)) return invalid();
+      break;
     case 'FLEET_REWARD':
       if (!fleet || phase !== 'fleet_choice' || !goods.includes(action.resource) || !g.bank[action.resource])
         return invalid();
@@ -618,7 +759,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       g.defenders.shift();
       if (!g.defenders.length || !goods.some((k) => g.bank[k])) {
         g.defenders = [];
-        afterPatrol(g,g.currentPlayerId,base);
+        afterPatrol(g,g.currentPlayerId,base,random);
       }
       break;
     case 'FLEET_STEAL': {
@@ -732,6 +873,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         g.startVertex = v.id;
         g.phase = 'initial_road';
         if (g.initialPlacementRound === (g.settings?.routes === 'cloth' ? 3 : 2)) {
+          if (g.scenario==='fishing' && (v.ground || v.adjacentHexIds.some((i) => g.hexes[i].lake))) drawFish(g,p,random);
           for (const i of v.adjacentHexIds) {
             if (g.settings?.routes === 'world' && g.hexes[i].type === 'gold') g.gold.push(id);
             const resource = yieldType[g.hexes[i].type];
@@ -850,7 +992,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       // Existing phase checks, development deck, trades, discard and special building order.
       // Only our reducer can decide a scenario with a second victory condition.
       // Suppress the publisher's point-only check for this call, including city upgrades.
-      const conditional = fleet || g.settings?.routes === 'wonders';
+      const conditional = g.scenario==='fishing' || fleet || g.settings?.routes === 'wonders';
       if (conditional) g.settings.victoryPoints = Number.MAX_SAFE_INTEGER;
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
       if (!result.valid) return result;
@@ -868,7 +1010,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   }
   if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
     updatePorts(g);
-  if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat && !g.raidChoices && !g.progressChoice &&
+  if (g.status === 'playing' && g.phase !== 'special_building' && g.phase !== 'fish_choice' && !g.retreat && !g.raidChoices && !g.progressChoice &&
       hasWon(g,byId(g, g.currentPlayerId))) {
     g.status = 'finished';
     g.winnerId = g.currentPlayerId;
@@ -882,7 +1024,9 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
   if (!['twin-isles', 'far-shores', 'new-shores', 'four-islands', 'fog-islands', 'through-desert',
-    'forgotten-tribe','cloth-trade','pirate-islands','wonders','new-world','harbors', 'friendly'].includes(g.scenario)) return false;
+    'forgotten-tribe','cloth-trade','pirate-islands','wonders','new-world','fishing','harbors', 'friendly'].includes(g.scenario)) return false;
+  if (g.scenario==='fishing' && (g.phase!=='action' || bootTargets(g,p).length ||
+      Object.keys(fishPrices).some((k) => fishAction(g,p,k)))) return false;
   if (g.settings?.routes === 'fleet' && (g.phase !== 'action' || atFort(p))) return false;
   if (g.phase === 'place_port' || clothEnd(g)) return false;
   if (g.settings?.routes === 'wonders' && (p.wonder ? canPay(p,wonders[p.wonder].cost) :
