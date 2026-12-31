@@ -1446,11 +1446,11 @@ function scenarioTable(api, store, scenario, mode, start) {
       g.pirate !== null && boat(center(g.hexes[g.pirate]).x, center(g.hexes[g.pirate]).y, '#171a2a', true));
   }
 
-  const target = (x, y, label, onClick, radius = 21) =>
-    h('g', { key: label, className: 'sc-target', role: 'button', 'aria-label': label, tabIndex: 0,
+  const target = (x, y, label, onClick, radius = 21, piece = false) =>
+    h('g', { key: label, className: piece ? 'sc-piece' : 'sc-target', role: 'button', 'aria-label': label, tabIndex: 0,
       onClick, onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') onClick(); },
       transform: 'translate(' + x + ' ' + y + ')' },
-      h('circle', { r: radius - 5, fill: '#ffee9850', stroke: '#fff4a5', strokeWidth: 3 }),
+      !piece && h('circle', { r: radius - 5, fill: '#ffee9850', stroke: '#fff4a5', strokeWidth: 3 }),
       h('circle', { r: radius, fill: 'transparent' }));
 
   function panel(title, close, ...children) {
@@ -1491,6 +1491,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     const forecast = mine && patrol && phase === 'roll' && player.devCards.includes('forecast');
     const initial = phase === 'initial_road', special = phase === 'special_building';
     const build = (phase === 'action' || special) && !g.pendingTradeOffer;
+    const direct = patrol && mine && phase === 'action' && !tool && !free && !g.pendingTradeOffer;
     const raid = phase === 'move_robber' || tool === 'knight';
     const cancel = () => { choose(null); moveFrom(null); pick(null); };
     useEffect(cancel, [phase, id, active.id]);
@@ -1525,6 +1526,12 @@ function scenarioTable(api, store, scenario, mode, start) {
     };
     function highlights() {
       if (!mine || g.pendingTradeOffer || g.status === 'finished') return null;
+      if (direct) {
+        const own = (v) => v.knight?.playerId === id || (v.building?.playerId === id && v.building.type === 'city');
+        return g.vertices.filter(own).map((v) =>
+          target(...location(v),(v.knight ? 'Rank ' + v.knight.rank + ' knight at ' : 'City at ') + v.id,
+            () => open({site:v.id}),v.adjacentVertexIds.some((i) => own(g.vertices[i])) ? size/2 : 42,true));
+      }
       if (tool === 'sail' && !sailing)
         return fleet.map((e) => target(...edgeCenter(g,e), 'Choose ship ' + e.id, () => moveFrom(e.id), 28));
       if (tool === 'sail' && sailing) return [...options.routes.keys()].map((edgeId) => {
@@ -1731,7 +1738,9 @@ function scenarioTable(api, store, scenario, mode, start) {
       card && h(api.Card, { ...props, cardType: card, onConfirm: send, onClose: () => play(null) }),
       show === 'score' && panel('Players · ' + scenario.target + ' points', close, ...summary,
         h(api.Bank, { state: g }), h('div', { className: 'sc-log' }, h(api.Log, { log: g.log, players: g.players }))),
-      show === 'watch' && h(WatchPanel, {g, p:player, close, send, select}),
+      (show === 'watch' || (direct && show?.site != null)) && h(WatchPanel, {
+        g,p:player,close,send,select,site:g.vertices[show?.site],
+      }),
       patrol && show === 'progress' && h(ProgressPanel,{g,p:player,close,open,select,progress}),
       forecast && show === 'forecast' && h(SetDice,{progress,close}),
       show === 'hoist' && panel('Lift · Save one',close,
@@ -1894,30 +1903,44 @@ function scenarioTable(api, store, scenario, mode, start) {
       primary('Discard', () => send({type:'WATCH',kind:'discard',cards}), total !== required));
   }
 
-  function WatchPanel({ g,p,close,send,select }) {
+  function WatchPanel({ g,p,close,send,select,site }) {
     const canAct = p.id === actor(g) && g.phase === 'action' && !g.pendingTradeOffer && !g.freeRoadsRemaining;
     const [offer, set] = useState(null);
     const exchange = p.levels.cloth >= 3 ? 2 : 4;
     const action = (kind, rest) => send({type:'WATCH',kind,...rest});
+    const knight = site?.knight;
+    const city = site?.building;
     const tasks = {recruit:'Recruit · wool + ore', activate:'Activate · wheat',
-      promote:'Promote · wool + ore', wall:'Wall · 2 brick'};
+      promote:'Promote · wool + ore', wall:'Wall · 2 brick', march:'Move knight', chase:'Chase robber'};
+    const controls = (kinds) => kinds.map((kind) => {
+      const options = ['march','chase'].includes(kind) ? watch.targets(g,p,kind) : watch.sites(g,p,kind);
+      const run = () => {
+        if (!site || kind === 'march') select(kind,site?.id);
+        else action(kind,{vertexId:site.id});
+      };
+      return button(tasks[kind],run,{key:kind,disabled:!canAct || !(site ? options.includes(site) : options.length)});
+    });
     const perks = {paper:'Blank roll choice',cloth:'2 for 1 market',coin:'Rank 3 knights'};
-    return panel(scenario.name,close,
-      h('div', {className:'sc-fleet'}, h('span',null,'Fleet ' + g.fleet + '/7'),
+    const title = knight ? 'Knight · Rank ' + knight.rank : city ?
+      site.metro ? watch.tracks[site.metro] + ' metropolis' : 'City' : scenario.name;
+    return panel(title,close,
+      !site && h('div', {className:'sc-fleet'}, h('span',null,'Fleet ' + g.fleet + '/7'),
         h('span',null,'Guard ' + watch.force(g) + '/' + watch.threat(g)), h('span',null,'Yours ' + watch.strength(g,p))),
-      h('div',{className:'sc-roster'},Object.entries(tasks).map(([kind,title]) =>
-        button(title, () => select(kind), {key:kind,disabled:!canAct || !watch.sites(g,p,kind).length}))),
-      patrol && h('div',{className:'sc-roster'},
-        ...[['march','Move knight'],['chase','Chase robber']].map(([kind,name]) =>
-          button(name,() => select(kind),{key:kind,disabled:!canAct || !watch.targets(g,p,kind).length}))),
-      patrol && h('small',null,'Activate now to defend. On a later turn, move along your roads or drive away an adjacent robber.'),
-      h('small',null,'Recruit beside a road. A gold rim means active. Each wall protects two extra cards.'),
-      h('b',null,'Improvements'),
-      ...watch.materials.map((key) => {
+      knight && h('small',null,!knight.active ? 'Inactive · Spend wheat to defend.' : knight.activated ?
+        'Defending now · Move from your next turn.' : 'Active · Moving or chasing spends activation.'),
+      city && (site.wall ? h('small',null,'Wall · Protects two more cards.') : controls(['wall'])),
+      !city && h('div',{className:'sc-roster'},
+        controls(knight ? ['activate','promote'] : ['recruit','activate','promote','wall']),
+        patrol && controls(['march','chase'])),
+      !site && patrol && h('small',null,'Tap your knight or city on the board for its actions. Activate now to defend and move from your next turn.'),
+      !site && h('small',null,'Recruit beside a road. A gold rim means active. Each wall protects two extra cards.'),
+      !site && h('b',null,'Improvements'),
+      !knight && watch.materials.map((key) => {
         const level = p.levels[key];
         const raise = () => {
           const claim = watch.metroClaim(g,p,key);
-          if (patrol && claim.gain && claim.sites.length > 1) select('metro:' + key);
+          if (patrol && claim.gain && claim.sites.includes(site)) action('improve',{key,vertexId:site.id});
+          else if (patrol && claim.gain && (site || claim.sites.length > 1)) select('metro:' + key);
           else action('improve',{key});
         };
         return h('div', {key,className:'sc-row'},
@@ -1926,7 +1949,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           button(level < 5 ? 'Raise · ' + (level+1) : 'Max', raise,
             { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
       }),
-      h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
+      !site && h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
       !patrol && p.devCards.length > 0 && h('b',null,'Progress'),
       !patrol && p.devCards.map((card,i) => {
         const [title,description] = watch.effects[card];
@@ -2106,7 +2129,8 @@ function scenarioTable(api, store, scenario, mode, start) {
 .sc-summary i { margin-right: 8px }
 .sc-log { height: 170px; display: flex; overflow: auto }
 .sc-error { position: fixed; z-index: 130; top: 8px; left: 4%; max-width: 92%; background: #8e2b38 }
-.sc-target { cursor: pointer }
+.sc-target, .sc-piece { cursor: pointer }
+.sc-piece:focus-visible circle, .sc-piece:active circle { stroke: #fff4a5; stroke-width: 3 }
 .sc-target:hover circle:first-child, .sc-target:focus circle:first-child { fill: #ffe987bd }
 .sc-game .hex-tile text { font-size: 17px }
 @media (max-width: 355px) {
@@ -2151,7 +2175,7 @@ function scenarioTable(api, store, scenario, mode, start) {
   [data-patrol] .sc-build { min-width: 0 }
   [data-patrol] .sc-build button { padding-inline: 2px }
   [data-patrol] footer .sc-row { gap: 2px }
-  [data-patrol] .sc-panel:has(.sc-dice,.sc-progress) { padding: 8px 12px; gap: 4px }
+  [data-patrol] .sc-panel:has(.sc-dice,.sc-progress,.sc-perk) { padding: 8px 12px; gap: 4px }
   [data-patrol] .sc-panel > div:has(> .sc-dice) {
     display: grid; grid-template-columns: 116px minmax(0,1fr); align-items: center; font-size: 13px
   }
