@@ -288,8 +288,10 @@ try {
   assert.ok(otherId);
   await guest.locator('[data-save="' + id + '"] [data-role=resume]').click();
   await role(host, 'pair');
-  await guest.locator('[data-role=host]').waitFor();
+  await guest.locator('.lib-bar [role=status]').filter({hasText:/same player|Wrong game|saved (seat|host)/i}).waitFor();
+  assert.equal(await guest.locator('iframe').count(), 0);
   assert.deepEqual((await save(guest, id)).state!.gameState, before[1].state!.gameState);
+  await leave(guest);
   await leave(host);
   const untouched = await save(host, otherId);
   await home();
@@ -341,12 +343,16 @@ try {
   const resume = async (multiple = false) => {
     await open('catan-web');
     await all((p) => p.locator('[data-save="' + id + '"] [data-role=resume]').click());
-    await role(host, 'pair');
-    if (multiple)
-      await host
-        .locator('dialog[open] button')
-        .filter({ hasText: phone!.slice(0, 8) })
-        .click();
+    // LOBBY_FROM can run an older host before its pending update activates.
+    if (process.env.LOBBY_FROM) {
+      const status = host.locator('.lib-bar [role=status]');
+      await status.filter({hasText:/Game restored|Reconnecting|Checking seat|phone paired/}).waitFor();
+      if ((await status.innerText()).includes('Game restored')) {
+        await role(host, 'pair');
+        if (multiple)
+          await host.locator('dialog[open] button').filter({ hasText: phone!.slice(0, 8) }).click();
+      }
+    }
     await paired();
     await all(async (p, i) => {
       await board(p).locator('g.settlement-piece').first().waitFor({ state: 'attached' });

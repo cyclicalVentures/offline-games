@@ -20,7 +20,6 @@ import {
   type BeltSession,
   type OwnShipView,
   GOOD_INFO,
-  reachOf,
 } from '../shared';
 import {
   box,
@@ -48,7 +47,7 @@ import { drawPerson } from './colony/art/people';
 import { townArt } from './colony/art/town';
 import { figures, suitsOut, waitingAt } from './colony/figures';
 import { crew, drawBot } from './crew-art';
-import { coverageOn, drawCoverage } from './coverage';
+import { coverageMode, drawCoverage } from './coverage';
 import { drawPaths, pathsOn } from './paths';
 import { Bolts } from './bolts';
 import { LEAST, WORDS, drawDanger, drawDisc, rose } from './quasar';
@@ -846,9 +845,10 @@ export class Belt {
         stopNumber(c, cam.project(state.goal), state.queue ? pilot.route.length + 1 : 1, brass, 11);
       }
     }
-    // Around the ship, or around where it is about to be sent. One chosen gun shows its own reach instead.
+    // Show the preview at the ship or its destination. An inspected gun also shows its own reach.
     const chosen = pilot && state.focus?.kind === 'ship' && state.focus.id === state.ship ? pilot.modules[state.focus.module ?? -1] : undefined;
-    if (pilot && !state.blueprint && coverageOn() && px >= 0.4 && !(chosen && reachOf(chosen))) {
+    const coverage = coverageMode(!!state.aiming, state.beside ? chosen : undefined);
+    if (pilot && !state.blueprint && coverage && px >= 0.4) {
       const { goal } = state;
       const now = pose(state.ship);
       const start = goal && state.queue && !(contact && pilot.route.length === 1) ? (pilot.route.at(-1) ?? now) : now;
@@ -858,7 +858,7 @@ export class Belt {
       c.translate(at.x, at.y);
       c.rotate(turn);
       c.translate(-pilot.pivot.x * cam.scale, -pilot.pivot.y * cam.scale);
-      drawCoverage(c, Object.values(pilot.modules), { x: pilot.pivot.x / CELL, y: pilot.pivot.y / CELL }, px, turn);
+      drawCoverage(c, Object.values(pilot.modules), { x: pilot.pivot.x / CELL, y: pilot.pivot.y / CELL }, px, turn, coverage);
       c.restore();
     }
     const bots = crew(v, tick);

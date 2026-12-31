@@ -4,7 +4,11 @@ import { GameRoute } from './route';
 import type { GamePeer } from './session';
 import { linkState } from './state';
 
+// Restored seats are identifiers to look for. Only MatchPort supplies a verified peer.
+type SavedSeat = Pick<Verified, 'id' | 'client' | 'name'>;
+
 interface Adapter<T> {
+  remembered?(phone: Verified): boolean;
   options?(): PairOptions;
   attach(peer: GameRoute): T;
   refresh?(seat: T, recovered: boolean): void;
@@ -17,9 +21,9 @@ interface Adapter<T> {
 export class GameNetwork<T extends { peer: GameRoute; ready?: boolean }> {
   readonly peers = new Set<T>();
   private life = new AbortController();
-  private missing = new Map<string, Verified>();
+  private missing = new Map<string, SavedSeat>();
   private pending = false;
-  private watching = false;
+  private retry?: () => void;
   problem = '';
 
   constructor(readonly host: boolean, private adapter: Adapter<T>) {}
@@ -34,6 +38,17 @@ export class GameNetwork<T extends { peer: GameRoute; ready?: boolean }> {
     const seats = [...this.peers].map(({ peer, ready }) => ({ up: peer.up, synced: ready }));
     if (this.missing.size) seats.push({ up: false, synced: false });
     return linkState(this.pending, seats, this.problem);
+  }
+
+  restore(seats: SavedSeat[]) {
+    if (!this.adapter.options || this.life.signal.aborted) return false;
+    for (const seat of seats) {
+      if (canRejoin(seat.id)) this.missing.set(seat.id, seat);
+    }
+    if (!this.missing.size) return false;
+    this.watch();
+    this.adapter.changed();
+    return true;
   }
 
   async pair() {
@@ -84,7 +99,8 @@ export class GameNetwork<T extends { peer: GameRoute; ready?: boolean }> {
     peer.changed = () => {
       if (!this.peers.has(seat)) return;
       if (peer.lost) {
-        const resume = peer.disconnected && identity && canRejoin(identity.id) && this.adapter.options;
+        const resume = identity && canRejoin(identity.id) && this.adapter.options &&
+          (peer.disconnected || this.adapter.remembered?.(identity));
         if (resume) this.missing.set(identity.id, identity);
         this.drop(seat, resume ? '' : peer.problem);
         if (resume) this.watch();
@@ -100,12 +116,12 @@ export class GameNetwork<T extends { peer: GameRoute; ready?: boolean }> {
   }
 
   private watch() {
-    if (this.watching || this.life.signal.aborted) return;
-    this.watching = true;
+    if (this.life.signal.aborted) return;
+    if (this.retry) return this.retry();
     const { signal } = this.life;
     const { adapter, missing } = this;
     keepTogether(this.host, () => [...this.missing.values()], signal);
-    meetGame({
+    this.retry = meetGame({
       host: this.host, signal,
       include: (id) => this.missing.has(id) && canRejoin(id),
       get options() {

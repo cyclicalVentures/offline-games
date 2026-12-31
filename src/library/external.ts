@@ -247,6 +247,7 @@ export async function mountExternal(root: HTMLElement) {
     const n = link?.linked || 0;
     if (saving) return status('Saving…');
     if (notice) return status(notice);
+    if (link?.reconnecting && link.problem) return status(link.problem);
     if (link && ['pairing', 'reconnecting', 'syncing'].includes(link.state))
       return status(linkStatus(link.state));
     if (!started && opening) return status('Opening table…');
@@ -328,6 +329,9 @@ export async function mountExternal(root: HTMLElement) {
           link.viewSaved();
         } else if (msg?.type === 'started') {
           started = true;
+          // The publisher must restore the host board and its Local Tabs
+          // channel before a returning seat can request a private snapshot.
+          if (link?.host && t.version && t.state) link.resume();
           root.querySelector('[data-loading]')?.remove();
           update();
         } else if (msg?.type === 'error') {
@@ -425,7 +429,7 @@ export async function mountExternal(root: HTMLElement) {
           void launch(t).catch((err) => {
             if (t === current) void choose(err.message);
           });
-        await link.pair();
+        if (!link.resume()) await link.pair();
         return;
       }
     }

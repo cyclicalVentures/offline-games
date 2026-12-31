@@ -1,0 +1,89 @@
+# Belt Foundry touch controls
+
+## Inventory at signed 0.22.57
+
+The comparison starts at `a28bd18eedf63aa43553e02b282713faf8bb03db`, tree `a2d5dd84b4d1ec05a0e20310f26d152d86bf0658`. I checked the mobile captures in [screenshots/mobile](screenshots/mobile) and the [market and transfer measurements](market-transfer-ux.md). I could not find a separate .24 audit report in this repository. The measurements here use fresh .57 matches.
+
+For each surface I checked whether a control earns a tap, whether a symbol alone is recognizable, whether related regions can share an outline, and whether the panel can move into the player's current task. These are the priorities in integration order.
+
+| Priority | Surface on .57 | Decision |
+|---|---|---|
+| 1 | Flight, ship strip, ship list, rename, systems, orders, crew, contacts, map tools | Put flight orders and stop on Move. Give Stop a square. Join Cargo and auto collect to Transfer. Keep Build in place while plans are pending. Put Rename with the fleet. Keep detailed crew, route and target selection on demand. Use the eye for persistent coverage and preview relevant ranges during targeting or selection. |
+| 1 | Stores, inspection, rocks, wrecks, neutral ships, depots, colonies and alerts | Tap owned goods directly. Retain map targeting, rescue, claims, attack and alert links. The asteroid action strip belongs to the mining branch. |
+| 2 | Cargo, jettison, storage filters, depot account, transfers, bulk unload, pickups, passengers, colony offers and manifest | Show goods, ships and reachable endpoints directly. Keep explicit amounts, range checks, commitments and destructive confirmations. |
+| 2 | Inventory, rates, market list, depth, charts, tickets, sales and orders | Use direct order types and destinations. Retain live prices, limits, review steps, pending transactions and replacement rules. |
+| 3 | Builder, part tree, capacity, blueprints, examples, part info, bill, checkout and construction | Group related edit operations and make the missing amount the path to acquisition. Keep destructive tools away from placement. Keep launch, checkout and site bills distinct. |
+| 4 | Automation, modules, recipe selection, production, stock limits, shortage routes and machine inspection | One active list with pause, resume and cancel. Create jobs at their source. Preserve priority, quantity, limits, forecast, opt-out and recovery. Omit finished one-shots. Construction scheduling belongs to the shared backend. |
+| 5 | Home, help, setup, lobby, saves, reconnect, pause, menu, debug, alerts, guide and both lessons | Keep multiplayer, device recovery and recording controls. Cut duplicate navigation and reduce the amount of map hidden by instruction. |
+| 5 | Results, report pages, hull, prices, start map, final map and extension | Keep review detail on demand and make the map and exit stable. Preserve host-only actions. |
+
+### Button and field inventory
+
+The table groups the literal action families at their render sites. A family includes its repeated rows, directional variants, role checks and selected or disabled states. Dynamic inputs also include solo, host, guest, pair, rejoin, workshop, map gestures, fleet tabs, category folders, ship editing, order review and confirmation, history navigation, passenger actions and report tabs. The shared stepper, tabs, keyboard, dialog and sheet controls are listed once.
+
+| Source in ui | Action families on .57 |
+|---|---|
+| ask | no, yes |
+| attack | dangerMap |
+| automation | automation, autoProduct, autoTarget, autoQty, autoOre, autoRegion, autoMineTo, autoGood, autoFrom, autoTo, autoReserve, autoMin, autoType, auto, autoGoal-, autoRoom, leaveMarket |
+| awareness | resume, pause |
+| bridge | digit, depots, exchange, stop, queue, result, resume, pause, race, alerts, draw, concede, debug, save, exit, notice, depot, market, expandDepot, choose, rename, newShip, newStation, nameShip, setFilter, paths, coverage, construction, module, build, cancelRefit, jettison, transfer, discardKind, discard, cargo, releaseCargo, pop, move, mine, approach, attack, ships, switchShip, menu, hold, resources, draftBack, relief, cancel, confirm, collapse, systems, takeAim, collect, route, center, fit, leaveMarket, floor, in, out |
+| capacity | capacity |
+| continuation | rejoin |
+| controls | stance, aim, checkWarp, nearby, sendTransfer, cancelTransfer, peer, direction, bulk, cargoItem, amount, maximum, approach |
+| debug | upload, keep, erase, export, share, delete, close, record, select, cancelUpload |
+| editor | fitGrid, outGrid, inGrid, cancelCorridors, applyCorridors, use, capacity, resetPlan, fold, paths, connect, coverage, materials, designs, stop, leaveGrid, apply, scrapShip, undo, redo, erase, pan, select, partInfo, rotate, clearGroup, clearTool, place |
+| exchange | pickup, cancelOrder, replaceOrder, fetch, level, resource, quantity, buyTo, saleShip, side, kind, sellCargo, market, submit, showCargo, portfolio, good, list |
+| guide | race, reviewFare, close |
+| lesson | hold, pause, save, exit |
+| offers | offer |
+| passengers | passengers, person, module, rescue, transfer |
+| transfer | transferQty, transferMax, transferShip, transferWith, approach, protect, sendTransfer, direction, bulk, transferGood, cancelBoard, selectAboard, recall, traveller, manifest |
+| final-ship | shipBack, shipOut, shipFit, shipIn |
+| fleet-attention | checkWork |
+| freight | resource |
+| goods | resource, craft, site, depot, list, exchange |
+| hold | resume, hide |
+| home | debug, help, practice, colonyPractice, lesson |
+| inspection | resource, automation, recipe, fabAuto, limit, unlimited, all, none, allow, power, filter, first, priority, construction, bots, rates, module |
+| launcher | pirates, difficulty, back, slot, renameSlot, deleteSlot, mode, minutes, rivals, colonyPractice, start, ready |
+| lesson | lessonTour, nextLesson, lessonMine, lessonTarget, lessonFly, skip |
+| liquidation | trade, resource, resourcesFilter |
+| materials | partsQueue, shareMaterials |
+| number-pad | digit, dismissDigits, acceptDigits |
+| order-feedback | showOrders, dismissTrade |
+| outcome | inspectHull, inspectPrice, extend, seeMap, exit, page, startingMap |
+| parts | partsScope |
+| picker | pick, unpick |
+| price-detail | priceBack |
+| procurement | buyMissing, pickupParts, close, confirmParts |
+| purchases | routePurchase-, stopPickup, collectTo, pickLot, parcel-, clearPaid, collectPaid |
+| release-notes | dismissNotes |
+| repeat-route | autoGood, autoFrom, autoTo |
+| repeat-transfer | repeatHaul, repeatRoute |
+| shelf | example, keepDesign, eraseDesign, openDesign, copyDesign, dropDesign, saveDesign, saveNew |
+| ship-production | rateShip, rateRoom, automation, work, craft, produce |
+| ship-sale | includeCargo, keep-, sellHold, cargoDepot, allGoods, market |
+| shortages | needStock, needMake, needMine, needBuy |
+| starting-map | filter, prevSite, nextSite, startMapBack, showColony, startMapOut, startMapFit, startMapIn |
+| stores | stores, resources |
+| throughput | rateRoom, rateShip |
+| tree | part, partInfo |
+| unload | leaveMarket, destination, load, load-, clearLoads, sendLoads |
+| widgets | digits, dec, inc, close |
+| workshop | home, newDesign |
+| wreck | stop, rescue, callBack, claim |
+
+## Touch measurements
+
+Fresh solo matches with seed 7, zero rivals and touch input. Each flow starts on the live map. Counts exclude scrolling, waits and closing the finished action. The order measurement stops on a limit ticket and does not spend funds. Playwright emulated WebKit at 844 × 390 with 47 px side insets and a 21 px home indicator, WebKit at 568 × 320, and Chromium at 740 × 360 with 24 px side insets and a 21 px bottom inset.
+
+| Task | .57 | HUD change |
+|---|---:|---:|
+| Open Steel detail, both modes | 2 | 1 |
+| Open a wire limit buy, both modes | 4 | 4 |
+| Choose wire in Colony transfer | 3 | 3 |
+| Pause and return | 2 | 2 |
+| Reopen a solo slot and resume | 3 | 3 |
+
+On .57 the Warp orders strip overflowed by 14 px at 568 × 320 and clipped the route control. The upper end of the menu also duplicated Pause, the victory guide and Alerts. The smaller layout now keeps the bell and uses a square for ship stop and two bars for match pause.

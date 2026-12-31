@@ -1,0 +1,82 @@
+.bf .split-action {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  isolation: isolate;
+  position: relative;
+  min-width: 0;
+  background: #1a3449;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px #54718a, 0 2px 4px #040d1966;
+  overflow: hidden;
+}
+.bf .console .split-action > button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  transform: none;
+}
+.bf .console .split-action > button:first-child {
+  flex: 1 1 auto;
+  font-weight: 750;
+}
+.bf .console .orders .split-action > [data-do=move] { min-width: 70px; }
+.bf .console .split-action > button + button {
+  box-shadow: inset 1px 0 #b6e1f549;
+  padding-inline: 5px;
+}
+.bf .console .split-action > button[title] { width: 44px; }
+.bf .console .split-action > button[aria-pressed=true] { color: var(--mint); }
+.bf .console .split-action > button.routed { color: var(--sky); }
+.bf .console .split-action > button.danger:disabled { color: var(--sub); background: none; }
+.bf .split-action::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid #bddcf74f;
+}
+.bf .console .orders:not(.collapsed) {
+  border-radius: 15px;
+  box-shadow: 0 5px 22px #030c1e80, inset 0 0 0 1px #89a8ca3d;
+  background: #091928f5;
+}
+.bf .console .orders > button:not(.systems) { border-radius: 10px; }
+.bf .console .orders .systems { width: 125px; }
+.bf .console .orders .systems small {
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bf .console .tools { gap: 0; border-radius: 12px; background: #0b1e31ed; }
+.bf .console .tools button { border: 0; border-radius: 0; background: transparent; }
+.bf .console .tools button + button { box-shadow: inset 0 1px #a6c4e125; }
+.bf .console .tools button[aria-pressed=true] { color: var(--mint); background: #17463f; }
+.bf .console .hud .ship-tabs {
+  gap: 0;
+  border-radius: 10px;
+  background: #193146;
+}
+.bf .console .hud .ship-tabs button { border: none; border-radius: 0; padding-inline: 10px; }
+.bf .console .hud .ship-tabs .vessel { box-shadow: inset 0 -3px var(--mint); }
+.bf .console .hud .ship-tabs button:not(.vessel) svg:last-child { display: none; }
+.bf .console .hud .new-ship { border: none; background: #133647; }
+@media (max-width: 875px) {
+  .bf .console .orders .split-action > button:first-child {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 7px;
+  }
+}
+@media (max-width: 740px) {
+  .bf .console .orders .systems { width: 65px; }
+  .bf .console .hud .new-ship span { display: none; }
+}
+@media (max-width: 630px) {
+  .bf .console .orders .split-action > button:first-child { padding-inline: 4px; }
+  .bf .console .orders:has([data-do=construction]) .split-action > [data-do=move] { min-width: 52px; }
+}

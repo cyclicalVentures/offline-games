@@ -564,6 +564,7 @@ export function meetGame(meeting: Meeting) {
   };
   changes.addEventListener('change', () => look(), { signal });
   look();
+  return () => look();
 }
 
 // Manual update transfer has no game identity and must never take a game seat.

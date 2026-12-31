@@ -1,0 +1,29 @@
+import { MODULES, type OwnShipView } from '../shared';
+import { aimedAt, ready, weapon } from './controls';
+import { button, esc, icon, tool } from './icons';
+import { splitAction } from './action-group';
+import { words } from './presentation';
+
+export function flightControls(s: OwnShipView, warning: boolean, relief: string) {
+  const rooms = Object.values(s.modules);
+  const drills = rooms.filter(m => MODULES[m.type].drill);
+  const activity = s.activity === 'mining' && drills.length && drills.every(m => m.status.state === 'blocked')
+    ? 'Drill paused' : words(s.activity);
+  const planned = Object.keys(s.ghosts).length || rooms.filter(m => MODULES[m.type].bots && (m.leaving || m.moveTo)).length;
+  const stop = !s.still || s.launchBlocked || s.route.length;
+  const flight = splitAction('Flight',
+    relief || button('move', 'Move', 'move', 'go', !ready(s)),
+    tool('route', 'Flight orders', 'route', s.route.length ? 'routed' : ''),
+    tool('stop', 'Stop ship', 'stop', 'danger', !stop));
+  const cargo = splitAction('Cargo and transfers', button('transfer', 'Transfer', 'trade'),
+    tool('cargo', 'Cargo', 'cargo'),
+    `<button type="button" data-do="collect" aria-pressed="${s.collect}" title="Auto collect" aria-label="Auto collect">${icon('collect')}</button>`);
+  const build = splitAction('Construction', button('build', 'Build', 'build'),
+    planned ? tool('construction', planned + ' planned · Construction', 'jobs', 'warn') : '');
+  return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
+    <button data-do="systems" class="systems${warning ? ' warn' : ''}" aria-label="Systems · ${esc(activity)} · ${s.crew.staffed}/${s.crew.posts} posts">
+      <b>Systems</b><small>${esc(activity)} · ${s.crew.staffed}/${s.crew.posts}</small></button>
+    ${flight}
+    ${weapon(s) ? button('takeAim', 'Attack', 'aim', 'fire' + (aimedAt(s) ? ' active' : ''), s.derelict || s.activity === 'foundation') : ''}
+    ${build}${cargo}`;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_ROUND, BARE_SIGHT, CELL, MODULES, TURN, crossesArc, reachOf, turnBetween, headingTo, type Cell, type Placed } from '../src/games/belt-foundry/shared';
-import { edgeOf, frontsOf, zonesOf, type Zone } from '../src/games/belt-foundry/ui/coverage';
+import { coverageButton, coverageMode, switchCoverage, edgeOf, frontsOf, zonesOf, type Zone } from '../src/games/belt-foundry/ui/coverage';
 import { at, UNARMED } from './belt-foundry/scene';
 
 const middle = { x: 0, y: 0 };
@@ -109,4 +109,16 @@ describe('the lines around a ship', () => {
     for (const broken of [{ on: false }, { health: 12 }]) expect(sight([{ ...command, ...broken }])).toEqual([[BARE_SIGHT / CELL, false], [near, true]]);
     expect([near, idle, far, BARE_SIGHT / CELL]).toEqual([150, 80, 260, 45]);
   });
+});
+
+it('previews weapons or sight without changing the persistent full overlay', () => {
+  expect(coverageMode(false)).toBeUndefined();
+  expect(coverageMode(true)).toBe('weapons');
+  expect(coverageMode(false, at('radar', 0, 0))).toBe('sight');
+  expect(coverageButton()).toContain('aria-label="Ranges and sight"');
+  switchCoverage();
+  expect(coverageMode(true)).toBe('all');
+  expect(coverageMode(false, at('beam', 0, 0))).toBe('all');
+  switchCoverage();
+  expect(coverageMode(false)).toBeUndefined();
 });

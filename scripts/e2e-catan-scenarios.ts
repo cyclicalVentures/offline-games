@@ -7,7 +7,7 @@ import { chromium, webkit, type Page, type Browser } from 'playwright-core';
 import { createServer } from 'vite';
 import publisher from '../src/library/publisher.json';
 import { guides, scenarios, type Scenario } from '../src/library/scenarios/catalog';
-import { exchangeCodes, background } from './wifi-pair';
+import { exchangeCodes, background, trackChannels, interruptPhone } from './wifi-pair';
 import { installActionChecks } from './catan-actions';
 import type { Table } from '../src/library/saves';
 
@@ -26,6 +26,7 @@ async function phone(browser: Browser, width = 390, height = 844) {
   const p = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true });
   phones.push(p);
   await installActionChecks(p);
+  await trackChannels(p);
   p.setDefaultTimeout(7000);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 300)); });
@@ -300,27 +301,105 @@ async function phoneBar(page: Page, label: string) {
   await page.setViewportSize(initial);
 }
 
+async function pairedStatus(group: Page[]) {
+  await Promise.all(group.map((p,i) => {
+    const n = i ? 1 : group.length - 1;
+    return p.locator('.lib-bar [role=status]').filter({hasText:n + (n === 1 ? ' phone paired' : ' phones paired')})
+      .waitFor({timeout:20000});
+  }));
+}
+
+async function recover(group:Page[], id:string) {
+  const [host,guest] = group;
+  const snapshot = () => Promise.all(group.map((p) => record(p,id)));
+  const before = await snapshot();
+  async function check() {
+    await pairedStatus(group);
+    const after = await snapshot();
+    for (const [i,t] of after.entries()) {
+      assert.equal(t.client,before[i].client);
+      assert.equal(t.revision,before[i].revision);
+      assert.deepEqual(t.bindings,before[i].bindings);
+      assert.deepEqual(t.state!.gameState!.edges,before[i].state!.gameState!.edges);
+      if (t.scenario) assert.equal('private' in t.state!.gameState!, i === 0);
+      assert.deepEqual(t.state!.devCardDeckOrder,before[i].state!.devCardDeckOrder);
+      assert.equal(t.pendingAction,undefined);
+      assert.equal(await group[i].locator('dialog.ll-pair[open]').count(),0);
+      await group[i].locator('iframe:not([inert])').waitFor();
+    }
+  }
+  await background(guest,true);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await background(guest,false);
+  await check();
+  await interruptPhone(guest,650);
+  await check();
+  await background(host,true);
+  await guest.locator('.lib-bar [role=status]').filter({ hasText: 'Reconnecting' }).waitFor();
+  await background(host,false);
+  await check();
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="' + id + '"] [data-role=resume]').tap();
+  await check();
+  console.log('Foreground, primary channel and returning guest passed without pairing');
+}
+
+async function pairedClassic(host: Page, guest: Page) {
+  const group = [host, guest];
+  for (const [i, p] of group.entries()) {
+    await p.locator('input[name=name]').fill(i ? 'Lou' : 'Kay');
+    await role(p, i ? 'join' : 'host').tap();
+  }
+  await role(host,'pair').tap();
+  await exchangeCodes(host,guest);
+  await app(guest).getByRole('button',{name:/^ready$/i}).tap();
+  await app(host).getByRole('button',{name:/start game/i}).tap();
+  await Promise.all(group.map((p) => app(p).getByText(/starting settlement|Initial Settlement/i).first().waitFor()));
+  const {id} = await record(host);
+  if (process.argv.includes('--layout')) await phoneBar(host,'1 phone paired');
+  await recover(group,id);
+  const original = await record(host,id);
+  const active = original.client === original.state!.gameState!.currentPlayerId ? host : guest;
+  await app(active).locator('circle[fill=transparent][style*="pointer"]').first().dispatchEvent('click');
+  await Promise.all(group.map((p) => app(p).getByText(/starting road|Initial Road/i).first().waitFor()));
+  const expected = await Promise.all(group.map((p) => record(p,id)));
+  assert.equal(expected[0].revision,original.revision + 1);
+  assert.deepEqual(expected[1].state!.devCardDeckOrder,[]);
+  await exit(host);
+  await host.locator('[data-save="' + id + '"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  for (const [i,p] of group.entries()) {
+    const actual = await record(p,id);
+    assert.deepEqual(actual.state!.gameState, expected[i].state!.gameState);
+    assert.equal(actual.client, expected[i].client);
+    assert.deepEqual(actual.bindings, expected[i].bindings);
+  }
+  await exit(guest);
+  await exit(host);
+  await role(host,'host').tap();
+  await guest.locator('[data-save="' + id + '"] [data-role=resume]').tap();
+  await role(host,'pair').tap();
+  await guest.locator('.lib-bar [role=status]').filter({hasText:/same player|Wrong game|saved (seat|host)/i}).waitFor();
+  assert.equal(await guest.locator('iframe').count(),0);
+  assert.deepEqual((await record(guest,id)).state!.gameState,expected[1].state!.gameState);
+  await exit(guest);
+  await exit(host);
+  await Promise.all(group.map((p) => p.locator('[data-save="' + id + '"] [data-role=resume]').tap()));
+  await pairedStatus(group);
+  console.log('Classic host return, legal placement, wrong save rejection and correct match passed');
+}
+
 async function paired(group: Page[], mode = 'twin-isles') {
   const [host, ...guests] = group;
   await host.locator('[data-mode="' + mode + '"]').tap();
-  const pair = async (guest: Page, returning?: string) => {
-    await role(host, 'pair').tap();
-    if (returning) {
-      // .57 keeps authenticated lobby peers when the game closes. Pick the
-      // original guest from the list instead of attempting a new exchange.
-      const button = host.locator('[data-choose-peer] [data-players] button').filter({hasText:returning + ' ·'});
-      const paired = guests.indexOf(guest) + 1;
-      const status = host.locator('.lib-bar [role=status]').filter({hasText:paired + (paired === 1 ? ' phone paired' : ' phones paired')});
-      await button.or(status).first().waitFor();
-      if (await button.isVisible()) await button.tap();
-    } else await exchangeCodes(host, guest);
-    await guest.locator('.lib-bar [role=status]').filter({ hasText: '1 phone paired' }).waitFor();
-  };
   for (const [i, p] of group.entries()) {
     await p.locator('input[name=name]').fill(['Kay', 'Lou', 'Mia', 'Noa'][i]);
     await role(p, i ? 'join' : 'host').tap();
     if (i) {
-      await pair(p);
+      await role(host, 'pair').tap();
+      await exchangeCodes(host, p);
+      await p.locator('.lib-bar [role=status]').filter({ hasText: '1 phone paired' }).waitFor();
       await tap(p, 'Ready');
     }
   }
@@ -357,6 +436,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
     await Promise.all([phoneBar(host,'2 phones paired'),phoneBar(guests[0],'1 phone paired')]);
     console.log('Paired host and guest status stays horizontal at 8 mobile sizes');
   }
+  if (process.argv.includes('--recover')) await recover(group,id);
   for (let i = 0; i < 4 * group.length; i++) {
     const seats = await Promise.all(group.map((p) => record(p, id)));
     const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
@@ -371,7 +451,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
       JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table.revision > revision,
       { id, revision: saved.revision });
     saved = await check();
-    if (i === 2) {
+    if (i === 2 && !process.argv.includes('--recover')) {
       await background(guests[0], true);
       await host.locator('.lib-bar [role=status]').filter({ hasText: 'Reconnecting' }).waitFor();
       await background(guests[0], false);
@@ -399,12 +479,24 @@ async function paired(group: Page[], mode = 'twin-isles') {
     saved = await check();
   }
   for (const p of [...guests, host]) await exit(p);
-  for (const p of group) {
+  // Opening the same save on each phone is enough. This also checks guest-first startup.
+  for (const p of [...guests,host])
     await p.locator('[data-save="' + id + '"] [data-role=resume]').tap();
-    if (p !== host) await pair(p,(await record(p,id)).name);
-  }
+  await pairedStatus(group);
   assert.equal((await check()).revision, saved.revision);
-  console.log('Paired scenarios, private views, guest moves, reconnect, auto roll and re-pair passed');
+  console.log('Paired scenarios, private views, guest moves, auto roll and automatic saved seats passed');
+  if (process.argv.includes('--recover')) {
+    // With neither WebRTC path alive, use the shared recovery prompt. Only
+    // the lobby link is replaced here. Table admission must stay automatic.
+    const guest = guests[0];
+    await guest.evaluate(() =>
+      (window as unknown as { testChannels: RTCDataChannel[] }).testChannels.forEach((c) => c.close()));
+    await Promise.all([host, guest].map((p) => p.locator('[data-mend=code]').tap({timeout:35000})));
+    await exchangeCodes(host,guest);
+    await pairedStatus(group);
+    assert.equal((await check()).revision, saved.revision);
+    console.log('Both paths lost, lobby code fallback and automatic seat recovery passed');
+  }
 }
 
 try {
@@ -415,7 +507,8 @@ try {
   const voyage = process.argv.includes('--voyage');
   const picker = process.argv.includes('--launcher');
   const shores = process.argv.includes('--shores');
-  const variants = shores || picker || watch || voyage || process.argv.includes('--variants');
+  const two = process.argv.includes('--classic-pair');
+  const variants = two || shores || picker || watch || voyage || process.argv.includes('--variants');
   if (!process.argv.includes('--paired') && !variants) {
     await classic(host);
     await shared(host, 3);
@@ -423,7 +516,9 @@ try {
   const safari = process.argv.includes('--webkit') ? await webkit.launch() : chrome;
   if (safari !== chrome) browsers.push(safari);
   const guest = await phone(safari, 320, 640);
-  if (picker) {
+  if (two) {
+    await pairedClassic(host,guest);
+  } else if (picker) {
     await Promise.all([launcher(host),launcher(guest)]);
   } else if (shores) {
     await Promise.all([shared(host,3,'far-shores'), shared(guest,6,'far-shores')]);
@@ -435,7 +530,7 @@ try {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
-  if (!picker && !process.argv.includes('--shared'))
+  if (!two && !picker && !process.argv.includes('--shared'))
     await paired([host, guest, await phone(chrome)], shores ? 'far-shores' : watch ? 'watch' : voyage ? 'voyage' : 'twin-isles');
   assert.deepEqual(errors, []);
 } catch (e) {

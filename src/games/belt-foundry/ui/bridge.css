@@ -659,9 +659,6 @@
   .bf .console {
     --side: min(315px, 51vw);
   }
-  .bf .console .hud [data-do='alerts']:not(.warn) {
-    display: none;
-  }
   .bf .console .orders button {
     font-size: var(--size-control);
     padding-inline: 5px;
@@ -808,17 +805,27 @@
   border-top: 1px solid var(--edge);
   scrollbar-width: none;
 }
-.bf .stores .stock > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
+.bf .console .stores .stock > button {
+  width: 100%;
+  min-height: 44px;
+  gap: 4px;
+  padding: 4px 6px;
+  font: inherit;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid #749ab92e;
+  background: #10283ac9;
+  text-align: left;
+}
+.bf .console .stores .stock > button:active {
+  background: #1a5262;
+  transform: none;
 }
 .bf .console .stores .packet {
   width: 17px;
   height: 17px;
 }
-.bf .stores .stock > span > span {
+.bf .stores .stock > button > span {
   flex: 1;
   min-width: 0;
   overflow: hidden;

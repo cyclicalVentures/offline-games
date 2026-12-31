@@ -1,6 +1,8 @@
 import { pairButton } from '../../../lobby/controls';
 import { Automation, automationAction } from './automation';
 import { jobTitle, unlocked } from './automation-state';
+import { flightControls } from './flight-controls';
+import { splitAction } from './action-group';
 import { FleetAttention } from './fleet-attention';
 import './automation.css';
 import { miningContact } from './mining-contact';
@@ -53,7 +55,7 @@ import { directTrip, settlement } from './expedition/offers';
 import { Unload } from './unload';
 import { outside, passengerHud, passengerSheet } from './expedition/passengers';
 import { deadline, guide } from './expedition/guide';
-import { coverageOn, switchCoverage } from './coverage';
+import { coverageButton, switchCoverage } from './coverage';
 import { pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
 import { badge, stockKinds } from './atlas';
@@ -73,7 +75,7 @@ import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
 import { Alerts, arrived, message, newAttack, noticeTarget, noticeText, reliefTime, replacement } from './match';
-import { Contact, Haul, spaceFor, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
+import { Contact, Haul, spaceFor, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers } from './controls';
 import {
   cells,
   bots,
@@ -2007,7 +2009,9 @@ export class Bridge {
         case 'newStation':
           this.edit('station');
           break;
+        case 'queueMove':
         case 'move':
+          if (key === 'queueMove') state.queue = true;
           this.pointers.cancel();
           this.panel = '';
           this.sheathe();
@@ -2307,7 +2311,7 @@ export class Bridge {
       many = count > 1,
       me = v.corps[v.seat];
     const market = !v.practice ? button('exchange', 'Market', 'trade') : '';
-    const stop = button('stop', 'Stop', 'pause', 'danger');
+    const stop = button('stop', 'Stop', 'stop', 'danger');
     const queue = button('queue', 'Queue', 'route', this.state.queue ? 'active' : '');
     const link = session.link.state;
     const result = v.result;
@@ -2318,13 +2322,12 @@ export class Bridge {
       return {
         title: 'Flight menu',
         body: `
-      ${result ? button('result', 'Match result', 'project', 'go') : wait ? (hold?.resume ? button('resume', 'Resume', 'play', 'go') : `<p>${esc(hold?.title)}</p>`) : button('pause', 'Pause', 'pause', 'go')}
+      ${result ? button('result', 'Match result', 'project', 'go') : wait ? (hold?.resume ? button('resume', 'Resume', 'play', 'go') : `<p>${esc(hold?.title)}</p>`) : ''}
       ${session.lobby.recording ? '<small class="gold">' + disclosure + '</small>' : ''}
       ${solo ? '' : roster(session)}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
       ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? pairButton('belt-foundry', { again: true }) : ''}
       ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
-      ${v.colony ? button('race', 'Leaderboard & guide', 'clock') : button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}
       ${session.mode === 'guest' ? '' : button('debug', session.debugStatus === 'recording' ? 'Debug · Recording' : session.debugStatus === 'failed' ? 'Debug · Storage failed' : session.debugStatus === 'full' ? 'Debug · Log full' : 'Debug', 'inspect')}
       ${button('save', 'Save now', 'save')}<small>${displayTime(v.tick)} played · saved at ${displayTime(session.savedTick)}</small>
@@ -2402,7 +2405,7 @@ export class Bridge {
             return selected ? `<div class="line ship-choice">${choose}${button('rename', 'Rename')}</div>` +
               this.attention.rows(o.id, o.label, true) : choose;
           }).join(''),
-          foot: button('newShip', 'New Ship', 'plus', 'go') + button('newStation', 'New Station', 'plus'),
+          foot: (this.draftBack ? button('newShip', 'New ship', 'plus') : '') + button('newStation', 'New station', 'plus', 'go'),
         };
       case 'rename': {
         const valid = !!this.renameOrder();
@@ -2433,7 +2436,7 @@ export class Bridge {
         if (this.urgent.ship !== id || !this.scrollKey.startsWith('systems-')) this.urgent = { ship: id, rooms: stuckRooms(s) };
         return {
           title: 'Systems',
-          body: `${this.airlock.panel(v, id)}${systems(s, this.urgent.rooms)}${sharingControl(s)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button><button class="row" data-do="coverage" aria-pressed="${coverageOn()}"><span>Ranges and sight</span><b>${coverageOn() ? 'On' : 'Off'}</b></button>${button('rename', 'Rename ship')}`,
+          body: `${this.airlock.panel(v, id)}${systems(s, this.urgent.rooms)}${sharingControl(s)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button>`,
           foot: button('construction', 'Construction', 'build'),
         };
       case 'construction':
@@ -2534,9 +2537,9 @@ export class Bridge {
           const time = contact && i === 1 ? 'After mining' : displayTime(w.eta);
           return `<div class="row">${i + 1}. ${words(w.kind)}${target}<small>${cells(distance(s, w))} · ${time}</small></div>`;
         }).join('') || '<p>No waypoints.</p>'}
-        ${s.route.length ? button('pop', 'Remove last', 'undo') : ''}
         ${stances(s)}`,
-          foot: button('move', 'Move', 'move', 'go', !ready(s)) + stop + queue,
+          foot: splitAction('Plan route', button('queueMove', 'Add stop', 'plus', 'go', !ready(s)),
+            tool('pop', 'Remove last', 'undo', '', !s.route.length)) + stop,
         };
       }
       case 'site': {
@@ -2666,7 +2669,7 @@ export class Bridge {
           : tool('pause', 'Pause', 'pause', 'plain'));
     if (v.result) return tool('menu', 'Menu', 'menu', 'plain') +
       (s ? this.fleet() : '') + '<span class="grow"></span>' +
-      button('resources', 'Resources', 'cargo', 'plain');
+      button('resources', 'Resources', 'layers', 'plain');
     if (this.positioning)
       return `${menu}
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
@@ -2676,7 +2679,7 @@ export class Bridge {
         : s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${v.colony && s ? passengerHud(s) : ''}
-      ${button('resources', 'Resources', 'cargo', 'plain')}
+      ${button('resources', 'Resources', 'layers', 'plain')}
       ${v.colony ? deadline(v)
         : button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', bell, 'bell', count || issues ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
@@ -2705,23 +2708,7 @@ export class Bridge {
       <span class="instruction">${esc(rivalsFor(this.view, this.id).problem || 'Tap a room to attack')}</span>
       ${stanceTabs(s)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
-    const drills = Object.values(s.modules).filter((m) => MODULES[m.type].drill);
-    const activity =
-      s.activity === 'mining' && drills.length && drills.every((m) => m.status.state === 'blocked')
-        ? 'Drill paused'
-        : words(s.activity);
-    const queued = Object.keys(s.ghosts).length || Object.values(s.modules).filter(m => MODULES[m.type].bots && (m.leaving || m.moveTo)).length;
-    return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
-      <button data-do="systems" class="systems${stranded(this.view, this.id) ? ' warn' : ''}"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
-      ${relief || button('move', 'Move', 'move', 'go', !ready(s))}
-      ${weapon(s) ? button('takeAim', 'Attack', 'aim', 'fire' + (aimedAt(s) ? ' active' : ''), s.derelict || s.activity === 'foundation') : ''}
-      ${!s.still || s.launchBlocked || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
-      ${button(queued ? 'construction' : 'build', queued ? queued + ' planned' : 'Build', 'build', queued ? 'warn' : '')}
-      ${button('cargo', 'Cargo', 'cargo')}
-      ${button('transfer', 'Transfer', 'trade')}
-      <button data-do="collect" aria-pressed="${s.collect}" aria-label="Auto collect"><span>Auto collect</span><b>${s.collect ? 'On' : 'Off'}</b></button>
-      ${tool('route', 'Flight orders', 'route')}
-    `;
+    return flightControls(s, stranded(this.view, this.id), relief || '');
   }
   private showWatch() {
     const covered = !!this.floor || (!!this.editor && !this.positioning);
@@ -2801,7 +2788,7 @@ export class Bridge {
       this.watchTab();
       paint(
         this.query('.tools'),
-        `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${s ? `<button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>` : ''}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}`,
+        `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${s ? coverageButton() : ''}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}`,
       );
       paint(this.query('.auto-launch'), s && !positioning && !v.result ? automationAction(s) : '');
       const stores = this.query('.stores');

@@ -16,6 +16,7 @@ import {
   type Placed,
   type Reach,
 } from '../shared';
+import { icon } from './icons';
 import { brass, deckFont, frost, ink, lettering, mint, print, type Pen } from './atlas';
 
 /**
@@ -29,9 +30,9 @@ let on: boolean | undefined;
 export function coverageOn() {
   if (on === undefined)
     try {
-      on = localStorage.getItem(KEY) !== 'off';
+      on = localStorage.getItem(KEY) === 'on';
     } catch {
-      on = true;
+      on = false;
     }
   return on;
 }
@@ -40,6 +41,15 @@ export function switchCoverage() {
   try {
     localStorage.setItem(KEY, on ? 'on' : 'off');
   } catch {}
+}
+
+export const coverageButton = () =>
+  `<button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>`;
+
+export function coverageMode(aiming: boolean, selected?: Placed) {
+  if (coverageOn()) return 'all';
+  if (aiming) return 'weapons';
+  if (selected && def(selected.type).sight) return 'sight';
 }
 
 type Kind = 'projectile' | 'beam' | 'interceptor' | 'shield' | 'sight';
@@ -209,8 +219,9 @@ function shapesOf(rooms: readonly Room[], centre: Cell): Drawn[] {
 }
 
 /** The pen is in the ship's own axes, `s` is a cell in pixels and `turn` how the ship is turned on the screen. */
-export function drawCoverage(c: Pen, rooms: readonly Room[], centre: Cell, s: number, turn: number) {
-  const shapes = shapesOf(rooms, centre).filter(({ zone }) => zone.radius * s >= 22);
+export function drawCoverage(c: Pen, rooms: readonly Room[], centre: Cell, s: number, turn: number, mode: 'all' | 'weapons' | 'sight' = 'all') {
+  const shapes = shapesOf(rooms, centre).filter(({ zone }) => zone.radius * s >= 22 &&
+    (mode === 'all' || (mode === 'sight' ? zone.kind === 'sight' : zone.kind !== 'sight' && zone.kind !== 'shield')));
   c.save();
   c.lineJoin = 'round';
   for (const { zone, path, glow } of shapes) {

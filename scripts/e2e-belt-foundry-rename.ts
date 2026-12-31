@@ -86,7 +86,7 @@ try {
       await tap(p, 'leaveMarket');
       console.log(prefix, ship.id, name, name.length);
     }
-    await press(p, 'systems', 'rename');
+    await press(p, 'ships', 'rename');
     assert.equal(await p.locator('.sheet input[name=name]').inputValue(), ships[1].name);
     await tap(p, 'close');
     return ships;

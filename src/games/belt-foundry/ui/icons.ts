@@ -24,7 +24,9 @@ const paths = {
   ship: '<path d="M22 12 3 3l4 9-4 9Z" fill="#308dff"/><path d="M9 12h5"/>',
   move: '<path d="M21 3 3 10l8 3 3 8Z" fill="currentColor"/>',
   aim: '<circle cx="12" cy="12" r="7" stroke="#ff8a75"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7" stroke="#ffd0c4"/><circle cx="12" cy="12" r="1.6" fill="#ff8a75" stroke="none"/>',
-  coverage: '<path d="M4 21 21 7A22 22 0 0 0 4 2Z" fill="#3a3320" stroke="#ffc861"/><path d="M4 21l7-6A9 9 0 0 0 4 12" stroke="#8fe0ff"/>',
+  coverage: '<path d="M1 12Q12-4 23 12 12 28 1 12Z" fill="#112d47" stroke="#b2efff"/><circle cx="12" cy="12" r="4.3" fill="#49ccff" stroke="#81f8dc"/><circle cx="12" cy="12" r="1.6" fill="#091d30" stroke="none"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>',
+  collect: '<path d="M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4Z" fill="#367396"/><path d="M4 8h5m6 0h5" stroke="#ffcd70"/>',
   paths: '<path d="M12 3v5m0 8v5M3 3h18v18H3Z"/><path d="M6 12h12" stroke-width="2.6" stroke-dasharray="2.6 2.1" stroke="#8fe0ff" stroke-linecap="butt"/>',
   connect: '<path d="M2 14h8v8H2zM14 2h8v8h-8z"/><path d="M6 14V6h8" stroke="#8fe0ff" stroke-width="3"/>',
   route:

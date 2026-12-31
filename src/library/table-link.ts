@@ -122,12 +122,16 @@ export class TableLink {
   get full() { return this.network.full; }
   get linked() { return this.network.connected; }
   get state() { return this.network.state; }
+  get problem() { return this.network.problem; }
   get reconnecting() { return this.state === 'reconnecting'; }
   get syncing() { return this.state === 'syncing'; }
   constructor(private table: Table) {
     keepScreenAwake(this.lifetime.signal);
     this.network = new GameNetwork<Endpoint>(this.host, {
       options: () => this.options(),
+      // A logical game stream can disappear even when the authenticated
+      // lobby stays up. Reopen only a seat already saved on this phone.
+      remembered: (phone) => table.bindings[phone.client] === phone.id,
       attach: (peer) => this.attach(peer),
       refresh: (end, recovered) => {
         if (recovered) reset(end);
@@ -420,6 +424,16 @@ export class TableLink {
       local: { game: 'catan-web-v2', name: t.name, client: t.client, match: t.id, revision: t.revision },
       check,
     };
+  }
+  resume() {
+    const t = this.table;
+    if (!t.version || !validId(t.id) || !validChannel(t.channel)) return false;
+    // loadTable verifies the exact opposite-role, human-only bindings. A
+    // guest interrupted before JOIN_ACCEPTED has a host ticket but no roster.
+    const people = t.state ? roster(t.state) : [];
+    return this.network.restore(Object.entries(t.bindings).map(([client, id]) => ({
+      id, client, name: people.find((p) => p.id === client)?.name ?? 'Host',
+    })));
   }
   pair() { return this.network.pair(); }
   private attach(peer: GameRoute): Endpoint {

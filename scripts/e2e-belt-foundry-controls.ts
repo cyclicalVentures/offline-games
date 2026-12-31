@@ -39,14 +39,12 @@ async function play(p: Page, name: string) {
   await observe(p);
   for (const panel of ['systems', 'cargo', 'ships', 'route', 'race', 'alerts', 'menu', 'depot']) {
     if (panel === 'depot') await key('resources');
-    // The smallest phones have it in the menu.
-    if (panel === 'alerts' && !(await action(p, panel).first().isVisible())) await key('menu');
     await key(panel);
     await look(panel, false);
     await ringed(p, panel, 2);
     await key('close');
   }
-  await key('systems');
+  await key('ships');
   await key('rename');
   await look('rename', false);
   await key('close');

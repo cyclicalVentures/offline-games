@@ -62,7 +62,7 @@ import { contents, moduleText, shortName } from './presentation';
 import { paint } from './dom';
 import { bill, budget, deliveries, planBill, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch, type LaunchScope } from './parts';
 import { DRAFT, freeName, readDesign, sameRooms, type Design } from './designs';
-import { coverageOn, drawCoverage } from './coverage';
+import { coverageButton, coverageMode, drawCoverage } from './coverage';
 import { drawPaths, pathsKey, pathsOn } from './paths';
 import { TripMeter } from './trip-meter';
 import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, turnAdvice, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
@@ -777,11 +777,11 @@ export class Editor {
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       ${tool('connect', split ? 'Connect corridors · Disconnected' : 'Connect corridors', 'connect',
         (pending ? 'active ' : '') + (split ? 'disconnected' : ''))}
-      <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
+      ${coverageButton()}
       <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship · ' + esc(plan.name) : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
       ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', this.purchaseScope && this.short ? 'Whole bill' : this.purchaseScope ? 'Materials' : missing ? missing + ' missing' : this.folded ? 'Bill' : 'Parts', 'cargo', !this.purchaseScope && missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'Blueprints', 'design', '', !!pending)}
-      ${this.ship && (!this.ship.still || this.ship.launchBlocked) ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
+      ${this.ship && (!this.ship.still || this.ship.launchBlocked) ? button('stop', 'Stop', 'stop', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
           ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))
           : this.canScrap ? button('scrapShip', 'Scrap ship', 'clear', 'danger', busy)
@@ -885,10 +885,11 @@ export class Editor {
     // What has to stay free, for the part in the hand and for every one with something in the way.
     const refused = new Set(this.marks.flatMap((m) => guarding(list, m)));
     for (const p of list) if (p === front || shut.has(p) || refused.has(p)) drawClearance(c, p, s, list);
+    const coverage = coverageMode(false, front ?? undefined);
     if (front && reachOf(front)) drawReach(c, front, s);
-    else if (coverageOn() && list.length) {
+    if (coverage && list.length) {
       const { x, y } = pivotOf(list);
-      drawCoverage(c, list.map((p) => ({ ...live(p, this.ship), ...placed(p) })), { x: x / CELL, y: y / CELL }, s, 0);
+      drawCoverage(c, list.map((p) => ({ ...live(p, this.ship), ...placed(p) })), { x: x / CELL, y: y / CELL }, s, 0, coverage);
     }
     for (const p of list) {
       if (pending?.tiles.has(p)) {

@@ -18,7 +18,7 @@ const BRIEF: Partial<Record<Good, string>> = {
   nav: 'Nav array',
   cultures: 'Cultures',
   lattice: 'Lattice',
-  niu: 'NIU',
+  niu: 'Neural',
 };
 export const brief = (g: Good) => BRIEF[g] ?? GOOD_INFO[g].name;
 
@@ -65,14 +65,14 @@ export class Stores {
       ${icon(view.practice ? 'cargo' : 'cash')}<b>${esc(money)}</b>${icon('next')}${this.open ? `<small>${scope}</small>` : ''}</button>
       ${
         this.open
-          ? `<button type="button" class="stock" data-do="resources" aria-label="All resources. ${scope}">${
+          ? `<div class="stock" role="group" aria-label="${scope}">${
               rows
                 .map(
                   (g) =>
-                    `<span data-key="${g}">${badge(g)}<span class="full">${esc(GOOD_INFO[g].name)}</span><span class="short">${esc(brief(g))}</span><b>${owned[g]}</b></span>`,
+                    `<button type="button" data-key="${g}" data-do="resource:${g}" aria-label="${esc(GOOD_INFO[g].name)} · ${owned[g]} owned">${badge(g)}<span class="full">${esc(GOOD_INFO[g].name)}</span><span class="short">${esc(brief(g))}</span><b>${owned[g]}</b></button>`,
                 )
                 .join('') || '<small>Nothing yet</small>'
-            }</button>`
+            }</div>`
           : ''
       }`;
   }

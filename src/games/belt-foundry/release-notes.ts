@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.63', 'Related ship controls share one button group.',
+    'Tap a resource in the map summary to open its details.',
+    'Catan restores saved seats when the Wi-Fi lobby is still connected.'),
   release('0.22.62', 'Catan shows the number of paired phones on one horizontal line.',
     'The controls fit smaller phone screens in portrait and landscape.'),
   release('0.22.61', 'You can play Signal Ridge, a two-player game of Stratego.',
