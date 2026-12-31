@@ -278,6 +278,7 @@ function scenarioTable(api, store, scenario, mode, start) {
         ' · ' + sailing.ship.left + ' moves';
     if (metro) prompt = 'Choose a city for ' + watch.tracks[metro];
     if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
+    if (decision === 'return_progress') prompt = 'Return excess progress cards';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
     if (tool === 'march') prompt = from === null ? 'Choose an active knight' : 'Move or displace a weaker knight';
     if (tool === 'chase') prompt = 'Choose a knight beside the robber';
@@ -344,7 +345,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           (!mine || !build || !tool) && !initial && !free && !raid &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
-            send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
+            patrol && player.devCards.length > 4 ? open('return') : send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
             { className:'sc-end rounded-xl font-outfit uppercase tracking-wider ' +
                 (special ? 'bg-amber-500 text-slate-950' : 'bg-red-600/90 text-white'),
               title:special ? 'Pass' : 'End Turn', 'data-end-turn': special ? undefined : '' })),
@@ -352,6 +353,8 @@ function scenarioTable(api, store, scenario, mode, start) {
           routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')))),
       patrol && (show === 'market' || g.pendingTradeOffer) &&
         h(Market,{g,p:player,send,close}),
+      patrol && mine && (decision === 'return_progress' || show === 'return') &&
+        h(ReturnProgress,{p:player,send,close:decision ? null : close}),
       mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
         ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),{key}))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
@@ -444,6 +447,20 @@ function scenarioTable(api, store, scenario, mode, start) {
           {key:k, disabled:!g.bank[k]}))));
   }
 
+  function ReturnProgress({p,send,close}) {
+    const [indices,select] = useState([]);
+    const needed = p.devCards.length - 4;
+    return panel('Return ' + needed + ' · Keep four',close,
+      ...p.devCards.map((card,i) => {
+        const chosen = indices.includes(i);
+        return button(watch.effects[card][0],() => select(chosen ? indices.filter((j) => j !== i) : [...indices,i]),
+          {key:i,'aria-pressed':chosen,disabled:!chosen && indices.length >= needed});
+      }),
+      primary(close ? 'Return and end' : 'Return cards',() =>
+        send(close ? {type:'END_TURN',indices} : {type:'WATCH',kind:'return_progress',indices}),
+        indices.length !== needed));
+  }
+
   function WatchDiscard({p,send}) {
     const [cards, set] = useState({});
     const total = Object.values(cards).reduce((a,b) => a+b, 0);
@@ -492,6 +509,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           button(level < 5 ? 'Raise · ' + (level+1) : 'Max', raise,
             { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
       }),
+      patrol && h('small',null,'Keep four progress cards. On your own turn you can play the extras before ending.'),
       h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
       p.devCards.length > 0 && h('b',null,'Progress'),
       ...p.devCards.map((card,i) => {

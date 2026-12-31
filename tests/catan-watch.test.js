@@ -478,3 +478,62 @@ it('creates a resumable mixed offer only for the primary player', () => {
   expect(market(g,offer,request,'OFFER_TRADE').valid).toBe(false);
   expect(market(g,{paper:4},{wheat:1}).valid).toBe(true);
 });
+
+it('draws from the roller clockwise, pauses for over-limit rivals and keeps their choices private', () => {
+  const g=table();
+  g.scenario='knights';
+  g.currentPlayerId='1';
+  for (const p of g.players) {
+    p.levels.paper=1;
+    p.devCards=['orchard','kiln','rally','iron'];
+  }
+  g.private.piles.paper=['timber','orchard','timber'];
+  const waiting=roll(g,2,3,3);
+  expect(waiting.players.map((p) => p.devCards.at(-1))).toEqual(['timber','timber','orchard']);
+  expect(waiting.raidChoices).toEqual([{id:'2',kind:'return_progress'},{id:'0',kind:'return_progress'}]);
+  expect(rollEvent(waiting)).toBeUndefined();
+  const one=command('return_progress',{indices:[2]});
+  for (const indices of [[],[-1],[5],['0'],[1,1],[0,1]]) {
+    expect(tryMove(waiting,command('return_progress',{indices})).valid).toBe(false);
+  }
+  expect(tryMove(waiting,one,'0').valid).toBe(false);
+  expect(tryMove(waiting,command('progress',{key:'orchard'})).valid).toBe(false);
+  const second=move(JSON.parse(JSON.stringify(waiting)),one);
+  expect(second.private.piles.coin).toEqual(['rally']);
+  expect(second.players[2].devCards).toHaveLength(4);
+  expect(actor(second)).toBe('0');
+  expect(second.log.some((entry) => entry.text.includes('rally'))).toBe(false);
+  const ready=move(second,one);
+  expect(ready.players[1].devCards).toHaveLength(5);
+  expect(ready.phase).toBe('action');
+  expect(actor(ready)).toBe('1');
+  expect(rollEvent(ready).total).toBe(5);
+});
+it('returns a played card to the bottom, or requires exact distinct indices before passing', () => {
+  const g=patrol(5);
+  g.players[0].devCards=['orchard','kiln','rally','iron','timber','flocks'];
+  g.private.piles.paper=['timber'];
+  for (const indices of [undefined,[0],[2,2],[1,6],[2.2,4]])
+    expect(tryMove(g,{type:'END_TURN',indices}).valid).toBe(false);
+  const played=move(g,command('progress',{key:'orchard'}));
+  expect(played.private.piles.paper).toEqual(['orchard','timber']);
+  expect(played.players[0].devCards).toHaveLength(5);
+  const passed=move(played,{type:'END_TURN',indices:[2]});
+  expect(passed.players[0].devCards).toEqual(['kiln','rally','timber','flocks']);
+  expect(passed.private.piles.coin).toEqual(['iron']);
+  expect(passed.currentPlayerId).toBe('3');
+  expect(move(g,{type:'END_TURN',indices:[3,1]}).players[0].devCards).toEqual(['orchard','rally','timber','flocks']);
+});
+it('holds a tied defense on the same seat until the extra progress card is resolved', () => {
+  const g=patrol();
+  city(g,3);
+  g.vertices[0].knight.rank=1;
+  g.players[1].devCards=['timber','iron','kiln','flocks'];
+  g.fleet=6;
+  const first=move(roll(g,2,5,0),command('reward',{key:'cloth'}));
+  const last=move(first,command('reward',{key:'coin'}));
+  expect(actor(last)).toBe('1');
+  expect(last.raidChoices).toEqual([{id:'1',kind:'return_progress'}]);
+  expect(tryMove(last,command('reward',{key:'coin'})).valid).toBe(false);
+  expect(move(last,command('return_progress',{indices:[4]})).phase).toBe('move_robber');
+});

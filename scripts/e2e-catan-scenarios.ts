@@ -242,6 +242,16 @@ async function cityChecks(p: Page, patrol: boolean) {
     await marketChecks(p);
   }
   await tap(p,'End');
+  if (patrol) {
+    const confirm = f.getByRole('button',{name:'Return and end',exact:true});
+    assert.ok(await confirm.isDisabled());
+    await f.getByRole('button',{name:'Orchard',exact:true}).first().tap();
+    await confirm.tap();
+    await f.getByRole('button',{name:'Show Cards',exact:true}).waitFor();
+    const t=await record(p);
+    assert.ok(t.state!.gameState!.players.every((q) => (q as unknown as {devCards:string[]}).devCards.length === 4));
+    console.log('Private off-turn card choices and end-of-turn hand limit passed');
+  }
 }
 
 async function marketChecks(p:Page) {
@@ -302,6 +312,7 @@ async function raidChecks(p:Page) {
       } else {
         for (const q of board.players) {
           sites.find((v) => !v.building && !v.knight)!.knight = {playerId:q.id,active:true,rank:1};
+          q.devCards = ['orchard','kiln','rally','iron'];
         }
       }
       Object.assign(board,{fleet:6,phase:'roll',lastDiceRoll:null});
@@ -321,6 +332,10 @@ async function raidChecks(p:Page) {
       for (const [i,track] of ['Science','Trade','Politics'].entries()) {
         if (i) await tap(p,'Show Cards');
         await tap(p,track);
+        if (i) {
+          await f.getByRole('button',{name:'Orchard',exact:true}).first().tap();
+          await tap(p,'Return cards');
+        }
       }
       await tap(p,'Show Cards');
     }
@@ -329,7 +344,9 @@ async function raidChecks(p:Page) {
     const after = await record(p);
     assert.equal(after.state!.gameState!.phase,'action');
     if (tie) {
-      assert.ok(after.state!.gameState!.players.every((q) => (q as unknown as {devCards:string[]}).devCards.length===1));
+      const game = after.state!.gameState!;
+      assert.ok(game.players.every((q) =>
+        (q as unknown as {devCards:string[]}).devCards.length === (q.id === game.currentPlayerId ? 5 : 4)));
     }
   }
   console.log('Mid-raid resume, chosen city and all tied defense handoffs passed');

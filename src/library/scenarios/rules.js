@@ -374,6 +374,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (!base.watch.trade(g,p,action,base.rates)) return invalid();
         break;
       }
+      if (type === 'END_TURN' && g.scenario === 'knights' && p.devCards.length > 4 &&
+          (phase !== 'action' || !base.watch.trim(g,p,action.indices))) return reject('Choose progress cards to return.');
       if (type === 'END_TURN' && defenseGame(g)) {
         for (const v of g.vertices) if (v.knight?.playerId === id) {
           v.knight.promoted = false;
