@@ -884,64 +884,65 @@ export function voyageRules() {
   return { prepare, options, play, routes, fog };
 }
 
-// Bindings for the exact publisher release in publisher.json, private to its opaque
-// frame. The module mounts its root during import, so select its component before
-// that call. Only custom tables receive this prelude and the additional bindings.
-const scenarioEntry = \`
-  $_ = function ScenarioRoot() {
-    const view = Oe(s => s.scenarioView);
-    return view ? R.createElement(view) : null;
-  };
-\`;
-const scenarioBindings = \`
-  export function installScenario(create) {
-    const api = {
-      React: R, Board: Fy, Tile: eC, Harbor: lC, Hand: b_, Cards: v_, Dice: x_, Pass: O_,
-      Trade: hg, Discard: E_, Card: N_, Log: Pb, Chat: __, Bank: Rb, icons: rr, tileSize: Jt,
-      player: j5, specs: zn, play: Fk, buy: T5, distribute: vk, center: Tl, colors: jt, rates: vl
-    };
-    const table = create(api);
-    Fk = (action, seat, game) => table.reduce(action, seat, game);
-    T5 = (game, deck, seat, action) => table.reduce(action, seat, game, deck);
-    Om = table.actor;
-    const filter = Im;
-    Im = (game, seat) => {
-      const view = filter(game, seat);
-      delete view.private;
-      if (api.watch) for (const p of view.players) {
-        if (p.hiddenResourceCount != null) {
-          const owner = game.players.find(q => q.id === p.id);
-          p.hiddenResourceCount = api.watch.count(owner);
-        }
-      }
-      return view;
-    };
-    sC = ({onVertexClick}) => onVertexClick();
-    eC = table.Tile;
-    Oe.getState().initLobby();
-    Oe.setState({scenarioView: table.App});
+// Adapted from Catan Web's src/store/gameStore.ts (MIT, Dillen Lim).
+// The license is distributed in public/licenses/catan-web.txt. The store's
+// synchronous subscription checkpoints a move before the room publishes it.
+export function installActions(store, manager, reduce, nextSeat) {
+  function execute(id, action, remote) {
+    const current = store.getState();
+    const {gameState, devCardDeckOrder, activeHumanPlayerId, localPlayerId} = current;
+    const result = gameState ? reduce(action, id, gameState, devCardDeckOrder) :
+      {valid: false, error: 'No active game.'};
+    if (!result.valid) {
+      if (!remote) store.setState({error: result.error});
+      return {valid: false, error: result.error};
+    }
+    const shared = current.gameMode === 'hotseat';
+    const next = shared ? nextSeat(result.newState) : localPlayerId;
+    store.setState({
+      gameState: result.newState,
+      devCardDeckOrder: result.newDeck ?? devCardDeckOrder,
+      activeHumanPlayerId: next,
+      awaitingDevicePass: shared && (current.awaitingDevicePass || next !== activeHumanPlayerId),
+      error: remote ? current.error : null,
+    });
+    manager?.broadcastGameState(result.newState);
+    return {valid: true};
   }
-\`;
+  // HostRoomManager supplies the client bound to the incoming route.
+  if (manager) manager.callbacks.onGuestAction = (id, action) => execute(id, action, true);
+  store.setState({dispatchAction: (id, action) => execute(id, action, false)});
+}
+
+// The publisher has already filtered each player's hand. Remove the scenario
+// secrets on both admission and subsequent updates before leaving the frame.
+export function scenarioMessage(message, game, watch) {
+  const {payload} = message;
+  const field = payload?.type === 'JOIN_ACCEPTED' ? 'gameState' :
+    payload?.type === 'GAME_STATE' ? 'state' : null;
+  if (!field || !payload[field]) return message;
+  const view = {...payload[field]};
+  delete view.private;
+  if (watch) view.players = view.players.map((p) => {
+    if (p.hiddenResourceCount == null) return p;
+    const owner = game.players.find((q) => q.id === p.id);
+    return {...p, hiddenResourceCount: watch.count(owner)};
+  });
+  return {...message, payload: {...payload, [field]: view}};
+}
 
 function mapSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
-function scenarioTable(api, store, host, scenario, mode) {
-  const { createElement: h, useMemo, useState, useEffect, Fragment } = api.React;
+function scenarioStore(api, store, host, scenario, mode) {
   const local = mode === 'local', onlineHost = mode === 'host';
   const voyage = scenario.id === 'voyage' ? voyageRules() : null;
   api.voyage = voyage;
   const ocean = scenario.id === 'twin-isles' || !!scenario.routes || !!voyage;
   const watch = scenario.id === 'watch' ? watchRules() : null;
   api.watch = watch;
-  const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
-  const primary = (label, click, disabled = false) =>
-    button(label, click, { disabled, className: 'sc-btn sc-main' });
-  const dot = (p) => h('i', { style: { background: p.color }, className: 'sc-dot' });
-  const size = api.tileSize;
-  const center = (hex) => api.center(hex.q, hex.r);
-  const location = (v) => [v.x * size, v.y * size];
+  api.ocean = ocean;
 
   function start(roster, seed) {
     if (roster.length < 3 || roster.length > 6 || roster.some((p) => p.isBot)) return;
@@ -981,6 +982,56 @@ function scenarioTable(api, store, host, scenario, mode) {
     }
   }
 
+  function connect() {
+    // A guest keeps the publisher's dispatchAction, which sends to the host
+    // and never runs the reducer on a private view.
+    if (mode === 'join') return;
+    const reduce = (...args) => scenarioPlay(api, draw, ...args);
+    installActions(store, onlineHost ? host() : null, reduce, actor);
+  }
+  return {
+    start, connect,
+    outgoing: (message) => scenarioMessage(message, store.getState().gameState, watch),
+  };
+}
+
+// Bindings for the exact publisher release in publisher.json, private to its opaque
+// frame. The module mounts its root during import, so select its component before
+// that call. Only custom tables receive this prelude and the additional bindings.
+const scenarioEntry = \`
+  $_ = function ScenarioRoot() {
+    const view = Oe(s => s.scenarioView);
+    return view ? R.createElement(view) : null;
+  };
+\`;
+const scenarioBindings = \`
+  export function installScenario(create) {
+    const api = {
+      React: R, Board: Fy, Tile: eC, Harbor: lC, Hand: b_, Cards: v_, Dice: x_, Pass: O_,
+      BuildMenu: k_, Crown: $n, Package: Tg, WifiOff: mo, Users: ho, Messages: Ld, Help: xg,
+      Trade: hg, Discard: E_, Card: N_, Log: Pb, Chat: __, Bank: Rb, icons: rr, tileSize: Jt,
+      player: j5, specs: zn, play: Fk, buy: T5, distribute: vk, center: Tl, colors: jt, rates: vl
+    };
+    const table = create(api);
+    sC = ({onVertexClick}) => onVertexClick();
+    eC = table.Tile;
+    Oe.getState().initLobby();
+    Oe.setState({scenarioView: table.App});
+  }
+\`;
+
+function scenarioTable(api, store, scenario, mode, start) {
+  const { createElement: h, useMemo, useState, useEffect, Fragment } = api.React;
+  const local = mode === 'local', onlineHost = mode === 'host';
+  const {watch, voyage, ocean} = api;
+  const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
+  const primary = (label, click, disabled = false) =>
+    button(label, click, { disabled, className: 'sc-btn sc-main gold-btn font-outfit' });
+  const dot = (p) => h('i', { style: { background: p.color }, className: 'sc-dot' });
+  const size = api.tileSize;
+  const center = (hex) => api.center(hex.q, hex.r);
+  const location = (v) => [v.x * size, v.y * size];
+
   function Lobby() {
     const { onlineLobby: lobby, localPlayerId, updateOnlineProfile, updateOnlineSettings } = store();
     const [seed, setSeed] = useState(mapSeed);
@@ -1000,7 +1051,7 @@ function scenarioTable(api, store, host, scenario, mode) {
     if (!local && !lobby?.settings.scenario) return null;
     const me = roster.find((p) => p.id === localPlayerId);
     const ready = local || roster.length >= 3 && roster.every((p) => p.isConnected && p.isReady);
-    return h('div', { className: 'sc-lobby' },
+    return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
       h('div', { className: 'sc-heading' },
         h('div', null, h('small', null, scenario.family +
           (scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
@@ -1101,6 +1152,24 @@ function scenarioTable(api, store, host, scenario, mode) {
         h('div', { className: 'sc-heading' }, h('h2', null, title), close && button('Done', close)), ...children));
   }
 
+  // MobilePlayerStrip and App command bar adapted from Catan Web (MIT,
+  // Dillen Lim, public/licenses/catan-web.txt). Use real scenario scores,
+  // including bonuses, without adding private cards to an opponent's total.
+  function PlayerStrip({game, active, points, onOpenDrawer}) {
+    return h('div', {className:'sc-scores no-scrollbar',role:'region','aria-label':'Players'},
+      game.players.map((p) => {
+        const count = p.hiddenResourceCount ?? Object.values(p.resources).reduce((sum,n) => sum+n,0);
+        return button(h(Fragment, null, dot(p),
+          h('span', {className:'font-outfit truncate'}, p.name),
+          !local && !p.isConnected && h(api.WifiOff,{size:10,className:'text-red-300'}),
+          h('span',{className:'text-amber-300 font-mono'},h(api.Crown,{size:10}),points(p)),
+          h('span',{className: (count > 7 ? 'text-red-300' : 'text-sky-200/90') + ' font-mono'},
+            h(api.Package,{size:10}),count)), onOpenDrawer,
+        {key:p.id, title:p.name, className:'sc-seat rounded-full', 'aria-current':p.id === active.id ? 'true' : undefined,
+          'aria-label':p.name + ', ' + points(p) + ' points, ' + count + ' cards'});
+      }));
+  }
+
   function Table({ gameState: g, me: id }) {
     const { error, dispatchAction, dismissError, unreadChatCount } = store();
     const [tool, choose] = useState(null);
@@ -1178,19 +1247,22 @@ function scenarioTable(api, store, host, scenario, mode) {
         })));
       }
     }
-    const labels = { road: 'Road', ship: 'Ship', settlement: 'Settle', city: 'City', card: 'Card' };
-    const possible = { road: roads.length, ship: ships.length, settlement: player.settlementsBuilt < 5 && vertices.length,
-      city: player.citiesBuilt < 4 && cities.length, card: g.devCardDeckCount };
-    function buildChoice(kind) {
-      const price = initial || free ? {} : costs[kind];
-      const title = labels[kind];
+    function routeButton(kind) {
+      const ship = kind === 'ship';
+      const title = ship ? 'Ship' : 'Road';
       const pressed = kind === placing;
-      const cost = Object.entries(price);
-      return button(h(Fragment, null, title, cost.length > 0 && h('span', { className: 'sc-price' },
-        cost.map(([k, n]) => h('span', { key: k }, n > 1 ? n : null, api.icons[k])))),
-        () => kind === 'card' ? send({ type: 'BUY_DEV_CARD' }) : choose(pressed ? null : kind),
-        { key: kind, disabled: !possible[kind] || !canPay(player, price), 'aria-pressed': pressed,
-          'aria-label': title, title: title + ' · ' + cost.map(([k,n]) => n + ' ' + k).join(', ') });
+      const paid = !initial && !free;
+      return button(h(Fragment,null,
+        ship && h('svg',{width:18,height:16,viewBox:'-24 -24 48 48','aria-hidden':true},boat(0,0,player.color)),
+        title, paid && h('span',{className:'sc-price'},api.icons.wood,api.icons.wool)),
+        () => choose(pressed ? null : kind),
+        {disabled: !(ship ? ships : roads).length || (paid && !canPay(player,costs[kind])),
+          'aria-pressed':pressed, 'aria-label':title, title:paid ? 'Ship · 1 wood, 1 wool' : title});
+    }
+    function place(kind) {
+      const sites = {road:roads,settlement:vertices,city:cities};
+      if (kind && !sites[kind].length) return store.setState({error:'No open place for this piece.'});
+      choose(kind);
     }
     let prompt = special ? 'Special build' : g.pairLead ? 'Second turn · Bank only' : 'Build or trade';
     if (phase === 'roll') prompt = 'Roll';
@@ -1228,21 +1300,20 @@ function scenarioTable(api, store, host, scenario, mode) {
     if (g.status === 'finished') return panel(byId(g, g.winnerId).name + ' wins', null, ...summary);
     return h('div', { className: 'sc-game' },
       h('header', null,
-        h('div', { className: 'sc-scores' }, g.turnOrder.map((seat) => {
-          const p = byId(g, seat);
-          const label = p.name.replace(/^Player (\\d+)$/, 'P$1');
-          return button(h(Fragment, null, dot(p), h('span', null, label), p.strongestPorts && '⚓', points(p)), () => open('score'),
-            { key: seat, title: p.name, className: 'sc-seat', 'aria-current': seat === active.id ? 'true' : undefined });
-        })),
-        h('div', { className: 'sc-heading' },
-          h('b', { 'aria-live': 'polite' }, mine ? prompt : active.name + ' · ' + prompt),
-          !local && button(unreadChatCount ? 'Chat •' : 'Chat', () => open('chat')),
-          button(scenario.name + ' · ' + scenario.target, () => open('rules')))),
+        h('div', {className:'glass-dark rounded-2xl sc-heading'},
+          button(h(Fragment,null,dot(player),h('span',{className:'truncate'},player.name),h(api.Users,{size:14})),
+            () => open('score'), {title:'Players and log'}),
+          !local && button(h(Fragment,null,h(api.Messages,{size:15}),unreadChatCount ? '•' : null),
+            () => open('chat'),{'aria-label':'Chat'}),
+          button(h(Fragment,null,scenario.name + ' · ' + scenario.target,h(api.Help,{size:14})),() => open('rules'))),
+        h('div', {className:'sc-phase rounded-xl','aria-live':'polite','data-mine':mine},
+          mine ? prompt : active.name + ' · ' + prompt),
+        h(PlayerStrip,{game:g,active,points,onOpenDrawer:() => open('score')})),
       watch && h('div', { className:'sc-fleet' }, h('b',null,'Fleet ' + g.fleet + '/7'),
         h('span',null,g.event ?? 'City Watch'), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
       h('main', null, h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
         onVertexClick: () => h(Fragment, null, pieces(g), highlights()) })),
-      h('footer', null,
+      h('footer', {className:'glass-dark rounded-2xl'},
         h('div', { className: 'sc-row' }, h(api.Hand, props),
           voyage && !tool && fleet.length > 0 && primary('Sail', () => {
             choose('sail');
@@ -1251,15 +1322,15 @@ function scenarioTable(api, store, host, scenario, mode) {
           watch ?
           button('Watch · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
-        h('div', { className: 'sc-row' },
+        h('div', { className: 'sc-row sc-actions' },
           (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
             (g.pairLead ? mine && !tool && button('Bank', () => open('bank')) : h(api.Trade, { ...props, onDispatch: send })),
-          mine && (initial || free > 0) && h(Fragment, null, (!voyage || roads.length > 0) && buildChoice('road'),
-            ocean && (!voyage || ships.length > 0) && buildChoice('ship'),
+          mine && (initial || free > 0) && h(Fragment, null, (!voyage || roads.length > 0) && routeButton('road'),
+            ocean && (!voyage || ships.length > 0) && routeButton('ship'),
             free > 0 && button('Done', () => send({ type: 'SKIP_ROUTES' }))),
           mine && raid && g.pirate !== null && button('Pirate off map', () => hit(null)),
-          mine && build && !tool && !free && h(Fragment, null,
-            Object.keys(labels).filter((k) => (ocean || k !== 'ship') && (!(watch || voyage) || k !== 'card')).map(buildChoice)),
+          mine && build && !tool && !free && h('div',{className:'sc-build','data-deck':!watch && !voyage},
+            h(api.BuildMenu,{...props,onDispatch:send,onSetPlacementMode:place,placementMode:null})),
           tool === 'sail' && options && h(Fragment,null,
             options.sites.length > 0 && primary('Settle island', () => choose('land')),
             options.load && button('Load settler', () => sail('load')),
@@ -1271,8 +1342,11 @@ function scenarioTable(api, store, host, scenario, mode) {
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
             send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
-            { className: 'sc-btn sc-main', 'data-end-turn': special ? undefined : '' })),
-        mine && build && !tool && !free && !!movable?.length && button('Move ship', () => choose('move'))),
+            { className:'sc-end rounded-xl font-outfit uppercase tracking-wider ' +
+                (special ? 'bg-amber-500 text-slate-950' : 'bg-red-600/90 text-white'),
+              title:special ? 'Pass' : 'End Turn', 'data-end-turn': special ? undefined : '' })),
+        mine && ocean && build && !tool && !free && h('div',{className:'sc-row sc-shipping'},
+          routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
         h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) })),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,
@@ -1378,12 +1452,14 @@ function scenarioTable(api, store, host, scenario, mode) {
       return h(api.Pass, { player: byId(g, id), onConfirm: state.confirmHotseatSwitch });
     return h(Table, { gameState: g, me: id });
   }
-  return { App, Tile, actor, reduce: (...args) => scenarioPlay(api, draw, ...args) };
+  return { App, Tile };
 }
 `,styles:`.sc-game, .sc-lobby, .sc-panel {
-  color: #fff5d7;
-  font: 600 15px/1.3 system-ui, sans-serif;
-  background: #0b2435;
+  color: #f1f5f9;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  background: #0f172a;
   -webkit-tap-highlight-color: transparent;
 }
 .sc-game, .sc-lobby {
@@ -1405,9 +1481,9 @@ function scenarioTable(api, store, host, scenario, mode) {
   font-size: 22px;
   font-weight: 800;
 }
-.sc-lobby small, .sc-summary small { color: #a7d7dc }
+.sc-lobby small, .sc-summary small { color: #cbd5e1 }
 .sc-lobby strong, .sc-heading b { color: #ffdc85 }
-.sc-lobby p, .sc-panel p { color: #d5e8ec; font-weight: 500 }
+.sc-lobby p, .sc-panel p { color: #e2e8f0; font-weight: 500 }
 .sc-preview { flex: 1 0 160px; position: relative; min-height: 0 }
 .sc-preview > div:first-child { position: absolute; inset: 0 }
 .sc-row, .sc-heading {
@@ -1420,26 +1496,28 @@ function scenarioTable(api, store, host, scenario, mode) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid #ffffff30;
-  border-radius: 12px;
-  background: linear-gradient(#26556b, #173d53);
-  box-shadow: inset 0 -2px #06213366;
-  font: 700 14px system-ui;
-  color: #fff3cd;
   cursor: pointer;
   touch-action: manipulation;
 }
-.sc-btn:active, .sc-seat:active { transform: scale(.97) }
-.sc-btn:disabled { opacity: .43; cursor: default }
-.sc-main, .sc-btn[aria-pressed=true] {
-  background: linear-gradient(#ffe091, #f6b857);
-  border-color: #ffe2a5;
-  color: #162f3b;
-  font-weight: 800;
+.sc-btn {
+  min-height: 44px;
+  padding: 6px 10px;
+  gap: 5px;
+  border-radius: 12px;
+  border: 1px solid #fde68a33;
+  background: #020617a6;
+  color: #fef3c7;
+  font-size: 14px;
+  font-weight: 700;
 }
+.sc-btn:active, .sc-seat:active { transform: scale(.97) }
+.sc-btn:disabled { opacity: .45; cursor: default }
+.sc-btn[aria-pressed=true] {
+  background: #0ea5e933;
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.sc-main { font-weight: 900; text-transform: uppercase }
 .sc-lobby .sc-main { font-size: 17px; min-height: 50px; flex-shrink: 0 }
 .sc-lobby .sc-row .sc-btn { flex: 1 }
 .sc-lobby .sc-shuffle { position: absolute; bottom: 5px; right: 5px }
@@ -1454,7 +1532,8 @@ function scenarioTable(api, store, host, scenario, mode) {
   align-items: center;
   min-height: 44px;
   padding: 6px 10px;
-  background: #122f46;
+  background: #020617a6;
+  border: 1px solid #fde68a30;
   border-radius: 10px;
 }
 .sc-roster label span { overflow-wrap: anywhere }
@@ -1470,17 +1549,43 @@ function scenarioTable(api, store, host, scenario, mode) {
   box-shadow: inset 0 0 0 1px #ffffff70;
 }
 .sc-game main { flex: 1; min-height: 0 }
-.sc-game .sc-heading { font-size: 13px; min-height: 38px; gap: 4px }
-.sc-heading b { flex: 1; overflow-wrap: anywhere }
-.sc-heading .sc-btn { min-height: 36px; padding: 4px 7px; font-size: 12px }
-.sc-scores { display: flex; gap: 4px; overflow-x: auto }
-.sc-seat { flex: 1; min-width: 60px; min-height: 35px; padding: 4px 6px; font-size: 12px }
-.sc-seat span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
-.sc-seat[aria-current] { border-color: #ffe196; background: #604627 }
-.sc-game footer { display: grid; gap: 5px; justify-items: stretch }
-.sc-game footer > .sc-row { min-width: 0; justify-content: center }
-.sc-game footer .sc-btn { flex: 1; min-width: 0; padding: 3px; flex-direction: column; font-size: 12px; gap: 3px }
-.sc-game .sc-price, .sc-game .sc-price span { display: inline-flex; align-items: center; font-size: 10px }
+.sc-game header { display: grid; gap: 4px; min-width: 0 }
+.sc-game .sc-heading { min-width: 0; gap: 4px; padding: 4px 8px }
+.sc-heading .sc-btn { min-height: 32px; padding: 4px 7px; font-size: 12px }
+.sc-heading .sc-btn:first-child { min-width: 0; margin-right: auto; border-radius: 999px }
+.sc-heading .sc-btn:not(:first-child), .sc-heading svg { flex: none }
+.sc-phase {
+  padding: 4px 7px;
+  border: 1px solid #fde68a44;
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+.sc-phase[data-mine=true], .sc-seat[aria-current] { border-color: #34d399a8; color: #d1fae5; background: #10b9811a }
+.sc-scores { display: flex; gap: 4px; overflow-x: auto; min-width: 0; padding: 2px 0 }
+.sc-seat {
+  flex: 1 0 auto;
+  gap: 4px;
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fef3c7;
+  background: #020617a6;
+  border: 1px solid #fde68a26;
+}
+.sc-seat > span { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; line-height: 1 }
+.sc-seat .truncate { display: block; max-width: 66px; font-size: 11px }
+.sc-seat .sc-dot { flex-basis: 10px; height: 10px }
+.sc-game footer { display: grid; gap: 6px; padding: 6px 8px; grid-template-columns: minmax(0,1fr) }
+.sc-game footer .sc-row { min-width: 0; justify-content: center; gap: 4px }
+.sc-game footer .sc-btn { flex: 1; min-width: 0; min-height: 42px; padding: 3px; font-size: 12px; gap: 4px }
+.sc-end { flex: none; padding: 8px; min-height: 42px; border: 1px solid #f8717166; font-size: 11px; font-weight: 900 }
+.sc-build, .sc-build > div { flex: 1; min-width: 0; width: 100% }
+.sc-build > div > button { flex: 1; min-width: 0; min-height: 42px }
+.sc-build[data-deck=false] > div > button:last-child { display: none }
+.sc-price { display: inline-flex; gap: 2px }
 .sc-price svg { width: 13px; height: 13px }
 .sc-cover {
   background: #021623c9;
@@ -1507,18 +1612,20 @@ function scenarioTable(api, store, host, scenario, mode) {
 .sc-target { cursor: pointer }
 .sc-target:hover circle:first-child, .sc-target:focus circle:first-child { fill: #ffe987bd }
 .sc-game .hex-tile text { font-size: 17px }
-@media (max-width: 520px) {
-  .sc-game footer .sc-row { gap: 3px }
-  .sc-game footer .sc-row:has(.sc-price) > :nth-last-child(2):not(.sc-btn) { display: none }
-}
-@media (max-width: 370px) {
-  .sc-price svg { width: 10px; height: 12px }
-  .sc-game footer .sc-btn { padding: 1px; font-size: 11px }
+@media (max-width: 355px) {
+  .sc-game footer { padding: 5px 4px }
+  .sc-game footer .sc-row { gap: 2px }
+  .sc-build > div > button { padding-inline: 2px }
+  .sc-end { padding-inline: 5px }
 }
 @media (max-height: 440px) and (orientation: landscape) {
   .sc-game { display: grid; grid-template-columns: minmax(0,1fr) 48%; grid-template-rows: 1fr auto }
   .sc-game main { grid-area: 1 / 1 / 3 / 2 }
-  .sc-game header, .sc-game footer { min-width: 0 }
+  .sc-game header { align-content: start }
+  .sc-game footer { min-width: 0; overflow: auto; padding: 4px; gap: 3px; max-height: 54dvh }
+  .sc-actions { flex-wrap: wrap }
+  .sc-build { min-width: 150px }
+  .sc-game footer .sc-btn { min-height: 36px }
 }
 .sc-fleet {
   display: flex;
@@ -1526,7 +1633,7 @@ function scenarioTable(api, store, host, scenario, mode) {
   justify-content: space-between;
   font-size: 12px;
   padding: 5px 10px;
-  background: #163e50;
+  background: #1e293b;
   color: #aae5dc;
   border-radius: 9px;
 }
