@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.60', 'You can play Far Shores, a new sea scenario for Catan with a 14-point goal.',
+    'The game has a turn for the second player in a game with five or six players. This player can trade with the bank.',
+    'Other Catan modes keep their current rules.'),
   release('0.22.59', 'The reaction wheel now shows the direction of its actual rotation.',
     'Their movement changes smoothly when a ship turns or brakes, and continues from its saved position.'),
   release('0.22.58', 'The Catan game launcher shows the goal, expected duration and supported player counts for each game mode.',
