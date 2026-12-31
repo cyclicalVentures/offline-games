@@ -420,7 +420,7 @@
 }
 .bf .buy-to,
 .bf .paid-load,
-.bf .collect-paid[open] {
+.bf .collect-paid {
   display: grid;
   gap: 5px;
   min-width: 0;
@@ -441,13 +441,27 @@
 .bf .paid-load .actions > button {
   flex: 1 1 150px;
 }
-.bf .collect-paid summary {
-  padding-block: 12px;
+.bf .collect-paid [data-do=reviewPaid] {
+  justify-content: flex-start;
   color: var(--sky);
-  cursor: pointer;
+}
+.bf .collect-paid [aria-expanded=true] .bf-icon {
+  transform: rotate(90deg);
+}
+.bf .console .collect-paid .split-action > button + button {
+  min-width: min(40%, 112px);
+  padding-inline: 10px;
+}
+.bf .collect-to {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 5px;
 }
 .bf .collect-paid .unload-row {
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(150px, 35%, 218px);
+  overflow-wrap: anywhere;
 }
 .bf .sale-progress p {
   margin: 4px 0;

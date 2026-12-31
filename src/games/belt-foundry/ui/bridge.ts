@@ -1569,6 +1569,12 @@ export class Bridge {
       case 'stopPickup':
         void this.send({ type: 'routePurchase', order: +arg, ship: null });
         break;
+      case 'reviewPaid':
+        this.pickups.expanded = !this.pickups.expanded;
+        break;
+      case 'selectPaid':
+        if (!this.busy && this.view.tick > this.pickupChanged) this.pickups.selectPaid(this.view);
+        break;
       case 'pickLot':
         this.pickups.toggle(this.view, arg);
         break;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { problems, tallyProblems } from '../src/games/belt-foundry/core/audit';
 import { newMatch } from '../src/games/belt-foundry/core/match';
-import { CELL } from '../src/games/belt-foundry/shared';
+import { park } from '../tests/belt-foundry/colony/people-ships';
 import { endow, limit, quiet } from '../tests/belt-foundry/settled';
 import { Scene } from '../tests/belt-foundry/scene';
 import type { State } from '../src/games/belt-foundry/core/state';
@@ -21,8 +21,8 @@ try {
     const scene = Object.assign(Object.create(Scene.prototype) as Scene, { state });
     quiet(state);
     const hull = scene.hull();
-    const depot = state.world.stations[0];
-    Object.assign(hull, { x: depot.x - depot.radius - 14 * CELL, y: depot.y, heading: 0 });
+    // Start docked without the opening mining route. Buying must not add a waypoint.
+    park(state, hull, 0);
     state.corps[1].human = false;
     endow(state, 1, 'wire', 10);
     limit(scene, 1, 'sell', 'wire', 10, 1);
@@ -84,7 +84,7 @@ try {
           await tap(p, 'submit');
           await p.waitForFunction((order) => !!window.beltTable.view.me.purchases?.[order]?.available.length, id);
         }
-        await p.locator('.collect-paid summary:visible').first().tap();
+        await tap(p, 'reviewPaid');
         assert(await action(p, 'collectPaid').isDisabled());
         await tap(p, 'pickLot:3-0');
         await tap(p, 'pickLot:2-0');

@@ -91,8 +91,9 @@ export function orders(v: View, collect = false, draft?: PickupDraft, busy = fal
     const p = v.me.purchases?.[+id];
     return active(o) || !!(p && (p.loading || p.transit || p.available.length));
   };
-  return transfers(v, true) + rows.filter(live).map(order).join('') + older + onTheWay(v) +
-    (collect && draft ? draft.html(v, busy) : '') + pickups + rows.filter((row) => !live(row)).map(order).join('') || '<small>No orders yet.</small>';
+  const collection = collect && draft ? draft.html(v, busy) : '';
+  return collection + transfers(v, true) + rows.filter(live).map(order).join('') + older + onTheWay(v) +
+    pickups + rows.filter((row) => !live(row)).map(order).join('') || '<small>No orders yet.</small>';
 }
 const types = { market: 'Market', limit: 'Limit', stop: 'Stop market', stopLimit: 'Stop limit' };
 const meanings = {

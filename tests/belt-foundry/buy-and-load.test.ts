@@ -248,6 +248,52 @@ describe.each(['warp', 'colony'] as const)('%s paid pickup', (mode) => {
     expect(info()?.delivered).toBe(6);
   });
 
+  it('selects only unassigned receipts at this depot and leaves manual edits alone', () => {
+    const { state, ship, send, info } = shop(mode);
+    const other = state.hulls[0].id;
+    sell(state, 12);
+    send(buy(null, 3));
+    send(buy(other, 5));
+    send(buy(null, 4));
+    sell(state, 2, 1, 100, 'steel');
+    send(buy(null, 2, 1, 'steel'));
+    const v = viewFor(state, 0);
+    const draft = new PickupDraft().forShip(ship.id);
+    draft.selectPaid(v);
+    const first = { order: 1, fill: 1, trip: 0, qty: 3 };
+    const third = { order: 3, fill: 3, trip: 0, qty: 4 };
+    expect(draft.command(v)).toEqual({ type: 'collectPurchases', station: 0, ship: ship.id, lines: [first, third] });
+    draft.amount('1-0', 1);
+    draft.selectPaid(v);
+    expect(draft.command(v)?.lines).toEqual([{ ...first, qty: 1 }, third]);
+    send({ type: 'routePurchase', order: 3, ship: other });
+    expect(draft.command(viewFor(state, 0))).toBeUndefined();
+    expect(draft.html(viewFor(state, 0), false)).toContain('Pickup changed');
+    send({ type: 'routePurchase', order: 3, ship: null });
+    send(draft.command(viewFor(state, 0))!);
+    expect(draft.command(viewFor(state, 0))).toBeUndefined();
+    expect(info(2)).toMatchObject({ ship: other, available: [{ qty: 5 }] });
+    expect(info(4)).toMatchObject({ station: 1, available: [{ qty: 2 }] });
+    clean(state);
+  });
+
+  it('leaves a single receipt and more than eight receipts to individual selection', () => {
+    const { state, ship, send } = shop(mode);
+    const draft = new PickupDraft().forShip(ship.id);
+    sell(state, 9);
+    for (let i = 1; i <= 9; i++) {
+      send(buy(null, 1));
+      if (i !== 1 && i !== 9) continue;
+      const v = viewFor(state, 0);
+      expect(draft.html(v, false)).not.toContain('data-do="selectPaid"');
+      draft.selectPaid(v);
+      expect(draft.command(v)).toBeUndefined();
+    }
+    const v = viewFor(state, 0);
+    draft.toggle(v, '9-0');
+    expect(draft.command(v)?.lines).toEqual([{ order: 9, fill: 9, trip: 0, qty: 1 }]);
+  });
+
   it('uses the last real stack in check order, never silently changes selected amounts', () => {
     const { state, ship, send, until } = shop(mode, { steel: 140 });
     sell(state, 8, 0, 100, 'copper');
@@ -256,6 +302,8 @@ describe.each(['warp', 'colony'] as const)('%s paid pickup', (mode) => {
     send(buy(null, 10));
     const draft = new PickupDraft().forShip(ship.id);
     const view = viewFor(state, 0);
+    expect(draft.html(view, false)).not.toContain('data-do="selectPaid"');
+    draft.selectPaid(view);
     expect(draft.command(view)).toBeUndefined();
     draft.toggle(view, '2-0');
     draft.toggle(view, '1-0');

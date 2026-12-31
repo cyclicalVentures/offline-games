@@ -137,3 +137,17 @@ The remaining repeated action in Bulk was checking each type of cargo, even when
 Both paths begin with Transfer and Bulk. The second path ends with the same two manifests of 100 and 49 units. The counts exclude loading the saved fixture, scrolling, waiting and the separate cancellation check. The heading stays informational for a single good, an out-of-range ship or a load that needs individual choices to fit. Reserved amounts stay aboard.
 
 Run `node --import tsx scripts/e2e-belt-foundry-bulk.ts` with `BELT_SHOTS` set for pictures. Use the same fixture with `--baseline` against the parent. The seed 7 save starts with two ships beside Depot 1 in Warp and Colony. The three landscape sizes above exercise touch input, safe areas, 44 px targets, the disabled initial action, exact draft quantities and the two confirmed loads. At 568 × 320 the test also rotates with an edited quantity, clears each ship independently, switches depots and backs out before measuring.
+
+## Collecting purchases in My orders
+
+On signed 0.22.75 (`36da1702`), collecting several paid receipts meant scrolling below their order cards, expanding Collect purchases and checking each receipt. The Purchases row now comes first. Its main region opens the receipt list. The attached **Select all** region opens the same list with the local purchases checked. **Collect** still sends the request, with the receiving ship beside it. **Clear** only changes the draft.
+
+| Task at Depot 1 | .75 | With the grouped selection |
+|---|---:|---:|
+| Select eight receipts from My orders | 9 | 1 |
+| Collect them from My orders, including confirmation | 10 | 2 |
+| Collect them from the map, including Resources, Market and My orders | 13 | 5 |
+
+The shortcut requires two to eight unassigned receipts at the chosen ship's depot and room for every selected unit. If some goods are assigned or at other depots, the button names the local quantity. Individual selection keeps the player's priority order and edited amounts. A change in a selected receipt's assignment blocks submission until reviewed. A ship change clears the draft. The existing automatic pickup and ordinary depot transfer paths remain available.
+
+Run `node --import tsx scripts/e2e-belt-foundry-collection.ts` with `BELT_SHOTS` set for captures. Use the same fixture with `--baseline` on the parent. A saved seed 7 match starts with two purchases each of Wire, Steel, Polymer and Wafer. All eight receipts deliver three units each. Both modes use the three landscape sizes above. Counts exclude setup, scrolling, waiting and the separate manual edit, rotation and cancellation checks at 568 × 320.
