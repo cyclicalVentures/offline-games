@@ -162,7 +162,10 @@ function updatePorts(g) {
   for (const p of g.players) p.strongestPorts = holder === p;
 }
 
+const defenseGame = (g) => g.scenario === 'watch' || g.scenario === 'knights';
+
 export function actor(g) {
+  if (g.phase === 'retreat') return g.retreat.knight.playerId;
   if (g.phase === 'special_building') return g.specialBuildOrder[g.specialBuildIndex];
   if (g.phase === 'gold') return g.gold[0];
   if (g.phase === 'discard') return g.pendingDiscarders[0];
@@ -316,7 +319,7 @@ function roll(g, id, base, random) {
   const a = random(g.private, 6) + 1, b = random(g.private, 6) + 1;
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
-  if (g.scenario === 'watch') return base.watch.event(g,a,b,random);
+  if (defenseGame(g)) return base.watch.event(g,a,b,random);
   if (a + b === 7) {
     g.pendingDiscarders = g.turnOrder.filter((seat) =>
       Object.values(byId(g, seat).resources).reduce((n, x) => n + x, 0) > 7);
@@ -385,6 +388,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
   if (setup && !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
+  if (phase === 'retreat' && (type !== 'WATCH' || action.kind !== 'retreat'))
+    return reject('Relocate the displaced knight first.');
   if (state.pairLead != null && type === 'OFFER_TRADE') return reject('Bank trades only for the second player.');
   if (state.pendingTradeOffer) {
     if (!reply && type !== 'CANCEL_TRADE') return reject('Finish the trade first.');
@@ -405,8 +410,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (action.kind === 'land') awardRoutes(g);
       break;
     case 'WATCH':
-      if (g.scenario !== 'watch' || !base.watch.play(g,p,action)) return invalid();
-      if (action.kind === 'recruit') awardRoutes(g);
+      if (!defenseGame(g) || !base.watch.play(g,p,action)) return invalid();
+      if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
       break;
     case 'ROLL_DICE':
       if (phase !== 'roll') return invalid();
@@ -416,7 +421,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (phase !== 'gold' || !goods.includes(action.resource) || !g.bank[action.resource]) return invalid();
       transfer(g, p, action.resource, 1);
       g.gold.shift();
-      record(g, id, 'took ' + action.resource + (g.scenario === 'watch' ? ' from science' : ' from gold'));
+      record(g, id, 'took ' + action.resource + (defenseGame(g) ? ' from science' : ' from gold'));
       goldPhase(g);
       break;
     case 'MOVE_ROBBER':
@@ -444,7 +449,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (!canPay(p, costs.settlement)) return invalid();
         pay(g, p, costs.settlement);
       }
-      if (setup && g.scenario === 'watch' && g.initialPlacementRound === 2) {
+      if (setup && defenseGame(g) && g.initialPlacementRound === 2) {
         ++p.citiesBuilt;
         v.building = { playerId: id, type: 'city' };
         record(g, id, 'founded a city');
@@ -497,13 +502,19 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (!['DISCARD_CARDS','BUY_DEV_CARD','PLAY_MONOPOLY','PLAY_ROAD_BUILDING','PLAY_YEAR_OF_PLENTY',
         'BUILD_CITY','BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE',
         'END_TURN','PASS_SPECIAL_BUILD'].includes(type)) return invalid();
+      if (type === 'END_TURN' && defenseGame(g)) {
+        for (const v of g.vertices) if (v.knight?.playerId === id) {
+          v.knight.promoted = false;
+          delete v.knight.activated;
+        }
+      }
       if (type === 'END_TURN' && g.settings.paired) {
         if (phase !== 'action') return invalid();
         endPair(g,p);
         break;
       }
-      if (g.scenario === 'watch' && type === 'DISCARD_CARDS') return invalid();
-      if ((g.scenario === 'watch' || g.scenario === 'voyage') &&
+      if (defenseGame(g) && type === 'DISCARD_CARDS') return invalid();
+      if ((defenseGame(g) || g.scenario === 'voyage') &&
           (type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
       // Existing phase checks, development deck, trades, discard and special building order.
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
@@ -514,7 +525,6 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (g.scenario === 'voyage') for (const e of g.edges) {
           if (e.ship?.playerId === id) Object.assign(e.ship, {left:4, boosted:false, stopped:false});
         }
-        for (const v of g.vertices) if (v.knight?.playerId === id) v.knight.promoted = false;
         g.newShips = [];
         g.movedShip = false;
       }
@@ -522,7 +532,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   }
   if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
     updatePorts(g);
-  if (g.status === 'playing' && g.phase !== 'special_building' &&
+  if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat &&
       score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
     g.status = 'finished';
     g.winnerId = g.currentPlayerId;
@@ -543,8 +553,8 @@ export function scenarioIdle(g, p) {
   return !g.edges.some((e) => openShip(g, p.id, e) && g.edges.some((to) => canLink(g, p.id, to, 'ship', e.id)));
 }
 
-// City Watch is a standalone defense scenario. Stationary knights, automatic
-// selection of cities and six original progress effects keep handoffs short.
+// City Watch and Knight Patrol share defense, industry and production.
+// Only Knight Patrol allows active pieces to travel and displace rivals.
 export function watchRules() {
   const materials = ['paper', 'cloth', 'coin'];
   const tracks = { paper: 'Science', cloth: 'Trade', coin: 'Politics' };
@@ -675,6 +685,75 @@ export function watchRules() {
       .map((p) => p.id);
     g.phase = g.pendingDiscarders.length ? 'discard' : g.attacks ? 'move_robber' : 'action';
   }
+  // Follow only this player's continuous roads. You can pass friendly pieces.
+  // A foreign piece ends a path, even when its knight is inactive.
+  function destinations(g, origin, knight, retreat = false) {
+    const seen = new Set([origin]), available = [];
+    for (const id of seen) for (const edgeId of g.vertices[id].adjacentEdgeIds) {
+      const edge = g.edges[edgeId];
+      if (edge.road?.playerId !== knight.playerId) continue;
+      const next = edge.vertexIds.find((i) => i !== id);
+      if (seen.has(next)) continue;
+      const site = g.vertices[next];
+      const piece = site.knight ?? site.building;
+      if (piece && piece.playerId !== knight.playerId) {
+        if (!retreat && site.knight?.rank < knight.rank && !available.includes(site)) available.push(site);
+        continue;
+      }
+      seen.add(next);
+      if (!piece) available.push(site);
+    }
+    return available;
+  }
+  function targets(g,p,kind,from) {
+    if (g.scenario !== 'knights') return [];
+    if (kind === 'retreat') {
+      const held = g.retreat;
+      return g.phase === 'retreat' && held?.knight.playerId === p.id ?
+        destinations(g,held.from,held.knight,true) : [];
+    }
+    if (g.phase !== 'action' || g.currentPlayerId !== p.id) return [];
+    const ready = knights(g,p).filter((v) => v.knight.active && !v.knight.activated);
+    if (kind === 'chase')
+      return ready.filter((v) => v.adjacentHexIds.some((i) => g.hexes[i].hasRobber));
+    if (kind !== 'march') return [];
+    if (from == null) return ready.filter((v) => destinations(g,v.id,v.knight).length);
+    const start = ready.find((v) => v.id === from);
+    return start ? destinations(g,from,start.knight) : [];
+  }
+  function maneuver(g,p,{kind,from,vertexId}) {
+    if (kind === 'march' && !Number.isInteger(from)) return false;
+    const to = targets(g,p,kind,from).find((v) => v.id === vertexId);
+    if (!to) return false;
+    if (kind === 'retreat') {
+      to.knight = g.retreat.knight;
+      delete g.retreat;
+      g.phase = 'action';
+      log(g,p.id,'relocated a displaced knight');
+    } else if (kind === 'chase') {
+      to.knight.active = false;
+      g.phase = 'move_robber';
+      log(g,p.id,'drove the robber away');
+    } else {
+      const displaced = to.knight;
+      to.knight = g.vertices[from].knight;
+      delete g.vertices[from].knight;
+      to.knight.active = false;
+      log(g,p.id,displaced ? 'displaced a knight' : 'moved a knight');
+      if (displaced) {
+        if (destinations(g,to.id,displaced,true).length) {
+          g.retreat = {from:to.id,knight:displaced};
+          g.phase = 'retreat';
+        } else log(g,displaced.playerId,'returned a stranded knight to supply');
+      }
+    }
+    return true;
+  }
+  function activate(g,k) {
+    if (k.active) return;
+    k.active = true;
+    if (g.scenario === 'knights') k.activated = true;
+  }
   const prices = {
     recruit: {wool:1,ore:1}, promote:{wool:1,ore:1}, activate:{wheat:1}, wall:{brick:2},
   };
@@ -720,6 +799,7 @@ export function watchRules() {
   function play(g,p,action) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
+    if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
     if (kind === 'discard') {
       if (g.phase !== 'discard' || !cards || typeof cards !== 'object' || Array.isArray(cards)) return false;
       const entries = Object.entries(cards);
@@ -744,7 +824,7 @@ export function watchRules() {
         give(g,p,gain,Math.min(2,g.bank[gain]));
       } else {
         if (!knights(g,p).some((v) => !v.knight.active)) return false;
-        for (const v of knights(g,p)) v.knight.active = true;
+        for (const v of knights(g,p)) activate(g,v.knight);
       }
       p.devCards.splice(p.devCards.indexOf(key),1);
     } else {
@@ -752,14 +832,14 @@ export function watchRules() {
       if (!v) return false;
       for (const [k,n] of Object.entries(prices[kind])) give(g,p,k,-n);
       if (kind === 'recruit') v.knight = { playerId:p.id, rank:1, active:false };
-      if (kind === 'activate') v.knight.active = true;
+      if (kind === 'activate') activate(g,v.knight);
       if (kind === 'promote') { ++v.knight.rank; v.knight.promoted = true; }
       if (kind === 'wall') v.wall = true;
     }
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, improve, play, count };
+  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, targets, improve, play, count };
 }
 
 // Fog Run uses moving cargo vessels. They never extend roads or count towards a
@@ -940,7 +1020,7 @@ function scenarioStore(api, store, host, scenario, mode) {
   const voyage = scenario.id === 'voyage' ? voyageRules() : null;
   api.voyage = voyage;
   const ocean = scenario.id === 'twin-isles' || !!scenario.routes || !!voyage;
-  const watch = scenario.id === 'watch' ? watchRules() : null;
+  const watch = ['watch','knights'].includes(scenario.id) ? watchRules() : null;
   api.watch = watch;
   api.ocean = ocean;
 
@@ -969,6 +1049,7 @@ function scenarioStore(api, store, host, scenario, mode) {
       pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (scenario.id === 'knights') gameState.settings.paired = players.length > 4;
     watch?.prepare(gameState);
     voyage?.prepare(gameState, shuffled);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;
@@ -1024,6 +1105,7 @@ function scenarioTable(api, store, scenario, mode, start) {
   const { createElement: h, useMemo, useState, useEffect, Fragment } = api.React;
   const local = mode === 'local', onlineHost = mode === 'host';
   const {watch, voyage, ocean} = api;
+  const patrol = scenario.id === 'knights';
   const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
   const primary = (label, click, disabled = false) =>
     button(label, click, { disabled, className: 'sc-btn sc-main gold-btn font-outfit' });
@@ -1057,7 +1139,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           (scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
         h('strong', null, scenario.target + ' points')),
       h('p', null, scenario.hint),
-      scenario.routes && roster.length > 4 && h('small',null,'Paired turns · The third player after the roller also gets an action turn with bank trades only.'),
+      (scenario.routes || patrol) && roster.length > 4 && h('small',null,'Paired turns · The third player after the roller also gets an action turn with bank trades only.'),
       h('div', { className: 'sc-preview' },
         h(api.Board, { gameState: preview, compact: true, showZoomControls: false,
           onVertexClick: () => pieces(preview) }),
@@ -1222,6 +1304,16 @@ function scenarioTable(api, store, scenario, mode, start) {
       });
       if (tool === 'land' && sailing) return options.sites.map((v) =>
         target(...location(v), 'Outpost ' + v.id, () => sail('land', { vertexId:v.id }), 28));
+      if (patrol && (phase === 'retreat' || tool === 'march' || tool === 'chase')) {
+        const kind = phase === 'retreat' ? 'retreat' : tool;
+        const start = kind === 'march' && from === null;
+        return watch.targets(g,player,kind,from).map((v) => {
+          const label = start ? 'Choose knight' : kind === 'chase' ? 'Drive away robber' :
+            kind === 'retreat' ? 'Retreat to' : v.knight ? 'Displace at' : 'March to';
+          return target(...location(v), label + ' ' + v.id,
+            () => start ? moveFrom(v.id) : send({type:'WATCH',kind,from,vertexId:v.id}),27);
+        });
+      }
       if (watch && build && tool) {
         const sites = watch.sites(g, player, tool);
         if (sites.length) return sites.map((v) => target(...location(v), tool + ' ' + v.id,
@@ -1280,6 +1372,9 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (tool === 'sail') prompt = !sailing ? 'Choose a ship' :
       (sailing.ship.cargo === 'settler' ? 'Settler' : sailing.ship.cargo === null ? 'Empty' : 'Fish') +
         ' · ' + sailing.ship.left + ' moves';
+    if (phase === 'retreat') prompt = 'Place the displaced knight';
+    if (tool === 'march') prompt = from === null ? 'Choose an active knight' : 'Move or displace a weaker knight';
+    if (tool === 'chase') prompt = 'Choose a knight beside the robber';
     if (tool === 'land') prompt = 'Place your outpost';
     if (g.pendingTradeOffer) prompt = 'Trade offer';
     if (mine && build && !tool && !free && !special && g.lastDiceRoll)
@@ -1310,7 +1405,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           mine ? prompt : active.name + ' · ' + prompt),
         h(PlayerStrip,{game:g,active,points,onOpenDrawer:() => open('score')})),
       watch && h('div', { className:'sc-fleet' }, h('b',null,'Fleet ' + g.fleet + '/7'),
-        h('span',null,g.event ?? 'City Watch'), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
+        h('span',null,g.event ?? scenario.name), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
       h('main', null, h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
         onVertexClick: () => h(Fragment, null, pieces(g), highlights()) })),
       h('footer', {className:'glass-dark rounded-2xl'},
@@ -1320,7 +1415,7 @@ function scenarioTable(api, store, scenario, mode, start) {
             if (fleet.length === 1) moveFrom(fleet[0].id);
           }),
           watch ?
-          button('Watch · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
+          button((patrol ? 'Knights' : 'Watch') + ' · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
         h('div', { className: 'sc-row sc-actions' },
           (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
@@ -1362,6 +1457,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       show === 'rules' && panel(scenario.name, close, h('p', null, scenario.hint),
         g.settings.paired && h('p',null,'After the roller, the third player clockwise can build, play cards, move a ship and trade with the bank. Then the dice pass to the roller’s left.'),
         watch && h(Fragment,null,
+          patrol && h('p',null,'Active knights can act from your next turn. Follow your roads to an empty junction or a weaker rival. An adjacent knight can drive the robber away. Acting spends activation.'),
+          patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
           h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
           h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
           h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. The first eligible city is chosen automatically.')),
@@ -1413,11 +1510,15 @@ function scenarioTable(api, store, scenario, mode, start) {
     const tasks = {recruit:'Recruit · wool + ore', activate:'Activate · wheat',
       promote:'Promote · wool + ore', wall:'Wall · 2 brick'};
     const perks = {paper:'Blank roll choice',cloth:'2 for 1 market',coin:'Rank 3 knights'};
-    return panel('City Watch',close,
+    return panel(scenario.name,close,
       h('div', {className:'sc-fleet'}, h('span',null,'Fleet ' + g.fleet + '/7'),
         h('span',null,'Guard ' + watch.force(g) + '/' + watch.threat(g)), h('span',null,'Yours ' + watch.strength(g,p))),
       h('div',{className:'sc-roster'},Object.entries(tasks).map(([kind,title]) =>
         button(title, () => select(kind), {key:kind,disabled:!canAct || !watch.sites(g,p,kind).length}))),
+      patrol && h('div',{className:'sc-roster'},
+        ...[['march','Move knight'],['chase','Chase robber']].map(([kind,name]) =>
+          button(name,() => select(kind),{key:kind,disabled:!canAct || !watch.targets(g,p,kind).length}))),
+      patrol && h('small',null,'Activate now to defend. On a later turn, move along your roads or drive away an adjacent robber.'),
       h('small',null,'Recruit beside a road. A gold rim means active. Each wall protects two extra cards.'),
       h('b',null,'Improvements'),
       ...watch.materials.map((key) => {
