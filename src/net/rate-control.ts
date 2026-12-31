@@ -24,7 +24,7 @@ export class PeerRate {
 
   /** Remember a matched recovery delivery at the actual profile, even on a fresh path. */
   recovered(mode: WireMode) {
-    if (mode !== 'legacy' && RATE_LADDER.indexOf(mode) < RATE_LADDER.indexOf(this.stable)) {
+    if (mode !== 'legacy' && mode !== 'ofdm' && RATE_LADDER.indexOf(mode) < RATE_LADDER.indexOf(this.stable)) {
       this.stable = mode;
       this.clean = 0;
       this.probeAfter = 2;
@@ -32,7 +32,7 @@ export class PeerRate {
   }
 
   observe(mode: WireMode, delivered: number, sent = 1) {
-    if (mode === 'legacy' || sent === 0) return;
+    if (mode === 'legacy' || mode === 'ofdm' || sent === 0) return;
     const tried = RATE_LADDER.indexOf(mode);
     const stable = RATE_LADDER.indexOf(this.stable);
     if (delivered < sent) {
@@ -56,7 +56,7 @@ export class PeerRate {
 export function commonMode(modes: WireMode[]): WireMode {
   if (!modes.length) return 'bpsk-150';
   if (modes.includes('legacy')) return 'legacy';
-  return RATE_LADDER.find(mode => modes.includes(mode))!;
+  return RATE_LADDER.find(mode => modes.includes(mode)) ?? 'ofdm';
 }
 
 /** Shared by a game proposal, a text and a speed block. Only matched feedback advances the rate. */

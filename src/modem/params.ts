@@ -1,7 +1,8 @@
 /** A profile specifies both its pulse spacing and its payload constellation. */
 export type Constellation = 'bpsk' | 'qpsk' | '8psk';
 export type DataMode = Constellation | 'bpsk-75' | 'bpsk-150' | 'qpsk-600' | '8psk-600';
-export type WireMode = DataMode | 'legacy';
+export type PskMode = DataMode | 'legacy';
+export type WireMode = PskMode | 'ofdm';
 export type PayloadCoding = 'raw' | 'codebook' | 'zstd' | 'codebook-zstd';
 
 export const DATA_MODES = ['bpsk', 'qpsk', '8psk'] as const;
@@ -11,26 +12,32 @@ const PROFILE_IDS: readonly DataMode[] = ['bpsk', 'qpsk', '8psk', 'bpsk-150', 'q
 const CODINGS: readonly PayloadCoding[] = ['raw', 'codebook', 'zstd', 'codebook-zstd'];
 export const BAUDS = [75, 150, 300, 600] as const;
 export const BITS_PER_SYMBOL: Record<WireMode, number> = {
-  legacy: 2, bpsk: 1, qpsk: 2, '8psk': 3, 'bpsk-75': 1, 'bpsk-150': 1, 'qpsk-600': 2, '8psk-600': 3,
+  ofdm: 12, legacy: 2, bpsk: 1, qpsk: 2, '8psk': 3, 'bpsk-75': 1, 'bpsk-150': 1, 'qpsk-600': 2, '8psk-600': 3,
 };
 export const MODE_LABEL: Record<WireMode, string> = {
-  legacy: 'QPSK', bpsk: 'BPSK', qpsk: 'QPSK', '8psk': '8-PSK',
+  ofdm: 'BPSK/RS OFDM', legacy: 'QPSK', bpsk: 'BPSK', qpsk: 'QPSK', '8psk': '8-PSK',
   'bpsk-75': 'BPSK', 'bpsk-150': 'BPSK', 'qpsk-600': 'QPSK', '8psk-600': '8-PSK',
 };
 export function profileBaud(mode: WireMode, base = 300) {
+  if (mode === 'ofdm') return 75;
   if (mode === 'bpsk-75') return base / 4;
   if (mode === 'bpsk-150') return base / 2;
   if (mode === 'qpsk-600' || mode === '8psk-600') return base * 2;
   return base;
 }
 export function profileLabel(mode: WireMode) { return MODE_LABEL[mode] + ' · ' + profileBaud(mode) + ' baud'; }
-export function profileId(mode: WireMode) { return mode === 'legacy' ? 0 : PROFILE_IDS.indexOf(mode) + 1; }
+export function profileId(mode: WireMode) { return mode === 'legacy' || mode === 'ofdm' ? 0 : PROFILE_IDS.indexOf(mode) + 1; }
 export function profileFromId(id: number): DataMode | undefined { return PROFILE_IDS[id - 1]; }
 export function controlFor(mode: WireMode): WireMode {
   return mode === 'legacy' || mode === 'bpsk-75' || mode === 'bpsk-150' ? mode : 'bpsk';
 }
 export function formatTag(mode: WireMode, coding: PayloadCoding) {
-  return 0x80 | (CODINGS.indexOf(coding) << 4) | profileId(mode);
+  return 0x80 | (CODINGS.indexOf(coding) << 4) | (mode === 'ofdm' ? 8 : profileId(mode));
+}
+// The fourth profile bit is available in the protected modem header only.
+// Keep the three-bit game, rate-control and update profiles unchanged.
+export function ofdmCoding(tag: number) {
+  return (tag & 0xcf) === 0x88 ? CODINGS[(tag >> 4) & 3] : undefined;
 }
 export function readFormat(tag: number) {
   const mode = profileFromId(tag & 15);
@@ -72,8 +79,8 @@ export const DEFAULT_PARAMS: ModemParams = {
 };
 
 /** Leave transition room for the device's anti-alias filter. Never fold the carrier down. */
-export function assertCarrierFits(rate: number, p: ModemParams) {
-  const upperEdge = p.carrierHz + p.baud * (1 + p.rolloff) / 2;
+export function assertCarrierFits(rate: number, p: ModemParams, halfWidth = p.baud * (1 + p.rolloff) / 2) {
+  const upperEdge = p.carrierHz + halfWidth;
   if (!Number.isFinite(rate) || !(upperEdge + 300 < rate / 2)) {
     throw new RangeError(`This audio route runs at ${(rate / 1000).toFixed(1)} kHz and cannot carry the selected signal. Use the phone’s built-in speaker and microphone or choose a lower carrier on every phone.`);
   }
@@ -101,7 +108,12 @@ export function payloadCodedBits(payloadLen: number): number {
   return 2 * ((payloadLen + 2) * 8 + CONV_TAIL);
 }
 
+export const OFDM_TRAINING = 6;
+export const RS_BITS = 6 * 7;
+
 export function payloadSymbols(payloadLen: number, mode: WireMode = 'legacy'): number {
+  // Header, payload and CRC share groups. Only the last group needs padding.
+  if (mode === 'ofdm') return 7 * Math.ceil((ADAPTIVE_HEADER_BITS + (payloadLen + 2) * 8) / RS_BITS);
   return Math.ceil(payloadCodedBits(payloadLen) / BITS_PER_SYMBOL[mode]);
 }
 
@@ -112,6 +124,7 @@ export function leadInSymbols(p: ModemParams): number {
 /** Total on-air duration in seconds for a payload of the given size. */
 export function frameDurationSec(payloadLen: number, p: ModemParams, mode: WireMode = 'legacy'): number {
   const baud = profileBaud(mode, p.baud);
+  if (mode === 'ofdm') return (OFDM_TRAINING + payloadSymbols(payloadLen, mode)) / baud;
   const header = mode === 'legacy' ? HEADER_SYMBOLS : ADAPTIVE_HEADER_SYMBOLS;
   const syms = leadInSymbols({ ...p, baud }) + PREAMBLE_LEN + header + payloadSymbols(payloadLen, mode) + p.tailSymbols + RRC_SPAN - 1;
   return syms / baud;

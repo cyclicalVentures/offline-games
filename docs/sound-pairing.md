@@ -105,6 +105,14 @@ What Audio check saved is only read here, never changed. The one exception is **
 
 The receiver understands all of them without being told. In the simulation `8psk-600` lost nothing down to -3 dB with a light echo, but more than half of its messages in a room with strong echo. `qpsk-600` lost nothing down to -6 dB in either.
 
+## Experimental clipped OFDM
+
+**Try clipped OFDM** in the pairing window and Audio check controls the same local preference. It starts off. Checking it grants no microphone permission. The signed greeting advertises `ofdm: 1` alongside `sound: 1`. The capability is saved after verification and cleared on a subsequent greeting without it. A first short call, sign or answer can use OFDM on 18.5 kHz for a remembered capable phone. PSK handles retries, other channels and older fragmented exchanges. Both receivers listen together on the common carrier. The option also selects the silent self-test and the first speed-test probe on that carrier. A missed probe returns the test to PSK.
+
+At 4,800 complex samples/s, each 48-point transform has a 16-sample prefix. Six training symbols precede groups of seven. The outer ±700 Hz pilots track phase and timing. Twelve BPSK carriers at ±100 through ±600 Hz each carry one GF(128) symbol per group. Systematic RS(12,6) protects 42 bits per group. The existing length, format tag (low nibble 8), CRC-8, packed payload and CRC-16 share these groups, with zero padding and PN9 whitening before RS. A 65-byte frame needs 104 symbols or 1.387 s, compared with 1.283 s for QPSK-600. The game and update profile numbers stay unchanged.
+
+Hard limiting the loudest 20% of the packet's real samples keeps the same peak but raises average power. In 12 simulated 48 kHz packets the crest factor averaged 3.84 dB and 5.10% of power fell outside ±800 Hz. Some of this may be audible. This setting has not been tested on phones.
+
 ## What the pairing window offers
 
 The sound choice is always there, on every phone and before anything was allowed. Up to 0.13.0 it was missing without a word on a phone that remembered nobody, and on a host whose browser could not make a code.

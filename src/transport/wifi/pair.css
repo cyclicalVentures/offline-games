@@ -320,6 +320,8 @@ body .ll-pair.ll-pairing { padding: 0; }
 .ll-pairing .dialog-heading { margin-bottom: 6px; }
 .ll-pairing .dialog-heading button { flex: none; }
 .ll-pairing [data-mic] small { color: #c2d5e9; font-size: 14px; }
+.ll-pairing [data-ofdm-choice] { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.ll-pairing [data-ofdm] { width: 20px; height: 20px; accent-color: #66f4c0; }
 .ll-pairing .ll-pair-actions { display: flex; }
 .ll-pairing .ll-pair-actions button { flex: auto; }
 .ll-pairing .ll-pair-progress i { background: #66f4c0; }

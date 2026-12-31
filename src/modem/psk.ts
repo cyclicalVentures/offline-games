@@ -1,6 +1,6 @@
 import { INV_SQRT2, mapQpsk, PREAMBLE } from './codec';
 
-import { BITS_PER_SYMBOL, type WireMode } from './params';
+import { BITS_PER_SYMBOL, type PskMode, type WireMode } from './params';
 
 // Block signs distinguish the new preamble without a second bank of matched filters.
 export const SYNC_BLOCK = 9;
@@ -16,11 +16,11 @@ const four: [number, number][] = [
   [INV_SQRT2, INV_SQRT2], [INV_SQRT2, -INV_SQRT2], [-INV_SQRT2, INV_SQRT2], [-INV_SQRT2, -INV_SQRT2],
 ];
 export const POINTS: Record<WireMode, [number, number][]> = {
-  bpsk: [[1, 0], [-1, 0]], 'bpsk-75': [[1, 0], [-1, 0]], 'bpsk-150': [[1, 0], [-1, 0]], legacy: four, qpsk: four,
+  ofdm: [[1, 0], [-1, 0]], bpsk: [[1, 0], [-1, 0]], 'bpsk-75': [[1, 0], [-1, 0]], 'bpsk-150': [[1, 0], [-1, 0]], legacy: four, qpsk: four,
   'qpsk-600': four, '8psk': eight, '8psk-600': eight,
 };
 
-export function mapPsk(bits: Uint8Array, mode: WireMode): Float32Array {
+export function mapPsk(bits: Uint8Array, mode: PskMode): Float32Array {
   const width = BITS_PER_SYMBOL[mode];
   if (width === 2) return mapQpsk(bits);
   const symbols = new Float32Array(2 * Math.ceil(bits.length / width));
@@ -35,7 +35,7 @@ export function mapPsk(bits: Uint8Array, mode: WireMode): Float32Array {
 }
 
 /** Gray label for tracking, plus soft bit evidence for the decoder. Positive means zero. */
-export function sliceSymbol(i: number, q: number, mode: WireMode, llr: Float32Array, at: number): number {
+export function sliceSymbol(i: number, q: number, mode: PskMode, llr: Float32Array, at: number): number {
   if (BITS_PER_SYMBOL[mode] === 1) {
     llr[at] = i;
     return i >= 0 ? 0 : 1;

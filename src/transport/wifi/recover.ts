@@ -510,7 +510,7 @@ class Search {
       if (!this.free.includes(id)) return;
       // A phone that has not said anything may be far away: every third time slower and further.
       const mode = present ? modeFor(snrDb, n) : modeFor(undefined, this.attempt % 3 ? 0 : 1);
-      await this.turns.say(call.message, mode);
+      await this.turns.say(call.message, this.turns.first(mode, [id], this.attempt - 1 + n));
       this.step('listening', id, from + 0.45 * share);
       const answer = await this.turns.hearFor(answerMs, async (heard) => {
         const read = await readAnswer(heard.data, call.message, this.me, [id]);
@@ -576,7 +576,8 @@ class Search {
           const rest = this.rests[this.attempt++];
           mine = awake[(this.attempt - 1) % awake.length];
           this.step('sending', mine, 0.15);
-          await this.turns.say(await hereMessage(this.me, mine), modeFor(undefined, this.attempt % 3 ? 0 : 1));
+          const mode = modeFor(undefined, this.attempt % 3 ? 0 : 1);
+          await this.turns.say(await hereMessage(this.me, mine), this.turns.first(mode, [mine], this.attempt - 1));
           next = Date.now() + 1000 * rest * between(0.75, 1.25);
           if (await this.turns.clashed()) {
             // Most likely that was the host's call. Say it again when the host listens for its answer.

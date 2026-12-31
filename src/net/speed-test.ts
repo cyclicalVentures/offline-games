@@ -1,6 +1,6 @@
-import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
+import { controlFor, profileId, type WireMode } from '../modem/params';
 import { transferWithFeedback } from './rate-control';
-import { Signal, SPEED_BLOCK_BYTES, SPEED_BLOCKS, type SpeedSignal } from './table-frame';
+import { Signal, SPEED_BLOCK_BYTES, SPEED_BLOCKS, speedReceipt, type SpeedSignal } from './table-frame';
 
 type Send = (type: SpeedSignal, peer: number, token: number, body: Uint8Array, current?: () => boolean, mode?: WireMode, attempt?: number, channel?: number) => Promise<boolean>;
 export interface SpeedResult {
@@ -44,7 +44,7 @@ export class LinkSpeedTest {
       const mask = known | (1 << data[0]);
       this.seen.set(peer, { token, mask });
       if (mode !== 'legacy') {
-        const tag = (data[0] << 3) | profileId(mode);
+        const tag = mode === 'ofdm' ? 0x80 + data[0] : (data[0] << 3) | profileId(mode);
         void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(mask, tag), undefined, controlFor(mode), 1, channel);
       }
     } else if (type === Signal.SpeedRequest) {
@@ -55,9 +55,9 @@ export class LinkSpeedTest {
       if (data.length === 1 && run.stage === 'report') {
         this.finalReport = true;
       } else if (data.length === 2 && this.block) {
-        const used = profileFromId(data[1] & 7);
-        if ((data[1] >> 3) !== this.block.index || !used || !this.block.tried.has(used)) return;
-        this.block.confirmedMode = used;
+        const used = speedReceipt(data[1]);
+        if (!used || used.block !== this.block.index || !this.block.tried.has(used.mode)) return;
+        this.block.confirmedMode = used.mode;
       } else return;
       this.mask |= data[0];
       this.wake?.();
@@ -73,9 +73,12 @@ export class LinkSpeedTest {
     });
   }
 
-  async start(peer: number, token: number): Promise<boolean> {
+  async start(peer: number, token: number, ofdm = false): Promise<boolean> {
     if (this.closed || this.active) return false;
     const initial = this.modeFor(peer);
+    // A speed test has no signed Wi-Fi greeting. Probe once, then use PSK
+    // for the rest of this test if no matching OFDM receipt arrives.
+    ofdm &&= initial !== 'legacy';
     const run: SpeedResult = { peer, token, mode: initial, stage: 'sending', sent: 0, attempt: 0, confirmed: null,
       startedAt: performance.now(), endedAt: null, transmissions: [] };
     this.result = run;
@@ -97,8 +100,11 @@ export class LinkSpeedTest {
       };
       if (initial === 'legacy') await send('legacy', 1);
       else await transferWithFeedback({
-        mode: attempt => this.modeFor(peer, attempt), send, active, attempts: 5,
-        observe: (mode, delivered) => this.observe(peer, mode, delivered, 1),
+        mode: attempt => ofdm && attempt === 1 ? 'ofdm' : this.modeFor(peer, attempt), send, active, attempts: 5,
+        observe: (mode, delivered) => {
+          if (mode === 'ofdm') ofdm &&= !!delivered;
+          else this.observe(peer, mode, delivered, 1);
+        },
         receipt: async mode => {
           if (!block.confirmedMode) { run.stage = 'block-ack'; this.changed(); await this.waitForReply(mode); }
           return block.confirmedMode ? { value: true, mode: block.confirmedMode } : null;

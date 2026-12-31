@@ -517,3 +517,31 @@ describe('with the real modem', () => {
     expect(pair[0].other!.owner).toBe(guest.id);
   }, 60000);
 });
+
+it('pairs and reconnects with real OFDM waveforms and the existing verified short exchange', async () => {
+  const { phones: [host, guest], room } = friends(['host', 'guest'], { seed: 3, real: { snrDb: 0 } });
+  host.speaker.preferOfdm = id => id === guest.id;
+  guest.speaker.preferOfdm = id => id === host.id;
+  const pair = await pass(Promise.all([host.pair(true), guest.pair(false)]), 40000);
+  expect(pair[0].other?.owner).toBe(guest.id);
+  expect(room.said.filter(s => s.mode === 'ofdm').map(s => kindOf(s.frame))).toContain(Kind.open);
+  expect(guest.said.some(s => s.mode === 'ofdm' && kindOf(s.frame) === Kind.answer)).toBe(true);
+  room.said.length = 0;
+  await pass(Promise.all([host.recover(true, [guest.id]), guest.recover(false, [host.id])]), 40000);
+  expect(host.found).toEqual([guest.id]);
+  expect(guest.found).toEqual([host.id]);
+  expect(host.said[0].mode).toBe('ofdm');
+  expect(host.open || guest.open).toBe(false);
+}, 60000);
+
+it('automatically retries a stale OFDM capability on PSK and an older guest can answer', async () => {
+  const { phones: [host, guest] } = friends(['host', 'guest'], {
+    seed: 3, hears: from => from.room.said.at(-1)?.mode !== 'ofdm',
+  });
+  host.speaker.preferOfdm = () => true;
+  guest.newer = false;
+  const pair = await pass(Promise.all([host.pair(true), guest.pair(false)]), 30000);
+  expect(pair[0].other?.owner).toBe(guest.id);
+  expect(host.said.map(s => s.mode)).toEqual(['ofdm', 'qpsk-600']);
+  expect(guest.said.every(s => s.mode !== 'ofdm')).toBe(true);
+});

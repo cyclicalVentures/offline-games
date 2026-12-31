@@ -10,6 +10,10 @@ export interface RadioSettings {
 }
 
 const KEY = 'radio.settings.v2';
+// A transmit preference only. Never implies permission to use the microphone.
+const OFDM_KEY = 'offline-games.sound.ofdm';
+export const preferOfdm = () => loadString(OFDM_KEY) === '1';
+export const setPreferOfdm = (on: boolean) => saveString(OFDM_KEY, on ? '1' : '0');
 
 export function loadString(key: string, fallback = ''): string {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }

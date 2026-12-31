@@ -28,7 +28,10 @@ function updatePorts(g) {
   for (const p of g.players) p.strongestPorts = holder === p;
 }
 
+const defenseGame = (g) => g.scenario === 'watch' || g.scenario === 'knights';
+
 export function actor(g) {
+  if (g.phase === 'retreat') return g.retreat.knight.playerId;
   if (g.phase === 'special_building') return g.specialBuildOrder[g.specialBuildIndex];
   if (g.phase === 'gold') return g.gold[0];
   if (g.phase === 'discard') return g.pendingDiscarders[0];
@@ -182,7 +185,7 @@ function roll(g, id, base, random) {
   const a = random(g.private, 6) + 1, b = random(g.private, 6) + 1;
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
-  if (g.scenario === 'watch') return base.watch.event(g,a,b,random);
+  if (defenseGame(g)) return base.watch.event(g,a,b,random);
   if (a + b === 7) {
     g.pendingDiscarders = g.turnOrder.filter((seat) =>
       Object.values(byId(g, seat).resources).reduce((n, x) => n + x, 0) > 7);
@@ -251,6 +254,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
   if (setup && !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
+  if (phase === 'retreat' && (type !== 'WATCH' || action.kind !== 'retreat'))
+    return reject('Relocate the displaced knight first.');
   if (state.pairLead != null && type === 'OFFER_TRADE') return reject('Bank trades only for the second player.');
   if (state.pendingTradeOffer) {
     if (!reply && type !== 'CANCEL_TRADE') return reject('Finish the trade first.');
@@ -271,8 +276,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (action.kind === 'land') awardRoutes(g);
       break;
     case 'WATCH':
-      if (g.scenario !== 'watch' || !base.watch.play(g,p,action)) return invalid();
-      if (action.kind === 'recruit') awardRoutes(g);
+      if (!defenseGame(g) || !base.watch.play(g,p,action)) return invalid();
+      if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
       break;
     case 'ROLL_DICE':
       if (phase !== 'roll') return invalid();
@@ -282,7 +287,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (phase !== 'gold' || !goods.includes(action.resource) || !g.bank[action.resource]) return invalid();
       transfer(g, p, action.resource, 1);
       g.gold.shift();
-      record(g, id, 'took ' + action.resource + (g.scenario === 'watch' ? ' from science' : ' from gold'));
+      record(g, id, 'took ' + action.resource + (defenseGame(g) ? ' from science' : ' from gold'));
       goldPhase(g);
       break;
     case 'MOVE_ROBBER':
@@ -310,7 +315,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (!canPay(p, costs.settlement)) return invalid();
         pay(g, p, costs.settlement);
       }
-      if (setup && g.scenario === 'watch' && g.initialPlacementRound === 2) {
+      if (setup && defenseGame(g) && g.initialPlacementRound === 2) {
         ++p.citiesBuilt;
         v.building = { playerId: id, type: 'city' };
         record(g, id, 'founded a city');
@@ -363,13 +368,19 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (!['DISCARD_CARDS','BUY_DEV_CARD','PLAY_MONOPOLY','PLAY_ROAD_BUILDING','PLAY_YEAR_OF_PLENTY',
         'BUILD_CITY','BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE',
         'END_TURN','PASS_SPECIAL_BUILD'].includes(type)) return invalid();
+      if (type === 'END_TURN' && defenseGame(g)) {
+        for (const v of g.vertices) if (v.knight?.playerId === id) {
+          v.knight.promoted = false;
+          delete v.knight.activated;
+        }
+      }
       if (type === 'END_TURN' && g.settings.paired) {
         if (phase !== 'action') return invalid();
         endPair(g,p);
         break;
       }
-      if (g.scenario === 'watch' && type === 'DISCARD_CARDS') return invalid();
-      if ((g.scenario === 'watch' || g.scenario === 'voyage') &&
+      if (defenseGame(g) && type === 'DISCARD_CARDS') return invalid();
+      if ((defenseGame(g) || g.scenario === 'voyage') &&
           (type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
       // Existing phase checks, development deck, trades, discard and special building order.
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
@@ -380,7 +391,6 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (g.scenario === 'voyage') for (const e of g.edges) {
           if (e.ship?.playerId === id) Object.assign(e.ship, {left:4, boosted:false, stopped:false});
         }
-        for (const v of g.vertices) if (v.knight?.playerId === id) v.knight.promoted = false;
         g.newShips = [];
         g.movedShip = false;
       }
@@ -388,7 +398,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   }
   if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
     updatePorts(g);
-  if (g.status === 'playing' && g.phase !== 'special_building' &&
+  if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat &&
       score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
     g.status = 'finished';
     g.winnerId = g.currentPlayerId;

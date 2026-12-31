@@ -117,7 +117,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
   await p.screenshot({ path: resolve(files, 'play-' + count + '.png') });
-  if (mode === 'watch') await cityChecks(p);
+  if (mode === 'watch' || mode === 'knights') await cityChecks(p,mode === 'knights');
   else if (mode === 'voyage') await voyageChecks(p, count);
   else if (count === 3 && mode === 'twin-isles') await endChecks(p, true);
   else await tap(p, 'End');
@@ -164,7 +164,8 @@ async function voyageChecks(p: Page, count: number) {
   await tap(p,'End');
 }
 
-async function cityChecks(p: Page) {
+async function cityChecks(p: Page, patrol: boolean) {
+  const open = () => tap(p,patrol ? 'Knights · 0' : 'Watch · 0');
   const f = app(p);
   assert.equal(await role(p, 'auto-end').isVisible(), false);
   // Supply a known hand in the browser test only, then use the real buttons.
@@ -180,7 +181,7 @@ async function cityChecks(p: Page) {
     (store as unknown as { setState(input: object): void }).setState({ gameState });
   });
   for (const action of ['Recruit','Activate','Improve cloth']) {
-    await tap(p,'Watch · 0');
+    await open();
     if (action === 'Recruit') await p.screenshot({path:resolve(files,'watch.png')});
     if (action === 'Improve cloth') await tap(p,action);
     else {
@@ -192,9 +193,52 @@ async function cityChecks(p: Page) {
   await exit(p);
   await role(p,'resume').first().tap();
   await f.getByText('Guard 1/3',{exact:true}).waitFor();
-  await tap(p,'Watch · 0');
+  await open();
   await f.getByText(/^Trade 1 ·/).waitFor();
+  if (patrol) assert.ok(await f.getByRole('button',{name:'Move knight'}).isDisabled());
   await tap(p,'Done');
+  if (patrol) {
+    // Stage a later turn with two roads meeting at a weaker enemy. Moves,
+    // the required out-of-turn reply and both handoffs go through the UI.
+    await p.frames().find((fr) => fr.parentFrame() === p.mainFrame())!.evaluate(async () => {
+      const store = await window.testStore;
+      type Site = {id:number; adjacentEdgeIds:number[]; building?:object; knight?:{rank:number;playerId:string;active:boolean}};
+      type Road = {vertexIds:number[];land:number[];road?:{playerId:string}};
+      const board = structuredClone(store.getState().gameState) as unknown as
+        {vertices:Site[];edges:Road[];currentPlayerId:string;turnOrder:string[]};
+      const {vertices,edges,currentPlayerId:me} = board;
+      const rival = board.turnOrder.find((id) => id !== me)!;
+      const paths = vertices.map((v) => v.adjacentEdgeIds.map((i) => edges[i]).filter((e) =>
+        !e.road && e.land.length && e.vertexIds.every((j) => !vertices[j].building && !vertices[j].knight)));
+      const to = vertices.find((v) => paths[v.id].length >= 2)!;
+      const [a,b] = paths[to.id];
+      const from = vertices[a.vertexIds.find((i) => i !== to.id)!];
+      a.road = {playerId:me};
+      b.road = {playerId:rival};
+      from.knight = {playerId:me,rank:2,active:true};
+      to.knight = {playerId:rival,rank:1,active:true};
+      (store as unknown as {setState(input:object):void}).setState({gameState:board});
+    });
+    await open();
+    await tap(p,'Move knight');
+    await f.locator('[aria-label^="Choose knight "]').first().tap();
+    await f.locator('[aria-label^="Displace at "]').first().tap();
+    await tap(p,'Show Cards');
+    const retreat = f.locator('[aria-label^="Retreat to "]').first();
+    await retreat.waitFor();
+    const pending = await record(p);
+    assert.equal(pending.state!.gameState!.phase,'retreat');
+    await exit(p);
+    await p.locator('[data-save="' + pending.id + '"] [data-role=resume]').tap();
+    await retreat.tap();
+    await tap(p,'Show Cards');
+    await f.getByRole('button',{name:'End',exact:true}).waitFor();
+    const restored = await record(p,pending.id);
+    assert.equal(restored.state!.gameState!.phase,'action');
+    assert.equal(restored.state!.gameState!.currentPlayerId,pending.state!.gameState!.currentPlayerId);
+    assert.equal(restored.revision,pending.revision + 1);
+    console.log('Knight activation, displacement, saved retreat and return to the current turn passed');
+  }
   await tap(p,'End');
 }
 
@@ -418,7 +462,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
     const g = saved.state!.gameState!;
     assert.equal(g.scenario, mode);
     assert.ok('private' in g);
-    assert.equal(saved.state!.devCardDeckOrder.length > 0, mode !== 'watch' && mode !== 'voyage');
+    assert.equal(saved.state!.devCardDeckOrder.length > 0, !['watch','knights','voyage'].includes(mode));
     if (mode === 'voyage') assert.ok((g.private as {chart:object}).chart);
     for (const guest of guests) {
       await guest.waitForFunction(({id, revision}) => {
@@ -510,7 +554,8 @@ try {
   const chrome = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   browsers.push(chrome);
   const host = await phone(chrome);
-  const watch = process.argv.includes('--watch');
+  const knights = process.argv.includes('--knights');
+  const watch = knights || process.argv.includes('--watch');
   const voyage = process.argv.includes('--voyage');
   const picker = process.argv.includes('--launcher');
   const shores = process.argv.includes('--shores');
@@ -532,13 +577,13 @@ try {
   } else if (watch || voyage) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     if (voyage) await Promise.all([shared(host, 3, 'voyage'), shared(guest, 6, 'voyage')]);
-    else await shared(host, 3, 'watch');
+    else await shared(host, 3, knights ? 'knights' : 'watch');
   } else if (variants) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
   if (!two && !picker && !process.argv.includes('--shared'))
-    await paired([host, guest, await phone(chrome)], shores ? 'far-shores' : watch ? 'watch' : voyage ? 'voyage' : 'twin-isles');
+    await paired([host, guest, await phone(chrome)], shores ? 'far-shores' : knights ? 'knights' : watch ? 'watch' : voyage ? 'voyage' : 'twin-isles');
   assert.deepEqual(errors, []);
 } catch (e) {
   console.error(errors);

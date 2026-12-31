@@ -88,3 +88,22 @@ it('validates block indexes, receipt bits and frame lengths before processing', 
   expect(decode(Signal.SpeedReport, Uint8Array.of(1 << SPEED_BLOCKS))).toBeNull();
   expect(decode(Signal.SpeedRequest, Uint8Array.of(1))).toBeNull();
 });
+
+it.each([false, true])('tries OFDM only on the common speed test channel and falls back for PSK peers (old %s)', async old => {
+  const { host, crew, hostLink, crewLink } = pair();
+  Object.assign(hostLink, { frequencyHz: () => 18500 });
+  void crew.checkLink();
+  await vi.advanceTimersByTimeAsync(20000);
+  const receive = crewLink.onFrame!;
+  crewLink.onFrame = (bytes, channel, mode) => {
+    if (!old || mode !== 'ofdm') receive(bytes, channel, mode);
+  };
+  const work = host.testSpeed(20, true);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(await work).toBe(true);
+  expect(host.speed.result?.confirmed).toBe(3);
+  const modes = host.speed.result!.transmissions.map(tx => tx.mode);
+  expect(modes.filter(m => m === 'ofdm')).toHaveLength(old ? 1 : 3);
+  expect(host.modeFor(20)).not.toBe('ofdm');
+  host.close(); crew.close();
+});

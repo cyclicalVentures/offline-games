@@ -68,7 +68,7 @@ export function rollEvent(state) {
       if (index < 0 || hexes[index].numberToken !== total || hexes[index].hasRobber) continue;
       awards.push({ index, player, kind, amount: item.amount });
     }
-  const note = state.scenario === 'watch' && total === 7 && !state.attacks ? 'The robber waits'
+  const note = ['watch','knights'].includes(state.scenario) && total === 7 && !state.attacks ? 'The robber waits'
     : state.scenario === 'voyage' && total === 7 ? 'Move the pirate'
     : (state.scenario === 'twin-isles' || state.settings?.routes) && total === 7 ? 'Robber or pirate'
     : state.gold?.length ? 'Choose resources' : undefined;

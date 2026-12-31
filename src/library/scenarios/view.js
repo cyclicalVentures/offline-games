@@ -2,6 +2,7 @@ function scenarioTable(api, store, scenario, mode, start) {
   const { createElement: h, useMemo, useState, useEffect, Fragment } = api.React;
   const local = mode === 'local', onlineHost = mode === 'host';
   const {watch, voyage, ocean} = api;
+  const patrol = scenario.id === 'knights';
   const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
   const primary = (label, click, disabled = false) =>
     button(label, click, { disabled, className: 'sc-btn sc-main gold-btn font-outfit' });
@@ -35,7 +36,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           (scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')), h('h1', null, scenario.name)),
         h('strong', null, scenario.target + ' points')),
       h('p', null, scenario.hint),
-      scenario.routes && roster.length > 4 && h('small',null,'Paired turns · The third player after the roller also gets an action turn with bank trades only.'),
+      (scenario.routes || patrol) && roster.length > 4 && h('small',null,'Paired turns · The third player after the roller also gets an action turn with bank trades only.'),
       h('div', { className: 'sc-preview' },
         h(api.Board, { gameState: preview, compact: true, showZoomControls: false,
           onVertexClick: () => pieces(preview) }),
@@ -200,6 +201,16 @@ function scenarioTable(api, store, scenario, mode, start) {
       });
       if (tool === 'land' && sailing) return options.sites.map((v) =>
         target(...location(v), 'Outpost ' + v.id, () => sail('land', { vertexId:v.id }), 28));
+      if (patrol && (phase === 'retreat' || tool === 'march' || tool === 'chase')) {
+        const kind = phase === 'retreat' ? 'retreat' : tool;
+        const start = kind === 'march' && from === null;
+        return watch.targets(g,player,kind,from).map((v) => {
+          const label = start ? 'Choose knight' : kind === 'chase' ? 'Drive away robber' :
+            kind === 'retreat' ? 'Retreat to' : v.knight ? 'Displace at' : 'March to';
+          return target(...location(v), label + ' ' + v.id,
+            () => start ? moveFrom(v.id) : send({type:'WATCH',kind,from,vertexId:v.id}),27);
+        });
+      }
       if (watch && build && tool) {
         const sites = watch.sites(g, player, tool);
         if (sites.length) return sites.map((v) => target(...location(v), tool + ' ' + v.id,
@@ -258,6 +269,9 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (tool === 'sail') prompt = !sailing ? 'Choose a ship' :
       (sailing.ship.cargo === 'settler' ? 'Settler' : sailing.ship.cargo === null ? 'Empty' : 'Fish') +
         ' · ' + sailing.ship.left + ' moves';
+    if (phase === 'retreat') prompt = 'Place the displaced knight';
+    if (tool === 'march') prompt = from === null ? 'Choose an active knight' : 'Move or displace a weaker knight';
+    if (tool === 'chase') prompt = 'Choose a knight beside the robber';
     if (tool === 'land') prompt = 'Place your outpost';
     if (g.pendingTradeOffer) prompt = 'Trade offer';
     if (mine && build && !tool && !free && !special && g.lastDiceRoll)
@@ -288,7 +302,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           mine ? prompt : active.name + ' · ' + prompt),
         h(PlayerStrip,{game:g,active,points,onOpenDrawer:() => open('score')})),
       watch && h('div', { className:'sc-fleet' }, h('b',null,'Fleet ' + g.fleet + '/7'),
-        h('span',null,g.event ?? 'City Watch'), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
+        h('span',null,g.event ?? scenario.name), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
       h('main', null, h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
         onVertexClick: () => h(Fragment, null, pieces(g), highlights()) })),
       h('footer', {className:'glass-dark rounded-2xl'},
@@ -298,7 +312,7 @@ function scenarioTable(api, store, scenario, mode, start) {
             if (fleet.length === 1) moveFrom(fleet[0].id);
           }),
           watch ?
-          button('Watch · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
+          button((patrol ? 'Knights' : 'Watch') + ' · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
         h('div', { className: 'sc-row sc-actions' },
           (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
@@ -340,6 +354,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       show === 'rules' && panel(scenario.name, close, h('p', null, scenario.hint),
         g.settings.paired && h('p',null,'After the roller, the third player clockwise can build, play cards, move a ship and trade with the bank. Then the dice pass to the roller’s left.'),
         watch && h(Fragment,null,
+          patrol && h('p',null,'Active knights can act from your next turn. Follow your roads to an empty junction or a weaker rival. An adjacent knight can drive the robber away. Acting spends activation.'),
+          patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
           h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
           h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
           h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. The first eligible city is chosen automatically.')),
@@ -391,11 +407,15 @@ function scenarioTable(api, store, scenario, mode, start) {
     const tasks = {recruit:'Recruit · wool + ore', activate:'Activate · wheat',
       promote:'Promote · wool + ore', wall:'Wall · 2 brick'};
     const perks = {paper:'Blank roll choice',cloth:'2 for 1 market',coin:'Rank 3 knights'};
-    return panel('City Watch',close,
+    return panel(scenario.name,close,
       h('div', {className:'sc-fleet'}, h('span',null,'Fleet ' + g.fleet + '/7'),
         h('span',null,'Guard ' + watch.force(g) + '/' + watch.threat(g)), h('span',null,'Yours ' + watch.strength(g,p))),
       h('div',{className:'sc-roster'},Object.entries(tasks).map(([kind,title]) =>
         button(title, () => select(kind), {key:kind,disabled:!canAct || !watch.sites(g,p,kind).length}))),
+      patrol && h('div',{className:'sc-roster'},
+        ...[['march','Move knight'],['chase','Chase robber']].map(([kind,name]) =>
+          button(name,() => select(kind),{key:kind,disabled:!canAct || !watch.targets(g,p,kind).length}))),
+      patrol && h('small',null,'Activate now to defend. On a later turn, move along your roads or drive away an adjacent robber.'),
       h('small',null,'Recruit beside a road. A gold rim means active. Each wall protects two extra cards.'),
       h('b',null,'Improvements'),
       ...watch.materials.map((key) => {

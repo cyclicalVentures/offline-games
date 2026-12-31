@@ -100,3 +100,11 @@ Ships must have a free end, cannot have been built this turn, and cannot enter o
 At five or six seats the third player clockwise after the roller takes an action turn. This player can trade only with the bank. Rolling and Auto-end stay off during this turn. The next roller is the person after the previous roller. Earlier scenarios, including old saves without paired turn settings, retain their own sequence.
 
 Use `--launcher` to check mode summaries and expanded rules at 320 and 390 pixels. Use `--shores` for three and six shared seats, mid-pair resume, host start with two connected guests, synchronized placements, private hands and lobby rejoin. The seeded rules tests cover 3–6 seats including 24 layouts per size and a win during the second player's action.
+
+## Knight Patrol
+
+**Knight Patrol** (`knights`) is a separate custom 13-point scenario. It retains City Watch's six progress effects and automated raid rewards. Existing `watch` saves still use stationary knights. The [Cities & Knights FAQ](https://www.catan.com/faq/cities-knights) covers rank supply, promotion, activation, blocked roads and relocation. The [2025 extension](https://www.catan.com/sites/default/files/2025-03/CN3088%20CATAN%E2%80%93Cities%20%26%20Knights%205-6_%20Rulebook.pdf#page=3) describes paired play for five or six.
+
+After activating with grain a knight defends immediately. On a later turn, choose **Knights** and move along connected roads, displace a weaker opponent or chase an adjacent robber. Acting deactivates the knight. Enemy pieces interrupt routes. A displaced player chooses a free junction along their own roads. With no escape the knight returns to supply. The pending retreat survives a save and suspends the original turn, including victory checks, until the displaced player's response arrives.
+
+Run the scenario browser test with `--knights`. The shared-device test supplies materials and a reachable opponent in the test frame. It checks recruitment, activation, the mandatory retreat, saving mid-decision and the return handoff. The reducer tests check promotion limits and blocked routes. A separate three-browser game exercises the public launcher, guest start, placement, private state, first roll and automatic rejoin.

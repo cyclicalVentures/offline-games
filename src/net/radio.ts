@@ -8,7 +8,7 @@ import type { FrameResult } from '../modem/demodulator';
 import type { ChannelReading, ReceiverReport, WorkerCommand } from '../modem/receiver-worker';
 import { loadPayloadCodec, type PayloadCodec } from '../transport/payload-codec';
 import { modulate } from '../modem/modulator';
-import { assertCarrierFits, ModemParams, type WireMode } from '../modem/params';
+import { assertCarrierFits, DEFAULT_PARAMS, ModemParams, type WireMode } from '../modem/params';
 import { loadRadioSettings, RadioSettings, saveRadioSettings } from '../settings';
 
 /** Every radio that holds the microphone now. Finding lost phones by sound keeps out of the way of the others. */
@@ -157,6 +157,10 @@ export class Radio {
     this.rebuild(false);
   }
 
+  get supportsOfdm() {
+    return Math.min(this.sampleRate, this.io?.micRate || this.sampleRate) / 2 > DEFAULT_PARAMS.carrierHz + 1100;
+  }
+
   validateCarrier(hz: number) {
     if (!this.io?.ctx) return;
     const params = { ...this.paramsFor(hz), baud: this.settings.modem.baud * 2 };
@@ -201,6 +205,8 @@ export class Radio {
     if (!this.io) throw new Error('radio not started');
     if (this.settings.audio.volume === 0) throw new Error('Transmit volume is muted. Raise it to send sound.');
     this.validateCarrier(carrierHz);
+    if (mode === 'ofdm' && (carrierHz !== DEFAULT_PARAMS.carrierHz || !this.supportsOfdm))
+      throw new RangeError('OFDM needs the 18.5 kHz channel and a wide enough audio route.');
     const packed = mode === 'legacy' ? { bytes: payload, coding: 'raw' as const } : this.codec!.pack(payload);
     const wave = modulate(packed.bytes, this.io.sampleRate, this.paramsFor(carrierHz), mode, packed.coding);
     await this.io.transmit(wave, onStart);

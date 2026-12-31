@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.65', 'Try the experimental OFDM sound connection with remembered phones.',
+    'The existing sound connection stays the default and is used for retries.',
+    'Catan Knight Patrol has road movement, displacement and saved retreats.'),
   release('0.22.64', 'Select goods, order types and ships directly.',
     'Catan scenarios use the same building controls as Classic.',
     'Catan scenarios use a common action dispatch system.'),

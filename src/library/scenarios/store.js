@@ -54,7 +54,7 @@ function scenarioStore(api, store, host, scenario, mode) {
   const voyage = scenario.id === 'voyage' ? voyageRules() : null;
   api.voyage = voyage;
   const ocean = scenario.id === 'twin-isles' || !!scenario.routes || !!voyage;
-  const watch = scenario.id === 'watch' ? watchRules() : null;
+  const watch = ['watch','knights'].includes(scenario.id) ? watchRules() : null;
   api.watch = watch;
   api.ocean = ocean;
 
@@ -83,6 +83,7 @@ function scenarioStore(api, store, host, scenario, mode) {
       pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (scenario.id === 'knights') gameState.settings.paired = players.length > 4;
     watch?.prepare(gameState);
     voyage?.prepare(gameState, shuffled);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;

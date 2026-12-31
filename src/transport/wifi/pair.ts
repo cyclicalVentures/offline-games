@@ -1,6 +1,6 @@
 import { connectionCard, micNotice } from './connection-card';
 import { DEFAULT_AUDIO } from '../../audio/audio-io';
-import { loadRadioSettings, saveRadioSettings } from '../../settings';
+import { loadRadioSettings, preferOfdm, saveRadioSettings, setPreferOfdm } from '../../settings';
 import { Turns, answerBySound, callBySound, faintVolume, openMicrophone, sleep, type Ear, type Talk } from './acoustic';
 import { markedId } from './acoustic-message';
 import markup from './reader.html?raw';
@@ -46,6 +46,8 @@ export async function pairWifi(
     body: `<div class="ll-pair-ways"><div data-mic hidden><p data-heard role="status" hidden></p>
     <div class="ll-pair-progress" role="progressbar" aria-label="Finding the other phone" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
     <button data-sound></button><button data-louder hidden>Turn sound up</button>
+    <label data-ofdm-choice><input data-ofdm type="checkbox"> Try clipped OFDM (experimental)</label>
+    <small data-ofdm-note>May be audible. Uses PSK with older phones and on retries.</small>
     <div data-listening hidden></div><small data-why></small></div>
     <p data-note role="status"></p><canvas hidden aria-label="Wi-Fi pairing code"></canvas>
     <div class="ll-pair-actions"><button data-read>Scan code</button><button data-paste>Paste code</button></div>
@@ -69,6 +71,14 @@ export async function pairWifi(
   const known = friends.map((p) => p.id);
   /** The sound choice is there from the start, also on a phone that has met nobody yet. */
   const offered = !!options?.sound;
+  const ofdm = el<HTMLInputElement>('[data-ofdm]');
+  el('[data-ofdm-choice]').hidden = !offered;
+  ofdm.checked = preferOfdm();
+  el('[data-ofdm-note]').hidden = !offered || !ofdm.checked;
+  ofdm.onchange = () => {
+    setPreferOfdm(ofdm.checked);
+    el('[data-ofdm-note]').hidden = !ofdm.checked;
+  };
   let setUp = false,
     unheard = false,
     acoustic = false,

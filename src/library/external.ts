@@ -136,7 +136,7 @@ export async function mountExternal(root: HTMLElement) {
     toggle.hidden = !game || game.status === 'finished';
     toggle.setAttribute('aria-pressed', String(automatic));
     const end = root.querySelector<HTMLButtonElement>('[data-role=auto-end]')!;
-    end.hidden = toggle.hidden || current.scenario === 'watch' || current.scenario === 'voyage';
+    end.hidden = toggle.hidden || ['watch', 'knights', 'voyage'].includes(current.scenario ?? '');
     end.setAttribute('aria-pressed', String(ending));
     // Only offer a durable board. A rejoining guest must first apply the
     // private view, confirm its seat and settle any outstanding move.

@@ -1,6 +1,8 @@
 import { AcousticLink } from '../../net/acoustic-link';
 import type { Link } from '../../net/link';
 import { Radio } from '../../net/radio';
+import { preferOfdm } from '../../settings';
+import { phones } from './identity';
 import { DEFAULT_PARAMS, type WireMode } from '../../modem/params';
 import {
   Kind,
@@ -46,6 +48,8 @@ export function modeFor(snrDb: number | undefined, missed = 0): WireMode {
 
 /** What pairing needs from the microphone and the speaker. */
 export type Air = Pick<Link, 'send' | 'listen' | 'onFrame'> & {
+  /** This peer advertised the receiver in a verified greeting. */
+  preferOfdm?(id: string): boolean;
   /** A message is coming in. */
   arriving(channel: number): boolean;
   /** Somebody or something is making sound. */
@@ -62,20 +66,21 @@ const common = DEFAULT_PARAMS.carrierHz;
  * One way to talk over the common channel, and over the one saved on this phone when that is another.
  * Versions up to 0.13 pair on their saved channel, so a phone that was heard there gets its answer there.
  */
-export function pairingAir(link: Pick<AcousticLink, 'send' | 'listen' | 'onFrame' | 'arriving' | 'loud'>, channels: number): Air {
+export function pairingAir(link: Pick<AcousticLink, 'send' | 'listen' | 'onFrame' | 'arriving' | 'loud'>, channels: number, useOfdm?: (id: string) => boolean): Air {
   const all = Array.from({ length: channels }, (_, i) => i);
   let heardOn = 0,
     heardAt = -Infinity,
     sent = 0;
   const air: Air = {
     onFrame: null,
+    preferOfdm: (id) => !!useOfdm?.(id) && (heardOn === 0 || Date.now() - heardAt >= 30000),
     listen: (wanted) => link.listen(wanted.length ? all : []),
     arriving: () => all.some((c) => link.arriving(c)),
     loud: () => all.some((c) => link.loud(c)),
     send(data, _channel, onStart, mode) {
       const known = Date.now() - heardAt < 30000;
       // Nobody heard yet: take turns, starting with the common one.
-      const channel = known ? heardOn : sent++ % channels;
+      const channel = mode === 'ofdm' ? 0 : known ? heardOn : sent++ % channels;
       return link.send(data, channel, onStart, mode);
     },
   };
@@ -112,7 +117,9 @@ export const openMicrophone: Listen = async (signal, interrupted, givesWay = fal
   }
   const own = radio.settings.modem.carrierHz;
   link = new AcousticLink(radio, own === common ? [common] : [common, own]);
-  return { link: pairingAir(link, link.supportsChannel(1) ? 2 : 1), close };
+  const capable = new Set(phones().filter(p => p.ofdm === 1 && !p.revoked).map(p => p.id));
+  const useOfdm = (id: string) => capable.has(id) && radio.supportsOfdm && preferOfdm();
+  return { link: pairingAir(link, link.supportsChannel(1) ? 2 : 1, useOfdm), close };
 };
 
 export interface Heard {
@@ -196,9 +203,16 @@ export class Turns {
     this.clash = !this.clash && !this.inbox.length && this.link.loud(0) && !this.link.arriving(0);
     return this.clash;
   }
+  // Only the first attempt may use the experiment. A stale capability, a
+  // mixed room or a bad channel must still get the original PSK retries.
+  first(mode: WireMode, peers: readonly string[], missed: number): WireMode {
+    return !missed && peers.some(id => this.link.preferOfdm?.(id)) ? 'ofdm' : mode;
+  }
   async say(message: Uint8Array, mode: WireMode) {
-    const wait = this.lastEnd + turnMs - Date.now();
-    for (let left = wait; left > 0; left = this.lastEnd + turnMs - Date.now()) await sleep(left, this.signal);
+    // OFDM has no constant-tone lead-in to absorb the 200 ms echo blank.
+    const guard = mode === 'ofdm' ? 260 : turnMs;
+    for (let left = this.lastEnd + guard - Date.now(); left > 0; left = this.lastEnd + guard - Date.now())
+      await sleep(left, this.signal);
     this.signal.throwIfAborted();
     await this.link.send(message, 0, undefined, mode);
     this.lastEnd = Date.now();
@@ -264,7 +278,8 @@ export class Answers {
       this.last = { call, message: await seal(Kind.answer, short, { host, guest, call }), missed: 0 };
     }
     this.sending(host);
-    await this.turns.say(this.last.message, modeFor(heard.snrDb, this.last.missed));
+    const { missed, message } = this.last;
+    await this.turns.say(message, this.turns.first(modeFor(heard.snrDb, missed), [host], missed));
     return host;
   }
 }
@@ -350,7 +365,8 @@ export async function callBySound(
   for (let round = 0; ; round++) {
     if (call) {
       // Both may have spoken at once in the beginning. The guest then tries again a little later.
-      let result = await tell(call, round % 3 === 2 ? 'qpsk' : 'qpsk-600', answerMs + (round ? 0 : 900));
+      const mode = turns.first(round % 3 === 2 ? 'qpsk' : 'qpsk-600', known, round);
+      let result = await tell(call, mode, answerMs + (round ? 0 : 900));
       // A phone that just said it is here gets its call straight away.
       for (let n = 0; result === 'again' && n < 3; n++)
         result = await tell(call, modeFor(snrDb, n), answerMs);
@@ -438,7 +454,7 @@ export async function answerBySound(
   for (;;) {
     if (greet && Date.now() >= next) {
       if (await turns.quiet(between(250, 700))) {
-        await turns.say(here, pause > 9000 ? 'qpsk' : 'qpsk-600');
+        await turns.say(here, turns.first(pause > 9000 ? 'qpsk' : 'qpsk-600', known, pause - 1200));
         next = (await turns.clashed()) ? 0 : Date.now() + pause;
         // An older host does not know this sign and may start to speak at any moment.
         pause = Math.min(20000, pause * 2);

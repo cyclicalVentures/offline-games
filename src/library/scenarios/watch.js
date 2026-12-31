@@ -1,5 +1,5 @@
-// City Watch is a standalone defense scenario. Stationary knights, automatic
-// selection of cities and six original progress effects keep handoffs short.
+// City Watch and Knight Patrol share defense, industry and production.
+// Only Knight Patrol allows active pieces to travel and displace rivals.
 export function watchRules() {
   const materials = ['paper', 'cloth', 'coin'];
   const tracks = { paper: 'Science', cloth: 'Trade', coin: 'Politics' };
@@ -130,6 +130,75 @@ export function watchRules() {
       .map((p) => p.id);
     g.phase = g.pendingDiscarders.length ? 'discard' : g.attacks ? 'move_robber' : 'action';
   }
+  // Follow only this player's continuous roads. You can pass friendly pieces.
+  // A foreign piece ends a path, even when its knight is inactive.
+  function destinations(g, origin, knight, retreat = false) {
+    const seen = new Set([origin]), available = [];
+    for (const id of seen) for (const edgeId of g.vertices[id].adjacentEdgeIds) {
+      const edge = g.edges[edgeId];
+      if (edge.road?.playerId !== knight.playerId) continue;
+      const next = edge.vertexIds.find((i) => i !== id);
+      if (seen.has(next)) continue;
+      const site = g.vertices[next];
+      const piece = site.knight ?? site.building;
+      if (piece && piece.playerId !== knight.playerId) {
+        if (!retreat && site.knight?.rank < knight.rank && !available.includes(site)) available.push(site);
+        continue;
+      }
+      seen.add(next);
+      if (!piece) available.push(site);
+    }
+    return available;
+  }
+  function targets(g,p,kind,from) {
+    if (g.scenario !== 'knights') return [];
+    if (kind === 'retreat') {
+      const held = g.retreat;
+      return g.phase === 'retreat' && held?.knight.playerId === p.id ?
+        destinations(g,held.from,held.knight,true) : [];
+    }
+    if (g.phase !== 'action' || g.currentPlayerId !== p.id) return [];
+    const ready = knights(g,p).filter((v) => v.knight.active && !v.knight.activated);
+    if (kind === 'chase')
+      return ready.filter((v) => v.adjacentHexIds.some((i) => g.hexes[i].hasRobber));
+    if (kind !== 'march') return [];
+    if (from == null) return ready.filter((v) => destinations(g,v.id,v.knight).length);
+    const start = ready.find((v) => v.id === from);
+    return start ? destinations(g,from,start.knight) : [];
+  }
+  function maneuver(g,p,{kind,from,vertexId}) {
+    if (kind === 'march' && !Number.isInteger(from)) return false;
+    const to = targets(g,p,kind,from).find((v) => v.id === vertexId);
+    if (!to) return false;
+    if (kind === 'retreat') {
+      to.knight = g.retreat.knight;
+      delete g.retreat;
+      g.phase = 'action';
+      log(g,p.id,'relocated a displaced knight');
+    } else if (kind === 'chase') {
+      to.knight.active = false;
+      g.phase = 'move_robber';
+      log(g,p.id,'drove the robber away');
+    } else {
+      const displaced = to.knight;
+      to.knight = g.vertices[from].knight;
+      delete g.vertices[from].knight;
+      to.knight.active = false;
+      log(g,p.id,displaced ? 'displaced a knight' : 'moved a knight');
+      if (displaced) {
+        if (destinations(g,to.id,displaced,true).length) {
+          g.retreat = {from:to.id,knight:displaced};
+          g.phase = 'retreat';
+        } else log(g,displaced.playerId,'returned a stranded knight to supply');
+      }
+    }
+    return true;
+  }
+  function activate(g,k) {
+    if (k.active) return;
+    k.active = true;
+    if (g.scenario === 'knights') k.activated = true;
+  }
   const prices = {
     recruit: {wool:1,ore:1}, promote:{wool:1,ore:1}, activate:{wheat:1}, wall:{brick:2},
   };
@@ -175,6 +244,7 @@ export function watchRules() {
   function play(g,p,action) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
+    if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
     if (kind === 'discard') {
       if (g.phase !== 'discard' || !cards || typeof cards !== 'object' || Array.isArray(cards)) return false;
       const entries = Object.entries(cards);
@@ -199,7 +269,7 @@ export function watchRules() {
         give(g,p,gain,Math.min(2,g.bank[gain]));
       } else {
         if (!knights(g,p).some((v) => !v.knight.active)) return false;
-        for (const v of knights(g,p)) v.knight.active = true;
+        for (const v of knights(g,p)) activate(g,v.knight);
       }
       p.devCards.splice(p.devCards.indexOf(key),1);
     } else {
@@ -207,12 +277,12 @@ export function watchRules() {
       if (!v) return false;
       for (const [k,n] of Object.entries(prices[kind])) give(g,p,k,-n);
       if (kind === 'recruit') v.knight = { playerId:p.id, rank:1, active:false };
-      if (kind === 'activate') v.knight.active = true;
+      if (kind === 'activate') activate(g,v.knight);
       if (kind === 'promote') { ++v.knight.rank; v.knight.promoted = true; }
       if (kind === 'wall') v.wall = true;
     }
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, improve, play, count };
+  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, targets, improve, play, count };
 }

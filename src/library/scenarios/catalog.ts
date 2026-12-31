@@ -12,6 +12,12 @@ export const scenarios = {
     target: 14,
     routes: 'coast',
   },
+  knights: {
+    name: 'Knight Patrol',
+    family: 'Cities & Knights',
+    hint: 'Train knights to defend cities, displace rivals or chase the robber. Custom game with six progress effects.',
+    target: 13,
+  },
   watch: {
     name: 'City Watch',
     family: 'Cities & Knights',
@@ -58,6 +64,11 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 rules · Custom map', time: '75–120',
     hook: 'Build from one mainland toward four islands. Keep a ship free to pivot if the pirate blocks a crossing.',
     detail: 'The first settlement you build on each new island earns 2 extra points. Gold yields a resource of your choice. At 5–6 seats a second player acts after each roller and can trade only with the bank.',
+  },
+  knights: {
+    edition: 'Custom scenario', time: '90–120',
+    hook: 'March along your roads to cut a rival’s route, or leave your knight ready for the next raid.',
+    detail: 'Activate with grain. From your next turn, move or displace a weaker knight. Earn points with cities, metropolises and defense. Six progress effects, automatic city and raid rewards. Paired turns for 5–6.',
   },
   watch: {
     edition: 'Custom scenario', time: '90–120',

@@ -19,7 +19,7 @@ import {
 import { ADAPTIVE_PREAMBLE, POINTS, sliceSymbol, SYNC_BLOCK, SYNC_SIGNS } from './psk';
 import { solveComplex } from './linalg';
 import {
-  ADAPTIVE_HEADER_BITS, ADAPTIVE_HEADER_SYMBOLS, BITS_PER_SYMBOL, readFormat, type PayloadCoding, type WireMode,
+  ADAPTIVE_HEADER_BITS, ADAPTIVE_HEADER_SYMBOLS, BITS_PER_SYMBOL, readFormat, type PayloadCoding, type WireMode, type PskMode,
   assertCarrierFits,
   HEADER_INFO_BITS,
   HEADER_SYMBOLS,
@@ -113,7 +113,7 @@ type State = 'search' | 'header' | 'payload';
 
 interface FrameCtx {
   coding: PayloadCoding;
-  mode: WireMode;
+  mode: PskMode;
   headerSymbols: number;
   t0: number;
   corr: number;
@@ -141,6 +141,9 @@ export class Demodulator {
   readonly p: ModemParams;
   readonly o: DemodOptions;
   onFrame: ((r: FrameResult) => void) | null = null;
+
+  // Share the 600-baud bank’s fractional decimator before PSK pulse shaping.
+  onBaseband?: (re: number, im: number) => void;
 
   // decimator
   private readonly ratio: number;
@@ -288,6 +291,7 @@ export class Demodulator {
         ai += t * this.ringI[k];
         aq += t * this.ringQ[k];
       }
+      this.onBaseband?.(ai, aq);
       this.pushBaseband(ai, aq);
       this.mOut++;
     }

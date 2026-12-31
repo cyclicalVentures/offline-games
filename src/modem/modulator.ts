@@ -1,3 +1,4 @@
+import { modulateOfdm } from './ofdm';
 import { ADAPTIVE_PREAMBLE, mapPsk } from './psk';
 import {
   bytesToBits,
@@ -11,7 +12,7 @@ import {
 } from './codec';
 import {
   assertCarrierFits,
-  ADAPTIVE_HEADER_SYMBOLS, HEADER_SYMBOLS, type WireMode, type PayloadCoding, formatTag, profileBaud,
+  ADAPTIVE_HEADER_SYMBOLS, HEADER_SYMBOLS, type WireMode, type PskMode, type PayloadCoding, formatTag, profileBaud,
   leadInSymbols,
   MAX_PAYLOAD,
   ModemParams,
@@ -28,7 +29,7 @@ export interface FrameSymbols {
 }
 
 /** Coded+whitened bits for header and payload (exported for tests). */
-export function encodeFrameBits(payload: Uint8Array, mode: WireMode = 'legacy', coding: PayloadCoding = 'raw'): { header: Uint8Array; body: Uint8Array } {
+export function encodeFrameBits(payload: Uint8Array, mode: PskMode = 'legacy', coding: PayloadCoding = 'raw'): { header: Uint8Array; body: Uint8Array } {
   if (payload.length > MAX_PAYLOAD) throw new Error(`payload too long (${payload.length} > ${MAX_PAYLOAD})`);
   const len = payload.length;
   const tag = formatTag(mode, coding);
@@ -50,7 +51,7 @@ export function encodeFrameBits(payload: Uint8Array, mode: WireMode = 'legacy', 
   return { header: headerBits, body };
 }
 
-export function buildFrameSymbols(payload: Uint8Array, p: ModemParams, mode: WireMode = 'legacy', coding: PayloadCoding = 'raw'): FrameSymbols {
+export function buildFrameSymbols(payload: Uint8Array, p: ModemParams, mode: PskMode = 'legacy', coding: PayloadCoding = 'raw'): FrameSymbols {
   const { header, body } = encodeFrameBits(payload, mode, coding);
   const nLead = leadInSymbols(p);
   const legacy = mode === 'legacy';
@@ -77,6 +78,7 @@ export function buildFrameSymbols(payload: Uint8Array, p: ModemParams, mode: Wir
 
 /** Generate the audio waveform for one frame at the given output sample rate. */
 export function modulate(payload: Uint8Array, sampleRate: number, p: ModemParams, mode: WireMode = 'legacy', coding: PayloadCoding = 'raw'): Float32Array {
+  if (mode === 'ofdm') return modulateOfdm(payload, sampleRate, p, coding);
   p = { ...p, baud: profileBaud(mode, p.baud) };
   assertCarrierFits(sampleRate, p);
   const { syms } = buildFrameSymbols(payload, p, mode, coding);

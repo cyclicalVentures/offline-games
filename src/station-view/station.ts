@@ -105,6 +105,8 @@ export function mountStation(root: HTMLElement): () => void {
               </div>
             </div>
             <p id="carrier-hint" class="carrier-hint">Choose the same starting carrier on every phone. If a reply goes missing, the modem can try another frequency. Last Light saves your carrier and volume.</p>
+            <label class="radio-label"><input type="checkbox" data-ui="ofdm"> Try clipped OFDM (experimental)</label>
+            <p class="carrier-hint" data-ui="ofdm-hint" hidden>May be audible. Used for pairing, self-test and speed tests at 18.5 kHz. Retries use PSK.</p>
             <p class="radio-form-error muted-warning" data-ui="muted" hidden>Transmit volume is muted. Raise it in Radio settings to send sound.</p>
 
             <div data-ui="setup">
@@ -284,6 +286,7 @@ export function mountStation(root: HTMLElement): () => void {
   const host = ui<HTMLButtonElement>('host')
   const join = ui<HTMLButtonElement>('join')
   const volume = ui<HTMLInputElement>('volume')
+  const ofdm = ui<HTMLInputElement>('ofdm')
   const report = ui('report')
   const roster = ui<HTMLUListElement>('roster')
   const entries = ui<HTMLOListElement>('entries')
@@ -553,6 +556,9 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('check-label'), s.check === 'waiting' ? 'Awaiting reply…' : s.role === 'host' ? 'Check crew links' : 'Check host link')
     carrier.value = String(s.carrierHz)
     carrier.disabled = busy || s.check === 'waiting' || s.carriers?.state === 'running'
+    ofdm.checked = s.ofdm
+    ofdm.disabled = busy || speedRunning(s)
+    ui('ofdm-hint').hidden = !s.ofdm
     volume.value = String(Math.round(s.volume * 100))
     volume.disabled = busy
     setText(ui('volume-value'), `${volume.value}%`)
@@ -591,6 +597,7 @@ export function mountStation(root: HTMLElement): () => void {
   })
   draft.addEventListener('input', updateDraft)
   carrier.addEventListener('change', () => station.configure({ carrierHz: Number(carrier.value) }))
+  ofdm.addEventListener('change', () => station.configure({ ofdm: ofdm.checked }))
   volume.addEventListener('input', () => station.configure({ volume: Number(volume.value) / 100 }))
 
   async function start(role: 'host' | 'crew'): Promise<void> {

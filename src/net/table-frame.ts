@@ -1,4 +1,4 @@
-import { profileFromId } from '../modem/params';
+import { profileFromId, type WireMode } from '../modem/params';
 import { MAX_NAME_BYTES } from '../player';
 import { BitReader, BitWriter } from './bits';
 
@@ -26,6 +26,14 @@ export function encodeTableFrame(frame: Address & { type: Signal; body: string |
     .write(frame.to, 32).write(frame.token, 16).writeBytes(body).finish();
 }
 
+// The existing PSK receipt packs a three-bit profile below its block number.
+// OFDM gets a disjoint diagnostic-only tag, leaving every old byte unchanged.
+export function speedReceipt(tag: number): { block: number; mode: WireMode } | undefined {
+  if (tag >= 0x80 && tag < 0x80 + SPEED_BLOCKS) return { block: tag - 0x80, mode: 'ofdm' };
+  const block = tag >> 3, mode = profileFromId(tag & 7);
+  if (mode && block < SPEED_BLOCKS) return { block, mode };
+}
+
 export function parseTableFrame(bytes: Uint8Array): TableFrame | null {
   if (bytes.length < TABLE_HEADER_BYTES || bytes[0] !== SIGNATURE) return null;
   const reader = new BitReader(bytes.subarray(1));
@@ -44,8 +52,8 @@ export function parseTableFrame(bytes: Uint8Array): TableFrame | null {
     if (type === Signal.SpeedReport) {
       if ((body.length !== 1 && body.length !== 2) || body[0] >= (1 << SPEED_BLOCKS)) return null;
       if (body.length === 2) {
-        const block = body[1] >> 3;
-        if (block >= SPEED_BLOCKS || !profileFromId(body[1] & 7) || !(body[0] & (1 << block))) return null;
+        const receipt = speedReceipt(body[1]);
+        if (!receipt || !(body[0] & (1 << receipt.block))) return null;
       }
     }
     return { type, from, to, token, body };

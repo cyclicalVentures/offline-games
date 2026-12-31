@@ -48,7 +48,7 @@ export async function deviceKey() {
   return { pair, key, id: await digest(key) };
 }
 /** `sound: 1` means that the phone knows the short form of pairing by sound. */
-export type Phone = { id: string; name: string; seen: number; revoked?: boolean; sound?: 1 };
+export type Phone = { id: string; name: string; seen: number; revoked?: boolean; sound?: 1; ofdm?: 1 };
 export function phones(): Phone[] {
   try {
     return Object.keys(localStorage)
@@ -101,7 +101,7 @@ export function checkPhone(id: string) {
   if (JSON.parse(localStorage.getItem(prefix + id) ?? 'null')?.revoked) throw Error(blocked);
 }
 // Phones sign the hello as they got it, so older ones carry `sound` along without knowing it.
-type Hello = { key: string; nonce: string; claim: Claim; sound?: 1 };
+type Hello = { key: string; nonce: string; claim: Claim; sound?: 1; ofdm?: 1 };
 export function proofInput(offer: Hello, answer: Hello, fingerprints: string[], host: boolean) {
   return new TextEncoder().encode(JSON.stringify(['Offline Games v1', offer, answer, fingerprints, host]));
 }
@@ -125,7 +125,7 @@ export async function authenticate(
   };
   const fingerprints = [fp(peer.pc.localDescription?.sdp), fp(peer.pc.remoteDescription?.sdp)];
   if (!host) fingerprints.reverse();
-  const mine: Hello = { key: local.key, nonce: crypto.randomUUID(), claim: options.local, sound: 1 };
+  const mine: Hello = { key: local.key, nonce: crypto.randomUUID(), claim: options.local, sound: 1, ofdm: 1 };
   let other: Hello | undefined,
     proof = '',
     verified: Verified | undefined,
@@ -212,6 +212,7 @@ export async function authenticate(
             name: verified.name,
             seen: Date.now(),
             ...(other?.sound === 1 && { sound: 1 }),
+            ...(other?.sound === 1 && other.ofdm === 1 && { ofdm: 1 }),
           }),
         );
         finish();

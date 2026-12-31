@@ -213,3 +213,113 @@ it('checks market cost and bank stock, and grants Science III choices on blank r
   expect(s.phase).toBe('gold');
   expect(move(s,{type:'TAKE_GOLD',resource:'brick'}).phase).toBe('action');
 });
+
+function patrol(n = 3) {
+  const game = table(n);
+  game.scenario = 'knights';
+  game.settings.paired = n > 4;
+  // A continuous road with a junction claimed by a second player.
+  const vertices = [0,1,2,3,4,5,6,7].map((id) => ({
+    id,adjacentEdgeIds:[],adjacentHexIds:[0],adjacentVertexIds:[],island:0,
+  }));
+  const edges = [[0,1],[1,2],[2,3],[3,4],[4,5],[2,6],[6,7]].map(([a,b],id) => {
+    for (const i of [a,b]) vertices[i].adjacentEdgeIds.push(id);
+    return {id,vertexIds:[a,b],land:[0],sea:[],road:{playerId:id<5?'0':'1'}};
+  });
+  game.vertices = vertices;
+  game.edges = edges;
+  vertices[0].knight = {playerId:'0',rank:2,active:true};
+  vertices[2].knight = {playerId:'1',rank:1,active:true};
+  return game;
+}
+const displace = command('march',{from:0,vertexId:2});
+it.each([3,4,5,6])('gives the displaced player the saved reply in a %i-seat patrol', (n) => {
+  const g = patrol(n);
+  expect(routeLength(g,'0')).toBe(3);
+  const r = move(g,displace);
+  expect(r.phase).toBe('retreat');
+  expect(r.longestRoadPlayerId).toBe('0');
+  expect(r.currentPlayerId).toBe('0');
+  expect(actor(r)).toBe('1');
+  expect(r.vertices[2].knight).toMatchObject({active:false,rank:2});
+  expect(r.vertices[0].knight).toBeUndefined();
+  expect(tryMove(r, {type:'END_TURN'}, '0').valid).toBe(false);
+  expect(tryMove(r, {type:'END_TURN'}, '1').valid).toBe(false);
+  expect(tryMove(r, command('retreat',{vertexId:5})).valid).toBe(false);
+  expect(tryMove(r, command('retreat',{vertexId:7}), '0').valid).toBe(false);
+  const restored = move(JSON.parse(JSON.stringify(r)),command('retreat',{vertexId:7}));
+  expect(restored.vertices[7].knight).toEqual(g.vertices[2].knight);
+  expect(restored.retreat).toBeUndefined();
+  expect(actor(restored)).toBe('0');
+  expect(restored.phase).toBe('action');
+  expect(g.vertices[0].knight.active).toBe(true);
+});
+it('blocks marching through opponents, displacing an equal or moving along rival roads', () => {
+  const g = patrol();
+  for (const vertexId of [0,3,6,7]) expect(tryMove(g,command('march',{from:0,vertexId})).valid).toBe(false);
+  expect(tryMove(g,command('march',{vertexId:1})).valid).toBe(false);
+  g.vertices[2].knight.rank=2;
+  expect(tryMove(g,displace).valid).toBe(false);
+  g.vertices[2].knight.active=false;
+  expect(routeLength(g,'0')).toBe(3);
+  expect(tryMove(g,displace).valid).toBe(false);
+  delete g.vertices[2].knight;
+  city(g,2,1);
+  const pass=command('march',{from:0,vertexId:5});
+  expect(tryMove(g,pass).valid).toBe(false);
+  g.vertices[2].building.playerId='0';
+  expect(move(g,pass).vertices[5].knight.active).toBe(false);
+});
+it('returns stranded pieces, preserves the older scenario and cannot chain displacements', () => {
+  const g = patrol();
+  g.vertices[6].knight={playerId:'2',rank:1,active:false};
+  g.vertices[2].knight.rank=2;
+  g.vertices[0].knight.rank=3;
+  const r=move(g,displace);
+  expect(r.phase).toBe('action');
+  expect(r.retreat).toBeUndefined();
+  expect(r.vertices.some((v) => v.knight?.playerId === '1')).toBe(false);
+  g.scenario='watch';
+  expect(tryMove(g,displace).valid).toBe(false);
+});
+it.each([5,6])('locks newly activated knights until a later turn for %i paired seats', (n) => {
+  const g = patrol(n);
+  g.vertices[0].knight.active=false;
+  grant(g,'wheat',1);
+  const activated=move(g,command('activate',{vertexId:0}));
+  expect(watch.force(activated)).toBe(3);
+  expect(tryMove(activated,displace).valid).toBe(false);
+  const next=move(activated,{type:'END_TURN'});
+  expect(next.vertices[0].knight.activated).toBeUndefined();
+  expect(next.currentPlayerId).toBe('3');
+  expect(next.phase).toBe('action');
+  expect(tryMove(next,displace,'0').valid).toBe(false);
+  expect(tryMove(next,{type:'OFFER_TRADE'}).valid).toBe(false);
+  const roller=move(next,{type:'END_TURN'});
+  expect(roller.currentPlayerId).toBe('1');
+  expect(roller.phase).toBe('roll');
+});
+it('requires prior activation and adjacency to drive away the robber and spend the action', () => {
+  const g=patrol();
+  const chase=command('chase',{vertexId:0});
+  expect(tryMove(g,chase).valid).toBe(false);
+  g.hexes[0].hasRobber=true;
+  g.vertices[0].knight.activated=true;
+  expect(tryMove(g,chase).valid).toBe(false);
+  delete g.vertices[0].knight.activated;
+  const r=move(g,chase);
+  expect(r.phase).toBe('move_robber');
+  expect(r.vertices[0].knight.active).toBe(false);
+  expect(tryMove(r,displace).valid).toBe(false);
+  const after=move(r,{type:'MOVE_ROBBER',hexId:1});
+  expect(after.phase).toBe('action');
+  expect(after.hexes[1].hasRobber).toBe(true);
+});
+it('keeps victory pending until a rival has relocated', () => {
+  const g=patrol();
+  g.players[0].defenses=11;
+  const r=move(g,displace);
+  expect(r.status).toBe('playing');
+  const won=move(r,command('retreat',{vertexId:6}));
+  expect(won.winnerId).toBe('0');
+});

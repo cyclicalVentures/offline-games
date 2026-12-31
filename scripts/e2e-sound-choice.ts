@@ -145,6 +145,34 @@ function hideAddress() {
   });
 }
 const checks: Record<string, () => Promise<string>> = {
+  async ofdm() {
+    const { pages, air, close } = await phones([channel(17500), {}]);
+    const [host, guest] = pages;
+    try {
+      for (const page of pages) {
+        await open(page, page === host);
+        const choice = page.locator(`${dialog} [data-ofdm]`);
+        assert.equal(await choice.isChecked(), false);
+        await choice.check();
+        assert.equal(air.asked(page), 0);
+        await cancel(page);
+      }
+      await byCode(host, guest);
+      await reopen(pages);
+      const seconds = await bySound(host, guest, 30000);
+      assert(seconds, 'could not pair by sound');
+      // Each OFDM packet has exactly six acquisition blocks then whole RS groups.
+      for (const from of [0, 1]) assert(air.said.some(s => s.from === from && s.seconds > 1 &&
+        Math.abs((s.seconds * 75 - 6) / 7 - Math.round((s.seconds * 75 - 6) / 7)) < 0.0001),
+        'no OFDM call or answer from phone ' + from + ': ' + JSON.stringify(air.said));
+      for (const page of pages) {
+        await kept(page);
+        assert.equal(await air.open(page), 0);
+        assert.equal(await page.locator('dialog[open]').count(), 0);
+      }
+      return `verified OFDM call and reply in ${seconds.toFixed(1)} s`;
+    } finally { await close(); }
+  },
   async fresh() {
     const { pages, air, close } = await phones(undefined, undefined, 'prompt');
     const [ana, bo] = pages;
@@ -335,7 +363,9 @@ for (const [name, ana, bo] of [
 ] as const)
   if (older)
     checks[name] = async () => {
-      const { pages, close } = await phones([ana ? channel(ana) : {}, bo ? channel(bo) : {}]);
+      const { pages, close } = await phones([
+        { ...(ana ? channel(ana) : {}), 'offline-games.sound.ofdm': '1' }, bo ? channel(bo) : {},
+      ]);
       await byCode(pages[0], pages[1]);
       const times: string[] = [];
       for (const [host, guest] of [pages, [...pages].reverse()]) {

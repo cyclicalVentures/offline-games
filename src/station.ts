@@ -1,15 +1,16 @@
 import { gameCarriers } from './net/acoustic-channels';
 import { defaultPlayerName, playerNameError } from './player';
-import { Demodulator, type FrameResult } from './modem/demodulator';
+import type { FrameResult } from './modem/demodulator';
+import { RateReceiver } from './modem/rate-receiver';
 import { modulate } from './modem/modulator';
-import { CARRIER_OPTIONS, type WireMode } from './modem/params';
+import { CARRIER_OPTIONS, DEFAULT_PARAMS, type WireMode } from './modem/params';
 import { AcousticLink } from './net/acoustic-link';
 import type { TextDelivery } from './net/text-receipt';
 import type { SpeedResult } from './net/speed-test';
 import type { CarrierCheckResult } from './net/carrier-check';
 import { radio } from './net/radio';
 import { Check, EntryKind, Role, Table, type TransmissionTiming } from './net/table';
-import { loadPlayerId, loadPlayerName, loadRadioSettings, savePlayerName } from './settings';
+import { loadPlayerId, loadPlayerName, loadRadioSettings, preferOfdm, savePlayerName, setPreferOfdm } from './settings';
 
 export { CARRIER_OPTIONS };
 export { MAX_NAME_BYTES, MAX_TEXT_BYTES } from './net/table';
@@ -30,6 +31,7 @@ export interface StationState {
   carrierHz: number;
   baud: number;
   volume: number;
+  ofdm: boolean;
   sampleRate: number | null;
   mic?: MediaTrackSettings;
   backend?: string | null;
@@ -103,7 +105,7 @@ class Station {
     return {
       phase: this.phase, role: this.role, name: this.name,
       carrierHz: radio.settings.modem.carrierHz, baud: radio.settings.modem.baud, volume: radio.settings.audio.volume,
-      sampleRate: t ? radio.sampleRate : null,
+      ofdm: preferOfdm(), sampleRate: t ? radio.sampleRate : null,
       mic: radio.io?.micSettings, backend: radio.io?.backend,
       carriers: t?.carriers.result ?? null,
       peer: t?.lastPeer ?? null,
@@ -221,7 +223,7 @@ class Station {
 
   async testSpeed(peerId: number): Promise<boolean> {
     this.error = null;
-    return this.table?.testSpeed(peerId) ?? false;
+    return this.table?.testSpeed(peerId, preferOfdm() && radio.supportsOfdm) ?? false;
   }
 
   refreshPreferences() {
@@ -231,9 +233,10 @@ class Station {
     this.notify();
   }
 
-  configure(update: { carrierHz?: number; volume?: number }) {
+  configure(update: { carrierHz?: number; volume?: number; ofdm?: boolean }) {
     const { carrierHz, volume } = update;
     if (this.phase === 'sending' || this.phase === 'starting') return;
+    if (update.ofdm !== undefined) { setPreferOfdm(update.ofdm); this.notify(); return; }
     const retune = carrierHz !== undefined && carrierHz !== radio.settings.modem.carrierHz;
     if (retune) {
       if (!CARRIER_OPTIONS.some(hz => hz === carrierHz)) return;
@@ -260,13 +263,15 @@ class Station {
   /** A memory-only PCM loopback. No microphone, speaker or pretend peer. */
   selfTest(): boolean {
     const fs = radio.sampleRate;
-    const params = radio.settings.modem;
+    const mode = preferOfdm() ? 'ofdm' : 'legacy';
+    const params = mode === 'ofdm' ? radio.paramsFor(DEFAULT_PARAMS.carrierHz) : radio.settings.modem;
     try {
       const payload = encoder.encode('Sonar Link');
-      const wave = modulate(payload, fs, params);
-      const rx = new Demodulator(fs, params);
+      const wave = modulate(payload, fs, params, mode);
+      const rx = new RateReceiver(fs, params);
       let matched = false;
       rx.onFrame = f => {
+        if (f.mode !== mode) return;
         this.frame = { result: f, source: 'self-test', time: Date.now(), carrierHz: params.carrierHz };
         if (f.ok && f.payload?.length === payload.length && f.payload.every((v, i) => v === payload[i])) matched = true;
       };

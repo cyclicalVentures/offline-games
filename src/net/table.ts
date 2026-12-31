@@ -1,5 +1,5 @@
 /** Small diagnostic frames on one shared carrier. Game sessions can use the same Link with FDMA. */
-import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
+import { DEFAULT_PARAMS, controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
 import { defaultPlayerName } from '../player';
 import { retryChannel, sharedChannels } from './acoustic-channels';
 import { commonMode, PeerRate, retryMode } from './rate-control';
@@ -88,6 +88,7 @@ export class Table {
     link.listen(sharedChannels(link));
     link.onFrame = (bytes, channel, mode = 'legacy') => {
       const frame = parseTableFrame(bytes);
+      if (mode === 'ofdm' && frame?.type !== Signal.SpeedBlock) return;
       if (frame && frame.from !== id && !this.closed) {
         if (frame.type === Signal.Join || frame.type === Signal.Welcome) this.names.set(frame.from, frame.body);
         this.lastFrameAt = Date.now();
@@ -141,6 +142,7 @@ export class Table {
 
   /** Listen before transmitting. Responses get shorter backoffs than fresh calls. */
   private send(type: Signal, to: number, token: number, body: string | Uint8Array = '', current = () => true, attempt = 1, mode: WireMode = 'legacy', from = this.id, channel = this.route(to, attempt)): Promise<boolean> {
+    if (mode === 'ofdm') channel = 0;
     const text = type === Signal.Text && from === this.id;
     const survey = type === Signal.CarrierProbe || type === Signal.CarrierEcho;
     const usesDataQueue = type === Signal.Text || type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.CarrierProbe;
@@ -180,7 +182,7 @@ export class Table {
           this.mark(timing, 'queued');
         } else if (this.link.isBusy(channel)) {
           if (!busySince) busySince = now;
-          if (this.link.receiving && !this.link.receiving(channel) && now - busySince > 1300) {
+          if (mode !== 'ofdm' && this.link.receiving && !this.link.receiving(channel) && now - busySince > 1300) {
             if (survey) return false;
             blockedChannels.add(channel);
             const clear = sharedChannels(this.link).find(ch => !blockedChannels.has(ch));
@@ -242,9 +244,9 @@ export class Table {
     return job;
   }
 
-  testSpeed(peer: number): Promise<boolean> {
+  testSpeed(peer: number, ofdm = false): Promise<boolean> {
     if (!this.peers.has(peer) || this.carriers.result?.state === 'running') return Promise.resolve(false);
-    return this.speed.start(peer, this.nextToken());
+    return this.speed.start(peer, this.nextToken(), ofdm && this.link.frequencyHz?.(0) === DEFAULT_PARAMS.carrierHz);
   }
 
   testCarriers(peer: number) {

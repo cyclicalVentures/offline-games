@@ -54,6 +54,7 @@ export class Room {
 export class Speaker implements Air {
   readonly delay: number;
   onFrame: Air['onFrame'] = null;
+  preferOfdm?: Air['preferOfdm'];
   open = false;
   private deaf: [number, number] = [-1e9, -1e9];
   private listener?: RateReceiver;
