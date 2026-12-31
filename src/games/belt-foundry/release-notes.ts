@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.59', 'The reaction wheel now shows the direction of its actual rotation.',
+    'Their movement changes smoothly when a ship turns or brakes, and continues from its saved position.'),
   release('0.22.58', 'The Catan game launcher shows the goal, expected duration and supported player counts for each game mode.',
     'You can open a short description of the rules before you start a game.'),
   release('0.22.57', 'In a new match, each player starts with a reaction wheel on the Prospector.',
