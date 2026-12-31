@@ -40,6 +40,19 @@ export function scenarioMessage(message, game, watch) {
   // Authorize inspection only on the already-filtered view for one seat.
   // A card grants access to one category of goods or cards at a time.
   delete view.inspection;
+  // The publisher unmasks every hand on completion. A scenario's final
+  // screen needs only the VP adjustment and counts, including after rejoin.
+  if (view.status === 'finished') {
+    view.players = view.players.map((p) => ({
+      ...p,
+      hiddenResourceCount:p.hiddenResourceCount ?? (watch ? watch.count(p) : Object.values(p.resources).reduce((a,b) => a+b,0)),
+      hiddenDevCardCount:p.hiddenDevCardCount ?? p.devCards.length,
+      finalCardPoints:p.finalCardPoints ?? p.devCards.filter((key) => key === 'victory_point').length,
+      resources:Object.fromEntries(Object.keys(p.resources).map((k) => [k,0])),
+      devCards:[],devCardsBoughtThisTurn:[],devCardPlayedThisTurn:false,
+    }));
+    return {...message,payload:{...payload,[field]:view}};
+  }
   const choice = game?.progressChoice;
   const viewers = view.players?.filter((p) => p.hiddenResourceCount == null);
   if (['dues','intel'].includes(choice?.kind) && viewers?.length === 1 && viewers[0].id === choice.id) {
@@ -92,6 +105,9 @@ function scenarioStore(api, store, host, scenario, mode) {
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (scenario.routes === 'fleet') prepareFleet(gameState,deck);
+    if (scenario.routes === 'wonders') for (const p of players) Object.assign(p,{islandValue:1,wonderLevel:0});
+    if (scenario.routes === 'world') prepareWorld(gameState,shuffled);
     if (scenario.routes === 'fog') prepareFog(gameState);
     if (scenario.routes === 'tribe') prepareTribe(gameState,deck);
     if (scenario.routes === 'cloth') {

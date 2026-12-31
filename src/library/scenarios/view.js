@@ -8,7 +8,10 @@ function scenarioTable(api, store, scenario, mode, start) {
   const desert = scenario.routes === 'desert';
   const tribe = scenario.routes === 'tribe';
   const cloth = scenario.routes === 'cloth';
-  const chart = archipelago || fog || desert || tribe || cloth || scenario.routes === 'shores';
+  const world = scenario.routes === 'world';
+  const monuments = scenario.routes === 'wonders';
+  const pirates = scenario.routes === 'fleet';
+  const chart = pirates || monuments || world || archipelago || fog || desert || tribe || cloth || scenario.routes === 'shores';
   const portName = (type) => type === 'generic' ? '3:1' : type + ' 2:1';
   const titleFor = (seats) => archipelago && seats > 4 ? 'Six Islands' : scenario.name;
   const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
@@ -38,7 +41,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (!local && !lobby?.settings.scenario) return null;
     const me = roster.find((p) => p.id === localPlayerId);
     const ready = local || roster.length >= 3 && roster.every((p) => p.isConnected && p.isReady);
-    const fixed = tribe || cloth || (archipelago || fog || desert) && roster.length > 4;
+    const fixed = pirates || monuments || tribe || cloth || (archipelago || fog || desert) && roster.length > 4;
     const shuffle = (local || onlineHost) && !(fog && fixed) && button('Shuffle', () => local ? setSeed(mapSeed()) :
       updateOnlineSettings({ mapSeed: mapSeed() }), { className: 'sc-btn sc-shuffle' });
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
@@ -132,6 +135,33 @@ function scenarioTable(api, store, scenario, mode, start) {
       }));
     if (!ocean) return null;
     return h('g', { pointerEvents: 'none' },
+      pirates && g.patrol?.map((hex,i) => {
+        if (g.pirate === null || g.pirate === hex) return null;
+        const a = center(g.hexes[hex]), b = center(g.hexes[g.patrol[(i+1)%g.patrol.length]]);
+        const angle = Math.atan2(b.y-a.y,b.x-a.x) * 180 / Math.PI;
+        return h('g',{key:'fleet'+i,transform:'translate('+a.x+' '+a.y+')'},
+          h('path',{d:'M-8 -9L6 0L-8 9',fill:'none',stroke:'#a4eaff',strokeWidth:5,
+            transform:'rotate('+angle+')',opacity:.8}),
+          g.hexes[hex].safe && h('text',{x:-16,y:7,fill:'white',fontSize:20},'!'));
+      }),
+      pirates && g.players.flatMap((p) => [p.beach,p.fort].map((i) => {
+        if (g.vertices[i].building) return null;
+        const beach = i === p.beach, [x,y] = location(g.vertices[i]);
+        return h('g',{key:'goal'+i,transform:'translate('+x+' '+y+')',role:'img',
+          'data-goal':i,'aria-label':p.name+(beach ? ' beachhead' : ' fortress · '+p.layers)},
+          beach ? h('circle',{r:15,stroke:'white',strokeWidth:3,fill:p.color}) :
+            h('path',{d:'M-17 16V-17h9v7h5v-7h6v7h5v-7h9v33Z',stroke:'#fff2ce',strokeWidth:2,fill:p.color}),
+          h('text',{y:9,textAnchor:'middle',fontSize:20,fontWeight:900,stroke:'#172230',strokeWidth:4,
+            paintOrder:'stroke',fill:'white'},beach ? 'B' : p.layers));
+      })),
+      monuments && g.vertices.filter((v) => !v.building && (v.wonderSite ||
+        (v.reserved && g.status === 'initial_placement'))).map((v) => {
+        const [x,y] = location(v);
+        return h('g',{key:v.id,transform:'translate('+x+' '+y+')','data-wonder-site':v.wonderSite,
+          role:'img','aria-label':v.reserved ? 'Reserved during setup' : wonders[v.wonderSite].name},
+          h('circle',{r:v.reserved ? 12 : 17,stroke:'#fff3c9',strokeWidth:2,fill:v.reserved ? '#792529' : '#203369'}),
+          h('text',{y:7,textAnchor:'middle',fontSize:21,fontWeight:900,fill:'#fff4bf'},v.reserved ? '×' : v.wonderSite[0].toUpperCase()));
+      }),
       tribe && g.edges.filter((e) => e.reward).map((e) => marker(g,e)),
       cloth && g.vertices.filter((v) => v.village).map((v) => {
         const [x,y] = location(v), {number,left,partners} = v.village;
@@ -161,6 +191,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       g.edges.filter((e) => e.ship).map((e) => {
         const [x,y] = edgeCenter(g,e);
         return h('g', { key: e.id, 'data-ship': e.id }, boat(x,y,byId(g, e.ship.playerId).color),
+          e.ship.warship && h('path',{d:'M-11 -4L12 11M-11 11L12 -4',transform:'translate('+x+' '+y+')',
+            stroke:'#fff5a6',strokeWidth:5,'data-warship':e.id}),
           voyage && e.ship.cargo !== null && h('circle',{cx:x+13,cy:y-10,r:7,stroke:'#17293e',strokeWidth:2,
             fill:e.ship.cargo === 'settler' ? '#fff5c0' : '#ffab50'}));
       }),
@@ -173,7 +205,7 @@ function scenarioTable(api, store, scenario, mode, start) {
       transform: 'translate(' + x + ' ' + y + ')' },
       !piece && h('circle', { r: radius - 5, fill: '#ffee9850', stroke: '#fff4a5', strokeWidth: 3 }),
       bonus && h('text',{textAnchor:'middle', y:9, fontSize:26, fontWeight:800, fill:'#ffec88',
-        stroke:'#392811',strokeWidth:5,paintOrder:'stroke', 'data-island-bonus':true}, '+2'),
+        stroke:'#392811',strokeWidth:5,paintOrder:'stroke', 'data-island-bonus':true}, world || monuments ? '+1' : '+2'),
       h('circle', { r: radius, fill: 'transparent' }));
 
   function panel(title, close, ...children) {
@@ -210,7 +242,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     const player = byId(g, id), active = byId(g, actor(g)), mine = active.id === id;
     const { phase } = g;
     const port = phase === 'place_port';
-    const held = port ? [...new Set(active.heldPorts)] : [];
+    const held = port ? (world ? [g.portDraw] : [...new Set(active.heldPorts)]) : [];
     const selectedPort = held.includes(tool) ? tool : held[0];
     const free = phase === 'gold' || port ? 0 : g.freeRoadsRemaining;
     const decision = g.raidChoices?.[0]?.kind;
@@ -222,7 +254,11 @@ function scenarioTable(api, store, scenario, mode, start) {
     const initial = phase === 'initial_road', special = phase === 'special_building';
     const build = (phase === 'action' || special) && !g.pendingTradeOffer;
     const direct = patrol && mine && phase === 'action' && !tool && !free && !g.pendingTradeOffer;
-    const raid = phase === 'move_robber' || tool === 'knight';
+    const raid = !pirates && (phase === 'move_robber' || tool === 'knight');
+    const attack = pirates && atFort(player);
+    const arm = pirates && mine && !free && !tool && (build || phase === 'roll') &&
+      !player.devCardPlayedThisTurn && player.devCards.some((c,i) =>
+        c === 'knight' && !player.devCardsBoughtThisTurn.includes(i)) && navy(g,player)<player.line.length;
     const cancel = () => { choose(null); moveFrom(null); pick(null); };
     useEffect(cancel, [phase, id, active.id]);
     const send = (action) => {
@@ -376,10 +412,12 @@ function scenarioTable(api, store, scenario, mode, start) {
     let prompt = special ? 'Special build' : g.pairLead ? 'Second turn · Bank only' : 'Build or trade';
     if (phase === 'roll') prompt = forecast ? 'Roll or choose both dice' : 'Roll';
     if (phase === 'initial_settlement') prompt = 'Place a settlement · ' + g.initialPlacementRound + '/2';
-    if (phase === 'initial_settlement' && archipelago)
+    if (phase === 'initial_settlement' && (archipelago || world))
       prompt = g.initialPlacementRound === 1 ? 'Choose a home island' : 'Same island or a second home';
     if (phase === 'initial_settlement' && fog) prompt = 'Settle either island · ' + g.initialPlacementRound + '/2';
     if (phase === 'initial_settlement' && (desert || tribe)) prompt = 'Settle the mainland · ' + g.initialPlacementRound + '/2';
+    if (phase === 'initial_settlement' && pirates) prompt = 'Mainland · One ship already launched';
+    if (phase === 'initial_settlement' && monuments) prompt = 'Mainland · Save marked sites for later';
     if (phase === 'initial_settlement' && cloth) prompt = 'Large islands · ' + g.initialPlacementRound + '/3' +
       (g.initialPlacementRound === 3 ? ' · Collect resources' : '');
     if (phase === 'initial_settlement' && watch && g.initialPlacementRound === 2) prompt = 'Place your city · 2/2';
@@ -387,9 +425,14 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (initial) prompt = ships.length ? 'Start with a road or ship' : 'Place a road';
     if (initial && voyage && ships.length) prompt = 'Launch your settler ship';
     if (phase === 'discard') prompt = 'Discard';
+    if (phase === 'fleet_choice') prompt = 'Fleet repelled · Take a resource';
+    if (pirates && phase === 'move_robber') prompt = 'Seven · Take one card or pass';
+    if (pirates && build && !tool && !free) prompt = 'Warships ' + navy(g,active) + ' · ' +
+      (active.layers ? 'Fort ' + active.layers + '/3 · ' + (atFort(active) ? 'Attack ready' :
+        active.line.length < active.beachDistance ? 'Sail to B' : 'Head for the fort') : 'Fort reclaimed · 10 to win');
     if (phase === 'gold') prompt = 'Choose a resource';
-    if (port) prompt = 'Place your ' + portName(selectedPort) + ' port';
-    if (raid) prompt = voyage ? 'Move pirate' : cloth && !g.vertices.some((v) => v.village?.partners.includes(active.id))
+    if (port) prompt = 'Place ' + portName(selectedPort) + ' port' + (world ? ' · Leave one edge free' : '');
+    if (raid) prompt = voyage ? 'Move pirate' : monuments ? 'Move robber' : cloth && !g.vertices.some((v) => v.village?.partners.includes(active.id))
       ? 'Move robber · Reach a village to use the pirate' : ocean ? 'Move robber or pirate' : 'Move robber';
     if (free) prompt = 'Free routes · ' + free + ' left';
     if (build && tool && !free && !raid) prompt = tool === 'move'
@@ -427,16 +470,18 @@ function scenarioTable(api, store, scenario, mode, start) {
     const props = { state: g, myPlayerId: id };
     // The publisher's supply counter counts physical pieces. A pillaged
     // site marked for rebuilding doesn't consume a sixth settlement.
-    const inventory = rebuilding ? {...g,players:g.players.map((p) => p === player ?
+    const inventory = pirates && player.layers ? {...g,players:g.players.map((p) => p === player ?
+      {...p,settlementsBuilt:p.settlementsBuilt+1} : p)} : rebuilding ? {...g,players:g.players.map((p) => p === player ?
       {...p,settlementsBuilt:p.settlementsBuilt-cities.length} : p)} : g;
     const points = (p) => p.id === id || g.status === 'finished' ? score(p) : visiblePoints(p);
     const summary = g.players.map((p) => h('div', { key: p.id, className: 'sc-summary' },
       h('strong', null, dot(p), p.name, ' · ', points(p), ' pts'),
       h('small', null, p.settlementsBuilt + ' settlements · ' + p.citiesBuilt + ' cities' +
-        (cloth ? ' · Cloth ' + p.fabric + ' (+' + Math.floor(p.fabric/2) + ')' : ' · Route ' + p.route) +
-        (p.hasLongestRoad ? ' (+2)' : '') + (watch || voyage ? '' : ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '')) +
+        (pirates ? ' · Warships ' + navy(g,p) + ' · Fort ' + p.layers + '/3' : cloth ? ' · Cloth ' + p.fabric + ' (+' + Math.floor(p.fabric/2) + ')' : ' · Route ' + p.route) +
+        (p.hasLongestRoad ? ' (+2)' : '') + (watch || voyage || pirates ? '' : ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '')) +
+        (p.wonder ? ' · ' + wonders[p.wonder].name + ' ' + p.wonderLevel + '/4' : '') +
         (tribe ? ' · Tokens +' + p.seaPoints + (p.heldPorts.length ? ' · Ports in hand ' + p.heldPorts.map(portName).join(', ') : '') : '') +
-        (ocean ? (fog || tribe || cloth ? '' : (desert ? ' · Regions +' : ' · Islands +') + 2 * p.islands.length) + ' · Ships ' + p.shipsBuilt +
+        (ocean ? (fog || tribe || cloth || pirates ? '' : (desert ? ' · Regions +' : ' · Islands +') + (p.islandValue ?? 2) * p.islands.length) + ' · Ships ' + p.shipsBuilt +
           (voyage ? '/3 · Fish +' + p.catches.length : '/15') : '') +
         (g.scenario === 'harbors' ? ' · Ports ' + (p.portPoints ?? 0) + (p.strongestPorts ? ' (+2)' : '') : '') +
         ' · Hand ' + (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b, 0)) +
@@ -453,7 +498,7 @@ function scenarioTable(api, store, scenario, mode, start) {
             () => open('score'), {title:'Players and log'}),
           !local && button(h(Fragment,null,h(api.Messages,{size:15}),unreadChatCount ? '•' : null),
             () => open('chat'),{'aria-label':'Chat'}),
-          button(h(Fragment,null,titleFor(g.players.length) + ' · ' + scenario.target,h(api.Help,{size:14})),() => open('rules'))),
+          button(h(Fragment,null,monuments ? 'Wonders · ' + player.wonderLevel + '/4' : titleFor(g.players.length) + ' · ' + scenario.target,h(api.Help,{size:14})),() => open('rules'))),
         h('div', {className:'sc-phase rounded-xl','aria-live':'polite','data-mine':mine},
           g.discovery && !tool && phase === 'action' && !free ? 'Found ' + g.discovery.label :
             mine ? prompt : active.name + ' · ' + prompt),
@@ -476,7 +521,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           watch ?
           button(patrol ? 'Knights' : 'Watch · ' + player.devCards.length, () => open('watch'),
             { className:'sc-btn sc-main sc-watch',disabled:!!tool }) : !voyage && h(api.Cards, { ...props,
-          onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
+          onPlayDevCard: (c) => c === 'knight' ? pirates ? open('arm') : choose('knight') : play(c) })),
         h('div', { className: 'sc-row sc-actions' },
           (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
             (patrol ? mine && !tool && !g.pendingTradeOffer &&
@@ -505,13 +550,46 @@ function scenarioTable(api, store, scenario, mode, start) {
           mine && tool && !port && !initial && !free && button('Cancel', cancel),
           (!mine || !build || !tool) && !port && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
-          mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
+          arm && phase === 'roll' && button('Arm ship',() => open('arm')),
+          mine && build && !tool && !free && button(attack ? 'Attack' : special ? 'Pass' : 'End', () =>
+            attack ? open('attack') :
             patrol && player.devCards.length > 4 ? open('return') : send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
             { className:'sc-end rounded-xl font-outfit uppercase tracking-wider ' +
                 (special ? 'bg-amber-500 text-slate-950' : 'bg-red-600/90 text-white'),
               title:special ? 'Pass' : 'End Turn', 'data-end-turn': special ? undefined : '' })),
         mine && ocean && build && !tool && !free && h('div',{className:'sc-row sc-shipping'},
-          routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')))),
+          routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')),
+          arm && button('Arm ship',() => open('arm')),
+          monuments && button(player.wonder ? 'Level ' + (player.wonderLevel+1) : 'Wonders', () => open('wonders'),
+            {className:'sc-btn' + ((player.wonder ? canPay(player,wonders[player.wonder].cost) :
+              Object.keys(wonders).some((k) => canClaim(g,player,k))) ? ' sc-main gold-btn' : '')}))),
+      pirates && show === 'arm' && panel('Arm ship',close,
+        h('p',null,'Spend a knight to arm the first ordinary ship from home. Your fleet strength rises by one.'),
+        primary('Use knight',() => send({type:'PLAY_KNIGHT'}),!arm)),
+      pirates && show === 'attack' && panel('Attack fortress',close,
+        h('p',null,'You have ' + navy(g,player) + ' warships. Beat one die to remove a defense. A tie costs one ship and a loss costs two. This ends your turn.'),
+        primary('Attack and end',() => send({type:'END_TURN'}))),
+      pirates && mine && phase === 'fleet_choice' && panel('Fleet reward',null,
+        ...goods.map((key) => button(h(Fragment,null,api.icons[key],key),
+          () => send({type:'FLEET_REWARD',resource:key}),{key,disabled:!g.bank[key]}))),
+      pirates && mine && phase === 'move_robber' && panel('Seven · Take a card',null,
+        ...g.players.filter((p) => p.id !== id && (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b,0)))
+          .map((p) => button(h(Fragment,null,dot(p),p.name),() => send({type:'FLEET_STEAL',targetId:p.id}),{key:p.id})),
+        button('Pass',() => send({type:'FLEET_STEAL',targetId:null}))),
+      monuments && show === 'wonders' && panel('Wonders',close,
+        h('small',null,'Finish level 4, or lead in levels with 10 points. Each level costs the same.'),
+        ...Object.entries(wonders).filter(([key,w]) => player.wonder ?
+          key === player.wonder : !w.extended || g.players.length > 4).map(([key,w]) => {
+          const owner = g.players.find((p) => p.wonder === key);
+          const cost = Object.entries(w.cost).map(([k,n]) => n+' '+k).join(' · ');
+          return h('div',{className:'sc-summary',key},
+            h('div',{className:'sc-heading'},h('b',null,w.name),
+              owner === player ? primary('Build level '+(player.wonderLevel+1),() => send({type:'BUILD_WONDER'}),!canPay(player,w.cost)) :
+                owner ? h('small',null,dot(owner),owner.name+' · '+owner.wonderLevel+'/4') :
+                  button('Claim',() => send({type:'CLAIM_WONDER',key}),
+                    {'aria-label':'Claim '+w.name,disabled:!canClaim(g,player,key)})),
+            !owner && h('small',null,w.requires), h('small',null,cost));
+        })),
       patrol && (show === 'market' || g.pendingTradeOffer) &&
         h(Market,{g,p:player,send,close,open}),
       patrol && show === 'dock' && player.docks && h(Dock,{g,p:player,send,close}),
@@ -584,8 +662,16 @@ function scenarioTable(api, store, scenario, mode, start) {
           h('p',null,'Your first ship carries a settler. Sail beside an island and choose Settle island. Load another at your mainland building for the cost of a settlement.'),
           h('p',null,'Sail an empty ship to a fish tile, then deliver to your mainland building. Each shoal scores once per player.'),
           h('p',null,'Seven moves the pirate, freezing nearby ships. Only roads count for longest route. This custom game has no development cards.')),
-        ocean && !voyage && h(Fragment, null,
+        pirates && h(Fragment,null,
+          h('p',null,'Extend your starting line to B, then your fort. The route follows a shortest path. You can settle B. Other routes stay on the mainland coast. One settlement is held at the fort.'),
+          h('p',null,'The lower die moves the fleet before production. If it reaches your building, beat that die with warships to take a resource. Lose and return one random card plus one per city. A tie is safe.'),
+          h('p',null,'A seven allows a theft after discards. There is no robber, Longest Route or Largest Army. Point cards are removed at three seats and become knights with more players.'),
+          h('p',null,'Reaching the fort turns End into Attack. Beat the die three times to regain the settlement. A tie sinks one ship, a loss two.'),
+          g.settings.paired && h('p',null,'The fleet skips attacks on the ! tile.')),
+        ocean && !voyage && !pirates && h(Fragment, null,
           fog && h('p',null,'Building a road, launching a ship or moving one can uncover fog. Only productive land draws a number. Settling a new island gives no extra points.'),
+          monuments && h('p',null,'B marks a bridge site and W marks the wall. Larger maps add L for the lighthouse. You can settle these and × sites after setup. Each new small island adds 1 point. Claiming is free. Build as many levels per turn as you can pay for.'),
+          world && h('p',null,'Place the port shown on a highlighted coast or outer edge. Ports are public. Your first two settlements mark your home islands. Only new islands show +1.'),
           desert && h('p',null,'Roads can run between desert tiles. A settlement must touch land beyond the desert to earn the crossing bonus. Look for +2 when placing it.'),
           tribe && h(Fragment,null,
             h('p',null,'Build or move a ship onto a marker. Gold +1 scores a point. A purple card stays private and waits a turn to play. Victory points count immediately.'),
@@ -597,8 +683,9 @@ function scenarioTable(api, store, scenario, mode, start) {
             h('p',null,'There is no Longest Route. At five empty villages, finish the turn and compare points. More cloth breaks a tie.')),
           h('p', null, 'A coastal start can take a ship. Change between road and ship at your own building.' +
             (cloth ? '' : ' Both count for longest route.')),
+          monuments ? h('p',null,'Only the robber moves on a seven. You can relocate one open ship per turn, starting the turn after you build it.') :
           h('p', null, 'Move one open end per turn. New ships wait a turn. A pirate freezes ships and blocks new launches on its tile. Use a seven or a knight to move it.'),
-          !archipelago && !tribe && !cloth && h('p', null, 'Gold pays a resource you choose, twice for a city.'))),
+          !archipelago && !tribe && !cloth && (!world || g.players.length > 4) && h('p', null, 'Gold pays a resource you choose, twice for a city.'))),
       show === 'chat' && h(api.Chat, { isOpen: true, onClose: close }),
       error && button(error + ' ×', dismissError, { className: 'sc-btn sc-error' }));
   }

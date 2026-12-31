@@ -145,6 +145,30 @@ Each pair of cloth adds a point. Longest Route is absent. A player can win with 
 
 Run `--cloth --shared` for three setup rounds, exit and resume at three and six seats. Run `--cloth --paired` for three touch browsers. After setup the fixture stages supplies and rolls. A guest connects to a village, loses one channel, leaves and reopens their seat. The next production must give a second cloth and show the new point and supply on all three phones.
 
+## Seafarers scenario 7
+
+**Pirate Islands** (`pirate-islands`) is a fixed-launch adaptation of the [2025 scenario](https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf#page=16) and [paired extension](https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf#page=10). Each player begins with one settlement and ship, then places two more starting settlements and links. One settlement piece stays in reserve at the fortress. The smaller game omits the fourth station at three seats. The larger omits the sixth at five. The printed paths have 14 stops including the extended no-attack space. No robber, army or route award is in play.
+
+Fleet movement and attacks use the lower die before production or seven discards. Each attacked player compares armed ships to the fleet. The host returns random losses to the bank or queues the winning defender's private resource choice. After a seven the roller can take a card from any rival or pass. Knights arm the nearest ordinary ship. Attack replaces End at the fort and rolls one independent die. A tie costs one ship and a loss costs two. Three wins restore the settlement. Victory needs the recovered fort and at least 10 points. The last capture removes the fleet.
+
+This adaptation uses the printed launch as the start of each naval line. Other routes stay along the main coast. Each line follows one of the shortest paths through its own beachhead. Its starting ship and armed ships stay in place. Normal pirate blocking applies on the fleet's current tile. Point cards leave the three-seat deck and become knights from four seats up. The extension does not separately specify that deck conversion. The launcher identifies the fixed-launch rule.
+
+Use `--fleet` for shared play at three and six seats and a linked host with two guests. After setup and saved-seat return the fixture supplies ship costs, a knight and a deterministic roll on two guest turns. The guest builds the route through the board, arms the nearest ship, loses a channel, leaves and resumes. A tied attack sinks the last ship. The guest replaces it, arms another and wins the next attack. All three screens check the remaining line and fortress strength.
+
+## Seafarers scenario 8
+
+**Wonders of Catan** (`wonders`) uses the [fixed layout and components](https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf#page=18) and [paired extension](https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf#page=11). Page 1 of each book supplies the level costs. Colored letters mark building sites. Both these sites and the crosses next to bridge and lighthouse sites are reserved until setup ends. Small islands pay one extra point each. Only the robber is in play.
+
+An eligible player may claim one available wonder for free. Only the claim checks the requirement. The castle check uses the player's total score including private points. Each payment buys one level. Four levels win outright. Ten points require a strict level lead. Only fixed terrain is offered. The larger game treats the two lighthouse sites like bridge sites during setup.
+
+Run `--wonders` for three and six shared seats and a three-browser match. After the regular setup and rejoin the fixture supplies building costs and a production roll. A guest upgrades both settlements to cities, claims the theater, builds twice, resumes from the saved seat and wins on level four. The publisher normally reveals hands at game end. All scenario guest views now send final counts and scoring adjustments in place of hand contents. The original Classic flow is unchanged.
+
+## Seafarers scenario 9
+
+**New World** (`new-world`) uses the [2025 tile and token pools](https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf#page=20) and [paired extension](https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf#page=12). The target is 12. Shuffle generates a coastline with at least three islands, separated red numbers and no red gold. The pirate and robber start off the map. Players place ten ports in turn, or eleven at five or six seats. The next port stays private until revealed. The first seat opens settlement placement. Starting islands belong to each seat independently. Every other island pays one extra point on that seat's first landing. The larger board also pays a choice for starting gold on the second placement. Terrain adjustment is automatic. There is no manual tile editor.
+
+Run `--world` for shared play at three and six seats and three linked touch browsers. A guest leaves during port placement and reopens their seat. The script verifies all ten ports, hidden draws, both rounds of opening pieces, auto roll, background return and a second rejoin from the saved match.
+
 ## Knight Patrol
 
 **Knight Patrol** (`knights`) is a separate custom 13-point scenario. Existing `watch` saves still use stationary knights. The [Cities & Knights FAQ](https://www.catan.com/faq/cities-knights) covers rank supply, promotion, activation, blocked roads and relocation. The [2025 extension](https://www.catan.com/sites/default/files/2025-03/CN3088%20CATAN%E2%80%93Cities%20%26%20Knights%205-6_%20Rulebook.pdf#page=3) describes paired play for five or six.

@@ -11,11 +11,11 @@ export const costs = {
 export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
 export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
-  + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
+  + (p.hasLargestArmy ? 2 : 0) + (p.islandValue ?? 2) * p.islands.length + (p.strongestPorts ? 2 : 0)
   + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0)
   + (Number.isInteger(p.merchant) ? 1 : 0) + (p.catches?.length ?? 0) + (p.seaPoints ?? 0)
   + Math.floor((p.fabric ?? 0) / 2);
-export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
+export const score = (p) => visiblePoints(p) + (p.finalCardPoints ?? p.devCards.filter((card) => card === 'victory_point').length);
 
 function updatePorts(g) {
   let holder = g.players.find((p) => p.strongestPorts);
@@ -33,6 +33,7 @@ function updatePorts(g) {
 const defenseGame = (g) => g.scenario === 'watch' || g.scenario === 'knights';
 
 export function actor(g) {
+  if (g.phase === 'fleet_choice') return g.defenders[0];
   if (g.phase === 'progress_choice') return g.progressChoice.id;
   if (g.phase === 'raid_choice') return g.raidChoices[0].id;
   if (g.phase === 'retreat') return g.retreat.knight.playerId;
@@ -48,14 +49,19 @@ export function actor(g) {
 }
 
 export function newIsland(g, p, v) {
-  return g.settings?.routes !== 'fog' && v.island > 0 && !p.homeIslands?.includes(v.island) && !p.islands.includes(v.island);
+  return !['fog','fleet'].includes(g.settings?.routes) && v.island > 0 && !p.homeIslands?.includes(v.island) && !p.islands.includes(v.island);
 }
 export function canSettle(g, id, v) {
   if (v.island === null || v.building || v.knight || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
+  if (g.settings?.routes === 'fleet' && v.island !== 0) {
+    const p = byId(g,id);
+    return v.id === p.beach && p.line.length >= p.beachDistance;
+  }
   if (['tribe','cloth'].includes(g.settings?.routes) && !v.adjacentHexIds.some((i) => g.hexes[i].numberToken)) return false;
   if (g.scenario === 'voyage' && v.adjacentHexIds.some((i) => g.hexes[i].type === 'fog')) return false;
+  if (g.phase === 'initial_settlement' && (v.wonderSite || v.reserved)) return false;
   if (g.phase === 'initial_settlement' && g.settings?.routes === 'fog') return v.island > 0;
-  if (g.phase === 'initial_settlement') return (v.island === 0 || g.settings?.routes === 'archipelago') &&
+  if (g.phase === 'initial_settlement') return (v.island === 0 || ['archipelago','world'].includes(g.settings?.routes)) &&
     (g.scenario !== 'voyage' || g.initialPlacementRound === 2 || v.adjacentEdgeIds.some((i) => g.edges[i].sea.length));
   return v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === id ||
     (g.scenario !== 'voyage' && g.edges[i].ship?.playerId === id));
@@ -63,6 +69,12 @@ export function canSettle(g, id, v) {
 export function canLink(g, id, edge, kind, removed) {
   if (!edge || edge.road || edge.ship) return false;
   if (kind === 'road' ? !edge.land.length : (!edge.sea.length && !edge.frame) || edge.sea.includes(g.pirate)) return false;
+  if (g.settings?.routes === 'fleet' && !edge.land.some((i) => g.hexes[i].island === 0)) {
+    if (kind !== 'ship' || g.phase === 'initial_road') return false;
+    const p = byId(g,id);
+    const line = p.line.at(-1) === removed ? p.line.slice(0,-1) : p.line;
+    return p.courses.some((path) => path[line.length] === edge.id && line.every((j,i) => path[i] === j));
+  }
   if (g.scenario === 'voyage' && kind === 'road' && edge.land.every((i) => g.hexes[i].type === 'fog')) return false;
   if (g.phase === 'initial_road') return edge.vertexIds.includes(g.startVertex) &&
     (g.scenario !== 'voyage' || kind === (g.initialPlacementRound === 1 ? 'ship' : 'road'));
@@ -79,6 +91,11 @@ export function openShip(g, id, edge) {
   if (g.scenario === 'voyage' || g.phase !== 'action' || g.pendingTradeOffer || g.freeRoadsRemaining ||
       g.currentPlayerId !== id || g.movedShip || edge?.ship?.playerId !== id ||
       g.newShips.includes(edge.id) || edge.sea.includes(g.pirate)) return false;
+  if (g.settings?.routes === 'fleet') {
+    const p = byId(g,id);
+    if (p.line.includes(edge.id) && (edge.ship.warship || edge.id === p.line[0] ||
+        p.line.at(-1) !== edge.id || !p.layers)) return false;
+  }
   // An opponent can cut the scoring trail without opening a physical end.
   // Follow our ships through such a junction even when routeLength stops there.
   const owns = (i) => g.vertices[i].building?.playerId === id || g.vertices[i].village?.partners.includes(id);
@@ -130,7 +147,7 @@ export function routeLength(g, id) {
   return best;
 }
 export function awardRoutes(g) {
-  if (g.settings?.routes === 'cloth') return;
+  if (['cloth','fleet'].includes(g.settings?.routes)) return;
   for (const p of g.players) p.route = routeLength(g, p.id);
   const length = Math.max(...g.players.map((p) => p.route));
   const leaders = g.players.filter((p) => p.route === length && length >= 5);
@@ -148,6 +165,8 @@ export function victims(g, id, target) {
     (g.scenario !== 'friendly' || visiblePoints(p) > 2));
 }
 export function canRaid(g, target) {
+  if (g.settings?.routes === 'fleet') return false;
+  if (g.settings?.routes === 'wonders' && (target === null || g.hexes[target]?.type === 'sea')) return false;
   if (g.settings?.routes === 'cloth' && (target === null || g.hexes[target]?.type === 'sea') &&
       !g.vertices.some((v) => v.village?.partners.includes(g.currentPlayerId))) return false;
   if (target === null) return (g.scenario === 'twin-isles' || g.scenario === 'voyage' || !!g.settings?.routes) &&
@@ -262,10 +281,18 @@ export function prepareTribe(g,deck) {
   g.devCardDeckCount = deck.length;
   for (const p of g.players) Object.assign(p,{seaPoints:0,heldPorts:[]});
 }
+export function prepareWorld(g,shuffle) {
+  const ports = goods.concat(Array(5).fill('generic'));
+  if (g.players.length > 4) ports.push('wool');
+  g.private.portStack = shuffle(g.private,ports);
+  g.phase = 'place_port';
+  g.portDraw = g.private.portStack.pop();
+  for (const p of g.players) p.islandValue = 1;
+}
 export function portSites(g,id) {
   return g.edges.filter((e) => e.land.length === 1 && !e.port &&
     e.vertexIds.every((i) => !g.vertices[i].harbor) &&
-    e.vertexIds.some((i) => g.vertices[i].building?.playerId === id));
+    (g.settings?.routes === 'world' || e.vertexIds.some((i) => g.vertices[i].building?.playerId === id)));
 }
 function offerPort(g,p) {
   if (p.heldPorts?.length && portSites(g,p.id).length) g.phase = 'place_port';
@@ -333,11 +360,125 @@ function finishCloth(g) {
   g.status = 'finished';
   record(g,g.currentPlayerId,'ended the game with five or more empty villages');
 }
+// Search the two sea legs independently. Preserve all equally short choices,
+// then require a move to extend a single prefix, even after a lost battle.
+function fleetLeg(g,start,goal,stations) {
+  const paths = new Map([[start,[[]]]]);
+  for (const [i,prefixes] of paths) {
+    if (i === goal) return prefixes;
+    for (const j of g.vertices[i].adjacentEdgeIds) {
+      const e = g.edges[j];
+      if ((!e.sea.length && !e.frame) || e.land.some((k) => g.hexes[k].island === 0)) continue;
+      const to = e.vertexIds.find((k) => k !== i);
+      if (to !== goal && stations.has(to)) continue;
+      if (!paths.has(to)) paths.set(to,[]);
+      const next = paths.get(to);
+      if (!next.length || next[0].length === prefixes[0].length + 1)
+        for (const path of prefixes) next.push([...path,j]);
+    }
+  }
+  throw Error('Unreachable fleet destination');
+}
+export function prepareFleet(g,deck) {
+  const stations = g.vertices.filter((v) => v.station);
+  const reserved = new Set(stations.flatMap((v) => [v.id,v.station.beach,v.station.fort]));
+  for (const v of stations) {
+    const {index,ship,beach,fort} = v.station;
+    const p = g.players[index];
+    if (!p) continue;
+    const start = g.edges[ship].vertexIds.find((i) => i !== v.id);
+    const first = fleetLeg(g,start,beach,reserved);
+    const last = fleetLeg(g,beach,fort,reserved);
+    const courses = first.flatMap((a) => last.map((b) => [ship,...a,...b]));
+    Object.assign(p,{beach,fort,courses,line:[ship],beachDistance:first[0].length+1,layers:3,
+      settlementsBuilt:1,shipsBuilt:1});
+    v.building = {type:'settlement',playerId:p.id};
+    g.edges[ship].ship = {playerId:p.id};
+  }
+  g.patrol = g.hexes.filter((h) => h.patrol != null).sort((a,b) => a.patrol-b.patrol).map((h) => h.id);
+  for (let i=deck.length-1;i>=0;i--) if (deck[i] === 'victory_point') {
+    if (g.players.length === 3) deck.splice(i,1);
+    else deck[i] = 'knight';
+  }
+  g.devCardDeckCount = deck.length;
+}
+export const navy = (g,p) => p.line.filter((i) => g.edges[i].ship.warship).length;
+export const atFort = (p) => p.layers > 0 && p.line.length === p.courses[0].length;
+function deployShip(g,p,edge) {
+  if (g.settings?.routes === 'fleet' && p.courses.some((path) => path[p.line.length] === edge.id))
+    p.line.push(edge.id);
+}
+function randomCard(g,p,random) {
+  const hand = goods.flatMap((k) => Array(p.resources[k]).fill(k));
+  return hand.length ? hand[random(g.private,hand.length)] : null;
+}
+function sailPatrol(g,id,strength,random) {
+  const next = (g.hexes[g.pirate].patrol + strength) % g.patrol.length;
+  g.pirate = g.patrol[next];
+  g.defenders = [];
+  record(g,id,'fleet advanced ' + strength);
+  if (g.hexes[g.pirate].safe) return;
+  const seats = new Set(g.vertices.filter((v) => v.building && v.adjacentHexIds.includes(g.pirate))
+    .map((v) => v.building.playerId));
+  const start = g.turnOrder.indexOf(id);
+  for (let i=0;i<g.players.length;i++) {
+    const p = byId(g,g.turnOrder[(start+i)%g.players.length]);
+    if (!seats.has(p.id)) continue;
+    const force = navy(g,p);
+    if (force > strength) g.defenders.push(p.id);
+    if (force < strength) {
+      let lost = 0;
+      while (lost < 1 + p.citiesBuilt) {
+        const key = randomCard(g,p,random);
+        if (!key) break;
+        transfer(g,p,key,-1);
+        ++lost;
+      }
+      record(g,p.id,'lost ' + lost + ' to the fleet');
+    }
+  }
+}
+function battle(g,p,random) {
+  const strength = random(g.private,6)+1;
+  const margin = navy(g,p)-strength;
+  let result;
+  if (margin > 0) {
+    --p.layers;
+    result = p.layers + ' defenses left';
+    if (!p.layers) {
+      g.vertices[p.fort].building = {type:'settlement',playerId:p.id};
+      ++p.settlementsBuilt;
+      if (g.players.every((q) => !q.layers)) g.pirate = null;
+      result = 'settlement recovered';
+    }
+  } else {
+    const lost = margin ? 2 : 1;
+    for (let i=0;i<lost;i++) {
+      g.edges[p.line.pop()].ship = null;
+      --p.shipsBuilt;
+    }
+    result = 'lost ' + lost + (lost === 1 ? ' ship' : ' ships');
+  }
+  record(g,p.id,'attacked fortress · rolled ' + strength + ' · ' + result);
+}
+
 function roll(g, id, base, random, chosen) {
   const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
   if (defenseGame(g)) return base.watch.event(g,a,b,random);
+  if (g.settings?.routes === 'fleet' && g.pirate !== null) {
+    sailPatrol(g,id,Math.min(a,b),random);
+    if (g.defenders.length && goods.some((k) => g.bank[k])) {
+      g.phase = 'fleet_choice';
+      return;
+    }
+    g.defenders = [];
+  }
+  afterPatrol(g,id,base);
+}
+function afterPatrol(g,id,base) {
+  const [a,b] = g.lastDiceRoll;
   if (a + b === 7) {
     g.pendingDiscarders = g.turnOrder.filter((seat) =>
       Object.values(byId(g, seat).resources).reduce((n, x) => n + x, 0) > 7);
@@ -405,15 +546,47 @@ function raid(g, p, action, random) {
   }
 }
 
+// A claim is independent of the first payment. Once a player has claimed a
+// wonder, losing the original route or qualifying points cannot revoke it.
+export const wonders = {
+  bridge: {name:'Great Bridge',requires:'Build at B',cost:{wood:3,wool:1,wheat:1}},
+  wall: {name:'Great Wall',requires:'Build at W',cost:{brick:3,wood:1,wheat:1}},
+  theater: {name:'Grand Theater',requires:'Two cities',cost:{brick:1,wood:1,wool:3}},
+  castle: {name:'Grand Castle',requires:'A city and 6 points',cost:{brick:1,wheat:1,ore:3}},
+  monument: {name:'Grand Monument',requires:'A port city and a route of 5+',cost:{wheat:3,ore:2}},
+  lighthouse: {name:'Lighthouse',requires:'Build at L',cost:{wood:3,wool:1,wheat:1},extended:true},
+  library: {name:'Great Library',requires:'Two cities',cost:{brick:1,wood:1,wool:3},extended:true},
+};
+export function canClaim(g,p,key) {
+  if (g.settings?.routes !== 'wonders' || p.wonder || !Object.hasOwn(wonders,key) ||
+      (wonders[key].extended && g.players.length < 5) || g.players.some((q) => q.wonder === key)) return false;
+  if (key === 'castle') return p.citiesBuilt > 0 && score(p) >= 6;
+  if (key === 'theater' || key === 'library') return p.citiesBuilt >= 2;
+  if (key === 'monument') return g.vertices.some((v) =>
+    v.harbor && v.building?.type === 'city' && v.building.playerId === p.id) && routeLength(g,p.id) >= 5;
+  return g.vertices.some((v) => v.wonderSite === key && v.building?.playerId === p.id);
+}
+function hasWon(g,p) {
+  const enough = score(p) >= g.settings.victoryPoints;
+  if (g.settings?.routes === 'fleet') return !p.layers && enough;
+  if (g.settings?.routes === 'wonders')
+    return p.wonderLevel === 4 || (enough && p.wonderLevel > 0 &&
+      g.players.every((q) => q === p || q.wonderLevel < p.wonderLevel));
+  return enough;
+}
+
 export function scenarioPlay(base, random, action, id, state, deck) {
   if (typeof action?.type !== 'string') return reject('Unknown action.');
   const { type, vertexId, edgeId, from } = action;
   const setup = state.status === 'initial_placement', phase = state.phase;
   const reply = type === 'ACCEPT_TRADE' || type === 'REJECT_TRADE';
   if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
-  if (setup && !(phase === 'gold' && type === 'TAKE_GOLD') &&
+  if (setup && !(phase === 'place_port' && type === 'PLACE_PORT') && !(phase === 'gold' && type === 'TAKE_GOLD') &&
       !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
+  const fleet = state.settings?.routes === 'fleet';
+  if (phase === 'fleet_choice' && type !== 'FLEET_REWARD') return reject('Choose the fleet reward first.');
+  if (fleet && phase === 'move_robber' && type !== 'FLEET_STEAL') return reject('Resolve the seven first.');
   if (phase === 'raid_choice' && type !== 'WATCH') return reject('Resolve the raid first.');
   if (phase === 'progress_choice' && type !== 'WATCH') return reject('Resolve the progress card first.');
   if (phase === 'retreat' && (type !== 'WATCH' || action.kind !== 'retreat'))
@@ -437,15 +610,71 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.lastDistribution = null;
   let newDeck = deck;
   switch (type) {
+    case 'FLEET_REWARD':
+      if (!fleet || phase !== 'fleet_choice' || !goods.includes(action.resource) || !g.bank[action.resource])
+        return invalid();
+      transfer(g,p,action.resource,1);
+      record(g,id,'defended against the fleet and took a resource');
+      g.defenders.shift();
+      if (!g.defenders.length || !goods.some((k) => g.bank[k])) {
+        g.defenders = [];
+        afterPatrol(g,g.currentPlayerId,base);
+      }
+      break;
+    case 'FLEET_STEAL': {
+      if (!fleet || phase !== 'move_robber' || action.targetId === id) return invalid();
+      if (action.targetId !== null) {
+        const other = byId(g,action.targetId);
+        if (!other) return invalid();
+        const k = randomCard(g,other,random);
+        if (!k) return invalid();
+        --other.resources[k];
+        ++p.resources[k];
+      }
+      record(g,id,action.targetId === null ? 'passed on the seven' : 'stole a card');
+      g.phase = 'action';
+      break;
+    }
+    case 'CLAIM_WONDER':
+      if (phase !== 'action' || typeof action.key !== 'string' || !canClaim(g,p,action.key)) return invalid();
+      p.wonder = action.key;
+      record(g,id,'claimed ' + wonders[p.wonder].name);
+      break;
+    case 'BUILD_WONDER': {
+      if (phase !== 'action' || g.settings?.routes !== 'wonders' || !p.wonder || p.wonderLevel >= 4) return invalid();
+      const project = wonders[p.wonder];
+      if (!canPay(p,project.cost)) return invalid();
+      pay(g,p,project.cost);
+      ++p.wonderLevel;
+      record(g,id,'built ' + project.name + ' · level ' + p.wonderLevel);
+      break;
+    }
     case 'PLACE_PORT': {
-      if (phase !== 'place_port' || g.settings?.routes !== 'tribe' || !p.heldPorts.includes(action.port) ||
-          !portSites(g,id).includes(e)) return invalid();
-      p.heldPorts.splice(p.heldPorts.indexOf(action.port),1);
+      const draft = setup && g.settings?.routes === 'world';
+      if (phase !== 'place_port' || !portSites(g,id).includes(e)) return invalid();
+      if (draft) {
+        if (!g.portDraw || g.portDraw !== action.port) return invalid();
+      } else {
+        if (g.settings?.routes !== 'tribe' || !p.heldPorts.includes(action.port)) return invalid();
+        p.heldPorts.splice(p.heldPorts.indexOf(action.port),1);
+      }
       e.port = action.port;
       for (const i of e.vertexIds) g.vertices[i].harbor = {type:e.port};
       record(g,id,'placed a ' + (e.port === 'generic' ? '3:1' : e.port) + ' port');
-      g.phase = 'action';
-      offerPort(g,p);
+      if (draft) {
+        const next = g.private.portStack.pop();
+        if (next) {
+          g.portDraw = next;
+          g.currentPlayerId = g.turnOrder[(g.turnOrder.indexOf(id)+1) % g.turnOrder.length];
+        } else {
+          delete g.portDraw;
+          g.currentPlayerId = g.turnOrder[0];
+          g.phase = 'initial_settlement';
+        }
+      } else {
+        g.phase = 'action';
+        offerPort(g,p);
+      }
       break;
     }
     case 'SAIL':
@@ -480,6 +709,17 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     case 'PLAY_KNIGHT': {
       if (type === 'PLAY_KNIGHT' && g.scenario === 'voyage') return invalid();
       if (type === 'PLAY_KNIGHT' ? !['roll', 'action'].includes(phase) : phase !== 'move_robber') return invalid();
+      if (fleet && type === 'PLAY_KNIGHT') {
+        const ship = p.line.map((i) => g.edges[i].ship).find((s) => !s.warship);
+        const i = p.devCards.findIndex((key,j) => key === 'knight' && !p.devCardsBoughtThisTurn.includes(j));
+        if (p.devCardPlayedThisTurn || !ship || i<0) return invalid();
+        p.devCards.splice(i,1);
+        p.devCardsBoughtThisTurn = p.devCardsBoughtThisTurn.map((j) => j>i ? j-1 : j);
+        p.devCardPlayedThisTurn = true;
+        ship.warship = true;
+        record(g,id,'armed a ship · strength ' + navy(g,p));
+        break;
+      }
       const problem = raid(g, p, action, random);
       if (problem) return problem;
       break;
@@ -487,12 +727,13 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     case 'PLACE_INITIAL_SETTLEMENT':
     case 'BUILD_SETTLEMENT':
       if ((setup ? phase !== 'initial_settlement' : !build) || setup !== (type === 'PLACE_INITIAL_SETTLEMENT') ||
-          !v || !canSettle(g, id, v) || p.settlementsBuilt >= 5) return invalid();
+          !v || !canSettle(g, id, v) || p.settlementsBuilt >= (p.layers ? 4 : 5)) return invalid();
       if (setup) {
         g.startVertex = v.id;
         g.phase = 'initial_road';
         if (g.initialPlacementRound === (g.settings?.routes === 'cloth' ? 3 : 2)) {
           for (const i of v.adjacentHexIds) {
+            if (g.settings?.routes === 'world' && g.hexes[i].type === 'gold') g.gold.push(id);
             const resource = yieldType[g.hexes[i].type];
             if (resource && g.bank[resource]) transfer(g, p, resource, 1);
           }
@@ -510,12 +751,12 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         v.building = { playerId: id, type: 'settlement' };
         record(g, id, 'built a settlement');
       }
-      if (setup && g.settings?.routes === 'archipelago') {
+      if (setup && ['archipelago','world'].includes(g.settings?.routes)) {
         p.homeIslands ??= [];
         if (!p.homeIslands.includes(v.island)) p.homeIslands.push(v.island);
       } else if (newIsland(g,p,v)) {
         p.islands.push(v.island);
-        record(g, id, g.settings?.routes === 'desert' ? 'settled a new region (+2)' : 'reached a new island (+2)');
+        record(g, id, g.settings?.routes === 'desert' ? 'settled a new region (+2)' : 'reached a new island (+' + (p.islandValue ?? 2) + ')');
       }
       if (!setup && g.settings?.routes === 'tribe') offerPort(g,p);
       awardRoutes(g);
@@ -538,9 +779,11 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       record(g, id, 'built a ' + kind);
       discover(g,p,e);
       if (kind === 'ship') {
+        deployShip(g,p,e);
         claimCoast(g,p,e);
         visitVillages(g,p,e);
       }
+      if (setup && g.gold.length && g.settings?.routes === 'world') goldPhase(g);
       if (setup && g.phase !== 'gold') advanceSetup(g);
       awardRoutes(g);
       break;
@@ -548,8 +791,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     case 'MOVE_SHIP':
       if (!Number.isInteger(from) || !openShip(g, id, g.edges[from]) || !canLink(g, id, e, 'ship', from))
         return invalid();
+      if (fleet && p.line.at(-1) === from) p.line.pop();
       g.edges[from].ship = null;
       e.ship = { playerId: id };
+      deployShip(g,p,e);
       g.movedShip = true;
       record(g, id, 'moved a ship');
       discover(g,p,e);
@@ -580,6 +825,11 @@ export function scenarioPlay(base, random, action, id, state, deck) {
           delete v.knight.activated;
         }
       }
+      if (type === 'END_TURN' && fleet && atFort(p)) {
+        if (phase !== 'action') return invalid();
+        battle(g,p,random);
+        if (hasWon(g,p)) break;
+      }
       if (type === 'END_TURN' && clothEnd(g)) {
         if (phase !== 'action') return invalid();
         finishCloth(g);
@@ -598,9 +848,14 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if ((defenseGame(g) || g.scenario === 'voyage') &&
           (type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
       // Existing phase checks, development deck, trades, discard and special building order.
+      // Only our reducer can decide a scenario with a second victory condition.
+      // Suppress the publisher's point-only check for this call, including city upgrades.
+      const conditional = fleet || g.settings?.routes === 'wonders';
+      if (conditional) g.settings.victoryPoints = Number.MAX_SAFE_INTEGER;
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
       if (!result.valid) return result;
       g = result.newState;
+      if (conditional) g.settings.victoryPoints = state.settings.victoryPoints;
       newDeck = result.newDeck ?? deck;
       if (type === 'END_TURN') {
         if (g.scenario === 'voyage') for (const e of g.edges) {
@@ -614,7 +869,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
     updatePorts(g);
   if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat && !g.raidChoices && !g.progressChoice &&
-      score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
+      hasWon(g,byId(g, g.currentPlayerId))) {
     g.status = 'finished';
     g.winnerId = g.currentPlayerId;
     record(g, g.winnerId, 'won the game');
@@ -627,8 +882,11 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
   if (!['twin-isles', 'far-shores', 'new-shores', 'four-islands', 'fog-islands', 'through-desert',
-    'forgotten-tribe','cloth-trade','harbors', 'friendly'].includes(g.scenario)) return false;
+    'forgotten-tribe','cloth-trade','pirate-islands','wonders','new-world','harbors', 'friendly'].includes(g.scenario)) return false;
+  if (g.settings?.routes === 'fleet' && (g.phase !== 'action' || atFort(p))) return false;
   if (g.phase === 'place_port' || clothEnd(g)) return false;
+  if (g.settings?.routes === 'wonders' && (p.wonder ? canPay(p,wonders[p.wonder].cost) :
+      Object.keys(wonders).some((key) => canClaim(g,p,key)))) return false;
   if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
     return false;
   if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;

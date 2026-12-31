@@ -54,6 +54,27 @@ export const scenarios = {
     target: 14,
     routes: 'cloth',
   },
+  'pirate-islands': {
+    name: 'Pirate Islands',
+    family: 'Seafarers',
+    hint: 'Recapture your fortress and reach 10 points. Follow your color through the beachhead. Knights arm your ships against the fleet.',
+    target: 10,
+    routes: 'fleet',
+  },
+  wonders: {
+    name: 'Wonders of Catan',
+    family: 'Seafarers',
+    hint: 'Build all four levels to win, or reach 10 points while ahead in levels. Claim one wonder when you meet its requirement.',
+    target: 10,
+    routes: 'wonders',
+  },
+  'new-world': {
+    name: 'New World',
+    family: 'Seafarers',
+    hint: 'Take turns placing ports. Settle one or two home islands. Your first settlement on each other island earns 1 extra point.',
+    target: 12,
+    routes: 'world',
+  },
   knights: {
     name: 'Knight Patrol',
     family: 'Cities & Knights',
@@ -136,6 +157,21 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 · Scenario 6', time: '90–120',
     hook: 'Connect to villages to earn cloth and unlock the pirate. Each village has just five cloth to give.',
     detail: 'Only your third start pays resources. Cloth pairs score instead of Longest Route. At five empty villages, finish the turn and compare points, then cloth. Fixed terrain with eight villages, or twelve and paired turns at 5–6 seats.',
+  },
+  'pirate-islands': {
+    edition: '2025 · Scenario 7 · Fixed launch', time: '90–120',
+    hook: 'Win three battles at your fortress and reach 10 points. Build warships before the fleet reaches your coast.',
+    detail: 'Fixed-launch adaptation. Extend the starting ship along a shortest path. Extra routes stay on the mainland coast. The lower die moves the fleet before production. No route or army awards. Point cards become knights from four seats up. Five or six use paired turns.',
+  },
+  wonders: {
+    edition: '2025 · Scenario 8', time: '75–120',
+    hook: 'Finish a wonder to win outright, or get 10 points with a clear lead in wonder levels. Claim a site before a rival does.',
+    detail: 'Five wonders compete for space. Each level costs five resources. Settle small islands for 1 extra point each. The robber stays in play without a pirate. Fixed terrain. Five or six players add two wonders and use paired turns.',
+  },
+  'new-world': {
+    edition: '2025 · Scenario 9', time: '75–120',
+    hook: 'Shape the trade routes before anyone settles. Place a port where you hope to land or where a rival can’t reach it.',
+    detail: 'Shuffle for a new coastline with at least three islands. Leave a gap of one edge between ports. Each island beyond your starting homes offers 1 extra point. At 5–6 seats the larger map adds gold and deserts, with paired turns.',
   },
   knights: {
     edition: 'Custom scenario', time: '90–120',

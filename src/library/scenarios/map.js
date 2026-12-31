@@ -34,7 +34,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   const stream = { seed };
   const big = count > 4;
   const charts = seaCharts[routes];
-  const chart = charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
+  const chart = routes === 'world' ? worldChart(stream,big) : charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
   const { rows, numbers, terrain } = big ? largeCoast : smallCoast;
   const [f, p, w] = shuffled(stream, ['forest', 'pasture', 'field']);
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
@@ -147,10 +147,93 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   return { hexes, vertices, edges };
 }
 
+// Random coastlines. Label connected land before dealing numbers so a
+// home island means the same thing at every corner of its shore.
+function worldChart(stream,big) {
+  const widths = big ? [8,9,10,9,10,9,8] : [5,6,7,6,7,6,5];
+  const terrain = big ? 'bfmpw'.repeat(7)+'ggggddd' : 'bbbbfffffmmmmpppppwwwww';
+  const counts = big ? [2,3,4,5,5,5,5,4,4,2] : [1,3,3,3,2,2,3,3,2,1];
+  const numbers = [2,3,4,5,6,8,9,10,11,12].flatMap((n,i) => Array(counts[i]).fill(n));
+  if (big) numbers.push(0,0,0);
+  const sites = widths.flatMap((w,r) => Array.from({length:w},(_,c) => ({x:2*c+1-w,r})));
+  // Exercise the optional terrain adjustment at setup. Even a player
+  // opening on two different islands should have somewhere to explore.
+  let n;
+  do {
+    n = 0;
+    for (const a of sites) a.land = null;
+    const land = new Set(shuffled(stream,sites).slice(0,terrain.length));
+    function fill(a) {
+      land.delete(a);
+      a.land = n;
+      for (const b of land) if (Math.abs(a.r-b.r) <= 1 && Math.abs(a.r-b.r)+Math.abs(a.x-b.x) === 2) fill(b);
+    }
+    for (const a of land) { ++n; fill(a); }
+  } while (n < 3);
+  return {
+    rows:widths.map((w,r) => sites.filter((a) => a.r === r).map((a) => a.land ?? '.')),
+    ports:[], portTypes:[], offBoard:true, islands:{terrain,numbers,protectGold:true},
+  };
+}
+
 // Each row records water (.), fog (?), mainland (0), a desert belt (d)
 // or a bonus region. Ports use row, column and clockwise side from east.
 // Extension layouts prescribe the outlying tiles in row order.
 const seaCharts = {
+  fleet: {
+    3: {
+      rows:['11..00','1..2.00','1..2.000','.3..000','4..5.000','4..5.00','44..00'],
+      fixedMain:'w4 b5 m9 f10 f3 p8 f5 w6 b9 p12 p11 f8 p9 m5 f2 w10 b4',
+      fixed:'g11 m6 b d w4 d m8 w10 d b p g3 m6',
+      ports:[[0,4,4],[0,5,4],[0,5,0],[1,6,0],[3,6,0],[4,7,1],[5,6,1],[6,4,1]],
+      offBoard:true, pirate:[6,3],
+      patrol:[[6,3],[6,2],[5,2],[4,2],[3,2],[2,2],[1,2],[0,2],[0,3],[1,4],[2,4],[3,3],[4,4],[5,4]],
+      // Starting settlement, ship side, beachhead, fortress. The short
+      // roster leaves the final station unoccupied.
+      stations:[
+        [[0,4,1],[0,4,2],[0,1,5],[0,0,4]],
+        [[3,4,1],[3,4,2],[3,1,1],[4,0,0]],
+        [[6,4,4],[6,4,4],[6,1,0],[6,0,1]],
+        [[3,4,4],[3,4,4],[3,1,4],[2,0,5]],
+      ],
+    },
+    5: {
+      rows:['1.2..000','....3.000','444...0000','...5.0000','666...0000','....7.000','8.9..000'],
+      fixedMain:'p5 w4 b9 m3 b10 f11 f12 f6 p4 f10 w6 w4 m5 p8 p2 p10 b3 p5 w11 m9 b8 f9 w5 f4',
+      fixed:'g3 m6 d g11 d m8 d g11 d m6 d g3 m8',
+      ports:[[0,6,4],[0,7,4],[0,7,0],[1,8,0],[3,8,0],[5,8,0],[6,7,0],[6,6,2],[6,7,2]],
+      offBoard:true, pirate:[6,3], safe:[3,2],
+      patrol:[[6,3],[5,3],[4,3],[3,2],[2,3],[1,3],[0,3],[0,4],[1,5],[2,5],[3,4],[4,5],[5,5],[6,4]],
+      stations:[
+        [[0,5,3],[0,4,5],[0,2,5],[0,0,3]],
+        [[3,5,4],[3,5,4],[2,2,0],[2,0,0]],
+        [[3,5,1],[3,5,2],[4,2,5],[4,0,5]],
+        [[0,5,1],[0,5,2],[0,2,1],[0,0,1]],
+        [[6,5,4],[6,5,4],[6,2,4],[6,0,4]],
+        [[6,5,2],[6,4,1],[6,2,0],[6,0,2]],
+      ],
+    },
+  },
+  wonders: {
+    3: {
+      rows:['11.2..','...2.0.','0000000.','000000.','00..0..3','.0.00.3','0.00.3'],
+      fixedMain:'d m12 w6 b11 w10 p3 f9 d m3 w4 m6 p5 b4 d b8 p9 b10 f3 f8 w9 m5 p11 p2',
+      fixed:'g8 b2 m10 f11 g6 f4 w5',
+      ports:[[2,1,4],[2,3,4],[2,4,5],[3,0,3],[3,1,1],[5,1,3],[5,4,5],[5,4,1],[6,2,1]],
+      wall:[[2,5,4],[2,5,5],[2,5,0],[2,5,1],[3,4,0]],
+      bridge:[[5,1,0],[6,2,3]],
+    },
+    5: {
+      rows:['1.0.0...','..0.0..00','.00000000.','.00000000','..00.000..','2.00.00.3','.00.00.3'],
+      fixedMain:'p10 w12 b11 f11 d d b2 p5 w6 b5 w3 p8 f11 d w9 m3 f4 m6 w10 p9 b10 d ' +
+        'b8 p5 b4 f8 m12 f10 m3 m9 w4 m5 f9 p2 p11',
+      fixed:'g8 g6 f4 g6',
+      ports:[[2,2,4],[2,3,5],[2,5,5],[2,1,3],[4,2,3],[3,3,1],[4,7,1],[5,2,3],[5,6,1],[6,1,1],[6,4,1]],
+      wall:[[2,7,4],[2,7,5],[2,7,0],[3,7,5],[3,7,0]],
+      bridge:[[5,3,0],[6,4,3]],
+      lighthouse:[[0,2,0],[1,4,3]],
+    },
+  },
   shores: {
     3: {
       rows: ['11..','...22','.00.2.','000.2','0000..','000.3','00.3'],
@@ -344,7 +427,9 @@ function dealChart(chart, stream, add, hexes, vertices, edges) {
     }
   }
   const belt = hexes.filter((h) => h.island === -1);
-  if (chart.robber) {
+  if (chart.offBoard) {
+    for (const h of hexes) h.hasRobber = false;
+  } else if (chart.robber) {
     const id = grid[chart.robber[0]][chart.robber[1]].id;
     for (const h of hexes) h.hasRobber = h.id === id;
   } else if (belt.length) {
@@ -354,12 +439,33 @@ function dealChart(chart, stream, add, hexes, vertices, edges) {
     hexes.find((h) => h.numberToken === 12 && (!chart.robberOn || h.type === chart.robberOn)).hasRobber = true;
   for (const e of edges) if (e.land.length === 1 && !e.sea.length && !e.fog) e.frame = true;
   const sideAt = ([r,c,d]) => grid[r][c].sides[d];
-  if (chart.cards) {
+  function cornerAt([r,c,d]) {
+    const a = sideAt([r,c,d]), b = sideAt([r,c,(d+1)%6]);
+    return vertices[a.vertexIds.find((j) => b.vertexIds.includes(j))];
+  }
+  if (chart.patrol) {
+    chart.patrol.forEach(([r,c],i) => { hexes[grid[r][c].id].patrol = i; });
+    if (chart.safe) hexes[grid[chart.safe[0]][chart.safe[1]].id].safe = true;
+    chart.stations.forEach(([start,ship,beach,fort],i) => {
+      cornerAt(start).station = {index:i,ship:sideAt(ship).id,beach:cornerAt(beach).id,fort:cornerAt(fort).id};
+    });
+  }
+  if (chart.wall) {
+    // A corner is the shared endpoint of two consecutive sides.
+    for (const key of ['wall','bridge','lighthouse']) for (const [r,c,d] of chart[key] ?? []) {
+      const a = sideAt([r,c,d]), b = sideAt([r,c,(d+1)%6]);
+      const {id:i} = cornerAt([r,c,d]);
+      vertices[i].wonderSite = key;
+      if (key !== 'wall') for (const j of [...a.vertexIds,...b.vertexIds])
+        if (j !== i) vertices[j].reserved = true;
+    }
+  }
+  if (chart.cards || chart.wall) {
     const deserts = hexes.filter((h) => h.type === 'desert');
     const robber = deserts[draw(stream,deserts.length)];
     for (const h of deserts) h.hasRobber = h === robber;
-    for (const tile of chart.cards) sideAt(tile).reward = 'card';
-    for (const tile of chart.points) sideAt(tile).reward = 'point';
+    for (const tile of chart.cards ?? []) sideAt(tile).reward = 'card';
+    for (const tile of chart.points ?? []) sideAt(tile).reward = 'point';
   }
   const ports = ['wood','wool','wheat','brick','ore'];
   if (chart.ports.length === 11) ports.push('wool');
