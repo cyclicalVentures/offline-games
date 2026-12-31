@@ -1,6 +1,7 @@
 import { CREDIT, goodsIn, GOOD_INFO, type Good, type View } from '../shared';
 import { badge } from './atlas';
-import { esc, fmt, icon } from './icons';
+import { button, esc, fmt, icon } from './icons';
+import { displayTime } from './presentation';
 
 const KEY = 'belt-foundry.stores';
 /** Milliseconds between two changes of the order, so that rows do not jump under the eye. */
@@ -22,7 +23,23 @@ const BRIEF: Partial<Record<Good, string>> = {
 };
 export const brief = (g: Good) => BRIEF[g] ?? GOOD_INFO[g].name;
 
-/** What the player owns, most first, in a corner of the map. Folds away to just the money. */
+/** Balances belong to Resources even while the stock list is covered.
+ * Colony counts reserved credits toward the cash victory. */
+export function resourcesButton(view: View) {
+  if (view.practice) return button('resources', 'Resources', 'layers', 'plain');
+  const { cash, cashHeld } = view.me;
+  const money = fmt(Math.floor((view.colony ? cash : cash - cashHeld) / CREDIT));
+  return `<button type="button" class="balance" data-do="resources" aria-label="Resources · ${money} credits ${view.colony ? 'total' : 'free'}">
+    <b>${icon('cash')}${money}</b><small>Resources</small></button>`;
+}
+
+export function warpClock(view: View, running: number) {
+  const time = displayTime(view.tick);
+  return `<button type="button" class="warp-clock" data-do="race" aria-label="Warp progress · ${running} of 3 · ${time} played">
+    <b>${icon('clock')}${time}</b><small>${icon('project')}${running}/3</small></button>`;
+}
+
+/** What the player owns, most first, in a corner of the map. */
 export class Stores {
   open = true;
   private order: Good[] = [];
@@ -56,13 +73,11 @@ export class Stores {
     return [...this.order.filter(has), ...goods.filter((g) => has(g) && !this.order.includes(g))];
   }
   html(view: View, now: number, held = false) {
-    const { cash, cashHeld, owned } = view.me;
-    // Reserved credits still count toward the cash victory. Resources shows spendable funds.
-    const money = view.practice ? 'Goods' : fmt(Math.floor((view.colony ? cash : cash - cashHeld) / CREDIT));
+    const { owned } = view.me;
     const rows = this.open ? this.rows(view, now, held) : [];
     const scope = view.practice ? 'On your ship' : 'Ships + depot';
-    return `<button type="button" data-do="stores" aria-expanded="${this.open}" aria-label="${this.open ? 'Hide' : 'Show'} what you own${view.practice ? '' : '. ' + money + (view.colony ? ' credits total' : ' credits free')}">
-      ${icon(view.practice ? 'cargo' : 'cash')}<b>${esc(money)}</b>${icon('next')}${this.open ? `<small>${scope}</small>` : ''}</button>
+    return `<button type="button" data-do="stores" aria-expanded="${this.open}" aria-label="${this.open ? 'Hide' : 'Show'} what you own · ${scope}">
+      <small>${scope}</small>${icon('next')}</button>
       ${
         this.open
           ? `<div class="stock" role="group" aria-label="${scope}">${

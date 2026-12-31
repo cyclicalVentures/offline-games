@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CREDIT, GOODS, GOOD_INFO, type Good, type View } from '../src/games/belt-foundry/shared';
-import { Stores, brief } from '../src/games/belt-foundry/ui/stores';
+import { Stores, brief, resourcesButton } from '../src/games/belt-foundry/ui/stores';
 
 const saved = new Map<string, string>();
 beforeEach(() => {
@@ -50,13 +50,15 @@ describe('the list of what a player owns', () => {
     expect(list.rows(now, 9000, true)).toEqual(['steel', 'wire']);
     expect(list.rows(now, 9100)).toEqual(['wire', 'steel']);
   });
-  it('shows the money that is free, folds to only that, and remembers it', () => {
+  it('shows free money on Resources independently of the remembered stock fold', () => {
     const list = new Stores();
-    expect(list.html(view({ steel: 3 }, 600, 150), 0)).toContain('<b>450</b>');
+    const v = view({ steel: 3 }, 600, 150);
+    expect(resourcesButton(v)).toContain('450 credits free');
     list.toggle();
-    const folded = list.html(view({ steel: 3 }, 600, 150), 0);
-    expect(folded).toContain('<b>450</b>');
-    expect(folded).not.toContain('role="list"');
+    const folded = list.html(v, 0);
+    expect(resourcesButton(v)).toContain('450</b>');
+    expect(folded).not.toContain('resource:steel');
+    expect(folded).toContain('aria-expanded="false"');
     expect(new Stores().open).toBe(false);
   });
   it('says in the header what it counts, outside the part that scrolls', () => {

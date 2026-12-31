@@ -12,6 +12,7 @@ import './ui/action-group.css';
 import './ui/choices.css';
 import './ui/paths.css';
 import './ui/expedition/expedition.css';
+import './ui/flight.css';
 import { debugMenu } from './ui/debug';
 import { home, help } from './ui/home';
 import { rejoinCard } from './ui/continuation';

@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.87', 'Use flight controls near your thumbs.',
+    'Keep ship tabs, your balance and the clock visible.',
+    'Open orders, cargo and construction from grouped controls.'),
   release('0.22.85', 'Play the Barbarian Attack scenario.',
     'Move knights to protect the coast.',
     'Resolve barbarian battles and resume saved knight moves.'),

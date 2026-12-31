@@ -13,17 +13,17 @@ export function flightControls(s: OwnShipView, warning: boolean, relief: string)
   const stop = !s.still || s.launchBlocked || s.route.length;
   const flight = splitAction('Flight',
     relief || button('move', 'Move', 'move', 'go', !ready(s)),
-    tool('route', 'Flight orders', 'route', s.route.length ? 'routed' : ''),
-    tool('stop', 'Stop ship', 'stop', 'danger', !stop));
+    tool('route', 'Flight orders', 'next', s.route.length ? 'routed' : ''),
+    button('stop', 'Stop', 'stop', 'danger', !stop));
   const cargo = splitAction('Cargo and transfers', button('transfer', 'Transfer', 'trade'),
     tool('cargo', 'Cargo', 'cargo'),
     `<button type="button" data-do="collect" aria-pressed="${s.collect}" title="Auto collect" aria-label="Auto collect">${icon('collect')}</button>`);
   const build = splitAction('Construction', button('build', 'Build', 'build'),
     planned ? tool('construction', planned + ' planned · Construction', 'jobs', 'warn') : '');
-  return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
+  return `<div class="ship-status">${tool('collapse', 'Hide ship controls', 'next', 'plain')}
     <button data-do="systems" class="systems${warning ? ' warn' : ''}" aria-label="Systems · ${esc(activity)} · ${s.crew.staffed}/${s.crew.posts} posts">
-      <b>Systems</b><small>${esc(activity)} · ${s.crew.staffed}/${s.crew.posts}</small></button>
+      <b>Systems</b><small>${esc(activity)} · ${s.crew.staffed}/${s.crew.posts}</small></button></div>
     ${flight}
     ${weapon(s) ? button('takeAim', 'Attack', 'aim', 'fire' + (aimedAt(s) ? ' active' : ''), s.derelict || s.activity === 'foundation') : ''}
-    ${build}${cargo}`;
+    ${cargo}${build}`;
 }

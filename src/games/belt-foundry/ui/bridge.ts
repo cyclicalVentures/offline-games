@@ -104,7 +104,7 @@ import { repeatRoute } from './repeat-route';
 import { productionControls, sharingControl } from './materials';
 import { PickupDraft } from './purchases';
 import { nearbySite, type Kind } from './plan';
-import { Stores } from './stores';
+import { resourcesButton, Stores, warpClock } from './stores';
 import { Shelf } from './shelf';
 import { shipRates } from './throughput';
 import { inventory, recipeOf } from './goods';
@@ -2727,7 +2727,7 @@ export class Bridge {
           : tool('pause', 'Pause', 'pause', 'plain'));
     if (v.result) return tool('menu', 'Menu', 'menu', 'plain') +
       (s ? this.fleet() : '') + '<span class="grow"></span>' +
-      button('resources', 'Resources', 'layers', 'plain');
+      resourcesButton(v);
     if (this.positioning)
       return `${menu}
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
@@ -2737,8 +2737,8 @@ export class Bridge {
         : s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${v.colony && s ? passengerHud(s) : ''}
-      ${button('resources', 'Resources', 'layers', 'plain')}
-      ${v.colony ? deadline(v)
+      ${resourcesButton(v)}
+      ${v.colony ? deadline(v) : !v.practice ? warpClock(v, n)
         : button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', bell, 'bell', count || issues ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }

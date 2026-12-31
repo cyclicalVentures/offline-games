@@ -1,4 +1,4 @@
-/** Attack stands beside Move in the ship controls: tap it, then tap a room of a rival ship. That is the order, without
+/** Attack is in the right-hand group. Tap it, then tap a room of a rival ship. That is the order, without
  * asking again. Moving the map, tapping beside a ship and Cancel order nothing, and it says why when there is no target.
  * BELT_SHOTS keeps the pictures. --webkit runs it in WebKit, --small, --large or --narrow on one phone. */
 import { chromium, webkit, type Page } from 'playwright-core';
@@ -20,10 +20,11 @@ const words = (p: Page) => p.locator('.orders .instruction').innerText();
 /** Every control of the bar is on the screen and large enough for a finger. */
 async function fits(p: Page, width: number, height: number, what: string) {
   const boxes = await p.locator('.orders button').evaluateAll((all) => all.map((b) => ({ text: b.getAttribute('aria-label'), ...b.getBoundingClientRect().toJSON() })));
-  // On the narrowest phones the bar can be moved sideways. Move and Attack are in its first part.
-  const shown = width < 620 && boxes.length > 5 ? boxes.filter((b) => ['Move', 'Attack'].includes(b.text!)) : boxes;
-  for (const b of shown) assert(b.left >= 0 && b.right <= width && b.bottom <= height && b.height >= 40 && b.width >= 34, `${what}: ${JSON.stringify(b)}`);
-  boxes.forEach((b, i) => i && assert(b.left >= boxes[i - 1].right - 1, `${what}: ${boxes[i - 1].text} and ${b.text} overlap`));
+  for (const [i,b] of boxes.entries()) {
+    assert(b.left >= 0 && b.right <= width && b.bottom <= height && b.height >= 44 && b.width >= 44, `${what}: ${JSON.stringify(b)}`);
+    for (const a of boxes.slice(0, i)) assert(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right,
+      `${what}: ${a.text} and ${b.text} overlap`);
+  }
   return boxes.map((b) => b.text);
 }
 async function drag(p: Page, from: { x: number; y: number }, by: { x: number; y: number }) {
@@ -37,7 +38,8 @@ async function attack(p: Page, name: (n: string) => string, width: number, heigh
   await tap(p, 'center');
   await settle(p);
   const bar = await fits(p, width, height, 'the bar');
-  assert.equal(bar.indexOf('Attack'), bar.indexOf('Move') + 1, 'Attack stands right beside Move: ' + bar);
+  assert.deepEqual(bar.slice(bar.indexOf('Move'), bar.indexOf('Transfer') + 1),
+    ['Move', 'Flight orders', 'Stop', 'Attack', 'Transfer']);
   assert.deepEqual(await orders(p), []);
   await shot(p, name('attack-bar'));
 

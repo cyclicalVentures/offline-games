@@ -12,9 +12,14 @@ export function duel(mode: GameMode, seat: number) {
     players: [{ name: 'Host', human: true }, { name: 'Guest', human: true }] });
   const target = state.hulls[seat], gunner = state.hulls[1 - seat];
   target.name = 'Romik & Co';
-  // Offset the two stationary starters so the beam can actually hit the bow.
-  Object.assign(target, { x: 22 * CELL, y: 312 * CELL, heading: TURN / 2, stance: 'hold' });
-  Object.assign(gunner, { x: 0, y: 300 * CELL, heading: 0, stance: 'hold' });
+  // Starters now leave for a mining target. Stop both before staging the duel.
+  for (const h of [target, gunner]) {
+    const stopped = perform(state, h.owner, { type: 'stop', ship: h.id });
+    if (!stopped.ok) throw Error(stopped.code);
+  }
+  // Keep both starters clear of the third depot’s safe zone, with the beam aimed across the bow.
+  Object.assign(target, { x: 22 * CELL, y: 352 * CELL, heading: TURN / 2, stance: 'hold' });
+  Object.assign(gunner, { x: 0, y: 340 * CELL, heading: 0, stance: 'hold' });
   for (let i = 0; i < 80; i++) step(state);
   const view = () => viewFor(state, seat);
   function fire() {

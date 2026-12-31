@@ -9,7 +9,7 @@ import { TransferPlan } from '../src/games/belt-foundry/ui/expedition/transfer';
 import { estimate, passengerEstimate } from '../src/games/belt-foundry/ui/expedition/offers';
 import { deadline, guide, timeLeft } from '../src/games/belt-foundry/ui/expedition/guide';
 import { headline, outcome } from '../src/games/belt-foundry/ui/outcome';
-import { Stores } from '../src/games/belt-foundry/ui/stores';
+import { resourcesButton } from '../src/games/belt-foundry/ui/stores';
 import { orders } from '../src/games/belt-foundry/ui/exchange';
 import { Contact } from '../src/games/belt-foundry/ui/controls';
 import { status } from '../src/games/belt-foundry/ui/inspection';
@@ -53,7 +53,7 @@ describe('Colony cash deadline', () => {
     const v = viewFor(start(), 0);
     v.me.cash = 60000;
     v.me.cashHeld = 15000;
-    expect(new Stores().html(v, 0)).toContain('600 credits total');
+    expect(resourcesButton(v)).toContain('600 credits total');
     v.me.depot.stations[0].stock.steel = 2;
     v.me.depot.stations[v.colony!.station] = { stock: { steel: 8 }, held: {} };
     expect(orders(v, true)).toContain('pickup:steel:0');
@@ -242,7 +242,7 @@ describe('Resources and passenger orders', () => {
     ship.cargo.stock.steel = 5;
     ship.cargo.held.steel = 2;
     ship.near.station = 0;
-    expect(plan.html(v, ship, false)).toContain('Steel · 3 available');
+    expect(plan.html(v, ship, false)).toContain('aria-label="Steel, 3 available"');
     expect(plan.command(v, ship)).toEqual({ type: 'unload', station: 0, loads: [{ ship: id, goods: { steel: 3 } }] });
     plan.choose('transferWith', 'station:' + town);
     v.colony!.town.quotes.bids.steel = [[700, 1], [500, 1]];
@@ -262,7 +262,7 @@ describe('Resources and passenger orders', () => {
     expect(plan.maximum(v, ship)).toBe(0);
     expect(plan.html(v, ship, false)).toContain('Need 5 cr more');
     v.me.cashHeld = 0;
-    expect(plan.html(v, ship, false)).toContain('Steel · 1 available');
+    expect(plan.html(v, ship, false)).toContain('<span>Steel</span><small>Buy up to 1</small>');
     expect(plan.command(v, ship)).toEqual({ type: 'deal', ship: id, good: 'steel', side: 'buy', qty: 1, limit: null });
   });
 
