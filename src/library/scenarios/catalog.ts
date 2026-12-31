@@ -105,6 +105,12 @@ export const scenarios = {
     hint: 'Build a settlement or city to trigger a wagon vote. Bid wool and wheat. A building between wagons earns an extra point.',
     target: 12,
   },
+  'barbarian-attack': {
+    name: 'Barbarian Attack',
+    family: 'Traders & Barbarians',
+    hint: 'Start with a settlement and a city. New buildings bring raiders. Buy cards to deploy knights. Two prisoners earn one point.',
+    target: 12,
+  },
   harbors: {
     name: 'Harbors',
     family: 'Traders & Barbarians',
@@ -215,6 +221,11 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 · Scenario 3 · Adapted map', time: '75–120',
     hook: 'Steer a wagon toward your town or double a road’s length. Pool votes with a neighbor to win a close bid.',
     detail: 'One vote round follows a turn with new buildings. Each wheat or wool buys one vote. All bids are spent. Start three trains from the center. The adapted 5–6 map has two inland watering holes, six starts and paired turns.',
+  },
+  'barbarian-attack': {
+    edition: '2025 · Scenario 4 · Adapted map', time: '90–120',
+    hook: 'Hold the coast with a rival, then compete for prisoners. Save wheat to move a knight two extra edges.',
+    detail: 'Three raiders shut down a tile. Outnumber them at turn end to free it. Knight losses pay gold. The board uses original number positions. At 5–6 seats, two castles guard the coast and rolls of 5 and 9 each threaten two tiles.',
   },
   harbors: {
     edition: '2025 · Variant', time: '60–90',

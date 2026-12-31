@@ -81,8 +81,10 @@ function scenarioStore(api, store, host, scenario, mode) {
   const ocean = scenario.id === 'twin-isles' || !!scenario.routes || !!voyage;
   const watch = ['watch','knights'].includes(scenario.id) ? watchRules() : null;
   api.watch = watch;
+  api.coast = scenario.id==='barbarian-attack' ? coastDefense() : null;
+  api.shuffle = shuffled;
   api.ocean = ocean;
-  api.layout = {fishing:'fish','merchant-trains':'wagons',rivers:'rivers'}[scenario.id] ?? scenario.routes;
+  api.layout = {fishing:'fish','merchant-trains':'wagons',rivers:'rivers','barbarian-attack':'attack'}[scenario.id] ?? scenario.routes;
 
   function start(roster, seed) {
     if (roster.length < 3 || roster.length > 6 || roster.some((p) => p.isBot)) return;
@@ -93,7 +95,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     }));
     const stream = { seed: mapSeed() };
     const order = shuffled(stream, players.map((p) => p.id));
-    const deck = watch || voyage ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
+    let deck = watch || voyage || api.coast ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
       pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, api.layout),
@@ -109,6 +111,10 @@ function scenarioStore(api, store, host, scenario, mode) {
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (api.coast) {
+      deck = api.coast.prepare(gameState,shuffled);
+      gameState.settings.paired = players.length>4;
+    }
     if (scenario.id === 'rivers') {
       gameState.goldBuys = 0;
       for (const p of players) Object.assign(p,{coins:0,wealthPoints:-2,bridgesBuilt:0});

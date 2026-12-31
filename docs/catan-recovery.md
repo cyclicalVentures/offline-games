@@ -103,6 +103,18 @@ Building any number of settlements or cities in an action phase triggers one vot
 
 Run `--trains` for three and six shared seats and a three-browser vote. The linked fixture stages resources and a roll after rejoining. A guest upgrades a city and all three seats bid. After the first vote the next voter loses a channel, reopens the saved seat and finishes the ballot. The fixture checks that only one wagon is used and that every screen agrees on its position.
 
+## Barbarian Attack
+
+**Barbarian Attack** (`barbarian-attack`) is a standalone 12-point scenario with an adapted map. Its original disc positions, castle orientation and coastal layout use the [2025 resource pools and card counts](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=15) and [five- and six-player extension](https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf#page=8). Start with one settlement and one city. The city earns a single starting card from each adjacent productive tile. Larger boards have two castles, paired turns and two coastal targets each for 5 and 9.
+
+Each new building after setup triggers three distinct [landing rolls](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=16) while raiders remain. Three raiders block production and new construction. Buildings touching only occupied tiles lose points and port access until liberated. Seven keeps discards and lets the roller take a random card from a chosen rival. Public gold uses the same market as Rivers, without wealth scoring.
+
+The host immediately resolves each [card](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=17). The deck and discard order stay private. An unresolved recruitment, capture or diversion persists with its chosen sites. At End, move each knight up to three edges or spend a wheat for four or five. Castle knights must leave if a destination exists. A full army or blocked castle can exhaust a placement card. A diversion with too few destinations moves as many raiders as fit. These are implementation choices for blocked positions.
+
+[Battle order and compensation](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=18) follow the [official FAQ](https://www.catan.com/faq/traders-barbarians). The host starts at the numbered coast clockwise of the southwest castle. Each victory immediately distributes prisoners and applies losses before checking the next coast. On this map, 1 and 6 hit vertical edges, 2 and 5 hit downward slopes to the right and 3 and 4 hit upward slopes. Two prisoners earn a point.
+
+Run `--attack` for three and six shared seats, then a host and two guests. The browser fixture arranges supplies, the next roll and two cards in the existing deck. The guest upgrades a city, reopens a saved knight choice after a channel interruption, places two knights, moves both off the castle and takes a prisoner. The three screens agree on the freed coast and deck count.
+
 ## City Watch
 
 **City Watch** is an original 13-point defense scenario based on [Cities & Knights](https://www.catan.com/cities-knights) and the [rules index](https://www.catan.com/understand-catan/game-rules). It uses the mainland and the same 3–6 shared or 3–4 Wi-Fi seats as the other custom games. Start with a settlement and a city. The Watch panel shows commodities, three five-level improvements, defensive strength and progress cards. The deck order for the three tracks stays in the host's private random state. Guests see other players' hand sizes.

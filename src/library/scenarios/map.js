@@ -40,8 +40,9 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
   const types = chart ? chartTerrain
     : { f, p, w, m, b, d: 'desert', g: 'gold' };
-  const across = !chart && draw(stream, 2) ? -1 : 1;
-  const down = !chart && draw(stream, 2) ? -1 : 1;
+  const mirror = !chart && routes!=='attack';
+  const across = mirror && draw(stream, 2) ? -1 : 1;
+  const down = mirror && draw(stream, 2) ? -1 : 1;
   const invert = !chart && draw(stream, 2);
   const offset = chart ? chart.rows[0].length % 2 : Number(big);
   const hexes = [], vertices = [], edges = [];
@@ -139,6 +140,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     const prev = perimeter[perimeter.length - 1];
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
+  if (routes === 'attack') attackMap(stream,big,hexes,edges);
   if (routes === 'rivers') {
     riverMap(stream,big,hexes,edges);
     const offset = perimeter.findIndex((_,k) => ports.every((_,i) =>
@@ -170,6 +172,32 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     e.port = type;
   });
   return fishing ? {hexes,vertices,edges,grounds:fishing.grounds} : {hexes,vertices,edges};
+}
+
+// The order is clockwise from the southwest castle. The two rings have
+// separate resource pools, so shuffle only within a ring and pip group.
+function attackMap(stream,big,hexes,edges) {
+  const rim = big ? [27,23,18,12,7,3,0,1,2,6,11,17,22,26,29,28] : [16,12,7,3,0,1,2,6,11,15,18,17];
+  const terrain = big ? 'dwcmwfwbppbfpbmwpfbmwmpbwfmcfd' : 'pfdwpwbpwbmfmfmpcwb';
+  const discs = big ? [0,3,0,8,10,6,5,10,3,9,11,9,4,8,5,6,11,2,9,3,4,10,6,5,4,8,11,0,12,0]
+    : [6,10,0,2,4,6,5,9,8,9,10,8,4,3,5,12,0,11,3];
+  for (const h of hexes) {
+    h.hasRobber = false;
+    h.numberToken = discs[h.id] || null;
+    h.type = chartTerrain[terrain[h.id]] ?? 'desert';
+    if (terrain[h.id]==='c') h.castle = true;
+    if (rim.includes(h.id) && h.numberToken) {
+      h.coastOrder = rim.indexOf(h.id);
+      h.raiders = Number(h.numberToken===2 || h.numberToken===12);
+    }
+  }
+  for (const coast of [true,false]) for (let pips=1;pips<=5;pips++) {
+    const group = hexes.filter((h) => h.numberToken && !!h.coastOrder===coast &&
+      6-Math.abs(h.numberToken-7)===pips);
+    const pool = shuffled(stream,group.map((h) => h.type));
+    for (const h of group) h.type = pool.pop();
+  }
+  for (const e of edges) if (e.land.some((i) => hexes[i].castle)) e.castle = true;
 }
 
 // Original river courses on the shared mainland. Each path begins in the
