@@ -79,3 +79,11 @@ Use the scenario browser script with `--shared` for Classic and Twin Isles hando
 This scenario uses stationary knights, automatic selection of the first eligible city for a metropolis or raid, and six original progress effects in shuffled pairs. The first die determines progress eligibility. Tied defenders draw from a random track. Ordinary resources can be traded between players. Commodities use the Watch market. There is no knight displacement, full published progress deck, progress hand limit or Auto-end in this mode. Auto roll stays on by default.
 
 Run the scenario browser script with `--watch` for shared and paired checks. After the shared game's first roll the test supplies the materials for a recruitment, activation and improvement through the Playwright fixture. It uses the actual Watch panel and validates that the defense and improvement persist through exit and resume.
+
+## Fog Run
+
+**Fog Run** is a custom 12-point scenario inspired by [Explorers & Pirates](https://www.catan.com/explorers-pirates) and the [rules index](https://www.catan.com/understand-catan/game-rules). It supports 3–6 shared seats or 3–4 on Wi-Fi. The first settlement must be coastal and launches a settler ship. Each player can have three ships and carry two settlers across their fleet. An empty ship at your mainland building can load a settler for the settlement cost.
+
+Each ship has four moves along sea edges per turn. One wool gives that ship two more moves once per turn. Reaching fog ends its movement and reveals adjacent island tiles. The host stores the hidden terrain and numbers in a separate chart. Revealed tiles, remaining moves and cargo are part of the shared board. Landing builds a settlement and the first on each island earns two extra points. A player can deliver a catch from each marked shoal to a mainland building for one point each.
+
+This version keeps cities and longest road. The pirate blocks nearby ships on a seven. There is no development deck, land robber, spice trade, pirate lair mission or Auto-end. Use the scenario browser script with `--voyage` for three and six shared seats, a saved mid-voyage landing, and three paired browsers exploring and rejoining. Movement and delivery tests use the scenario reducer with the base turn change stubbed to repeat the sailing seat.

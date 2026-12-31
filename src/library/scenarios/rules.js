@@ -12,7 +12,7 @@ export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
 const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
   + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
-  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0);
+  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.catches?.length ?? 0);
 export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
 
 function updatePorts(g) {
@@ -42,13 +42,20 @@ export function actor(g) {
 
 export function canSettle(g, id, v) {
   if (v.island === null || v.building || v.knight || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
-  if (g.phase === 'initial_settlement') return v.island === 0;
-  return v.adjacentEdgeIds.some((i) => (g.edges[i].road ?? g.edges[i].ship)?.playerId === id);
+  if (g.scenario === 'voyage' && v.adjacentHexIds.some((i) => g.hexes[i].type === 'fog')) return false;
+  if (g.phase === 'initial_settlement') return v.island === 0 &&
+    (g.scenario !== 'voyage' || g.initialPlacementRound === 2 || v.adjacentEdgeIds.some((i) => g.edges[i].sea.length));
+  return v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === id ||
+    (g.scenario !== 'voyage' && g.edges[i].ship?.playerId === id));
 }
 export function canLink(g, id, edge, kind, removed) {
   if (!edge || edge.road || edge.ship) return false;
   if (kind === 'road' ? !edge.land.length : !edge.sea.length || edge.sea.includes(g.pirate)) return false;
-  if (g.phase === 'initial_road') return edge.vertexIds.includes(g.startVertex);
+  if (g.scenario === 'voyage' && kind === 'road' && edge.land.every((i) => g.hexes[i].type === 'fog')) return false;
+  if (g.phase === 'initial_road') return edge.vertexIds.includes(g.startVertex) &&
+    (g.scenario !== 'voyage' || kind === (g.initialPlacementRound === 1 ? 'ship' : 'road'));
+  if (g.scenario === 'voyage' && kind === 'ship') return byId(g, id).shipsBuilt < 3 &&
+    edge.vertexIds.some((i) => g.vertices[i].island === 0 && g.vertices[i].building?.playerId === id);
   return edge.vertexIds.some((i) => {
     const v = g.vertices[i];
     if (v.building) return v.building.playerId === id;
@@ -57,7 +64,7 @@ export function canLink(g, id, edge, kind, removed) {
   });
 }
 export function openShip(g, id, edge) {
-  if (g.phase !== 'action' || g.movedShip || edge?.ship?.playerId !== id ||
+  if (g.scenario === 'voyage' || g.phase !== 'action' || g.movedShip || edge?.ship?.playerId !== id ||
       g.newShips.includes(edge.id) || edge.sea.includes(g.pirate)) return false;
   return edge.vertexIds.some((i) => {
     const v = g.vertices[i];
@@ -77,7 +84,7 @@ export function routeLength(g, id) {
     if (previous && (v.building ?? v.knight) && (v.building ?? v.knight).playerId !== id) return;
     for (const j of v.adjacentEdgeIds) {
       const e = g.edges[j];
-      if (used.has(j) || (e.road ?? e.ship)?.playerId !== id) continue;
+      if (used.has(j) || (e.road ?? e.ship)?.playerId !== id || (e.ship && g.scenario === 'voyage')) continue;
       const kind = e.road ? 'road' : 'ship';
       if (previous && previous !== kind && !v.building) continue;
       used.add(j);
@@ -106,9 +113,10 @@ export function victims(g, id, target) {
     (g.scenario !== 'friendly' || visiblePoints(p) > 2));
 }
 export function canRaid(g, target) {
-  if (target === null) return g.scenario === 'twin-isles' && g.pirate !== null;
+  if (target === null) return (g.scenario === 'twin-isles' || g.scenario === 'voyage') && g.pirate !== null;
   const tile = Number.isInteger(target) && g.hexes[target];
   if (!tile) return false;
+  if (g.scenario === 'voyage') return tile.type === 'sea' && target !== g.pirate;
   if (g.scenario !== 'friendly') return !tile.hasRobber && target !== g.pirate;
   // Only public points count, even on the host. A blocked desert can be
   // selected (or retained) only if there is nowhere else to go.
@@ -233,6 +241,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.lastDistribution = null;
   let newDeck = deck;
   switch (type) {
+    case 'SAIL':
+      if (g.scenario !== 'voyage' || !base.voyage.play(g,p,action)) return invalid();
+      if (action.kind === 'land') awardRoutes(g);
+      break;
     case 'WATCH':
       if (g.scenario !== 'watch' || !base.watch.play(g,p,action)) return invalid();
       if (action.kind === 'recruit') awardRoutes(g);
@@ -250,6 +262,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       break;
     case 'MOVE_ROBBER':
     case 'PLAY_KNIGHT': {
+      if (type === 'PLAY_KNIGHT' && g.scenario === 'voyage') return invalid();
       if (type === 'PLAY_KNIGHT' ? !['roll', 'action'].includes(phase) : phase !== 'move_robber') return invalid();
       const problem = raid(g, p, action, random);
       if (problem) return problem;
@@ -300,7 +313,9 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       }
       e[kind] = { playerId: id };
       ++p[counter];
-      if (kind === 'ship' && phase === 'action') g.newShips.push(edgeId);
+      if (kind === 'ship' && g.scenario === 'voyage') {
+        Object.assign(e.ship, {left:4, cargo:setup ? 'settler' : null, boosted:false, stopped:false});
+      } else if (kind === 'ship' && phase === 'action') g.newShips.push(edgeId);
       record(g, id, 'built a ' + kind);
       awardRoutes(g);
       break;
@@ -320,14 +335,18 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       record(g, id, 'finished building routes');
       break;
     default: {
-      if (g.scenario === 'watch' &&
-          (type === 'DISCARD_CARDS' || type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
+      if (g.scenario === 'watch' && type === 'DISCARD_CARDS') return invalid();
+      if ((g.scenario === 'watch' || g.scenario === 'voyage') &&
+          (type === 'BUY_DEV_CARD' || type.startsWith('PLAY_'))) return invalid();
       // Existing phase checks, development deck, trades, discard and special building order.
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
       if (!result.valid) return result;
       g = result.newState;
       newDeck = result.newDeck ?? deck;
       if (type === 'END_TURN') {
+        if (g.scenario === 'voyage') for (const e of g.edges) {
+          if (e.ship?.playerId === id) Object.assign(e.ship, {left:4, boosted:false, stopped:false});
+        }
         for (const v of g.vertices) if (v.knight?.playerId === id) v.knight.promoted = false;
         g.newShips = [];
         g.movedShip = false;

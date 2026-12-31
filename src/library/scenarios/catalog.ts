@@ -23,6 +23,12 @@ export const scenarios = {
     hint: 'The robber avoids players with only 2 visible points. If every move is blocked, use the desert.',
     target: 10,
   },
+  voyage: {
+    name: 'Fog Run',
+    family: 'Explorers & Pirates',
+    hint: 'Sail through fog. Earn 2 extra points for your first settlement on each island and 1 for each shoal delivered home.',
+    target: 12,
+  },
 };
 export type Scenario = keyof typeof scenarios;
 export const isScenario = (key: unknown): key is Scenario =>

@@ -124,7 +124,7 @@ export async function mountExternal(root: HTMLElement) {
     toggle.hidden = !game || game.status === 'finished';
     toggle.setAttribute('aria-pressed', String(automatic));
     const end = root.querySelector<HTMLButtonElement>('[data-role=auto-end]')!;
-    end.hidden = toggle.hidden || current.scenario === 'watch';
+    end.hidden = toggle.hidden || current.scenario === 'watch' || current.scenario === 'voyage';
     end.setAttribute('aria-pressed', String(ending));
     // Only offer a durable board. A rejoining guest must first apply the
     // private view, confirm its seat and settle any outstanding move.
@@ -431,7 +431,7 @@ export async function mountExternal(root: HTMLElement) {
         for (const option of root.querySelectorAll('[data-role=mode]'))
           option.setAttribute('aria-pressed', String(option === b));
         root.querySelector('[data-scenario-hint]')!.textContent = selected
-          ? scenarios[selected].hint + (selected === 'twin-isles' ? ' Custom · ' : selected === 'watch' ? ' ' : ' Variant · ') + '3–4 on Wi-Fi. Guests follow the host.'
+          ? scenarios[selected].hint + (selected === 'twin-isles' || selected === 'voyage' ? ' Custom · ' : selected === 'watch' ? ' ' : ' Variant · ') + '3–4 on Wi-Fi. Guests follow the host.'
           : 'Games save automatically on this phone. Play with 2–4 people on Wi-Fi.';
       } else if (role === 'install') {
         b.disabled = true;

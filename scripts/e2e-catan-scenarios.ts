@@ -66,6 +66,8 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
       const ship = frame.getByRole('button', { name: 'Ship', exact: true });
       await ship.waitFor();
       if (await ship.isEnabled()) await ship.tap();
+    } else if (mode === 'voyage' && i < count) {
+      await frame.locator('[aria-label^="ship "]').first().waitFor();
     } else {
       await frame.locator('[aria-label^="road "]').first().waitFor();
     }
@@ -79,12 +81,14 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
   await frame.locator('.og-announcement').filter({ hasText: /rolled/ }).waitFor({ state: 'attached' });
   await frame.locator('.og-show').waitFor({ state: 'detached' });
   if (await frame.locator('.robber-targets').count()) {
-    await frame.locator(ocean ? '[aria-label^="Pirate "]' : '[aria-label^="Robber "]').first().tap();
+    if (mode === 'voyage') await frame.locator('[aria-label^="Pirate "]').last().tap();
+    else await frame.locator(ocean ? '[aria-label^="Pirate "]' : '[aria-label^="Robber "]').first().tap();
     if (await frame.locator('[aria-label="Steal from"]').count())
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
   await p.screenshot({ path: resolve(files, 'play-' + count + '.png') });
   if (mode === 'watch') await cityChecks(p);
+  else if (mode === 'voyage') await voyageChecks(p, count);
   else if (count === 3) await endChecks(p, true);
   else await tap(p, 'End');
   await tap(p, 'Show Cards');
@@ -92,6 +96,28 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
   await exit(p);
   assert.equal((await record(p)).scenario, mode);
   console.log('Shared setup, resume, auto roll and end turn', mode, count);
+}
+
+async function voyageChecks(p: Page, count: number) {
+  const f = app(p);
+  assert.equal(await role(p, 'auto-end').isVisible(), false);
+  await tap(p, 'Sail');
+  await p.screenshot({path:resolve(files,'voyage-' + count + '.png')});
+  await f.locator('[aria-label^="Explore "]').first().tap();
+  const choices = f.locator('[aria-label^="Choose a resource"] button');
+  while (await choices.count()) await choices.first().tap();
+  await tap(p,'Sail');
+  await f.getByText('Settler · 0 moves', {exact:true}).waitFor();
+  const before = await record(p);
+  await exit(p);
+  await p.locator('[data-save="' + before.id + '"] [data-role=resume]').tap();
+  await tap(p,'Sail');
+  await f.getByText('Settler · 0 moves', {exact:true}).waitFor();
+  assert.deepEqual((await record(p, before.id)).state!.gameState!.edges, before.state!.gameState!.edges);
+  await tap(p,'Settle island');
+  await f.locator('[aria-label^="Outpost "]').first().tap();
+  await f.locator('.sc-seat[aria-current=true]').filter({hasText:/5$/}).waitFor();
+  await tap(p,'End');
 }
 
 async function cityChecks(p: Page) {
@@ -227,7 +253,8 @@ async function paired(group: Page[], mode = 'twin-isles') {
     const g = saved.state!.gameState!;
     assert.equal(g.scenario, mode);
     assert.ok('private' in g);
-    assert.equal(saved.state!.devCardDeckOrder.length > 0, mode !== 'watch');
+    assert.equal(saved.state!.devCardDeckOrder.length > 0, mode !== 'watch' && mode !== 'voyage');
+    if (mode === 'voyage') assert.ok((g.private as {chart:object}).chart);
     for (const guest of guests) {
       await guest.waitForFunction(({id, revision}) => {
         const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table;
@@ -273,6 +300,21 @@ async function paired(group: Page[], mode = 'twin-isles') {
     app(p).locator('.og-announcement').filter({ hasText: /rolled/ }).waitFor({ state: 'attached' })));
   saved = await check();
   assert.ok(Object.keys(saved.receipts ?? {}).length === guests.length);
+  if (mode === 'voyage') {
+    const seats = await Promise.all(group.map((p) => record(p, id)));
+    const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
+    const frame = app(active);
+    await frame.locator('.og-show').waitFor({ state: 'detached' });
+    if (await frame.locator('.robber-targets').count())
+      await frame.locator('[aria-label^="Pirate "]').last().tap();
+    await tap(active,'Sail');
+    await frame.locator('[aria-label^="Explore "]').first().tap();
+    await host.waitForFunction((id) => {
+      const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table;
+      return Object.keys(t.state.gameState.private.chart).length < 6;
+    }, id);
+    saved = await check();
+  }
   for (const p of [...guests, host]) await exit(p);
   for (const p of group) {
     await p.locator('[data-save="' + id + '"] [data-role=resume]').tap();
@@ -287,7 +329,8 @@ try {
   browsers.push(chrome);
   const host = await phone(chrome);
   const watch = process.argv.includes('--watch');
-  const variants = watch || process.argv.includes('--variants');
+  const voyage = process.argv.includes('--voyage');
+  const variants = watch || voyage || process.argv.includes('--variants');
   if (!process.argv.includes('--paired') && !variants) {
     await classic(host);
     await shared(host, 3);
@@ -295,14 +338,16 @@ try {
   const safari = process.argv.includes('--webkit') ? await webkit.launch() : chrome;
   if (safari !== chrome) browsers.push(safari);
   const guest = await phone(safari, 320, 640);
-  if (watch) {
+  if (watch || voyage) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
-    await shared(host, 3, 'watch');
+    if (voyage) await Promise.all([shared(host, 3, 'voyage'), shared(guest, 6, 'voyage')]);
+    else await shared(host, 3, 'watch');
   } else if (variants) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
-  if (!process.argv.includes('--shared')) await paired([host, guest, await phone(chrome)], watch ? 'watch' : 'twin-isles');
+  if (!process.argv.includes('--shared'))
+    await paired([host, guest, await phone(chrome)], watch ? 'watch' : voyage ? 'voyage' : 'twin-isles');
   assert.deepEqual(errors, []);
 } catch (e) {
   console.error(errors);

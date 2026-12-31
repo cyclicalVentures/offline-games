@@ -27,7 +27,7 @@ export function shuffled(stream, values) {
   return out;
 }
 
-export function scenarioMap(count, seed, ocean = true) {
+export function scenarioMap(count, seed, ocean = true, voyage = false) {
   const stream = { seed };
   const big = count > 4;
   const { rows, numbers, terrain } = big ? largeCoast : smallCoast;
@@ -88,11 +88,12 @@ export function scenarioMap(count, seed, ocean = true) {
       const sign = i ? 1 : -1;
       const tokens = big ? [4, 9, 5, 10, 11] : [4, 5, 9];
       [...coast].forEach((code, j) =>
-        add(2 * j - coast.length + 1, sign * (radius + 2), i + 1, code, i ? 14 - tokens[j] : tokens[j]));
+        add(2 * j - coast.length + 1 + (voyage ? sign : 0), sign * (radius + 2 + Number(voyage)),
+          i + 1, code, i ? 14 - tokens[j] : tokens[j]));
     });
-    // A one-tile sea belt covers every mainland beach and both crossings.
+    // Cargo ships also need to reach the far side of the islands.
     const occupied = new Set(hexes.map(({ q, r }) => q + '/' + r));
-    for (const { q, r } of hexes.slice(0, terrain.length)) {
+    for (const { q, r } of hexes.slice(0, voyage ? hexes.length : terrain.length)) {
       for (const [a, b] of [[1,0], [0,1], [-1,1], [-1,0], [0,-1], [1,-1]]) {
         const key = (q + a) + '/' + (r + b);
         if (occupied.has(key)) continue;
