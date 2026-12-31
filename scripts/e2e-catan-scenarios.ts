@@ -711,6 +711,98 @@ async function pairedMarket(group: Page[], id: string) {
   console.log('Mixed offer, decline, guest acceptance and private commodity counts passed');
 }
 
+async function pairedCommerce(group:Page[],id:string) {
+  const [host,guest,other]=group;
+  const client=(await record(guest,id)).client;
+  await host.frames().find((fr) => fr.parentFrame() === host.mainFrame())!.evaluate(async (client) => {
+    const store=await window.testStore;
+    const board=structuredClone(store.getState().gameState);
+    const game=board as unknown as {private:{seed:number;piles:{cloth:string[]}};progressStock:{cloth:number}};
+    const deck=game.private.piles.cloth;
+    if(deck.length!==18) throw Error('Expected a new Trade pile');
+    const me=board.players.find((q) => (q as unknown as {isHost:boolean}).isHost)!;
+    const next=board.players.find((q) => q.id===client)!;
+    board.currentPlayerId=me.id;
+    board.turnOrder=[me.id,client,...board.turnOrder.filter((id) => id!==me.id && id!==client)];
+    for(const p of [me,next]) {
+      for (const [k,n] of Object.entries(p.resources)) { board.bank[k]+=n; p.resources[k]=0; }
+      for(const k of p===me ? ['coin','coin','ore','wood'] : ['wheat','paper','paper']) {
+        ++p.resources[k];
+        --board.bank[k];
+      }
+    }
+    me.devCards=deck.splice(deck.indexOf('merchant'),1);
+    next.devCards=['dues','pier','freight','levy'].flatMap((k) => deck.splice(deck.indexOf(k),1));
+    game.progressStock.cloth=deck.length;
+    board.phase='action';
+    game.private.seed=3;
+    (store as unknown as {setState(input:object):void}).setState({gameState:board});
+  },client);
+  await tap(host,'Progress cards · 1');
+  await tap(host,'Merchant');
+  await app(host).locator('[aria-label^="Merchant on "]:not([aria-label*="desert"])').first().tap();
+  await app(guest).locator('[data-merchant]').waitFor();
+  await host.screenshot({path:resolve(files,'merchant.png')});
+  await tap(host,'End');
+  await app(guest).getByRole('button',{name:'End',exact:true}).waitFor();
+  await app(guest).locator('.og-show').waitFor({state:'detached'});
+  await tap(guest,'Progress cards · 4');
+  await tap(guest,'Collect dues');
+  await tap(guest,'Kay · 4 points');
+  const picking=app(guest).getByRole('dialog',{name:'Collect dues · Kay'});
+  await picking.waitFor();
+  const pending=await record(host,id);
+  await other.waitForFunction(({id,revision}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.revision===revision,
+    {id,revision:pending.revision});
+  const rival=(await record(other,id)).state!.gameState!;
+  assert.equal('inspection' in rival,false);
+  assert.equal('private' in rival,false);
+  assert.ok(!JSON.stringify(rival).includes('freight'));
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  await picking.waitFor();
+  const restored=await record(guest,id);
+  assert.equal(restored.client,client);
+  assert.equal(restored.revision,pending.revision);
+  assert.ok('inspection' in restored.state!.gameState!);
+  await guest.screenshot({path:resolve(files,'guest-dues-restored.png')});
+  await picking.getByRole('button',{name:/^coin ·/}).tap();
+  await picking.getByRole('button',{name:/^ore ·/}).tap();
+  await tap(guest,'Take goods');
+  await picking.waitFor({state:'detached'});
+  assert.equal('inspection' in (await record(guest,id)).state!.gameState!,false);
+  await tap(guest,'Progress cards · 3');
+  await tap(guest,'Dock trades');
+  await tap(guest,'Kay');
+  await tap(guest,'Give wheat');
+  await app(host).getByRole('dialog',{name:'Dock exchange'}).waitFor();
+  await host.screenshot({path:resolve(files,'dock-reply.png')});
+  await tap(host,'Give coin');
+  await tap(guest,'Progress cards · 2');
+  await tap(guest,'Freight');
+  await tap(guest,'paper');
+  await app(guest).getByRole('button',{name:'Progress cards · 1'}).waitFor();
+  await tap(guest,'Trade');
+  for(const label of ['Give paper','Give paper','Get brick','Trade with bank']) await tap(guest,label);
+  await guest.waitForFunction(({id,revision}) => {
+    const t=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+    return !t.pendingAction && t.revision===revision+6;
+  },{id,revision:pending.revision});
+  const table=await record(host,id);
+  const q=table.state!.gameState!.players.find((p) => p.id===client) as unknown as {resources:Record<string,number>};
+  const before=pending.state!.gameState!.players.find((p) => p.id===client) as unknown as typeof q;
+  assert.equal(q.resources.paper,before.resources.paper-2);
+  assert.equal(q.resources.coin,before.resources.coin+2);
+  await tap(guest,'Progress cards · 1');
+  await tap(guest,'Resource levy');
+  await tap(guest,'wood');
+  await app(guest).locator('.sc-cards').waitFor({state:'detached'});
+  console.log('Merchant, private inspection after rejoin, dock reply, guest 2:1 rate and levy passed');
+}
+
 async function pairedScience(group:Page[],id:string) {
   const [host,guest,other]=group;
   const client=(await record(guest,id)).client;
@@ -881,6 +973,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
   if (mode === 'knights') {
     await pairedMarket(group,id);
     if (process.argv.includes('--science')) await pairedScience(group,id);
+    if (process.argv.includes('--commerce')) await pairedCommerce(group,id);
     saved = await check();
   }
   if (process.argv.includes('--recover')) {

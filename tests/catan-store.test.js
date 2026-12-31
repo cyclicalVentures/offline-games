@@ -65,3 +65,22 @@ describe('Catan source store extensions', () => {
       expect(board.private).toBe(privateData);
     });
 });
+
+it.each([['JOIN_ACCEPTED','gameState'],['GAME_STATE','state']])(
+  'only reveals inspected goods to the authorized seat on %s', (type,key) => {
+    const game={private:{dockResource:'wood'},players:[
+      {id:'p',resources:{coin:1},devCards:['forge']},{id:'q',resources:{ore:2},devCards:['levy']},
+      {id:'r',resources:{paper:1},devCards:[]},
+    ],progressChoice:{kind:'dues',id:'p',targetId:'q'}};
+    const view=(seat) => {
+      const filtered={...game,players:game.players.map((p) => p.id===seat ? p :
+        {id:p.id,resources:{},devCards:[],hiddenResourceCount:0})};
+      return scenarioMessage({payload:{type,[key]:filtered}},game,{count:() => 1}).payload[key];
+    };
+    expect(view('p').inspection).toEqual({ore:2});
+    expect(view('p').private).toBeUndefined();
+    expect(JSON.stringify(view('p'))).not.toContain('levy');
+    for (const seat of ['q','r','unknown']) expect(view(seat).inspection).toBeUndefined();
+    delete game.progressChoice;
+    expect(view('p').inspection).toBeUndefined();
+  });

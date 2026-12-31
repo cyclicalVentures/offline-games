@@ -37,6 +37,14 @@ export function scenarioMessage(message, game, watch) {
   if (!field || !payload[field]) return message;
   const view = {...payload[field]};
   delete view.private;
+  // Only the already-filtered view for the entitled seat may inspect a
+  // rival's goods. Never reveal their progress cards or mutate the source.
+  const choice = game?.progressChoice;
+  const viewers = view.players?.filter((p) => p.hiddenResourceCount == null);
+  if (choice?.kind === 'dues' && viewers?.length === 1 && viewers[0].id === choice.id) {
+    const rival = game.players.find((p) => p.id === choice.targetId);
+    view.inspection = {...rival.resources};
+  }
   if (watch) view.players = view.players.map((p) => {
     if (p.hiddenResourceCount == null) return p;
     const owner = game.players.find((q) => q.id === p.id);

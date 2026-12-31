@@ -12,7 +12,8 @@ export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
 export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
   + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
-  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0) + (p.catches?.length ?? 0);
+  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0)
+  + (Number.isInteger(p.merchant) ? 1 : 0) + (p.catches?.length ?? 0);
 export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
 
 function updatePorts(g) {
@@ -31,6 +32,7 @@ function updatePorts(g) {
 const defenseGame = (g) => g.scenario === 'watch' || g.scenario === 'knights';
 
 export function actor(g) {
+  if (g.phase === 'progress_choice') return g.progressChoice.id;
   if (g.phase === 'raid_choice') return g.raidChoices[0].id;
   if (g.phase === 'retreat') return g.retreat.knight.playerId;
   if (g.phase === 'special_building') return g.specialBuildOrder[g.specialBuildIndex];
@@ -256,6 +258,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   if (setup && !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
   if (phase === 'raid_choice' && type !== 'WATCH') return reject('Resolve the raid first.');
+  if (phase === 'progress_choice' && type !== 'WATCH') return reject('Resolve the progress card first.');
   if (phase === 'retreat' && (type !== 'WATCH' || action.kind !== 'retreat'))
     return reject('Relocate the displaced knight first.');
   if (state.pairLead != null && type === 'OFFER_TRADE') return reject('Bank trades only for the second player.');
@@ -278,7 +281,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (action.kind === 'land') awardRoutes(g);
       break;
     case 'WATCH':
-      if (!defenseGame(g) || !base.watch.play(g,p,action,random)) return invalid();
+      if (!defenseGame(g) || !base.watch.play(g,p,action,random,visiblePoints)) return invalid();
       if (action.kind === 'progress' && action.key === 'forecast') roll(g,id,base,random,action.dice);
       if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
       break;
@@ -378,6 +381,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (type === 'END_TURN' && g.scenario === 'knights' && p.devCards.length > 4 &&
           (phase !== 'action' || !base.watch.trim(g,p,action.indices))) return reject('Choose progress cards to return.');
       if (type === 'END_TURN' && defenseGame(g)) {
+        delete p.freight;
+        delete p.docks;
         for (const v of g.vertices) if (v.knight?.playerId === id) {
           v.knight.promoted = false;
           delete v.knight.activated;
@@ -407,7 +412,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   }
   if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
     updatePorts(g);
-  if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat && !g.raidChoices &&
+  if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat && !g.raidChoices && !g.progressChoice &&
       score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
     g.status = 'finished';
     g.winnerId = g.currentPlayerId;

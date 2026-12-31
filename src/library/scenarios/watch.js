@@ -28,7 +28,16 @@ export function watchRules() {
     forge: ['Forge', 'Promote up to two knights for free.', 2],
     press: ['Press', 'Score a public point immediately.', 1],
   };
-  const cardInfo = (key) => science[key] ?? effects[key];
+  const commerce = {
+    pier: ['Dock trades', 'Once per rival this turn, offer a resource for a commodity they choose.', 2],
+    dues: ['Collect dues', 'Look at a higher scorer’s hand and take two goods.', 2],
+    merchant: ['Merchant', 'Claim 1 point and a 2:1 rate on a nearby tile until someone takes the merchant.', 6],
+    freight: ['Freight', 'Pick one good to trade at 2:1 for this turn.', 2],
+    levy: ['Resource levy', 'Take up to two of one resource from each rival.', 4],
+    tariff: ['Commodity levy', 'Take one matching commodity from each rival who has it.', 2],
+  };
+  const packs = {paper:science,cloth:commerce};
+  const cardInfo = (key) => science[key] ?? commerce[key] ?? effects[key];
   const log = (g, playerId, text) => g.log.push({ timestamp:Date.now(), playerId, text });
   const count = (p) => Object.values(p.resources).reduce((a,b) => a+b, 0);
   const knights = (g,p) => g.vertices.filter((v) => v.knight?.playerId === p.id);
@@ -46,6 +55,9 @@ export function watchRules() {
     const port = g.vertices.some((v) => v.building?.playerId === p.id && v.harbor?.type === 'generic');
     const price = p.levels.cloth >= 3 ? 2 : port ? 3 : 4;
     for (const key of materials) rates[key] = price;
+    const specialty = terrain[g.hexes[p.merchant]?.type];
+    if (specialty) rates[specialty] = 2;
+    for (const k of p.freight ?? []) rates[k] = 2;
     return rates;
   }
   function terms(g,p,{offer,request},rates) {
@@ -89,9 +101,12 @@ export function watchRules() {
       g.private.piles[key] = [];
     }
     if (g.scenario === 'knights') {
-      const cards = Object.entries(science).flatMap(([key,entry]) => Array(entry[2]).fill(key));
-      g.private.piles.paper = shuffle(g.private,cards);
-      g.progressStock = {paper:cards.length};
+      g.progressStock = {};
+      for (const [track,pack] of Object.entries(packs)) {
+        const cards = Object.entries(pack).flatMap(([key,entry]) => Array(entry[2]).fill(key));
+        g.private.piles[track] = shuffle(g.private,cards);
+        g.progressStock[track] = cards.length;
+      }
     }
     for (const p of g.players) {
       p.defenses = p.metropolises = 0;
@@ -103,7 +118,7 @@ export function watchRules() {
   // The array's final element is the top card.
   function putBack(g,p,index) {
     const key = p.devCards[index];
-    const track = Object.hasOwn(science,key) ? 'paper' : materials.find((k) => decks[k].includes(key));
+    const track = materials.find((k) => decks[k].includes(key) || Object.hasOwn(packs[k] ?? {},key));
     if (g.scenario === 'knights') {
       const pile = g.private.piles[track];
       pile.unshift(key);
@@ -448,16 +463,98 @@ export function watchRules() {
     } else return false;
     return true;
   }
-  function play(g,p,action,random) {
+  function merchantTiles(g,p) {
+    const touching = new Set(g.vertices.filter((v) => v.building?.playerId === p.id).flatMap((v) => v.adjacentHexIds));
+    return g.hexes.filter((h) => touching.has(h.id) && (terrain[h.type] || h.type === 'desert'));
+  }
+  function higherScores(g,p,points) {
+    return g.players.filter((q) => points(q) > points(p));
+  }
+  function take(p,q,key,n) {
+    q.resources[key] -= n;
+    p.resources[key] += n;
+  }
+  function useCommerce(g,p,{key,resource,hexId,targetId},points) {
+    if (g.phase !== 'action' || g.currentPlayerId !== p.id || g.progressStock?.cloth == null) return false;
+    if (key === 'merchant') {
+      if (!merchantTiles(g,p).some((h) => h.id === hexId)) return false;
+      for (const q of g.players) delete q.merchant;
+      p.merchant = hexId;
+    } else if (key === 'dues') {
+      const other = higherScores(g,p,points).find((q) => q.id === targetId);
+      if (!other) return false;
+      if (count(other)) {
+        g.progressChoice = {kind:key,id:p.id,targetId};
+        g.phase = 'progress_choice';
+      }
+    } else if (key === 'pier') {
+      if (g.pairLead != null || g.settings.maritimeOnly) return false;
+      // Multiple copies grant separate opportunities. They can be used in
+      // any order, interleaved with building and other cards on this turn.
+      p.docks ??= {};
+      for (const q of g.players) if (q !== p) p.docks[q.id] = (p.docks[q.id] ?? 0)+1;
+    } else {
+      if (typeof resource !== 'string' || !Object.hasOwn(g.bank,resource)) return false;
+      if (key === 'freight') {
+        (p.freight ??= []).push(resource);
+      } else {
+        if (materials.includes(resource) !== (key === 'tariff')) return false;
+        for (const q of g.players) if (q !== p)
+          take(p,q,resource,Math.min(key === 'levy' ? 2 : 1,q.resources[resource]));
+        log(g,p.id,'called for ' + resource);
+      }
+    }
+    return true;
+  }
+  function offerDock(g,p,{resource,targetId}) {
+    const other = g.players.find((q) => q.id === targetId);
+    if (g.currentPlayerId !== p.id || !other || other === p || !p.docks?.[targetId] ||
+        g.pairLead != null || g.settings.maritimeOnly || typeof resource !== 'string' ||
+        !Object.hasOwn(g.bank,resource) || materials.includes(resource) || !p.resources[resource]) return false;
+    --p.docks[targetId];
+    if (materials.some((k) => other.resources[k])) {
+      // The offered resource stays face down until the recipient chooses.
+      g.private.dockResource = resource;
+      g.progressChoice = {kind:'dock_reply',id:other.id};
+      g.phase = 'progress_choice';
+    } else log(g,other.id,'had no commodity to exchange');
+    return true;
+  }
+  function resolveProgress(g,p,{kind,cards,resource}) {
+    const choice = g.progressChoice;
+    if (choice?.id !== p.id || choice.kind !== kind) return false;
+    if (kind === 'dues') {
+      const q = g.players.find((q) => q.id === choice.targetId);
+      if (!Array.isArray(cards) || cards.length !== Math.min(2,count(q))) return false;
+      for (const k of cards) {
+        if (typeof k !== 'string' || !Object.hasOwn(g.bank,k) || !q.resources[k]) return false;
+        take(p,q,k,1);
+      }
+    } else if (kind === 'dock_reply') {
+      const q = g.players.find((q) => q.id === g.currentPlayerId);
+      const offered = g.private.dockResource;
+      if (!materials.includes(resource) || !p.resources[resource] || !q.resources[offered]) return false;
+      take(p,q,offered,1);
+      take(q,p,resource,1);
+      delete g.private.dockResource;
+      log(g,p.id,'exchanged goods at the dock');
+    } else return false;
+    delete g.progressChoice;
+    g.phase = 'action';
+    return true;
+  }
+  function play(g,p,action,random,points) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
+    if (g.phase === 'progress_choice') return resolveProgress(g,p,action);
     if (g.phase === 'raid_choice') return resolveRaid(g,p,action,random);
     if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
-    if (kind === 'progress' && typeof key === 'string' && Object.hasOwn(science,key)) {
+    if (kind === 'progress' && typeof key === 'string' && (Object.hasOwn(science,key) || Object.hasOwn(commerce,key))) {
       const i = p.devCards.indexOf(key);
-      if (i === -1 || !useScience(g,p,action)) return false;
+      if (i === -1 || g.scenario !== 'knights') return false;
+      if (Object.hasOwn(science,key) ? !useScience(g,p,action) : !useCommerce(g,p,action,points)) return false;
       putBack(g,p,i);
-      log(g,p.id,'played ' + science[key][0]);
+      log(g,p.id,'played ' + cardInfo(key)[0]);
       return true;
     }
     if (kind === 'discard') {
@@ -470,6 +567,7 @@ export function watchRules() {
       if (!g.pendingDiscarders.length) g.phase = g.attacks ? 'move_robber' : 'action';
     } else if (g.phase !== 'action') return false;
     else if (kind === 'improve') return improve(g,p,key,true,vertexId);
+    else if (kind === 'dock') return offerDock(g,p,action);
     else if (kind === 'market') {
       if (!materials.includes(key) || !Object.hasOwn(g.bank,resource) || key === resource || !g.bank[resource]) return false;
       const cost = p.levels.cloth >= 3 ? 2 : 4;
@@ -499,6 +597,7 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, cardInfo, scienceTargets, yieldAmount, trim, trade, pricesForTrade,
+  return { materials, tracks, effects, cardInfo, scienceTargets, yieldAmount, merchantTiles, higherScores,
+    trim, trade, pricesForTrade,
     terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
 }

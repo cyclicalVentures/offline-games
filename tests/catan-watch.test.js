@@ -722,3 +722,123 @@ it('restores free road placement, blocks unrelated actions and honors the last p
   g.players[0].roadsBuilt=14;
   expect(move(g,card('paving')).freeRoadsRemaining).toBe(1);
 });
+
+it.each([3,4,5,6])('deals the finite Trade stack and pays only the chosen goods at %i seats', (n) => {
+  const g=newPatrol(n);
+  const deck=g.private.piles.cloth;
+  expect(deck).toEqual(newPatrol(n).private.piles.cloth);
+  expect(deck).toHaveLength(18);
+  for (const [key,n] of Object.entries({merchant:6,levy:4,tariff:2,freight:2,dues:2,pier:2}))
+    expect(deck.filter((id) => id===key)).toHaveLength(n);
+  deal(g,['levy','tariff'],0,'cloth');
+  for (let i=1;i<n;i++) {
+    grant(g,'wood',i===1?1:3,i);
+    grant(g,'paper',i===2?0:2,i);
+  }
+  for (const [key,resource] of [['tariff','wood'],['levy','paper'],['levy','fake'],['levy',['wood']]])
+    expect(tryMove(g,card(key,{resource})).valid).toBe(false);
+  const next=move(move(g,card('levy',{resource:'wood'})),card('tariff',{resource:'paper'}));
+  expect(next.players[0].resources).toMatchObject({wood:2*n-3,paper:n-2});
+  expect(next.players[1].resources.wood).toBe(0);
+  expect(next.players[2].resources.wood).toBe(1);
+  expect(next.players[1].resources.paper).toBe(1);
+  expect(next.bank).toEqual(g.bank);
+  expect(next.progressStock.cloth).toBe(18);
+  expect(next.private.piles.cloth.slice(0,2)).toEqual(['tariff','levy']);
+});
+it('checks nearby merchant placement, 2:1 while blocked, ownership transfer and victory', () => {
+  const g=newPatrol();
+  deal(g,['merchant'],0,'cloth');
+  deal(g,['merchant'],1,'cloth');
+  city(g,0);
+  city(g,2,1);
+  const hexId=g.vertices[0].adjacentHexIds[0];
+  g.hexes[hexId].type='mountain';
+  g.hexes[hexId].hasRobber=true;
+  const far=g.hexes.find((h) => !g.vertices[0].adjacentHexIds.includes(h.id)).id;
+  expect(tryMove(g,card('merchant',{hexId:far})).valid).toBe(false);
+  grant(g,'ore',2);
+  const placed=move(g,card('merchant',{hexId}));
+  expect(score(placed.players[0])).toBe(3);
+  expect(market(placed,{ore:2},{coin:1}).valid).toBe(true);
+  const other=g.vertices[2].adjacentHexIds[0];
+  placed.currentPlayerId='1';
+  placed.players[1].defenses=10;
+  expect(watch.pricesForTrade(placed,placed.players[1],rates).ore).toBe(4);
+  const won=move(placed,card('merchant',{hexId:other}));
+  expect(won.winnerId).toBe('1');
+  expect(score(won.players[0])).toBe(2);
+  expect(watch.pricesForTrade(won,won.players[0],rates).ore).toBe(4);
+});
+it('allows multiple temporary rates and clears them before a second action turn', () => {
+  const g=newPatrol(5);
+  deal(g,['freight','freight','pier'],0,'cloth');
+  grant(g,'paper',4);
+  grant(g,'ore',2);
+  const first=move(g,card('freight',{resource:'paper'}));
+  const both=move(move(first,card('freight',{resource:'ore'})),card('pier'));
+  const result=market(both,{paper:4,ore:2},{wood:3});
+  expect(result.valid).toBe(true);
+  const after=move(result.newState,{type:'END_TURN'});
+  expect(after.players[0].freight).toBeUndefined();
+  expect(after.players[0].docks).toBeUndefined();
+  expect(actor(after)).toBe('3');
+  deal(after,['pier'],3,'cloth');
+  expect(tryMove(after,card('pier')).valid).toBe(false);
+});
+it('pauses for a private choice from a higher scorer and refuses forged hands, rivals and quantities', () => {
+  const g=newPatrol();
+  deal(g,['dues'],0,'cloth');
+  grant(g,'coin',2,1);
+  grant(g,'wool',1,1);
+  const dues=card('dues',{targetId:'1'});
+  expect(tryMove(g,dues).valid).toBe(false);
+  g.players[1].defenses=1;
+  const pending=move(g,dues);
+  expect(actor(pending)).toBe('0');
+  const collect=command('dues',{cards:['coin','wool']});
+  expect(tryMove(pending,collect,'1').valid).toBe(false);
+  for (const cards of [null,[],['coin'],['wool','wool'],['paper','coin'],['coin','wool','coin']])
+    expect(tryMove(pending,command('dues',{cards})).valid).toBe(false);
+  expect(tryMove(pending,{type:'END_TURN'}).valid).toBe(false);
+  const next=move(JSON.parse(JSON.stringify(pending)),collect);
+  expect(next.players[0].resources).toMatchObject({coin:1,wool:1});
+  expect(next.players[1].resources).toMatchObject({coin:1,wool:0});
+  expect(next.phase).toBe('action');
+  expect(tryMove(next,collect).valid).toBe(false);
+  expect(JSON.stringify(next.log)).not.toMatch(/coin|wool/);
+  g.players[1].resources.coin=0;
+  expect(move(move(g,dues),command('dues',{cards:['wool']})).players[0].resources.wool).toBe(1);
+  g.players[1].resources.wool=0;
+  expect(move(g,dues).phase).toBe('action');
+});
+it('saves a face-down offer and accepts only the recipient’s commodity, once per rival per dock card', () => {
+  const g=newPatrol();
+  deal(g,['pier','pier'],0,'cloth');
+  grant(g,'wood',2);
+  grant(g,'coin',2,1);
+  const offer=command('dock',{resource:'wood',targetId:'1'});
+  expect(tryMove(g,offer).valid).toBe(false);
+  const ready=move(g,card('pier'));
+  for(const change of [{resource:'wheat'},{resource:'coin'},{targetId:'0'},{targetId:'9'}])
+    expect(tryMove(ready,{...offer,...change}).valid).toBe(false);
+  const pending=move(ready,offer);
+  expect(pending.progressChoice).toEqual({kind:'dock_reply',id:'1'});
+  expect(actor(pending)).toBe('1');
+  expect(pending.private.dockResource).toBe('wood');
+  const pay=command('dock_reply',{resource:'coin'});
+  expect(tryMove(pending,pay,'0').valid).toBe(false);
+  expect(tryMove(pending,command('dock_reply',{resource:'paper'})).valid).toBe(false);
+  expect(tryMove(pending,{type:'END_TURN'}).valid).toBe(false);
+  const next=move(JSON.parse(JSON.stringify(pending)),pay);
+  expect(actor(next)).toBe('0');
+  expect(next.private.dockResource).toBeUndefined();
+  expect(next.players[0].resources).toMatchObject({coin:1,wood:1});
+  expect(next.players[1].resources).toMatchObject({coin:1,wood:1});
+  expect(tryMove(next,offer).valid).toBe(false);
+  const blank=move(next,{...offer,targetId:'2'});
+  expect(blank.phase).toBe('action');
+  expect(blank.players[0].resources.wood).toBe(1);
+  expect(tryMove(blank,{...offer,targetId:'2'}).valid).toBe(false);
+  expect(move(move(blank,card('pier')),offer).phase).toBe('progress_choice');
+});
