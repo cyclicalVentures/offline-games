@@ -204,6 +204,17 @@ export interface RivalShipView extends ShipBase {
   own: false;
   modules: Record<ModuleId, RivalModuleView>;
 }
+/** Visual state of a physical wheel. Torque is its signed fraction of full
+ * hull torque. Angles are local radians on the simulation clock. */
+export interface Rotor {
+  at: Tick;
+  torque: number;
+  speed: number;
+  angle: number;
+  /** Travel on the last three ticks, newest first, for the pose buffer. */
+  travel: [number, number, number];
+}
+
 export interface RivalModuleView {
   type: ModuleType;
   x: number;
@@ -215,6 +226,7 @@ export interface RivalModuleView {
   running: boolean;
   /** Only on thrusters, see `OwnModuleView.burn`. */
   burn?: [push: number, swing: number];
+  rotor?: Rotor;
   /** Only on guns, see `OwnModuleView.aim`. */
   aim?: number;
 }
@@ -437,6 +449,7 @@ export interface OwnModuleView {
    * the installed nozzle’s travel, clockwise positive in the module's local frame.
    */
   burn?: [push: number, swing: number];
+  rotor?: Rotor;
   /** On guns: the heading it points at, on the hull (0 is where the hull faces), or absent. */
   aim?: number;
   /** On guns and interceptors after a shot: the tick they can fire again. */

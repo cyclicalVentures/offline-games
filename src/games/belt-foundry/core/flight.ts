@@ -1,3 +1,4 @@
+import { spinRotor } from './rotor';
 import * as previous from './flight39';
 import {
   ALL_ROUND,
@@ -304,6 +305,15 @@ function most(acts: readonly Act[], x: number, y: number, t: number): number {
   return Math.max(0, lowest((u) => lowest((v) => give(u, v))));
 }
 
+/** The allocator treats all available wheels as a bank. Each supplies
+ * the same fraction of its own remaining torque, including partial ticks. */
+function spinWheels(state: State, wheels: Part[], share = 0) {
+  for (const p of wheels) {
+    const powered = operating(state, p);
+    spinRotor(p, state.tick, powered, powered ? share * powerLeft(p) : 0);
+  }
+}
+
 export function runFlight(state: State) {
   if (replayingFlight39()) return previous.runFlight(state);
   for (const hull of state.hulls) {
@@ -311,9 +321,10 @@ export function runFlight(state: State) {
     const saved = hull.route[0]?.prediction;
     if (saved && (saved.tick !== state.tick - 1 || hull.route.length !== 1 || hull.touched === saved.tick))
       delete hull.route[0].prediction;
-    const { thrusters, choked } = planOf(hull);
+    const { thrusters, choked, wheels } = planOf(hull);
     for (const t of choked) t.push = t.swing = 0;
     if (!thrusters.length) {
+      spinWheels(state, wheels);
       if (saved) delete hull.route[0].prediction;
       if (!replaying46() && hull.ghosts.some((g) => defOf(g).thrust)) continue;
       if (hull.route[0]?.kind !== 'attack') hull.route = hull.route.filter((w) => w.kind === 'attack');
@@ -323,6 +334,7 @@ export function runFlight(state: State) {
     // Time without a pilot or without energy says nothing about what is in the way.
     if (hull.route.length && !(manned && thrusters.some(running))) delete hull.route[0].held;
     if (!manned) {
+      spinWheels(state, wheels);
       if (saved) delete hull.route[0].prediction;
       for (const t of thrusters) t.push = t.swing = 0;
       continue;
@@ -330,7 +342,7 @@ export function runFlight(state: State) {
     const point = hull.route[0];
     if (point?.kind === 'move' && thrusters.some(t => working(t) && t.energy <= 0)) point.dry = state.tick;
     if (point?.dry !== undefined && state.tick - point.dry > 10 * TICK_RATE) delete point.dry;
-    steer(state, hull, thrusters);
+    spinWheels(state, wheels, steer(state, hull, thrusters));
     if (point?.prediction && point.prediction.tick !== state.tick) delete point.prediction;
   }
 }
@@ -373,7 +385,7 @@ function steer(state: State, hull: Hull, thrusters: Part[]) {
     thrusters.some(t => working(t) && t.energy - t.drain < PACKET) ||
     (!point.course.braking && Math.abs(turnBetween(hull.heading, wish?.heading ?? hull.heading)) < TURN / 36);
   const { x, y } = within(hull, clean, wish?.ax ?? 0, wish?.ay ?? 0, centred);
-  drive(state, hull, thrusters, handling, x, y, twist, centred);
+  return drive(state, hull, thrusters, handling, x, y, twist, centred);
 }
 /** As much of a wanted push as it can give the way it lies, without turning from it. Nothing pushes it where it has no nozzle for. */
 function within(hull: Hull, { push, ways }: Clean, ax: number, ay: number, fixed: boolean): Cell {
@@ -590,19 +602,25 @@ function drive(
     // A wheel gets no lever bonus even if a stronger pair is present.
     const limit = wheels ? ((wheels.t / arm) * TURN) / (2 * PI) : 0;
     const spin = clamp(turn, -limit, limit);
+    const share = limit ? spin / limit : 0;
     const extra = turn - spin;
     if (Math.abs(extra) > 0.5) {
       const pair = extra > 0 ? pairs.right : pairs.left;
-      if (!pair) return shove(hull, 0, 0, spin);
+      if (!pair) {
+        shove(hull, 0, 0, spin);
+        return share;
+      }
       const fraction = Math.min(1, Math.abs(extra) * handling.inertia * (2 * PI / TURN) / pair.torque);
       for (const jet of [pair.a, pair.b]) {
         jet.push = fraction * pair.force / defOf(jet).thrust!.main;
         jet.swing = pair.deflection / nozzleLimit(jet.type);
         sip(state, hull, jet, defOf(jet).energy!.use * jet.push);
       }
-      return shove(hull, 0, 0, spin + Math.sign(extra) * pair.torque * fraction / handling.inertia * (TURN / (2 * PI)));
+      shove(hull, 0, 0, spin + Math.sign(extra) * pair.torque * fraction / handling.inertia * (TURN / (2 * PI)));
+      return share;
     }
-    return shove(hull, 0, 0, spin);
+    shove(hull, 0, 0, spin);
+    return share;
   }
   let ex = -wx,
     ey = -wy,
@@ -662,7 +680,8 @@ function drive(
   }
   // Finish with the wheels. Throttling or cutting a nozzle changes the torque
   // that is left for them, even on a ship trying to hold a steady heading.
-  if (wheels) ft += clamp(twist - ft, -wheels.t, wheels.t);
+  const applied = wheels ? clamp(twist - ft, -wheels.t, wheels.t) : 0;
+  ft += applied;
   for (const part of thrusters) {
     if (part.push) sip(state, hull, part, defOf(part).energy!.use * part.push);
   }
@@ -672,6 +691,7 @@ function drive(
     (fx * sin + fy * cos) * CELL,
     ((ft / arm) * TURN) / (2 * PI),
   );
+  return wheels ? applied / wheels.t : 0;
 }
 
 /** The optimiser works in continuous nozzle vectors. Only a paid throttle
@@ -732,6 +752,7 @@ function applyPose(state: State, hull: Hull, thrusters: Part[], burn: Impulse) {
   if (seed) for (const { axis: { part } } of burn.plan)
     if (part) seed.key.push(part.energy, part.drain, part.push, part.swing);
   shove(hull, burn.ax, burn.ay, burn.turn);
+  return burn.plan.find(b => !b.axis.part)?.u ?? 0;
 }
 
 // handlingNow replaces its value on a revision, load or running-mask

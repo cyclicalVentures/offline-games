@@ -1,4 +1,4 @@
-import type { Envelope, Receipt, SaveSlot, View } from '../shared';
+import type { Envelope, Receipt, Rotor, SaveSlot, View } from '../shared';
 
 /** One accepted or refused command, or a mark that the match reached a tick. */
 export interface Entry {
@@ -17,6 +17,8 @@ export interface SeatLog {
 /** The full state at one tick. `after` is the last journal entry it already contains. */
 export interface Checkpoint {
   state: string;
+  /** Display only, keyed by the globally unique module ID. */
+  rotors?: Record<number, Rotor>;
   tick: number;
   after: number;
   seats: SeatLog[];

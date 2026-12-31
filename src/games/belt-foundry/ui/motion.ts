@@ -313,29 +313,41 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
   }
 }
 
-/** The projection reports wheel operation, without signed torque. Keep the
- * motion on the simulation clock. At rest only the hub and index light up. */
-function flywheel(c: Pen, s: number, tick: number, running: boolean, still: boolean) {
+/** Interpolate across the same three-tick window as the hull. Subtract
+ * travel, never wrapped angles, including through a change of direction. */
+export function rotorAngle(r: Room['rotor'], tick: number) {
+  if (!r) return 0;
+  const age = r.at - tick;
+  if (age < 0) return r.angle + r.speed * Math.min(1, -age);
+  let angle = r.angle;
+  for (let i = 0; i < r.travel.length && i < age; i++) angle -= r.travel[i] * Math.min(1, age - i);
+  return angle;
+}
+
+function flywheel(c: Pen, s: number, tick: number, running: boolean, r: Room['rotor']) {
   c.save();
-  if (running) c.rotate(tick * 0.27);
+  c.rotate(rotorAngle(r, tick));
   c.drawImage(stamp('reactionWheel', s * Math.min(2, devicePixelRatio || 1), 'rotor'), -100, -100, 200, 200);
   if (running) {
     c.lineCap = 'round';
-    if (!still) {
+    if (r?.speed) {
+      c.save();
+      c.scale(1, Math.sign(r.speed));
       for (const a of [0, Math.PI]) {
         arc(c, 0, 0, 49, a - 1.55, 1.55, '#4deeff69', 13);
         arc(c, 0, 0, 49, a - 0.85, 0.85, frost, 7);
       }
+      c.restore();
     }
     // One white index breaks the symmetry of the six spokes at phone scale.
     arc(c, 0, 0, 68, -0.48, 0.5, navy, 16);
     arc(c, 0, 0, 68, -0.48, 0.5, white, 10);
-    disc(c, 0, 0, 10, still ? frost : white);
+    disc(c, 0, 0, 10, r?.torque ? white : frost);
   }
   c.restore();
 }
 
-export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly CrewPose[], flash = 0, still = false) {
+export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly CrewPose[], flash = 0) {
   const [push, swing] = m.burn ?? [0, 0];
   const look = lookOf(m.type);
   if (s < NEAR && !m.burn && !look && m.type !== 'reactionWheel') return;
@@ -369,7 +381,7 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
   const state = drive(m, tick);
   const w = d.w * 100,
     h = d.h * 100;
-  if (d.gyro) flywheel(c, s, tick, state.active, still);
+  if (d.gyro) flywheel(c, s, tick, state.active, m.rotor);
   if (d.thrust) {
     // The host sent the actual burn, including a last tick which spent the
     // remaining energy. Pivot the bell and the plume in the same local frame.

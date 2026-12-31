@@ -80,7 +80,7 @@ async function check(p: Page, ship: number, engine: string) {
   }, '/src/games/belt-foundry/ui/atlas.ts');
   await wait(true);
   const idle = await sample();
-  assert(idle.still && idle.angles > 1 && (await wheel()).energy!.stored > 0, JSON.stringify(idle));
+  assert(idle.still && idle.angles === 1 && (await wheel()).energy!.stored > 0, JSON.stringify(idle));
   await snap('powered');
   await power(false);
   const off = await sample();

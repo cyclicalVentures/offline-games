@@ -13,6 +13,7 @@ import { withNearest62 } from '../core/ore-path';
 import { withSalvage59 } from '../core/salvage';
 import { withBays58 } from '../core/bay-refit';
 import { withPose57 } from '../core/pose';
+import { restoreRotors, saveRotors } from '../core/rotor';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
@@ -87,6 +88,7 @@ export class Authority {
     const rules = Number(savedRules.split('.')[1]);
     const state = JSON.parse(keepSizes(checkpoint.state, rules)) as State;
     openOlder(state, rules);
+    if (checkpoint.rotors) restoreRotors(state, checkpoint.rotors);
     // Leave schema 15 in place only for this synchronous replay. The first
     // flush writes a full copy under the new rules before any new journal.
     const replay = savedRules === PRE_LOGISTICS;
@@ -326,7 +328,8 @@ export class Authority {
 
   private copy(): Checkpoint {
     const state = JSON.stringify(this.state);
-    return { state, tick: this.state.tick, after: this.entry, seats: structuredClone(this.seats), rules: RULES };
+    const rotors = saveRotors(this.state);
+    return { state, ...(Object.keys(rotors).length && { rotors }), tick: this.state.tick, after: this.entry, seats: structuredClone(this.seats), rules: RULES };
   }
 }
 

@@ -80,6 +80,7 @@ import { Materials, transferPath } from './materials';
 import { replaying52, staffedDepot } from './transfer-history';
 import { productionView } from './production';
 import { automationView, corePowered } from './automation';
+import { rotorOf } from './rotor';
 import { opted, orderViews } from './ship-production';
 import { purchasesView } from './purchases';
 import { inReach } from './claiming';
@@ -533,6 +534,8 @@ function rivalShip(state: State, hull: Hull, sighting: number): RivalShipView {
     const { type, x, y, rot } = part;
     modules[part.id] = { type, x, y, rot, health: health(part), running: looksBusy(state, hull, part) };
     if (defOf(part).thrust) modules[part.id].burn = burn(part);
+    const rotor = rotorOf(part);
+    if (rotor) modules[part.id].rotor = rotor;
     if (defOf(part).weapon) {
       const aim = aimOf(state, hull, part);
       if (aim !== undefined) modules[part.id].aim = aim;
@@ -831,6 +834,8 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
     } else view.drill = null;
   }
   if (def.thrust) view.burn = burn(part);
+  const rotor = rotorOf(part);
+  if (rotor) view.rotor = rotor;
   if (def.weapon) {
     const aim = aimOf(state, hull, part);
     if (aim !== undefined) view.aim = aim;
