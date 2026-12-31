@@ -33,3 +33,38 @@ export const scenarios = {
 export type Scenario = keyof typeof scenarios;
 export const isScenario = (key: unknown): key is Scenario =>
   typeof key === 'string' && Object.hasOwn(scenarios, key);
+
+// Estimated time for a typical table, never a timer or a turn limit.
+type Guide = { edition: string; time: string; hook: string; detail: string };
+export const guides: Record<Scenario | 'classic', Guide> = {
+  classic: {
+    edition: 'Base game', time: '60–90',
+    hook: 'Trade for the resources you lack. Race for a port or upgrade a productive settlement first.',
+    detail: 'Score with settlements, cities and development cards. Longest road and largest army each add 2 points. The usual target is 10.',
+  },
+  'twin-isles': {
+    edition: 'Custom scenario', time: '75–120',
+    hook: 'Link roads and ships at your settlements. Race to claim both islands before the pirate closes your route.',
+    detail: 'Move an older ship from an open end once per turn. Ships count toward longest route. Gold gives a resource of your choice. Each island adds 2 points when you first settle there.',
+  },
+  watch: {
+    edition: 'Custom scenario', time: '90–120',
+    hook: 'Spend commodities on city improvements or train knights to protect your cities from the next raid.',
+    detail: 'Start with a city and a settlement. Stationary knights defend together. Lead a successful defense for 1 point or claim a metropolis for 2. Three tracks unlock six progress effects.',
+  },
+  harbors: {
+    edition: 'Variant', time: '60–90',
+    hook: 'Compete for the coast. A port city can swing the lead and give you better trades.',
+    detail: 'A settlement on a port counts once and a city counts twice. Reach three first for 2 points. A rival must pass your total to take the bonus.',
+  },
+  friendly: {
+    edition: 'Variant', time: '60–90',
+    hook: 'Enjoy a gentler opening. Time your third point to make the most of your protection from the robber.',
+    detail: 'Players with up to 2 visible points keep the robber away from their buildings. Hidden points do not end protection. When every move is blocked, use the desert.',
+  },
+  voyage: {
+    edition: 'Custom scenario', time: '90–120',
+    hook: 'Explore fog with a settler aboard. Found an outpost, then use the empty ship to bring fish home.',
+    detail: 'Sail up to four edges per ship each turn. Fog stops the ship. Earn 2 extra points for your first outpost on each island and 1 for each shoal delivered. Only roads count for longest route.',
+  },
+};

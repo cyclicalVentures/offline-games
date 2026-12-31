@@ -30,7 +30,7 @@ const games = [
     key: 'catan-web',
     title: partner.title,
     players: '2–4 Wi-Fi · 3–6 shared',
-    detail: 'Trading & building',
+    detail: 'Trade, build cities or explore by ship',
     image: `<svg class="lib-art" viewBox="0 0 125 115" aria-hidden="true">
     <circle cx="65" cy="46" r="38" fill="#ffde91"/><path fill="#d98449" d="M0 65L34 39l15 12L83 33l42 22v60H0z"/>
     <path d="M0 66Q39 46 96 74L125 92V115H0" fill="#e9b95b"/>

@@ -4,7 +4,7 @@ import { pairButton } from '../lobby/controls';
 import { linkStatus } from '../lobby/state';
 import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
-import { scenarios, type Scenario } from './scenarios/catalog';
+import { guides, scenarios, type Scenario } from './scenarios/catalog';
 import sandbox from './guest-window.js?raw';
 import dice from './dice.js?raw';
 import autoRoll from './auto-roll.js?raw';
@@ -37,6 +37,18 @@ const credits = `<details><summary>About this app</summary>
 <p>${source} is a separate browser app by sergeykrasilnikov1, based on work by Dillen Lim.
 <a target="_blank" rel="noopener noreferrer" href="./licenses/catan-web.txt">MIT license</a>.
 Offline Games checks the publisher’s files before opening the game. This library connects its local tabs over Wi-Fi.</p></details>`;
+
+function guide(id?: Scenario) {
+  const { edition, time, hook, detail } = guides[id ?? 'classic'];
+  const name = id ? scenarios[id].name : 'Classic';
+  return `<div class="catan-facts"><b>${edition}</b><span>${id ? scenarios[id].target : 10} points</span>
+    <span>~${time} min</span></div>
+    <p>${escape(hook)}</p>
+    <details><summary>${escape(name)} rules · ${id ? '3–4' : '2–4'} Wi-Fi · 3–6 shared</summary>
+      <p>${escape(detail)}</p>
+      <p>The host picks the rules for everyone. Games save automatically on this phone. Larger groups may play longer.</p>
+    </details>`;
+}
 
 function savedGames() {
   let list;
@@ -197,7 +209,7 @@ export async function mountExternal(root: HTMLElement) {
         ${Object.entries(scenarios).map(([id, s]) =>
           `<button data-role="mode" data-mode="${id}" aria-pressed="false"><small>${s.family}</small>${s.name}</button>`).join('')}
       </div>
-      <p data-scenario-hint aria-live="polite">Games save automatically on this phone. Play with 2–4 people on Wi-Fi.</p>
+      <section class="catan-guide" data-scenario-hint aria-live="polite">${guide()}</section>
       ${setupName()}${linkButtons('catan-web')}<button data-role="local">Pass one phone · 3–6 players</button>
       <p>${pairingHint}</p><p>The host taps <b>Pair a phone</b> for each guest. Guests tap <b>Ready</b>, then the host taps <b>Start game</b>.</p>`
           : import.meta.env.DEV
@@ -430,9 +442,7 @@ export async function mountExternal(root: HTMLElement) {
         selected = b.dataset.mode as Scenario | undefined;
         for (const option of root.querySelectorAll('[data-role=mode]'))
           option.setAttribute('aria-pressed', String(option === b));
-        root.querySelector('[data-scenario-hint]')!.textContent = selected
-          ? scenarios[selected].hint + (selected === 'twin-isles' || selected === 'voyage' ? ' Custom · ' : selected === 'watch' ? ' ' : ' Variant · ') + '3–4 on Wi-Fi. Guests follow the host.'
-          : 'Games save automatically on this phone. Play with 2–4 people on Wi-Fi.';
+        root.querySelector('[data-scenario-hint]')!.innerHTML = guide(selected);
       } else if (role === 'install') {
         b.disabled = true;
         status('Downloading from the publisher…');

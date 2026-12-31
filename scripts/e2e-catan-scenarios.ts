@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { chromium, webkit, type Page, type Browser } from 'playwright-core';
 import { createServer } from 'vite';
 import publisher from '../src/library/publisher.json';
+import { guides, scenarios, type Scenario } from '../src/library/scenarios/catalog';
 import { exchangeCodes, background } from './wifi-pair';
 import { installActionChecks } from './catan-actions';
 import type { Table } from '../src/library/saves';
@@ -46,6 +47,34 @@ async function exit(p: Page) {
   await role(p, 'leave').tap();
   await role(p, 'choose').tap();
   await role(p, 'local').waitFor();
+}
+async function launcher(p: Page) {
+  const guide = p.locator('[data-scenario-hint]');
+  const name = p.locator('input[name=name]');
+  await name.fill('River');
+  for (const id of [...Object.keys(scenarios) as Scenario[], 'classic' as const]) {
+    const classic = id === 'classic';
+    const option = p.locator(classic ? '[data-role=mode]:not([data-mode])' : '[data-mode="' + id + '"]');
+    await option.tap();
+    assert.equal(await p.locator('[data-role=mode][aria-pressed=true]').count(),1);
+    assert.equal(await option.getAttribute('aria-pressed'),'true');
+    const text = await guide.innerText();
+    assert.ok(text.includes(guides[id].hook));
+    assert.ok(text.includes((classic ? 10 : scenarios[id].target) + ' points'));
+    assert.ok(text.includes('~' + guides[id].time + ' min'));
+    assert.ok(text.includes(classic ? '2–4 Wi-Fi' : '3–4 Wi-Fi'));
+    assert.ok(text.includes('3–6 shared'));
+    assert.equal(await guide.locator('details[open]').count(),0);
+    if (id === 'twin-isles') await p.screenshot({path:resolve(files,'guide-' + p.viewportSize()!.width + '.png')});
+    await guide.locator('summary').tap();
+    assert.ok((await guide.innerText()).includes(guides[id].detail));
+    assert.equal(await name.inputValue(),'River');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const bounds = await guide.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= p.viewportSize()!.width);
+  }
+  await guide.locator('summary').tap();
+  console.log('Mode details, target, timing, seats and phone width passed',p.viewportSize()?.width);
 }
 async function shared(p: Page, count: number, mode = 'twin-isles') {
   const ocean = mode === 'twin-isles';
@@ -330,7 +359,8 @@ try {
   const host = await phone(chrome);
   const watch = process.argv.includes('--watch');
   const voyage = process.argv.includes('--voyage');
-  const variants = watch || voyage || process.argv.includes('--variants');
+  const picker = process.argv.includes('--launcher');
+  const variants = picker || watch || voyage || process.argv.includes('--variants');
   if (!process.argv.includes('--paired') && !variants) {
     await classic(host);
     await shared(host, 3);
@@ -338,7 +368,9 @@ try {
   const safari = process.argv.includes('--webkit') ? await webkit.launch() : chrome;
   if (safari !== chrome) browsers.push(safari);
   const guest = await phone(safari, 320, 640);
-  if (watch || voyage) {
+  if (picker) {
+    await Promise.all([launcher(host),launcher(guest)]);
+  } else if (watch || voyage) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     if (voyage) await Promise.all([shared(host, 3, 'voyage'), shared(guest, 6, 'voyage')]);
     else await shared(host, 3, 'watch');
@@ -346,7 +378,7 @@ try {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
-  if (!process.argv.includes('--shared'))
+  if (!picker && !process.argv.includes('--shared'))
     await paired([host, guest, await phone(chrome)], watch ? 'watch' : voyage ? 'voyage' : 'twin-isles');
   assert.deepEqual(errors, []);
 } catch (e) {
