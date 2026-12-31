@@ -1,4 +1,6 @@
 import { completed, deliveredRow } from './repeat-transfer';
+import { carriers, freightDraft } from './repeat-route';
+import { splitAction } from './action-group';
 import { visibleName } from './identity';
 import { depotAt, exchangesOf, stationName, stationNear } from './station';
 import {
@@ -425,16 +427,52 @@ export class Haul {
       </div>${transfers(v, false, this.active(v, id)?.id)}`
     );
   }
+  /** A transfer can be out of bot range and still describe a valid freight run.
+   * The carrier must be separate from both endpoints. Keep the source's other
+   * free units in reserve and let the player review the minimum per trip. */
+  private freight(v: View, ship: number) {
+    const { good, n, receive, peer } = this;
+    if (v.practice || this.review || this.pinned || this.route !== this.routeFor(ship) ||
+        !Number.isInteger(n) || n < 1 || n > this.maximum(v, ship) || this.active(v, ship) || this.delivered(v, ship)) return;
+    const other = peer === 'depot' ? { station: this.at(v, ship) } : { ship: peer };
+    const load = { from: receive ? other : { ship }, to: receive ? { ship } : other, goods: { [good]: n } };
+    const ships = carriers(v, load, good).filter(id => {
+      const h = v.ships[id];
+      return h.own && ready(h);
+    });
+    const fit = ships.filter(id => v.ships[id].own && spaceFor(v.ships[id], good) >= n);
+    const available = fit.length ? fit : ships;
+    const carrier = available.find(id => v.ships[id].own && v.ships[id].courier) ?? available[0];
+    if (carrier !== undefined) return { load, carrier };
+  }
+
+  /** Recheck the live ship and good bound to the button. Never silently switch carriers. */
+  planFreight(v: View, ship: number, carrier: number, good: Good) {
+    const offer = this.freight(v, ship);
+    if (offer?.carrier === carrier && this.good === good) return freightDraft(v, offer.load, good, carrier);
+  }
+
+  transferAction(v: View, ship: number, primary: string, busy: boolean) {
+    const offer = this.freight(v, ship);
+    if (!offer) return primary;
+    const { carrier } = offer;
+    const label = 'Freight · Plan recurring trips with ' + v.ships[carrier].name;
+    return splitAction('Transfer ' + GOOD_INFO[this.good].name, primary,
+      `<button type="button" class="plan-freight" data-do="planFreight:${carrier}:${this.good}"
+        aria-label="${esc(label)}"${busy ? ' disabled' : ''}>${icon('route')}<span>Freight</span></button>`);
+  }
+
   /** What to do next. It stays in sight, however long the list of goods is. */
-  foot(v: View, id: number, ship: OwnShipView) {
+  foot(v: View, id: number, ship: OwnShipView, busy = false) {
     const near = this.peer === 'depot' ? ship.near.station === this.at(v, id) : ship.near.ships.includes(this.peer);
     const progress = this.active(v, id);
     const most = Math.min(100000, this.maximum(v, id));
     const valid = near && Number.isInteger(this.n) && this.n > 0 && this.n <= most;
-    const status = progress?.html || this.reviewAction(v, id, near);
+    const status = progress?.html || this.reviewAction(v, id, near, busy);
+    const label = most ? (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name : 'No cargo selected';
     return (
       (this.peer === 'depot' && !near ? button('approach', 'Fly to ' + (v.map.stations.length > 1 ? stationName(v, this.at(v, id)) : 'depot'), 'move', 'go', !ready(ship)) : '') +
-      (status || button('sendTransfer', most ? (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name : 'No cargo selected', 'trade', near ? 'go' : '', !valid))
+      (status || this.transferAction(v, id, button('sendTransfer', label, 'trade', near ? 'go' : '', busy || !valid), busy))
     );
   }
 }

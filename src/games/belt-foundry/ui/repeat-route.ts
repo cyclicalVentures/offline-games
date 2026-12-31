@@ -1,15 +1,13 @@
 import {
   MAX_AUTOMATION_JOBS, freeAt, goodsIn, stockAboard,
-  type AutomationEndpoint, type Good, type Stock, type View,
+  type AutomationEndpoint, type CompletedTransfer, type Good, type View,
 } from '../shared';
 import { Automation } from './automation';
 import { exchangesOf } from './station';
 
-// The owner's receipt is optional on older hosts. Never reconstruct a route
-// from the toast, a partially moved transfer or the ship currently selected.
-type Receipt = { id: number; from: AutomationEndpoint; to: AutomationEndpoint; goods: Stock };
+type Load = Pick<CompletedTransfer, 'from' | 'to' | 'goods'>;
 const key = (e: AutomationEndpoint) => 'ship' in e ? 's' + e.ship : 'd' + e.station;
-function carriers(v: View, r: Receipt, good: Good) {
+export function carriers(v: View, r: Load, good: Good) {
   const valid = (e: AutomationEndpoint) => {
     if ('station' in e) return !!exchangesOf(v)[e.station];
     const h = v.ships[e.ship];
@@ -23,17 +21,22 @@ function carriers(v: View, r: Receipt, good: Good) {
       key(r.from) !== 's' + id && key(r.to) !== 's' + id && h.activity !== 'foundation' ? [+id] : []);
 }
 
-export function canRepeatRoute(v: View, r: Receipt, good: Good) {
+export function canRepeatRoute(v: View, r: CompletedTransfer, good: Good) {
   return carriers(v, r, good).length > 0;
 }
 
-/** A setup draft, never an order. Only the existing Queue job action may send it. */
+/** Repeating a delivery still requires the owner's actual completed receipt. */
 export function repeatRoute(v: View, id: number, good: Good, selected: number) {
-  const r = (v.me as View['me'] & { completedTransfers?: Receipt[] }).completedTransfers?.find(t => t.id === id);
+  const r = v.me.completedTransfers?.find(t => t.id === id);
   if (!r) return;
   const options = carriers(v, r, good);
   const ship = options.includes(selected) ? selected : options[0];
-  if (ship === undefined) return;
+  if (ship !== undefined) return freightDraft(v, r, good, ship);
+}
+
+/** Both entry points open the same editable review. Only Queue job sends a command. */
+export function freightDraft(v: View, r: Load, good: Good, ship: number) {
+  if (!carriers(v, r, good).includes(ship)) return;
   const n = r.goods[good]!;
   const free = 'station' in r.from ? freeAt(v, r.from.station) : stockAboard(v, r.from.ship);
   const manager = new Automation(v, ship, 'freight');

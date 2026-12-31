@@ -166,7 +166,7 @@ export class Bridge {
   private haul = new Haul();
   private stores = new Stores();
   private automation?: Automation;
-  private automationBack?: { floor: 'inventory' | 'rates'; scroll: () => void };
+  private automationBack?: { floor: 'inventory' | 'rates' | 'transfer'; scroll: () => void };
   private readonly watch: MatchWatch;
   private draftBack?: { id: number; kind: Kind };
   private readonly upright = document.createElement('button');
@@ -221,7 +221,9 @@ export class Bridge {
     return this.sending || !!this.session.pending.length;
   }
   get id() {
-    return this.state.ship;
+    // A freight review belongs to the carrier. Keep the map selection and
+    // unfinished transfer intact while its Automation screen is open.
+    return this.floor === 'automation' && this.automation ? this.automation.ship : this.state.ship;
   }
   get ship() {
     const s = this.view.ships[this.id];
@@ -578,6 +580,7 @@ export class Bridge {
     if (this.floor === 'automation' && !unlocked(this.ship?.automation)) {
       this.query<HTMLDialogElement>('.number-pad[open]')?.close();
     }
+    if (this.floor === 'automation' && !this.ship && v.ships[this.state.ship]?.own) this.closeAutomation();
     if (!this.ship) {
       if (this.floor === 'transfer' || this.floor === 'rates' || this.floor === 'automation') this.leaveFloor(false);
       if (this.editor) {
@@ -1679,16 +1682,30 @@ export class Bridge {
     }
   }
 
+  private openAutomation(manager: Automation) {
+    if (this.floor === 'inventory' || this.floor === 'rates' || this.floor === 'transfer')
+      this.automationBack = { floor: this.floor, scroll: scrollPosition(this.query('.trading-floor')) };
+    this.automation = manager;
+    this.enter('automation');
+  }
+
+  private closeAutomation() {
+    if (this.automationBack) {
+      this.floor = this.automationBack.floor;
+      this.restoreScroll = this.automationBack.scroll;
+      this.automation = this.automationBack = undefined;
+    } else this.leaveFloor();
+  }
+
   private manage(key: string, arg: string, n: string, qty?: number) {
     const manager = this.automation;
     const s = this.ship;
     if (!manager || !s || this.id !== manager.ship) return;
     if (key === 'leaveMarket') {
-      if (this.automationBack) {
-        this.floor = this.automationBack.floor;
-        this.restoreScroll = this.automationBack.scroll;
-        this.automation = this.automationBack = undefined;
-      } else this.leaveFloor();
+      if (!this.view.ships[this.state.ship]?.own) {
+        this.leaveFloor(false);
+        this.choose(manager.ship);
+      } else this.closeAutomation();
       return;
     }
     if (!unlocked(s.automation)) return;
@@ -1751,13 +1768,20 @@ export class Bridge {
       this.render();
       return;
     }
+    const onCarrier = this.floor === 'automation' && ship !== state.ship;
+    // Following an order or shortage into another screen selects its owner.
+    // Back from the review itself returns to the ship that opened Transfer.
+    if (onCarrier && (key === 'resource' || key === 'rates' || key.startsWith('need'))) {
+      this.leaveFloor(false);
+      this.choose(ship);
+    }
     if (key.startsWith('need') && isGood(arg) && n && !this.busy && !e && !v.result) {
       this.reviewNeed(key, arg, n);
       this.render();
       return;
     }
     const back = this.needBack;
-    if (back && (key === 'leaveMarket' || (key === 'market' && arg === 'book' && !!this.ticket) ||
+    if (back && !onCarrier && (key === 'leaveMarket' || (key === 'market' && arg === 'book' && !!this.ticket) ||
         (key === 'close' && !this.floor && (this.panel === 'transfer' || this.panel === 'site')))) {
       this.returnToNeed();
       this.render();
@@ -1765,6 +1789,15 @@ export class Bridge {
     }
     if (back && (key === 'floor' || key === 'dangerMap' || key === 'switchShip' || key === 'mine' || key === 'approach'))
       this.needBack = undefined;
+    if (key === 'planFreight' && !e && !v.result && !this.busy && isGood(n)) {
+      const cargo = this.floor === 'transfer' && this.transfer?.tab === 'goods' && this.transfer.station !== v.colony?.station
+        ? this.transfer.cargo : this.panel === 'transfer' ? this.haul : undefined;
+      const draft = cargo?.planFreight(v, ship, +arg, n);
+      if (draft) this.openAutomation(draft);
+      else this.toast('Transfer changed. Check the cargo and carrier.');
+      this.render();
+      return;
+    }
     if (key === 'repeatRoute' && !e && !v.result && !this.busy && isGood(n)) {
       const draft = repeatRoute(v, +arg, n, ship);
       if (!draft) this.toast('Check the delivery and available Core ships.');
@@ -1893,10 +1926,7 @@ export class Bridge {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);
     } else if (key === 'automation' && s && !e && !v.result) {
-      if (this.floor === 'inventory' || this.floor === 'rates')
-        this.automationBack = { floor: this.floor, scroll: scrollPosition(this.query('.trading-floor')) };
-      this.automation = new Automation(v, ship, arg);
-      this.enter('automation');
+      this.openAutomation(new Automation(v, ship, arg));
     } else if (this.floor === 'automation' && !this.panel) this.manage(key, arg, n);
     else if (this.floor && this.floor !== 'automation') this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
@@ -2529,7 +2559,7 @@ export class Bridge {
         };
       }
       case 'transfer':
-        return { title: 'Transfer', wide: true, body: this.haul.html(v, id, s), foot: this.haul.foot(v, id, s) };
+        return { title: 'Transfer', wide: true, body: this.haul.html(v, id, s), foot: this.haul.foot(v, id, s, this.busy) };
       case 'depots':
         return {
           title: 'Depots',

@@ -273,12 +273,16 @@ async function cityChecks(p: Page, patrol: boolean) {
     (store as unknown as { setState(input: object): void }).setState({ gameState });
   });
   for (const action of ['Recruit','Activate','Improve cloth']) {
-    await open();
+    const direct=patrol && action!=='Recruit';
+    if (direct) {
+      await f.locator(action==='Activate' ? '[aria-label^="Rank 1 knight at "]' : '[aria-label^="City at "]').tap();
+      await patrolLayout(p,action==='Activate' ? 'knight' : 'city','.sc-panel');
+    } else await open();
     if (action === 'Recruit') await p.screenshot({path:resolve(files,'watch.png')});
     if (action === 'Improve cloth') await tap(p,action);
     else {
       await f.getByRole('button',{name:new RegExp('^'+action+' ·')}).tap();
-      await f.locator('.sc-target').first().tap();
+      if (!direct) await f.locator('.sc-target').first().tap();
     }
   }
   await f.getByText('Guard 1/3',{exact:true}).waitFor();
@@ -290,6 +294,10 @@ async function cityChecks(p: Page, patrol: boolean) {
   if (patrol) assert.ok(await f.getByRole('button',{name:'Move knight'}).isDisabled());
   await tap(p,'Done');
   if (patrol) {
+    await f.locator('[aria-label^="Rank 1 knight at "]').tap();
+    await f.getByText(/Defending now/).waitFor();
+    assert.ok(await f.getByRole('button',{name:'Move knight'}).isDisabled());
+    await tap(p,'Done');
     // Stage a later turn with two roads meeting at a weaker enemy. Moves,
     // the required out-of-turn reply and both handoffs go through the UI.
     await p.frames().find((fr) => fr.parentFrame() === p.mainFrame())!.evaluate(async () => {
@@ -311,9 +319,9 @@ async function cityChecks(p: Page, patrol: boolean) {
       to.knight = {playerId:rival,rank:1,active:true};
       (store as unknown as {setState(input:object):void}).setState({gameState:board});
     });
-    await open();
+    await f.locator('[aria-label^="Rank 2 knight at "]').tap();
     await tap(p,'Move knight');
-    await f.locator('[aria-label^="Choose knight "]').first().tap();
+    assert.equal(await f.locator('[aria-label^="Choose knight "]').count(),0);
     await f.locator('[aria-label^="Displace at "]').first().tap();
     await tap(p,'Show Cards');
     const retreat = f.locator('[aria-label^="Retreat to "]').first();

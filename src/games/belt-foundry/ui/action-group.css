@@ -22,6 +22,13 @@
   flex: 1 1 auto;
   font-weight: 750;
 }
+.bf .sheet footer > .split-action:has(.plan-freight) { flex: 1 0 auto; }
+.bf .console .split-action > .plan-freight {
+  flex: 0 0 auto;
+  padding-inline: 10px;
+  color: var(--sky);
+  gap: 4px;
+}
 .bf .console .orders .split-action > [data-do=move] { min-width: 70px; }
 .bf .console .split-action > button + button {
   box-shadow: inset 1px 0 #b6e1f549;

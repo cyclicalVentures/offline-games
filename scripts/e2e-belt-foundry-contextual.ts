@@ -10,13 +10,14 @@ const baseline = process.argv.includes('--baseline');
 const flightOnly = process.argv.includes('--flight');
 const builder = process.argv.includes('--builder');
 const jobs = process.argv.includes('--jobs');
+const freight = process.argv.includes('--freight-draft');
 const errors: string[] = [];
 const server = await site('dev');
 
 async function session(p: Page, width: number, height: number, notch: number, mode: 'warp' | 'colony') {
   const tag = mode + '-' + width;
   await launch(p, server.resolvedUrls!.local[0], errors);
-  if (builder || jobs) await observe(p);
+  if (builder || jobs || freight) await observe(p);
   const cdp = p.context().browser()?.browserType() === chromium ? await p.context().newCDPSession(p) : undefined;
   let area = await viewport(p, cdp, width, height, notch);
   const record = async (name: string, primary = '') => {
@@ -31,6 +32,15 @@ async function session(p: Page, width: number, height: number, notch: number, mo
   };
   let taps = 0;
   const key = async (k: string, inside = '') => { await tap(p, k, inside); taps++; };
+  const reopen = async () => {
+    await key('menu');
+    await key('exit');
+    await key('slots');
+    await key('slot:0');
+    await p.locator('canvas[data-surface=map]').waitFor();
+    await key('resume');
+    await p.locator('.holding .hold').waitFor({ state: 'hidden' });
+  };
   const choice = async (name: string, value: string) => {
     if (baseline) {
       await key('pick:' + name);
@@ -44,7 +54,7 @@ async function session(p: Page, width: number, height: number, notch: number, mo
   };
   const count = (flow: string) => { console.log(tag, flow, taps); taps = 0; };
   try {
-    if (baseline && !flightOnly && !builder && !jobs) await record('home');
+    if (baseline && !flightOnly && !builder && !jobs && !freight) await record('home');
     await key('solo');
     if (mode === 'colony') await key('mode:colony');
     await key('rivals:0');
@@ -53,6 +63,99 @@ async function session(p: Page, width: number, height: number, notch: number, mo
     await p.locator('canvas[data-surface=map]').waitFor();
     if (mode === 'colony' && await action(p, 'close').isVisible()) await key('close');
     count('home to map');
+    if (freight) {
+      const colony = mode === 'colony';
+      const wire = colony ? 'option:transferGood:wire' : 'cargoItem:wire';
+      const amount = colony ? 'transferQty' : 'amount';
+      const depot = colony ? 'option:transferWith:station:1' : 'option:peer:depot:1';
+      const ids = await p.evaluate(() => Object.fromEntries(Object.entries(window.watchBelt.view.ships)
+        .filter(([, h]) => h.own).map(([id, h]) => [h.name, +id])));
+      const route = 'planFreight:' + ids.Courier + ':wire';
+      const enter = async (name: string, digit: number) => {
+        await key('digits:' + name);
+        await key('digit:' + digit, '.number-pad');
+        await key('acceptDigits');
+        assert.equal(await action(p, 'digits:' + name).inputValue(), String(digit));
+      };
+      const state = () => p.evaluate(() => {
+        const v = window.watchBelt.view;
+        return { transfers: Object.keys(v.me.transfers), jobs: Object.values(v.ships).flatMap(h =>
+          h.own ? (h.automation?.jobs ?? []).map(j => ({ ship: h.name, plan: j.plan })) : []) };
+      });
+      await key('transfer', '.orders');
+      await key(depot);
+      await key(wire);
+      await enter(amount, 5);
+      await record('transfer-draft', baseline ? '' : route);
+      const initial = await state();
+      assert.deepEqual(initial, { transfers: [], jobs: [] });
+      taps = 0;
+      if (baseline) {
+        await key(colony ? 'leaveMarket' : 'close');
+        await key('switchShip:' + ids.Courier);
+        await key('automation');
+        if (await action(p, 'autoType:freight').getAttribute('aria-pressed') !== 'true') await key('autoType:freight');
+        await key('option:autoGood:wire');
+        await key('option:autoFrom:s' + ids.Prospector);
+        if (await action(p, 'option:autoTo:d1').getAttribute('aria-pressed') !== 'true') await key('option:autoTo:d1');
+        await record('freight-settings', 'auto:details');
+        await key('auto:details');
+        await enter('autoReserve', 9);
+        await enter('autoMin', 5);
+      } else {
+        const group = p.locator('.split-action').filter({ has: action(p, route) });
+        assert.deepEqual(await group.locator('button').evaluateAll(btns => btns.map(b => b.getAttribute('data-do'))), ['sendTransfer', route]);
+        assert.match(await action(p, route).getAttribute('aria-label') ?? '', /freight.*Courier/i);
+        const [primary, attached] = await group.locator('button').evaluateAll(b => b.map(x => x.getBoundingClientRect().width));
+        assert.ok(attached >= 44 && primary > attached);
+        assert.ok(await action(p, 'sendTransfer').isDisabled());
+        await key(route);
+      }
+      assert.equal(taps, baseline ? 13 : 1);
+      count('prepared transfer to equivalent recurring freight review');
+      assert.equal(await p.locator('.auto-console header strong').innerText(), 'Courier');
+      assert.match(await p.locator('.auto-subject').innerText(), /Wire · Prospector → Depot 2/);
+      assert.equal(await action(p, 'digits:autoReserve').inputValue(), '9');
+      assert.equal(await action(p, 'digits:autoMin').inputValue(), '5');
+      await record('freight-review', 'auto:submit');
+      assert.deepEqual(await state(), initial);
+      if (!baseline) {
+        await key('leaveMarket');
+        assert.equal(await action(p, wire).getAttribute('aria-pressed'), 'true');
+        assert.equal(await action(p, depot).getAttribute('aria-pressed'), 'true');
+        assert.equal(await action(p, 'digits:' + amount).inputValue(), '5');
+        assert.deepEqual(await state(), initial);
+        await key(route);
+      }
+      await key('auto:submit');
+      await action(p, 'auto:pause:1').waitFor();
+      const queued = (await state()).jobs;
+      assert.deepEqual(queued, [{ ship: 'Courier', plan: {
+        kind: 'freight', good: 'wire', from: { ship: ids.Prospector }, to: { station: 1 }, minStock: 9, minCargo: 5,
+      } }]);
+      await record('freight-queued', 'auto:pause:1');
+      if (!baseline) {
+        await key('auto:pause:1');
+        await action(p, 'auto:resume:1').waitFor();
+        if (width === 568) {
+          await key('leaveMarket');
+          assert.equal(await p.evaluate(() => window.watchBelt.ship?.name), 'Prospector');
+          await key(colony ? 'leaveMarket' : 'close');
+          await reopen();
+          assert.deepEqual((await state()).jobs, queued);
+          if (await action(p, 'switchShip:' + ids.Courier).isVisible()) await key('switchShip:' + ids.Courier);
+          await key('automation');
+          await record('freight-resumed', 'auto:resume:1');
+        }
+        await key('auto:cancel:1');
+        await key('yes', '.ask');
+        await action(p, 'auto:submit').waitFor();
+        await key('leaveMarket');
+        if (width !== 568) assert.equal(await p.evaluate(() => window.watchBelt.ship?.name), 'Prospector');
+        assert.deepEqual((await state()).jobs, []);
+      }
+      return;
+    }
     if (jobs) {
       await key('automation');
       await key('auto:submit');
@@ -94,13 +197,7 @@ async function session(p: Page, width: number, height: number, notch: number, mo
         await action(p, 'auto:resume:2').waitFor();
       }
       await key('leaveMarket');
-      await key('menu');
-      await key('exit');
-      await key('slots');
-      await key('slot:0');
-      await p.locator('canvas[data-surface=map]').waitFor();
-      await key('resume');
-      await p.locator('.holding .hold').waitFor({ state: 'hidden' });
+      await reopen();
       taps = 0;
       await key('automation');
       if (baseline) await key('auto:job:2');

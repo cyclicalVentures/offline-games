@@ -188,7 +188,6 @@ export class TransferPlan {
     return `<div class="scroll stack journey">
       <div class="journey-field">${pick('transferShip', 'Ship', others.map(({ id, s }) => ({ value: String(id), label: s.name, icon: icon('ship') })), String(this.ship))}</div>
       <div class="journey-field"><small>Transfer with</small>${pick('transferWith', 'Destination', options, peer)}</div>
-      ${!here && this.tab === 'goods' ? this.cargo.recent(v, this.ship) : ''}
       ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
         ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', busy || !ready(s))
         : '<p>Bring the ships within airlock range.</p>'}
@@ -273,7 +272,7 @@ export class TransferPlan {
     const max = this.maximum(v, s);
     const free = (store: typeof source) => (store?.stock[good] ?? 0) - (store?.held[good] ?? 0);
     return {
-      body: `${way}
+      body: `${way}${this.cargo.recent(v, this.ship)}
         ${options.length ? pick('transferGood', 'Goods', options, good) : '<p>No free goods fit at this destination.</p>'}
         ${max ? amount(n, max) : ''}
         ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}
@@ -330,10 +329,12 @@ export class TransferPlan {
       this.tab === 'passengers' ? this.people(v, s, town) : this.goods(v, s, town);
     const progress = this.tab === 'goods' && !town && this.cargo.active(v, this.ship);
     const feedback = progress ? progress.html : this.tab === 'goods' && !town ? this.cargo.reviewAction(v, this.ship, this.near(s), busy) : '';
+    const send = action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade',
+      this.near(s) ? 'go' : '', busy || !this.command(v, s)) : '';
     return `<div class="transfer-floor">${this.journey(v, s, busy, progress ? progress.id : undefined)}
       <section class="manifest-pane">${menu}
         <div class="scroll stack" data-key="${this.tab}-${this.ship}-${this.station ?? 'ship'}">${body}</div>
-        ${feedback || (action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade', 'go', busy || !this.command(v, s)) : '')}
+        ${feedback || (this.tab === 'goods' && !town ? this.cargo.transferAction(v, this.ship, send, busy) : send)}
       </section></div>`;
   }
 }

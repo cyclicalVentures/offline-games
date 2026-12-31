@@ -111,3 +111,16 @@ The comparison uses the direct-choice parent `697748ef` at 568 × 320 in both mo
 Each row groups details, pause or resume, and cancel. Details retain the editable goal, priorities, materials and timing. The test declines one removal, reopens the saved game with that job paused and then confirms removal. The other job stays in place.
 
 The summary uses the owner's current view. Finished one-time Make jobs disappear. Stocked Maintain jobs, paused jobs and blocked routes remain actionable. A production order linked to an automation job has just one row. Unlinked production orders use the existing production controls. The host still counts its stored rows for admission and moves priority one slot at a time. The client waits for confirmation at each step when moving across hidden rows. No schedule, history or save format changes are required.
+
+## Transfer to recurring freight
+
+At local parent `e405e0bb`, turning an unfinished transfer into a recurring job meant rebuilding the route on a different ship. The attached **Freight** region opens the existing Automation review. The route symbol and short label distinguish a repeating job from a one-time Send or Receive. No new panel or list is needed. A ship can be outside bot range and still be a valid freight endpoint.
+
+| From a prepared transfer of 5 Wire from Prospector to Depot 2 | Before | With Freight |
+|---|---:|---:|
+| Review the route with Courier, keeping 9 Wire and requiring a minimum of 5 | 13 | 1 |
+| Include the explicit Queue job tap | 14 | 2 |
+
+The previous path took three taps to reach Courier's Automation screen, three for the good and endpoints, one to open limits and six on the quantity fields and keypad. The comparison excludes the initial transfer setup, scrolling, waiting and the extra Back test. Run `scripts/e2e-belt-foundry-contextual.ts --freight-draft` on the candidate. Use the same script with `--baseline` on the parent. Both modes use seed 7, zero rivals and the three phone sizes above.
+
+The selected amount becomes the minimum shipment. The other free units stay in reserve. Future trips may carry more. The review names a separate carrier and favors one with enough room, then the starter Courier. If all eligible carriers need space, the existing waiting-job review applies. Back preserves the transfer. The tests also cover pausing, reopening a solo save at 568 × 320 and cancelling the job. One-time delivery receipts still use Repeat. In Colony the latest receipt sits below the send and receive choices so the flight button cannot cover it.
