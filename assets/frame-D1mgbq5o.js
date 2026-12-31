@@ -33,7 +33,8 @@ const chartTerrain = { f:'forest', p:'pasture', w:'field', m:'mountain', b:'hill
 export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   const stream = { seed };
   const big = count > 4;
-  const chart = seaCharts[routes]?.[big ? 5 : Math.max(3, count)];
+  const charts = seaCharts[routes];
+  const chart = charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
   const { rows, numbers, terrain } = big ? largeCoast : smallCoast;
   const [f, p, w] = shuffled(stream, ['forest', 'pasture', 'field']);
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
@@ -64,7 +65,8 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
       }
       const corner = corners.get(key);
       corner.adjacentHexIds.push(id);
-      if (island !== null) corner.island = island;
+      // A boundary belongs to the productive region beside the desert.
+      if (island !== null && (island >= 0 || corner.island === null)) corner.island = island;
       return corner;
     });
     return ring.map((a, i) => {
@@ -86,8 +88,8 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     });
   };
   if (chart) {
-    dealChart(chart, stream, add, hexes, vertices, edges);
-    return { hexes, vertices, edges };
+    const pirate = dealChart(chart, stream, add, hexes, vertices, edges);
+    return { hexes, vertices, edges, pirate };
   }
   const radius = Math.floor(rows.length / 2);
   let tile = 0;
@@ -145,8 +147,8 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   return { hexes, vertices, edges };
 }
 
-// 2025 scenarios 1–3. Each row records water (.), mainland (0) or a
-// distinct island. Ports use row, column and clockwise side from east.
+// Each row records water (.), fog (?), mainland (0), a desert belt (d)
+// or a bonus region. Ports use row, column and clockwise side from east.
 // Extension layouts prescribe the outlying tiles in row order.
 const seaCharts = {
   shores: {
@@ -208,6 +210,65 @@ const seaCharts = {
       hidden: { terrain:'...gggbbffppwwmmmd', numbers:[2,2,3,3,4,5,5,6,8,9,10,11,11,12] },
     },
   },
+  desert: {
+    3: {
+      rows: ['1d.2','1d0.2','1d00..','.00.3','0000..','000.4','00.4'],
+      ports: [[1,2,5],[4,1,4],[4,3,5],[4,3,1],[4,0,2],[6,0,3],[6,0,1],[6,1,0]],
+      main: { terrain:'bbbffffmmpppww', numbers:[2,3,4,4,5,6,6,8,8,9,9,10,10,11] },
+      islands: { terrain:'fggmmpww', numbers:[3,4,5,5,6,8,9,12], protectGold:true },
+    },
+    4: {
+      rows: ['1d0.2','1d00.2','1d000.2','.000..','0000.33','000...','.0.44'],
+      ports: [[0,2,0],[2,4,5],[2,4,1],[3,1,3],[4,3,1],[5,0,3],[5,0,1],[6,1,0],[6,1,2]],
+      main: { terrain:'bbbbfffffmmppppww', numbers:[3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12] },
+      islands: { terrain:'bggmmmpwww', numbers:[2,3,4,5,6,8,9,10,11,12], protectGold:true },
+    },
+    5: {
+      rows: ['111.2222','11ddddd..','...0000..3','0000000..','0000000..4','00.....44','0.55.6.4'],
+      ports: [[2,6,0],[3,0,4],[3,2,4],[3,6,1],[4,0,4],[4,2,1],[4,4,2],[4,6,2],[5,0,3],[5,1,1],[6,0,2]],
+      fixedMain: 'w2 f8 p9 f10 m4 f5 w10 b5 p10 f4 b8 p12 w3 b12 m6 b11 m3 w9 b9 m11 p6',
+      fixed: 'g4 m6 b11 f12 w5 m3 b6 f5 p2 g10 m8 p11 f3 p8 w2 g4 w9',
+    },
+  },
+  tribe: {
+    3: {
+      rows: ['11.222','.......','000000.3','000000.','000000.4','.......','55.666'],
+      fixedMain: 'w6 f9 m11 b5 f6 m4 p10 b8 p4 w12 f5 p2 f11 w9 m3 p8 b10 w3',
+      fixed: 'g m d m w p f d b b d g',
+      pirate: [0,2],
+      ports: [[0,0,4],[0,3,4],[2,7,5],[4,7,1],[6,0,2],[6,3,1]],
+      cards: [[0,0,3],[0,5,0],[6,0,3],[6,5,0]],
+      points: [[0,0,5],[0,3,5],[0,5,5],[2,7,0],[4,7,0],[6,0,1],[6,3,2],[6,5,1]],
+    },
+    5: {
+      rows: ['11.22.33','.........','0000000000','000000000','0000000000','.........','44.55.66'],
+      fixedMain: 'w3 b5 m11 p8 b4 f10 w4 b3 f8 m5 f11 p12 f5 w10 p5 b9 w2 p9 b10 f6 m4 w9 b8 f11 m3 p4 w6 f3 m6',
+      fixed: 'd d g g p p d d m b w g',
+      pirate: [6,2],
+      ports: [[0,1,5],[0,3,4],[0,6,5],[0,7,5],[6,0,2],[6,1,1],[6,4,1],[6,6,2]],
+      portTypes: ['wheat','generic','wood','generic','brick','wool','ore','generic'],
+      cards: [[0,0,3],[0,4,5],[0,7,0],[6,0,3],[6,3,2],[6,7,0]],
+      points: [[0,0,4],[0,1,4],[0,3,5],[0,4,4],[0,6,4],[6,1,2],[6,3,1],[6,4,2],[6,6,1],[6,7,1]],
+    },
+  },
+  cloth: {
+    3: {
+      rows: ['00000','00..00','0..1...','.2..3.','...4..0','00..00','00000'],
+      fixedMain: 'f4 p6 b5 p11 w8 w3 f12 f3 m9 w12 m2 b9 w2 p11 m4 p10 f6 m5 w10 b8',
+      fixed: 'g d d g',
+      villages: [[11,8],[10,9],[4,5],[6,3]],
+      pirate: [3,5], robber:[2,0],
+      ports: [[0,0,5],[0,3,4],[1,0,3],[1,5,0],[4,6,0],[5,0,3],[5,5,1],[6,1,2],[6,3,1]],
+    },
+    5: {
+      rows: ['0000000','00....00','0..1.2..0','.3....4.','0..5.6..0','00....00','0000000'],
+      fixedMain: 'f4 p6 b5 w12 b3 p11 w8 w3 f12 f3 m9 w11 p3 m8 m2 b9 w2 p11 m4 p10 f6 m5 f11 f8 w10 b6',
+      fixed: 'd d g g d d',
+      villages: [[2,5],[10,8],[4,9],[4,5],[6,12],[9,10]],
+      pirate:[3,7], robber:[2,0],
+      ports: [[0,0,5],[0,3,4],[0,5,4],[1,0,3],[1,7,0],[4,8,0],[5,0,3],[5,7,1],[6,1,2],[6,2,1],[6,5,1]],
+    },
+  },
 };
 
 // The map seed is public. Use only the host's private stream for discovery.
@@ -222,9 +283,9 @@ export function prepareFog(g) {
 function dealChart(chart, stream, add, hexes, vertices, edges) {
   const main = [], islands = [];
   const grid = chart.rows.map((row, r) => [...row].map((mark, col) => {
-    const island = mark === '.' || mark === '?' ? null : Number(mark);
+    const island = mark === '.' || mark === '?' ? null : mark === 'd' ? -1 : Number(mark);
     const site = { island, x:2*col+1-row.length, r, code:mark };
-    if (island !== null) (island ? islands : main).push(site);
+    if (island !== null && island >= 0) (island ? islands : main).push(site);
     return site;
   }));
   // Terrain and tokens are dealt separately. Choose an independent set
@@ -249,36 +310,70 @@ function dealChart(chart, stream, add, hexes, vertices, edges) {
     }
     if (!choose(0)) throw Error('No valid red disc placement');
     for (const site of sites) site.number = (selected.has(site) ? hot : rest).pop();
-    const woodOrWool = (k) => protect && (k === 'f' || k === 'p');
+    const restricted = (k) => pool.protectGold ? k === 'g' : protect && (k === 'f' || k === 'p');
     const terrain = shuffled(stream,pool.terrain).filter((k) => k !== 'd');
-    const preferred = terrain.filter(woodOrWool);
-    const other = terrain.filter((k) => !woodOrWool(k));
+    const preferred = terrain.filter(restricted);
+    const other = terrain.filter((k) => !restricted(k));
     for (const site of shuffled(stream,sites)) {
+      const eligible = pool.protectGold ? !red(site.number) : site.number >= 4 && site.number <= 10;
       if (!site.number) site.code = 'd';
-      else if (preferred.length && site.number >= 4 && site.number <= 10) site.code = preferred.pop();
+      else if (preferred.length && eligible) site.code = preferred.pop();
       else site.code = other.pop();
     }
   }
-  if (main.length) deal(main,chart.main,false);
-  if (chart.fixed) chart.fixed.split(' ').forEach((token,i) => {
-    islands[i].code = token[0];
-    islands[i].number = Number(token.slice(1));
-  });
+  function fixed(sites, tokens) {
+    tokens.split(' ').forEach((token,i) => {
+      sites[i].code = token[0];
+      sites[i].number = Number(token.slice(1));
+    });
+  }
+  if (chart.fixedMain) fixed(main,chart.fixedMain);
+  else if (main.length) deal(main,chart.main,false);
+  if (chart.fixed) fixed(islands,chart.fixed);
   else deal(islands,chart.islands,!chart.main && !chart.hidden);
-  for (const row of grid) for (const site of row)
+  for (const row of grid) for (const site of row) {
+    site.id = hexes.length;
     site.sides = add(site.x, site.r-3, site.island, site.code, site.number);
-  if (!hexes.some((h) => h.hasRobber))
+    if (chart.villages && site.island > 0) {
+      // Each village occupies the north or south corner of an unnumbered island.
+      const [top,bottom] = chart.villages[site.island-1];
+      for (const [side,number] of [[4,top],[1,bottom]]) {
+        const i = site.sides[side].vertexIds.find((j) => site.sides[side+1].vertexIds.includes(j));
+        vertices[i].village = {number,left:5,partners:[]};
+      }
+    }
+  }
+  const belt = hexes.filter((h) => h.island === -1);
+  if (chart.robber) {
+    const id = grid[chart.robber[0]][chart.robber[1]].id;
+    for (const h of hexes) h.hasRobber = h.id === id;
+  } else if (belt.length) {
+    const start = belt.length === 3 ? 1 : draw(stream,belt.length);
+    belt.forEach((h,i) => { h.hasRobber = i === start; });
+  } else if (!hexes.some((h) => h.hasRobber))
     hexes.find((h) => h.numberToken === 12 && (!chart.robberOn || h.type === chart.robberOn)).hasRobber = true;
   for (const e of edges) if (e.land.length === 1 && !e.sea.length && !e.fog) e.frame = true;
+  const sideAt = ([r,c,d]) => grid[r][c].sides[d];
+  if (chart.cards) {
+    const deserts = hexes.filter((h) => h.type === 'desert');
+    const robber = deserts[draw(stream,deserts.length)];
+    for (const h of deserts) h.hasRobber = h === robber;
+    for (const tile of chart.cards) sideAt(tile).reward = 'card';
+    for (const tile of chart.points) sideAt(tile).reward = 'point';
+  }
   const ports = ['wood','wool','wheat','brick','ore'];
   if (chart.ports.length === 11) ports.push('wool');
   while (ports.length < chart.ports.length) ports.push('generic');
   (chart.portTypes ?? shuffled(stream,ports)).forEach((type,i) => {
-    const [r,c,d] = chart.ports[i];
-    const e = grid[r][c].sides[d];
+    const e = sideAt(chart.ports[i]);
+    if (chart.cards) {
+      e.reward = type;
+      return;
+    }
     e.port = type;
     for (const v of e.vertexIds) vertices[v].harbor = { type };
   });
+  return chart.pirate ? grid[chart.pirate[0]][chart.pirate[1]].id : null;
 }
 
 // Rules and highlights share these predicates. Actions carry only IDs and choices.
@@ -296,7 +391,8 @@ export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.reso
 export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
   + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
   + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0)
-  + (Number.isInteger(p.merchant) ? 1 : 0) + (p.catches?.length ?? 0);
+  + (Number.isInteger(p.merchant) ? 1 : 0) + (p.catches?.length ?? 0) + (p.seaPoints ?? 0)
+  + Math.floor((p.fabric ?? 0) / 2);
 export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
 
 function updatePorts(g) {
@@ -330,13 +426,14 @@ export function actor(g) {
 }
 
 export function newIsland(g, p, v) {
-  return g.settings.routes !== 'fog' && !!v.island && !p.homeIslands?.includes(v.island) && !p.islands.includes(v.island);
+  return g.settings?.routes !== 'fog' && v.island > 0 && !p.homeIslands?.includes(v.island) && !p.islands.includes(v.island);
 }
 export function canSettle(g, id, v) {
   if (v.island === null || v.building || v.knight || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
+  if (['tribe','cloth'].includes(g.settings?.routes) && !v.adjacentHexIds.some((i) => g.hexes[i].numberToken)) return false;
   if (g.scenario === 'voyage' && v.adjacentHexIds.some((i) => g.hexes[i].type === 'fog')) return false;
-  if (g.phase === 'initial_settlement' && g.settings.routes === 'fog') return v.island > 0;
-  if (g.phase === 'initial_settlement') return (v.island === 0 || g.settings.routes === 'archipelago') &&
+  if (g.phase === 'initial_settlement' && g.settings?.routes === 'fog') return v.island > 0;
+  if (g.phase === 'initial_settlement') return (v.island === 0 || g.settings?.routes === 'archipelago') &&
     (g.scenario !== 'voyage' || g.initialPlacementRound === 2 || v.adjacentEdgeIds.some((i) => g.edges[i].sea.length));
   return v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === id ||
     (g.scenario !== 'voyage' && g.edges[i].ship?.playerId === id));
@@ -362,7 +459,7 @@ export function openShip(g, id, edge) {
       g.newShips.includes(edge.id) || edge.sea.includes(g.pirate)) return false;
   // An opponent can cut the scoring trail without opening a physical end.
   // Follow our ships through such a junction even when routeLength stops there.
-  const owns = (i) => g.vertices[i].building?.playerId === id;
+  const owns = (i) => g.vertices[i].building?.playerId === id || g.vertices[i].village?.partners.includes(id);
   const links = (i) => g.vertices[i].adjacentEdgeIds.filter((j) =>
     j !== edge.id && g.edges[j].ship?.playerId === id).map((j) =>
     g.edges[j].vertexIds.find((v) => v !== i));
@@ -411,6 +508,7 @@ export function routeLength(g, id) {
   return best;
 }
 export function awardRoutes(g) {
+  if (g.settings?.routes === 'cloth') return;
   for (const p of g.players) p.route = routeLength(g, p.id);
   const length = Math.max(...g.players.map((p) => p.route));
   const leaders = g.players.filter((p) => p.route === length && length >= 5);
@@ -428,10 +526,13 @@ export function victims(g, id, target) {
     (g.scenario !== 'friendly' || visiblePoints(p) > 2));
 }
 export function canRaid(g, target) {
+  if (g.settings?.routes === 'cloth' && (target === null || g.hexes[target]?.type === 'sea') &&
+      !g.vertices.some((v) => v.village?.partners.includes(g.currentPlayerId))) return false;
   if (target === null) return (g.scenario === 'twin-isles' || g.scenario === 'voyage' || !!g.settings?.routes) &&
     g.pirate !== null;
   const tile = Number.isInteger(target) && g.hexes[target];
   if (!tile || tile.type === 'fog') return false;
+  if (['tribe','cloth'].includes(g.settings?.routes) && tile.type !== 'sea' && !tile.numberToken) return false;
   if (g.scenario === 'voyage') return tile.type === 'sea' && target !== g.pirate;
   if (g.scenario !== 'friendly') return !tile.hasRobber && target !== g.pirate;
   // Only public points count, even on the host. A blocked desert can be
@@ -455,12 +556,16 @@ function pay(g, p, cost) {
 }
 function advanceSetup(g) {
   g.startVertex = null;
-  g.initialPlacementIndex += g.initialPlacementRound === 1 ? 1 : -1;
-  if (g.initialPlacementIndex === g.turnOrder.length) {
+  g.initialPlacementIndex += g.initialPlacementRound === 2 ? -1 : 1;
+  if (g.initialPlacementIndex === g.turnOrder.length && g.initialPlacementRound === 1) {
     g.initialPlacementRound = 2;
     --g.initialPlacementIndex;
   }
-  if (g.initialPlacementIndex < 0) {
+  if (g.initialPlacementIndex < 0 && g.settings?.routes === 'cloth') {
+    g.initialPlacementRound = 3;
+    g.initialPlacementIndex = 0;
+  }
+  if (g.initialPlacementIndex < 0 || g.initialPlacementIndex === g.turnOrder.length) {
     g.phase = 'roll';
     g.status = 'playing';
     g.currentPlayerId = g.turnOrder[0];
@@ -494,7 +599,7 @@ function goldPhase(g) {
 // Each route reaches at most one new tile. Only revealed sides contribute
 // to the road and shipping graphs. The host draws a disc only for production.
 function discover(g,p,edge) {
-  if (g.settings.routes !== 'fog') return;
+  if (g.settings?.routes !== 'fog') return;
   const index = edge.vertexIds.flatMap((i) => g.vertices[i].adjacentHexIds)
     .find((i) => g.hexes[i].type === 'fog');
   if (index == null) return;
@@ -527,6 +632,85 @@ function discover(g,p,edge) {
   g.discovery = {index,label};
   record(g,p.id,'discovered ' + label);
 }
+// Face-down coastal cards come out of the host deck at setup. The board
+// contains only the public marker until the winning ship reaches that edge.
+export function prepareTribe(g,deck) {
+  g.private.coastalCards = {};
+  for (const e of g.edges) if (e.reward === 'card') g.private.coastalCards[e.id] = deck.pop();
+  g.devCardDeckCount = deck.length;
+  for (const p of g.players) Object.assign(p,{seaPoints:0,heldPorts:[]});
+}
+export function portSites(g,id) {
+  return g.edges.filter((e) => e.land.length === 1 && !e.port &&
+    e.vertexIds.every((i) => !g.vertices[i].harbor) &&
+    e.vertexIds.some((i) => g.vertices[i].building?.playerId === id));
+}
+function offerPort(g,p) {
+  if (p.heldPorts?.length && portSites(g,p.id).length) g.phase = 'place_port';
+}
+function claimCoast(g,p,edge) {
+  const reward = edge.reward;
+  if (!reward || g.settings?.routes !== 'tribe') return;
+  delete edge.reward;
+  if (reward === 'point') {
+    ++p.seaPoints;
+    record(g,p.id,'collected 1 point');
+  } else if (reward === 'card') {
+    p.devCardsBoughtThisTurn.push(p.devCards.length);
+    p.devCards.push(g.private.coastalCards[edge.id]);
+    delete g.private.coastalCards[edge.id];
+    record(g,p.id,'collected a development card');
+  } else {
+    p.heldPorts.push(reward);
+    offerPort(g,p);
+    record(g,p.id,'collected a ' + (reward === 'generic' ? '3:1' : reward) + ' port');
+  }
+}
+
+function visitVillages(g,p,edge) {
+  if (g.settings?.routes !== 'cloth') return;
+  for (const i of edge.vertexIds) {
+    const village = g.vertices[i].village;
+    if (!village || village.partners.includes(p.id)) continue;
+    // Every accepted ship extends an existing line or starts at a building.
+    // A later interruption can never reopen the route to this village.
+    village.partners.push(p.id);
+    if (village.left) {
+      --village.left;
+      ++p.fabric;
+      record(g,p.id,'opened village trade and received cloth');
+    } else record(g,p.id,'reached an empty village');
+  }
+}
+function produceCloth(g,total) {
+  for (const {village} of g.vertices) {
+    if (!village?.left || village.number !== total) continue;
+    // A village with stock at the start of this payout may use the reserve
+    // for shortages. Later rolls of an empty village cannot use it.
+    const start = g.turnOrder.indexOf(g.currentPlayerId);
+    for (let k=0; k<g.turnOrder.length; ++k) {
+      const id = g.turnOrder[(start+k)%g.turnOrder.length];
+      if (!village.partners.includes(id)) continue;
+      if (village.left) --village.left;
+      else if (g.clothSupply) --g.clothSupply;
+      else break;
+      ++byId(g,id).fabric;
+      record(g,id,'received cloth from village ' + total);
+    }
+  }
+}
+export function clothEnd(g) {
+  return g.settings?.routes === 'cloth' && g.vertices.filter((v) => v.village?.left === 0).length >= 5;
+}
+function finishCloth(g) {
+  const highest = Math.max(...g.players.map(score));
+  const leaders = g.players.filter((p) => score(p) === highest);
+  const most = Math.max(...leaders.map((p) => p.fabric));
+  g.winnerIds = leaders.filter((p) => p.fabric === most).map((p) => p.id);
+  g.winnerId = g.winnerIds[0];
+  g.status = 'finished';
+  record(g,g.currentPlayerId,'ended the game with five or more empty villages');
+}
 function roll(g, id, base, random, chosen) {
   const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
   g.lastDiceRoll = [a, b];
@@ -544,6 +728,7 @@ function roll(g, id, base, random, chosen) {
   g.hexes = tiles.filter((h) => h.type !== 'gold');
   base.distribute(a + b, g);
   g.hexes = tiles;
+  if (g.settings?.routes === 'cloth') produceCloth(g,a+b);
   for (let i = 0; i < g.turnOrder.length; i++) {
     const seat = g.turnOrder[(g.turnOrder.indexOf(id) + i) % g.turnOrder.length];
     for (const v of g.vertices) {
@@ -564,6 +749,8 @@ function raid(g, p, action, random) {
   const eligible = victims(g, p.id, hexId);
   const victim = eligible.find((v) => v.id === stealFromPlayerId);
   if (eligible.length ? !victim : stealFromPlayerId != null) return reject('Choose an adjacent rival.');
+  const canTakeCloth = g.settings?.routes === 'cloth' && g.hexes[hexId]?.type === 'sea' && victim?.fabric > 0;
+  if (action.stealCloth && !canTakeCloth) return reject('Choose a rival ship with cloth.');
   if (type === 'PLAY_KNIGHT') {
     const i = p.devCards.findIndex((c, i) => c === 'knight' && !p.devCardsBoughtThisTurn.includes(i));
     if (i < 0 || p.devCardPlayedThisTurn) return reject('No knight available.');
@@ -583,7 +770,11 @@ function raid(g, p, action, random) {
     (pirate ? 'moved the pirate' : 'moved the robber'));
   if (victim) {
     const hand = Object.keys(g.bank).flatMap((k) => Array(victim.resources[k]).fill(k));
-    if (hand.length) {
+    if (canTakeCloth && (action.stealCloth || !hand.length)) {
+      --victim.fabric;
+      ++p.fabric;
+      record(g,p.id,'took cloth from a rival ship');
+    } else if (hand.length) {
       const k = hand[random(g.private, hand.length)];
       --victim.resources[k];
       ++p.resources[k];
@@ -611,7 +802,9 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     if (reply && state.pendingTradeOffer.rejectedByPlayerIds.includes(id)) return reject('Already declined.');
   }
   if (id !== actor(state) && !(reply && state.settings.gameMode === 'online')) return reject('Wait for your turn.');
-  if (state.freeRoadsRemaining && phase !== 'gold' && !['BUILD_ROAD', 'BUILD_SHIP', 'SKIP_ROUTES'].includes(type))
+  if (phase === 'place_port' && type !== 'PLACE_PORT') return reject('Place a port first.');
+  if (state.freeRoadsRemaining && phase !== 'gold' && phase !== 'place_port' &&
+      !['BUILD_ROAD', 'BUILD_SHIP', 'SKIP_ROUTES'].includes(type))
     return reject('Finish your free routes first.');
   if (phase === 'gold' && type !== 'TAKE_GOLD' && type !== 'PASS_SCIENCE') return reject('Choose a resource first.');
   const build = phase === 'action' || phase === 'special_building';
@@ -622,6 +815,17 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.lastDistribution = null;
   let newDeck = deck;
   switch (type) {
+    case 'PLACE_PORT': {
+      if (phase !== 'place_port' || g.settings?.routes !== 'tribe' || !p.heldPorts.includes(action.port) ||
+          !portSites(g,id).includes(e)) return invalid();
+      p.heldPorts.splice(p.heldPorts.indexOf(action.port),1);
+      e.port = action.port;
+      for (const i of e.vertexIds) g.vertices[i].harbor = {type:e.port};
+      record(g,id,'placed a ' + (e.port === 'generic' ? '3:1' : e.port) + ' port');
+      g.phase = 'action';
+      offerPort(g,p);
+      break;
+    }
     case 'SAIL':
       if (g.scenario !== 'voyage' || !base.voyage.play(g,p,action)) return invalid();
       if (action.kind === 'land') awardRoutes(g);
@@ -665,7 +869,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (setup) {
         g.startVertex = v.id;
         g.phase = 'initial_road';
-        if (g.initialPlacementRound === 2) {
+        if (g.initialPlacementRound === (g.settings?.routes === 'cloth' ? 3 : 2)) {
           for (const i of v.adjacentHexIds) {
             const resource = yieldType[g.hexes[i].type];
             if (resource && g.bank[resource]) transfer(g, p, resource, 1);
@@ -684,13 +888,14 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         v.building = { playerId: id, type: 'settlement' };
         record(g, id, 'built a settlement');
       }
-      if (setup && g.settings.routes === 'archipelago') {
+      if (setup && g.settings?.routes === 'archipelago') {
         p.homeIslands ??= [];
         if (!p.homeIslands.includes(v.island)) p.homeIslands.push(v.island);
       } else if (newIsland(g,p,v)) {
         p.islands.push(v.island);
-        record(g, id, 'reached a new island (+2)');
+        record(g, id, g.settings?.routes === 'desert' ? 'settled a new region (+2)' : 'reached a new island (+2)');
       }
+      if (!setup && g.settings?.routes === 'tribe') offerPort(g,p);
       awardRoutes(g);
       break;
     case 'BUILD_SHIP':
@@ -710,6 +915,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       } else if (kind === 'ship' && phase === 'action') g.newShips.push(edgeId);
       record(g, id, 'built a ' + kind);
       discover(g,p,e);
+      if (kind === 'ship') {
+        claimCoast(g,p,e);
+        visitVillages(g,p,e);
+      }
       if (setup && g.phase !== 'gold') advanceSetup(g);
       awardRoutes(g);
       break;
@@ -722,6 +931,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       g.movedShip = true;
       record(g, id, 'moved a ship');
       discover(g,p,e);
+      claimCoast(g,p,e);
+      visitVillages(g,p,e);
       awardRoutes(g);
       break;
     case 'SKIP_ROUTES':
@@ -746,6 +957,11 @@ export function scenarioPlay(base, random, action, id, state, deck) {
           v.knight.promoted = false;
           delete v.knight.activated;
         }
+      }
+      if (type === 'END_TURN' && clothEnd(g)) {
+        if (phase !== 'action') return invalid();
+        finishCloth(g);
+        break;
       }
       if (type === 'END_TURN' && g.settings.paired) {
         if (phase !== 'action') return invalid();
@@ -788,7 +1004,9 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
-  if (!['twin-isles', 'far-shores', 'new-shores', 'four-islands', 'fog-islands', 'harbors', 'friendly'].includes(g.scenario)) return false;
+  if (!['twin-isles', 'far-shores', 'new-shores', 'four-islands', 'fog-islands', 'through-desert',
+    'forgotten-tribe','cloth-trade','harbors', 'friendly'].includes(g.scenario)) return false;
+  if (g.phase === 'place_port' || clothEnd(g)) return false;
   if (p.settlementsBuilt < 5 && canPay(p, costs.settlement) && g.vertices.some((v) => canSettle(g, p.id, v)))
     return false;
   if (p.roadsBuilt < 15 && canPay(p, costs.road) && g.edges.some((e) => canLink(g, p.id, e, 'road'))) return false;
@@ -1755,7 +1973,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     const deck = watch || voyage ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
-      ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.routes),
+      pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.routes),
       scenario: scenario.id, private: stream, players, turnOrder: order, currentPlayerId: order[0],
       settings: { gameMode, expansionMode, victoryPoints: scenario.target, mapSeed: seed },
       status: 'initial_placement', initialPlacementRound: 1, initialPlacementIndex: 0, phase: 'initial_settlement',
@@ -1765,10 +1983,15 @@ function scenarioStore(api, store, host, scenario, mode) {
       largestArmyPlayerId: null, largestArmyCount: 0, lastDiceRoll: null, lastDistribution: null,
       pendingDiscarders: [], pendingTradeOffer: null, log: [],
       specialBuildPhaseActive: false, specialBuildOrder: [], specialBuildIndex: 0,
-      pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
+      newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
     if (scenario.routes === 'fog') prepareFog(gameState);
+    if (scenario.routes === 'tribe') prepareTribe(gameState,deck);
+    if (scenario.routes === 'cloth') {
+      gameState.clothSupply = 10;
+      for (const p of players) p.fabric = 0;
+    }
     if (scenario.id === 'knights') gameState.settings.paired = players.length > 4;
     watch?.prepare(gameState, shuffled);
     voyage?.prepare(gameState, shuffled);
@@ -1828,7 +2051,11 @@ function scenarioTable(api, store, scenario, mode, start) {
   const patrol = scenario.id === 'knights';
   const archipelago = scenario.routes === 'archipelago';
   const fog = scenario.routes === 'fog';
-  const chart = archipelago || fog || scenario.routes === 'shores';
+  const desert = scenario.routes === 'desert';
+  const tribe = scenario.routes === 'tribe';
+  const cloth = scenario.routes === 'cloth';
+  const chart = archipelago || fog || desert || tribe || cloth || scenario.routes === 'shores';
+  const portName = (type) => type === 'generic' ? '3:1' : type + ' 2:1';
   const titleFor = (seats) => archipelago && seats > 4 ? 'Six Islands' : scenario.name;
   const button = (text, onClick, props = {}) => h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, text);
   const primary = (label, click, disabled = false) =>
@@ -1849,7 +2076,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     const value = local ? seed : lobby?.settings.mapSeed;
     const preview = useMemo(() => {
       const board = {
-        ...scenarioMap(roster.length, value, ocean, !!voyage, scenario.routes), players: [], status: 'lobby', turnOrder: [], pirate: null,
+        pirate:null, ...scenarioMap(roster.length, value, ocean, !!voyage, scenario.routes), players: [], status: 'lobby', turnOrder: [],
       };
       voyage?.prepare(board, shuffled);
       return board;
@@ -1857,7 +2084,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (!local && !lobby?.settings.scenario) return null;
     const me = roster.find((p) => p.id === localPlayerId);
     const ready = local || roster.length >= 3 && roster.every((p) => p.isConnected && p.isReady);
-    const fixed = (archipelago || fog) && roster.length > 4;
+    const fixed = tribe || cloth || (archipelago || fog || desert) && roster.length > 4;
     const shuffle = (local || onlineHost) && !(fog && fixed) && button('Shuffle', () => local ? setSeed(mapSeed()) :
       updateOnlineSettings({ mapSeed: mapSeed() }), { className: 'sc-btn sc-shuffle' });
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
@@ -1898,7 +2125,7 @@ function scenarioTable(api, store, scenario, mode, start) {
       gold ? h(Fragment, null,
         h('path', { fill: '#ffdb52', stroke: '#894802', strokeWidth: 2, d: 'M-31 -4l12-18 9 1 10-15 12 17 8-3 13 20z' }),
         h('path', { fill: '#fff1a5', d: 'M-19 -21l8 10-18 5zm19-13 10 16-16 2zM19-20l12 17-13-5z' }),
-        h('circle', { cy: 18, r: 17, fill: props.isDiceMatch ? '#fff59b' : '#ffedc0' }),
+        props.numberToken != null && h('circle', { cy: 18, r: 17, fill: props.isDiceMatch ? '#fff59b' : '#ffedc0' }),
         h('text', { y: 24, textAnchor: 'middle', fill: '#35230c', fontSize: 18, fontWeight: 800 }, props.numberToken),
         props.hasRobber && h('path', { d: 'M-13 0l6-19a9 9 0 1 1 14 0l6 19z', fill: '#142332', stroke: '#fff', strokeWidth: 2 })) :
         h('path', { fill: 'none', stroke: '#56aace', strokeWidth: 2.5, d: 'M-27 0q6 6 12 0t12 0t12 0M-2 13q6 6 12 0t12 0' }));
@@ -1916,7 +2143,20 @@ function scenarioTable(api, store, scenario, mode, start) {
     return [(x + u) / 2, (y + v) / 2];
   }
 
-  function pieces(g) {
+  function marker(g,e) {
+    const [x,y] = edgeCenter(g,e);
+    const kind = e.reward, card = kind === 'card', point = kind === 'point';
+    const label = card ? 'Development card' : point ? '1 point' : portName(kind) + ' port';
+    return h('g',{key:e.id,transform:'translate('+x+' '+y+')','data-reward':kind,role:'img','aria-label':label},
+      h('title',null,label),
+      h('circle',{r:21,stroke:'#fff3cd',strokeWidth:3,fill:card ? '#7742aa' : point ? '#994914' : '#135584'}),
+      card ? h('path',{d:'M-9 -13h18v26H-9Z M0 -7l5 7-5 7-5-7z',fill:'#ffdf95',fillRule:'evenodd'}) :
+        point || kind === 'generic' ?
+          h('text',{y:7,textAnchor:'middle',fontSize:20,fontWeight:900,fill:'#fff4b8'},point ? '+1' : '3:1') :
+          h('g',{transform:'scale(1.45) translate(-10 -10)',color:'#fff'},api.icons[kind]));
+  }
+
+  function pieces(g,id) {
     if (watch) return h('g', { pointerEvents: 'none' },
       g.players.filter((p) => Number.isInteger(p.merchant)).map((p) => {
         const {x,y} = center(g.hexes[p.merchant]);
@@ -1938,6 +2178,18 @@ function scenarioTable(api, store, scenario, mode, start) {
       }));
     if (!ocean) return null;
     return h('g', { pointerEvents: 'none' },
+      tribe && g.edges.filter((e) => e.reward).map((e) => marker(g,e)),
+      cloth && g.vertices.filter((v) => v.village).map((v) => {
+        const [x,y] = location(v), {number,left,partners} = v.village;
+        const linked = partners.includes(id);
+        return h('g',{key:v.id,transform:'translate('+x+' '+y+')','data-village':v.id,role:'img',
+          'aria-label':'Village '+number+' · '+left+' cloth'+(linked ? ' · Trading' : '')},
+          h('rect',{x:-23,y:-26,width:46,height:52,rx:14,fill:left ? '#212036' : '#384353',
+            stroke:linked ? '#53ffbf' : '#ffde8a',strokeWidth:linked ? 6 : 3}),
+          h('text',{textAnchor:'middle',y:-3,fontSize:23,fontWeight:900,fill:'#fff'},number),
+          h('path',{d:'M-16 4h14l-2 12h-14z M-14 8h10',fill:'#d793cb',stroke:'#ffd1f6',strokeWidth:2}),
+          h('text',{x:8,textAnchor:'middle',y:19,fontSize:21,fontWeight:800,fill:'#ffd1f6'},left));
+      }),
       g.discovery && h('circle',{cx:center(g.hexes[g.discovery.index]).x,cy:center(g.hexes[g.discovery.index]).y,
         r:size*.71,stroke:'#ffdd76',strokeWidth:4,strokeDasharray:'12 5',fill:'none','data-discovery':g.discovery.index}),
       voyage && g.hexes.filter((t) => t.shoal).map((t) => {
@@ -2003,7 +2255,10 @@ function scenarioTable(api, store, scenario, mode, start) {
     const [show, open] = useState(null);
     const player = byId(g, id), active = byId(g, actor(g)), mine = active.id === id;
     const { phase } = g;
-    const free = phase === 'gold' ? 0 : g.freeRoadsRemaining;
+    const port = phase === 'place_port';
+    const held = port ? [...new Set(active.heldPorts)] : [];
+    const selectedPort = held.includes(tool) ? tool : held[0];
+    const free = phase === 'gold' || port ? 0 : g.freeRoadsRemaining;
     const decision = g.raidChoices?.[0]?.kind;
     const reply = g.progressChoice?.kind;
     const ranks = mine && reply === 'enlist' ? watch.politics.ranks(g,player,g.progressChoice.rank) : [];
@@ -2039,16 +2294,19 @@ function scenarioTable(api, store, scenario, mode, start) {
     const cities = patrol ? watch.upgradeSites(g,player) :
       g.vertices.filter((v) => v.building?.type === 'settlement' && v.building.playerId === id);
     const rebuilding = patrol && cities.some((v) => v.rebuild);
-    const hit = (hexId, stealFromPlayerId) => send({
-      type: tool === 'knight' ? 'PLAY_KNIGHT' : 'MOVE_ROBBER', hexId, stealFromPlayerId,
+    const hit = (hexId, stealFromPlayerId, stealCloth) => send({
+      type: tool === 'knight' ? 'PLAY_KNIGHT' : 'MOVE_ROBBER', hexId, stealFromPlayerId, stealCloth,
     });
     const chooseTile = (hexId) => {
       const rivals = victims(g, id, hexId);
-      if (rivals.length > 1) pick({ hexId, rivals });
+      if (rivals.length > 1 || (cloth && g.hexes[hexId].type === 'sea' && rivals.some((p) => p.fabric)))
+        pick({ hexId, rivals });
       else hit(hexId, rivals[0]?.id);
     };
     function highlights() {
       if (!mine || g.pendingTradeOffer || g.status === 'finished') return null;
+      if (port) return portSites(g,id).map((e) => target(...edgeCenter(g,e),'Port at '+e.id,
+        () => send({type:'PLACE_PORT',port:selectedPort,edgeId:e.id}),29));
       if (direct) {
         const own = (v) => v.knight?.playerId === id || (v.building?.playerId === id && v.building.type === 'city');
         return g.vertices.filter(own).map((v) =>
@@ -2167,13 +2425,18 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (phase === 'initial_settlement' && archipelago)
       prompt = g.initialPlacementRound === 1 ? 'Choose a home island' : 'Same island or a second home';
     if (phase === 'initial_settlement' && fog) prompt = 'Settle either island · ' + g.initialPlacementRound + '/2';
+    if (phase === 'initial_settlement' && (desert || tribe)) prompt = 'Settle the mainland · ' + g.initialPlacementRound + '/2';
+    if (phase === 'initial_settlement' && cloth) prompt = 'Large islands · ' + g.initialPlacementRound + '/3' +
+      (g.initialPlacementRound === 3 ? ' · Collect resources' : '');
     if (phase === 'initial_settlement' && watch && g.initialPlacementRound === 2) prompt = 'Place your city · 2/2';
     if (phase === 'initial_settlement' && voyage && g.initialPlacementRound === 1) prompt = 'Choose a coastal start';
     if (initial) prompt = ships.length ? 'Start with a road or ship' : 'Place a road';
     if (initial && voyage && ships.length) prompt = 'Launch your settler ship';
     if (phase === 'discard') prompt = 'Discard';
     if (phase === 'gold') prompt = 'Choose a resource';
-    if (raid) prompt = voyage ? 'Move pirate' : ocean ? 'Move robber or pirate' : 'Move robber';
+    if (port) prompt = 'Place your ' + portName(selectedPort) + ' port';
+    if (raid) prompt = voyage ? 'Move pirate' : cloth && !g.vertices.some((v) => v.village?.partners.includes(active.id))
+      ? 'Move robber · Reach a village to use the pirate' : ocean ? 'Move robber or pirate' : 'Move robber';
     if (free) prompt = 'Free routes · ' + free + ' left';
     if (build && tool && !free && !raid) prompt = tool === 'move'
       ? from === null ? 'Pick an open ship' : 'Pick its new edge' : 'Place ' + tool;
@@ -2204,6 +2467,8 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (g.pendingTradeOffer) prompt = 'Trade offer';
     if (mine && build && !tool && !free && !special && g.lastDiceRoll)
       prompt += ' · ' + (g.lastDiceRoll[0] + g.lastDiceRoll[1]);
+    if (cloth && build && !tool && !free)
+      prompt = clothEnd(g) ? 'Five villages empty · Score at turn end' : prompt + ' · ' + player.fabric + ' cloth';
     const close = () => open(null);
     const props = { state: g, myPlayerId: id };
     // The publisher's supply counter counts physical pieces. A pillaged
@@ -2213,9 +2478,11 @@ function scenarioTable(api, store, scenario, mode, start) {
     const points = (p) => p.id === id || g.status === 'finished' ? score(p) : visiblePoints(p);
     const summary = g.players.map((p) => h('div', { key: p.id, className: 'sc-summary' },
       h('strong', null, dot(p), p.name, ' · ', points(p), ' pts'),
-      h('small', null, p.settlementsBuilt + ' settlements · ' + p.citiesBuilt + ' cities · Route ' + p.route +
+      h('small', null, p.settlementsBuilt + ' settlements · ' + p.citiesBuilt + ' cities' +
+        (cloth ? ' · Cloth ' + p.fabric + ' (+' + Math.floor(p.fabric/2) + ')' : ' · Route ' + p.route) +
         (p.hasLongestRoad ? ' (+2)' : '') + (watch || voyage ? '' : ' · Knights ' + p.knightsPlayed + (p.hasLargestArmy ? ' (+2)' : '')) +
-        (ocean ? (fog ? '' : ' · Islands +' + 2 * p.islands.length) + ' · Ships ' + p.shipsBuilt +
+        (tribe ? ' · Tokens +' + p.seaPoints + (p.heldPorts.length ? ' · Ports in hand ' + p.heldPorts.map(portName).join(', ') : '') : '') +
+        (ocean ? (fog || tribe || cloth ? '' : (desert ? ' · Regions +' : ' · Islands +') + 2 * p.islands.length) + ' · Ships ' + p.shipsBuilt +
           (voyage ? '/3 · Fish +' + p.catches.length : '/15') : '') +
         (g.scenario === 'harbors' ? ' · Ports ' + (p.portPoints ?? 0) + (p.strongestPorts ? ' (+2)' : '') : '') +
         ' · Hand ' + (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b, 0)) +
@@ -2223,7 +2490,8 @@ function scenarioTable(api, store, scenario, mode, start) {
         (watch ? ' · Strength ' + watch.strength(g,p) + ' · Defense +' + p.defenses + ' · Metropolis +' + 2*p.metropolises : '') +
         (p.progressPoints ? ' · Progress +' + p.progressPoints : '') +
         (Number.isInteger(p.merchant) ? ' · Merchant +1' : ''))));
-    if (g.status === 'finished') return panel(byId(g, g.winnerId).name + ' wins', null, ...summary);
+    if (g.status === 'finished') return panel(g.winnerIds?.length > 1 ?
+      g.winnerIds.map((key) => byId(g,key).name).join(' & ') + ' tie' : byId(g, g.winnerId).name + ' wins', null, ...summary);
     return h('div', { className: 'sc-game', 'data-patrol':patrol || undefined },
       h('header', null,
         h('div', {className:'glass-dark rounded-2xl sc-heading'},
@@ -2239,7 +2507,7 @@ function scenarioTable(api, store, scenario, mode, start) {
       watch && h('div', { className:'sc-fleet' }, h('b',null,'Fleet ' + g.fleet + '/7'),
         h('span',null,g.event ?? scenario.name), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
       h('main', { 'data-chart':chart || undefined }, h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
-        onVertexClick: () => h(Fragment, null, pieces(g), highlights()) })),
+        onVertexClick: () => h(Fragment, null, pieces(g,id), highlights()) })),
       h('footer', {className:'glass-dark rounded-2xl'},
         h('div', { className: 'sc-row' }, h(api.Hand, props),
           voyage && !tool && fleet.length > 0 && primary('Sail', () => {
@@ -2263,7 +2531,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           mine && (initial || free > 0) && h(Fragment, null, (!voyage || roads.length > 0) && routeButton('road'),
             ocean && (!voyage || ships.length > 0) && routeButton('ship'),
             free > 0 && button('Done', () => send({ type: 'SKIP_ROUTES' }))),
-          mine && raid && g.pirate !== null && button('Pirate off map', () => hit(null)),
+          mine && raid && canRaid(g,null) && button('Pirate off map', () => hit(null)),
           mine && build && !tool && !free && h('div',{className:'sc-build','data-deck':!watch && !voyage},
             h(api.BuildMenu,{...props,state:inventory,onDispatch:send,onSetPlacementMode:place,placementMode:null})),
           tool === 'sail' && options && h(Fragment,null,
@@ -2278,8 +2546,10 @@ function scenarioTable(api, store, scenario, mode, start) {
           mine && reply === 'enlist' && h(Fragment,null,
             ...ranks.map((n) => button('Rank ' + n,() => moveFrom(n),{key:n,'aria-pressed':rank === n})),
             button('Skip',() => send({type:'WATCH',kind:reply,pass:true}))),
-          mine && tool && !initial && !free && button('Cancel', cancel),
-          (!mine || !build || !tool) && !initial && !free && !raid && !reply &&
+          mine && port && held.length > 1 && held.map((key) => button(portName(key),() => choose(key),
+            {key,'aria-pressed':key === selectedPort})),
+          mine && tool && !port && !initial && !free && button('Cancel', cancel),
+          (!mine || !build || !tool) && !port && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
             patrol && player.devCards.length > 4 ? open('return') : send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
@@ -2306,9 +2576,16 @@ function scenarioTable(api, store, scenario, mode, start) {
           () => send({ type: 'TAKE_GOLD', resource: key }), { disabled: !g.bank[key], key })),
         patrol && button('Pass',() => send({type:'PASS_SCIENCE'}))),
       victim && panel('Steal from', () => pick(null), ...victim.rivals.map((r) =>
-        button(r.name, () => hit(victim.hexId, r.id), { key: r.id }))),
+        cloth && g.hexes[victim.hexId].type === 'sea' && r.fabric ?
+          h('div',{key:r.id,className:'sc-row'},r.name,
+            button('Cloth',() => hit(victim.hexId,r.id,true)),
+            button('Resource',() => hit(victim.hexId,r.id),{disabled:!(r.hiddenResourceCount ??
+              Object.values(r.resources).some(Boolean))})) :
+          button(r.name, () => hit(victim.hexId, r.id), { key: r.id }))),
       card && h(api.Card, { ...props, cardType: card, onConfirm: send, onClose: () => play(null) }),
       show === 'score' && panel('Players · ' + scenario.target + ' points', close, ...summary,
+        cloth && h('small',null,g.clothSupply + ' cloth in reserve · ' +
+          g.vertices.filter((v) => v.village?.left === 0).length + ' empty villages'),
         h(api.Bank, { state: g }), h('div', { className: 'sc-log' }, h(api.Log, { log: g.log, players: g.players }))),
       (show === 'watch' || (direct && show?.site != null)) && h(WatchPanel, {
         g,p:player,close,send,select,site:g.vertices[show?.site],
@@ -2355,9 +2632,19 @@ function scenarioTable(api, store, scenario, mode, start) {
           h('p',null,'Seven moves the pirate, freezing nearby ships. Only roads count for longest route. This custom game has no development cards.')),
         ocean && !voyage && h(Fragment, null,
           fog && h('p',null,'Building a road, launching a ship or moving one can uncover fog. Only productive land draws a number. Settling a new island gives no extra points.'),
-          h('p', null, 'A coastal start can take a ship. Change between road and ship at your own building. Both count for longest route.'),
+          desert && h('p',null,'Roads can run between desert tiles. A settlement must touch land beyond the desert to earn the crossing bonus. Look for +2 when placing it.'),
+          tribe && h(Fragment,null,
+            h('p',null,'Build or move a ship onto a marker. Gold +1 scores a point. A purple card stays private and waits a turn to play. Victory points count immediately.'),
+            h('p',null,'Blue markers give ports. A resource icon means 2:1. Place beside your coastal building, leaving an edge between ports. If no site fits, keep it until one opens.'),
+            h('p',null,'The robber can move only to numbered land.')),
+          cloth && h(Fragment,null,
+            h('p',null,'Only the third settlement gives starting resources. Village badges show the roll above the cloth left. A green rim means you trade there.'),
+            h('p',null,'Ships linking your building to a village stay put. You can extend the line. Trading at any village unlocks the pirate, who can take cloth or a card.'),
+            h('p',null,'There is no Longest Route. At five empty villages, finish the turn and compare points. More cloth breaks a tie.')),
+          h('p', null, 'A coastal start can take a ship. Change between road and ship at your own building.' +
+            (cloth ? '' : ' Both count for longest route.')),
           h('p', null, 'Move one open end per turn. New ships wait a turn. A pirate freezes ships and blocks new launches on its tile. Use a seven or a knight to move it.'),
-          !archipelago && h('p', null, 'Gold pays a resource you choose, twice for a city.'))),
+          !archipelago && !tribe && !cloth && h('p', null, 'Gold pays a resource you choose, twice for a city.'))),
       show === 'chat' && h(api.Chat, { isOpen: true, onClose: close }),
       error && button(error + ' ×', dismissError, { className: 'sc-btn sc-error' }));
   }
