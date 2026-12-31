@@ -2,20 +2,23 @@
  * player taps in fresh solo games. No edits to IndexedDB or the host. */
 import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
-import { action, tap } from './belt-foundry-input';
+import { action, observe, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 import { viewport, flaws } from './belt-foundry-viewport';
 
 const baseline = process.argv.includes('--baseline');
 const flightOnly = process.argv.includes('--flight');
+const builder = process.argv.includes('--builder');
+const jobs = process.argv.includes('--jobs');
 const errors: string[] = [];
 const server = await site('dev');
 
 async function session(p: Page, width: number, height: number, notch: number, mode: 'warp' | 'colony') {
   const tag = mode + '-' + width;
   await launch(p, server.resolvedUrls!.local[0], errors);
+  if (builder || jobs) await observe(p);
   const cdp = p.context().browser()?.browserType() === chromium ? await p.context().newCDPSession(p) : undefined;
-  const area = await viewport(p, cdp, width, height, notch);
+  let area = await viewport(p, cdp, width, height, notch);
   const record = async (name: string, primary = '') => {
     await p.waitForTimeout(120);
     await shot(p, tag + '-' + name);
@@ -41,7 +44,7 @@ async function session(p: Page, width: number, height: number, notch: number, mo
   };
   const count = (flow: string) => { console.log(tag, flow, taps); taps = 0; };
   try {
-    if (baseline && !flightOnly) await record('home');
+    if (baseline && !flightOnly && !builder && !jobs) await record('home');
     await key('solo');
     if (mode === 'colony') await key('mode:colony');
     await key('rivals:0');
@@ -50,6 +53,123 @@ async function session(p: Page, width: number, height: number, notch: number, mo
     await p.locator('canvas[data-surface=map]').waitFor();
     if (mode === 'colony' && await action(p, 'close').isVisible()) await key('close');
     count('home to map');
+    if (jobs) {
+      await key('automation');
+      await key('auto:submit');
+      await action(p, 'auto:pause:1').waitFor();
+      await key('auto:add');
+      await key('autoType:freight');
+      await record('freight', 'auto:submit');
+      await key('auto:submit');
+      await action(p, 'auto:pause:2').waitFor();
+      await key('leaveMarket');
+      taps = 0;
+      await key('automation');
+      await record('jobs', 'auto:job:2');
+      if (baseline) await key('auto:job:2');
+      else {
+        const group = p.locator('.auto-console .split-action').filter({ has: action(p, 'auto:job:2') });
+        assert.deepEqual(await group.locator('button').evaluateAll(b => b.map(x => x.getAttribute('data-do'))),
+          ['auto:job:2', 'auto:pause:2', 'auto:cancel:2']);
+        assert.match(await action(p, 'auto:pause:2').getAttribute('aria-label') ?? '', /Pause.*Haul Steel/);
+      }
+      await key('auto:pause:2');
+      await action(p, 'auto:resume:2').waitFor();
+      count('map to pause second job');
+      await key('auto:resume:2');
+      await key('auto:pause:2');
+      await key('auto:cancel:2');
+      await key('no', '.ask');
+      await action(p, 'auto:resume:2').waitFor();
+      if (!baseline) await key('auto:job:2');
+      await record('job-detail', 'auto:resume:2');
+      if (!baseline && width === 568) {
+        area = await viewport(p, cdp, 320, 568, 0);
+        await record('job-upright', 'auto:resume:2');
+        await key('auto:up:2');
+        await p.locator('.auto-rank', { hasText: 'Priority 1 of 2' }).waitFor();
+        await key('auto:down:2');
+        await p.locator('.auto-rank', { hasText: 'Priority 2 of 2' }).waitFor();
+        area = await viewport(p, cdp, width, height, notch);
+        await action(p, 'auto:resume:2').waitFor();
+      }
+      await key('leaveMarket');
+      await key('menu');
+      await key('exit');
+      await key('slots');
+      await key('slot:0');
+      await p.locator('canvas[data-surface=map]').waitFor();
+      await key('resume');
+      await p.locator('.holding .hold').waitFor({ state: 'hidden' });
+      taps = 0;
+      await key('automation');
+      if (baseline) await key('auto:job:2');
+      await action(p, 'auto:resume:2').waitFor();
+      await record('jobs-restored', 'auto:cancel:2');
+      await key('auto:cancel:2');
+      await key('yes', '.ask');
+      await action(p, 'auto:job:2').waitFor({ state: 'hidden' });
+      assert.ok(await action(p, 'auto:job:1').isVisible());
+      count('map to remove second job including confirmation');
+      return;
+    }
+    if (builder) {
+      const funds = () => p.evaluate(() => window.watchBelt.view.me.cash);
+      const cash = await funds();
+      await key('build', '.orders');
+      await record('refit', 'leaveGrid');
+      await key('select');
+      if (!baseline) assert.equal(await p.locator('.drydock [data-do=select]').count(), 1);
+      await record('group');
+      await key('select');
+      if (!baseline) {
+        await key('category:Industry');
+        await key('partInfo:fab1');
+        await key('use:fab1');
+        await record('placement', 'place');
+        assert.equal(await p.locator('.drydock footer .split-action [data-do=rotate]').count(), 1);
+        await key('rotate');
+        await key('clearTool');
+      }
+      await key('leaveGrid');
+      await key('newShip');
+      await key('designs');
+      await key('example:miner');
+      await record('miner', 'apply');
+      taps = 0;
+      if (baseline) {
+        await key('apply');
+        await key('buyMissing');
+      } else await key('quoteParts:core');
+      const sheet = p.locator('.sheet');
+      await sheet.locator('h2', { hasText: 'Placement core' }).waitFor();
+      count('miner draft to core quote');
+      await record('quote', 'confirmParts');
+      await key('close');
+      if (baseline) await key('close');
+      assert.equal(await funds(), cash);
+      assert.equal(await sheet.count(), 0);
+      await key('materials');
+      await sheet.locator('[data-part=whole]').waitFor();
+      await key('partsScope:core');
+      await sheet.locator('[data-part=core]').waitFor();
+      await record('bill', 'buyMissing');
+      await key('close');
+      if (!baseline) {
+        await key('quoteParts:core');
+        await key('pickupParts:1');
+        assert.equal(await funds(), cash);
+        assert.match(await sheet.locator('[data-good=motor]').innerText(), /4\/4/);
+        if (width === 568) {
+          await key('confirmParts');
+          await sheet.locator('.parts-result').waitFor();
+          assert.ok(await funds() < cash);
+          assert.equal(await action(p, 'buyMissing').isVisible(), false);
+          await record('receipt');
+        }
+      }
+      return;
+    }
     if (!baseline && flightOnly) {
       const eye = p.getByRole('button', { name: 'Ranges and sight' });
       assert.equal(await eye.count(), 1);

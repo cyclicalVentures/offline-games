@@ -60,7 +60,7 @@ try {
       await shot(p, prefix + stage);
       const issues = await flaws(p, area, primary);
       const clipped = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(
-        '.auto-console, .auto-fields, .auto-nav, .auto-focus, .auto-list, .auto-ops, .auto-more, .auto-reading, .sheet>.scroll, .choices, .choice-grid, .number-pad, .trade-top'
+        '.auto-console, .auto-fields, .auto-nav, .auto-focus, .auto-list, .auto-more, .auto-reading, .sheet>.scroll, .choices, .choice-grid, .number-pad, .trade-top'
       )].filter(e => e.clientWidth && !e.closest('[inert]') && e.scrollWidth > e.clientWidth + 1)
         .map(e => e.className + ' clips ' + (e.scrollWidth - e.clientWidth)));
       issues.push(...clipped);
@@ -134,7 +134,7 @@ try {
     };
     await add(1);
     await snap('first', 'auto:pause:1');
-    assert.equal(await action(p, 'auto:pause:1').innerText(), 'Pause job');
+    assert.equal(await action(p, 'auto:pause:1').getAttribute('aria-label'), 'Pause Maintain Wire');
     assert.deepEqual((await jobs(p, ship))[0].plan, { kind: 'industry', good: 'wire', target: 'maintain', qty: 300 });
     await key('digits:autoGoal-1');
     await snap('quantity', 'acceptDigits');
@@ -225,7 +225,7 @@ try {
     await p.waitForFunction(() => document.querySelector('.auto-rank')?.textContent?.includes('2 of 3'));
     await key('auto:pause:3');
     await action(p, 'auto:resume:3').waitFor();
-    assert.equal(await action(p, 'auto:resume:3').innerText(), 'Resume job');
+    assert.equal(await action(p, 'auto:resume:3').getAttribute('aria-label'), 'Resume Haul NIU');
     await key('auto:resume:3');
     await action(p, 'auto:pause:3').waitFor();
     await key('auto:list');

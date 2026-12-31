@@ -15,6 +15,7 @@ import { Authority, goesBack, RULES } from '../../src/games/belt-foundry/net/aut
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { Automation, automationAction } from '../../src/games/belt-foundry/ui/automation';
+import { prioritySteps } from '../../src/games/belt-foundry/ui/automation-state';
 import { instruments } from '../../src/games/belt-foundry/ui/presentation';
 import { recipesIn } from '../../src/games/belt-foundry/ui/goods';
 import { along, shipAt } from './colony/people-ships';
@@ -131,6 +132,49 @@ describe.each(['warp', 'colony'] as const)('free automation in %s', mode => {
     expect(command).toMatchObject({ type: 'automate', ship });
     expect(send(s, command)).toMatchObject({ ok: true });
   });
+
+  it('keeps finished batches out of the active list through a guest reconnect', async () => {
+    const table = openTable();
+    let ship = 0;
+    await table.start({ mode, rivals: 0 }, state => {
+      ship = shipAt(state, 1, along(['command', 'quarters', 'reactor', 'largeStorage', 'fab1']),
+        { copper: 8, steel: 8 }, 1).id;
+      const commands: Command[] = [
+        { type: 'automate', ship, plan: { kind: 'industry', target: 'maintain', good: 'steel', qty: 2 } },
+        make(ship, 'wire', 8),
+        make(ship, 'coolant', 6),
+        { type: 'produce', ship, good: 'polymer', qty: 12, kind: 'make' },
+      ];
+      for (const c of commands) expect(send(state, c, 1)).toMatchObject({ ok: true });
+    });
+    await table.advance(400);
+    const checkList = () => {
+      const v = table.guest.view!, s = v.ships[ship] as OwnShipView;
+      expect(s.automation!.jobs.map(j => j.status)).toEqual(['stocked', 'done', 'inputs']);
+      const manager = new Automation(v, ship, '2');
+      const html = manager.html(v, s, false);
+      expect(html).toContain('Jobs 3');
+      expect(prioritySteps(s, 1, 'down')).toBe(2);
+      expect(prioritySteps(s, 3, 'up')).toBe(2);
+      expect(prioritySteps(s, 3, 'down')).toBe(0);
+      expect(html).toContain('Stock target met');
+      expect(html).toContain('Waiting for materials');
+      expect(html).not.toMatch(/auto:job:2|Make Wire|auto:cancel:2|autoGoal-2/);
+      expect(html.match(/data-do="autoWork:pause:/g)).toHaveLength(1);
+      expect(manager.act(v, s, 'auto', 'cancel', '2')).toBeUndefined();
+      expect(manager.act(v, s, 'autoWork', 'pause', '3')).toBeUndefined();
+      expect(manager.act(v, s, 'autoWork', 'pause', '4')).toEqual({ type: 'productionOrder', ship, order: 4, action: 'pause' });
+      expect(manager.act(v, s, 'auto', 'pause', '3')).toEqual({ type: 'automationJob', ship, job: 3, action: 'pause' });
+      expect(s.automation!.jobs).toHaveLength(3);
+    };
+    checkList();
+    await table.guest.close();
+    await table.advance(3);
+    await table.reopenGuest();
+    await table.pair();
+    await table.advance(5);
+    checkList();
+  }, 30_000);
 
   it('finishes a saved core match under core rules, journal included', async () => {
     const s = match(mode, 2);

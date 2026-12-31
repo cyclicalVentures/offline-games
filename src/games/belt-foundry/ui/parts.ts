@@ -24,7 +24,7 @@ import {
 } from '../shared';
 import { contents } from './presentation';
 import { badge, stockKinds } from './atlas';
-import { button, esc } from './icons';
+import { esc } from './icons';
 import { recoverable, type Plan } from './plan';
 
 /** Goods to build with: in reach of the bots of a ship, and everywhere. */
@@ -210,8 +210,9 @@ export function launchBill(view: View, ship: number, core: Launch | null, whole:
   const hint = !core ? REASONS.coreApart : initial
     ? ready ? 'Core parts are in bot range. You can add the rest later.' : 'Bring these parts within bot range to place the ship.'
     : 'Includes the core once. Bots can finish other rooms later.';
-  return `<div class="tabs part-scopes">${button('partsScope:core', 'Placement core', undefined, initial ? 'active' : '')}
-    ${button('partsScope:whole', 'Whole ship', undefined, initial ? '' : 'active')}</div>
+  return `<div class="tabs part-scopes" role="group" aria-label="Bill">
+    <button type="button" data-do="partsScope:core" aria-pressed="${initial}">Placement core</button>
+    <button type="button" data-do="partsScope:whole" aria-pressed="${!initial}">Whole ship</button></div>
     <div class="decision-summary" data-part="${scope}"><b class="${ready ? 'mint' : 'gold'}">${ready ? 'Core ready' : gap ? 'Core needs ' + gap + ' more here' : 'Connect the core'}</b>
     <small>${hint}</small></div>
     ${initial ? core ? shopping(view, core.cost, mine) : '' : shopping(view, whole, funds)}

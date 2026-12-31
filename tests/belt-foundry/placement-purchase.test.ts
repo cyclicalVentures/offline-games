@@ -5,7 +5,7 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { exampleDraft } from '../../src/games/belt-foundry/ui/examples';
 import { launchOf } from '../../src/games/belt-foundry/ui/parts';
 import { Plan } from '../../src/games/belt-foundry/ui/plan';
-import { orderFor, placementForecast, review } from '../../src/games/belt-foundry/ui/procurement';
+import { orderFor, placementForecast, quoteShortcut, review } from '../../src/games/belt-foundry/ui/procurement';
 
 it.each(['warp', 'colony'] as const)('%s checks only the chosen bill at every depot and on submission', mode => {
   const state = newMatch({ match: mode, mode, seed: 7, players: [{ name: 'Pilot', human: true }] });
@@ -15,6 +15,11 @@ it.each(['warp', 'colony'] as const)('%s checks only the chosen bill at every de
   const draft = new Plan(v, ship, 'ship', exampleDraft('miner', mode)!.pieces);
   const core = launchOf(draft.pieces, v.project)!;
   const before = JSON.stringify(v.me);
+  const shortcut = quoteShortcut(v, ship, draft, 'core', false);
+  expect(shortcut).toContain('data-do="quoteParts:core"');
+  expect(shortcut).toContain('aria-label="Review core purchase"');
+  expect(quoteShortcut({ ...v, practice: true }, ship, draft, 'core', false)).toBe('');
+  expect(quoteShortcut(v, ship, draft, 'whole', true)).toContain('disabled');
   for (let depot = 0; depot < 3; depot++) {
     const initial = review(v, ship, draft, depot, undefined, 'core');
     const whole = review(v, ship, draft, depot, undefined, 'whole');

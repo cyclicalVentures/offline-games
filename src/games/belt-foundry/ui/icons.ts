@@ -9,6 +9,7 @@ const paths = {
   map: '<circle cx="12" cy="12" r="9" fill="#12385c" stroke="#8dcafe"/><circle cx="12" cy="12" r="5" stroke="#4ca7d6"/><circle cx="12" cy="12" r="1.5" fill="#ffd86b" stroke="#ffd86b"/><circle cx="18" cy="5" r="2.4" fill="#46eacd" stroke="#8cf4ef"/>',
   build:
     '<path d="m4 16 9-8c-1-4 3-7 7-6l-4 4 2 2 4-3c1 5-3 8-7 7l-8 9q-5 2-3-5Z" fill="#ffc252" stroke="#ffdf84"/><path d="m6 18 .5-.5" stroke="#7d4323"/>',
+  cart: '<path d="M2 4h3l3 12h11l3-9H6"/><circle cx="10" cy="20" r="1.3" fill="currentColor"/><circle cx="18" cy="20" r="1.3" fill="currentColor"/>',
   trade: '<path d="M3 8h17l-5-5m5 13H3l5 5" stroke-width="3" stroke="var(--trade, #70efcc)"/>',
   project:
     '<path d="M4 4h16v5q0 6-8 9-8-3-8-9zm0 2H1q0 7 5 7m14-7h3q0 7-5 7M12 17v4m-5 0h10" fill="#ef9221" stroke="#ffdd6b"/><path d="m12 5 1.5 3 3 .4-2.2 2 .5 3-2.8-1.3-2.8 1.3.5-3-2.2-2 3-.4Z" fill="#fffbb6" stroke="none"/>',

@@ -3,7 +3,7 @@ import { CREDIT, GOOD_INFO, addStock, exchanges, goodsIn, quote, sellBook, usedD
 import { badge } from './atlas';
 import { esc, fmt } from './icons';
 import { planned } from './parts';
-import { orderLabel } from './ship-production';
+import { openOrder, orderLabel } from './ship-production';
 import { tabs } from './widgets';
 
 interface Value {
@@ -93,7 +93,7 @@ export function valueList(v: View, estimate: Estimate, selected: Good, filter: R
     .filter((g) => filter === 'all' || (filter === 'owned' ? rows.has(g) : needed[g]));
   const row = (good: Good) => {
     const value = rows.get(good);
-    const order = orders?.find(o => o.good === good);
+    const order = orders?.find(o => o.good === good && openOrder(o));
     const name = GOOD_INFO[good].name;
     const eligible = v.me.liquidation?.asks[good];
     const asks = eligible ? (eligible[station] ?? eligible[0]).levels : v.market[good].asks;

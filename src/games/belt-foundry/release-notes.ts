@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.68', 'Review missing parts directly in the ship builder.',
+    'Use grouped placement controls and review the purchase before payment.',
+    'Control active jobs in one list. Completed jobs do not show in this list.'),
   release('0.22.67', 'Trade commodities with other players in Catan Knight Patrol.',
     'Use bank and harbor rates, and resume a saved trade offer.'),
   release('0.22.66', 'Catan Knight Patrol waits for raid and metropolis choices before production or scoring.',

@@ -60,6 +60,8 @@ import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atl
 import { button, icon, tool, esc } from './icons';
 import { contents, moduleText, shortName } from './presentation';
 import { paint } from './dom';
+import { splitAction } from './action-group';
+import { quoteShortcut } from './procurement';
 import { bill, budget, deliveries, planBill, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch, type LaunchScope } from './parts';
 import { DRAFT, freeName, readDesign, sameRooms, type Design } from './designs';
 import { coverageButton, coverageMode, drawCoverage } from './coverage';
@@ -140,6 +142,10 @@ export class Editor {
   scope: LaunchScope = 'core';
   get purchaseScope() {
     return this.kind === 'ship' || this.kind === 'station' ? this.scope : undefined;
+  }
+  /** Match the shortcut to its visible bill, even if the last bill inspected had another scope. */
+  get quoteScope() {
+    return this.purchaseScope ? (this.short ? 'core' : 'whole') : undefined;
   }
   /** Leave repeated painting and explicit palette choices alone. */
   private giveSpace() {
@@ -768,26 +774,35 @@ export class Editor {
     const home = this.kind === 'design',
       unsaved = home && this.unsaved;
     const chosen = this.chosen.size;
+    const core = !!this.purchaseScope && !!this.short;
+    const quote = view && !pending && !this.canScrap && (core || missing)
+      ? quoteShortcut(view, this.id, plan, this.quoteScope, busy) : '';
+    const bill = button('materials', core ? 'Whole bill' : missing ? missing + ' missing' : 'Bill',
+      'cargo', !core && missing ? 'warn' : '', !!pending);
+    const apply = home
+      ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))
+      : this.canScrap ? button('scrapShip', 'Scrap ship', 'clear', 'danger', busy)
+      : button('apply', this.kind === 'refit' ? 'Apply' : core ? 'Core parts' : 'Position',
+        core ? 'cargo' : 'check', core ? 'warn' : 'hot', !!pending || busy || (!core && (!!issue || !changed || (!!ghost && !this.laid))));
     const rooms = this.mode === 'colony' && accommodation(this.pieces);
     const advice = rooms ? rooms.beds + ' berths · Air for ' + rooms.air : '';
     const subtitle = pending ? 'Preview only' : home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid');
     paint(
       this.el.querySelector('header')!,
-      `${this.folded ? button('fold', 'Parts', 'layers', 'active') : tool('fold', 'Hide parts', 'layers')}
+      `<button type="button" data-do="fold" aria-label="${this.folded ? 'Show' : 'Hide'} parts" aria-expanded="${!this.folded}" title="Parts">${icon('layers')}</button>
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       ${tool('connect', split ? 'Connect corridors · Disconnected' : 'Connect corridors', 'connect',
         (pending ? 'active ' : '') + (split ? 'disconnected' : ''))}
       ${coverageButton()}
       <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship · ' + esc(plan.name) : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
-      ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', this.purchaseScope && this.short ? 'Whole bill' : this.purchaseScope ? 'Materials' : missing ? missing + ' missing' : this.folded ? 'Bill' : 'Parts', 'cargo', !this.purchaseScope && missing ? 'warn' : '')}
+      ${splitAction('Construction parts', bill, core ? '' : quote)}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'Blueprints', 'design', '', !!pending)}
-      ${this.ship && (!this.ship.still || this.ship.launchBlocked) ? button('stop', 'Stop', 'stop', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
-        home
-          ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || !hasBotBay(this.pieces) || (!!ghost && !this.laid))
-          : this.canScrap ? button('scrapShip', 'Scrap ship', 'clear', 'danger', busy)
-          : button('apply', this.kind === 'refit' ? 'Apply' : this.short ? 'Core parts' : 'Position', 'check', this.short ? 'warn' : 'hot', !!pending || !!issue || !changed || (!!ghost && !this.laid) || busy)
-      }`,
+      ${this.ship && (!this.ship.still || this.ship.launchBlocked) ? tool('stop', 'Stop ship', 'stop', 'danger') : ''}
+      ${tool('leaveGrid', 'Back', 'back')}${splitAction('Placement core', apply, core ? quote : '')}`,
     );
+    const about = m ? tool('partInfo:' + m.type, 'Part info', 'info') : '';
+    const turn = m ? tool('rotate', 'Rotate', 'rotate') : '';
+    const place = ghost && !this.laid ? button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go') : '';
     // Delete stays far from Place and Done, where a quick second tap would hit it.
     paint(
       this.el.querySelector('footer')!,
@@ -795,10 +810,11 @@ export class Editor {
       ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'undo', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
       ${ghost ? '' : `<button type="button" data-do="erase" class="danger" aria-label="Delete${chosen > 1 ? ` ${chosen} rooms` : ''}" ${chosen ? '' : 'disabled'}>${icon('clear')}<span>Delete</span></button>`}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
-      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}
-      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') : ''}<span class="grow">${m ? esc(shortName(MODULES[m.type])) : this.select ? chosen + ' selected' : 'Drag to move'}</span>
-      ${this.select ? tool('clearGroup', 'Select none', 'close', '', !chosen) + button('select', 'Done', 'check', 'go') : ''}
-      ${ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : ''}`,
+      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${this.select ? '' : tool('select', 'Select several', 'select')}
+      ${!ghost ? about + turn : ''}<span class="grow">${m ? esc(shortName(MODULES[m.type])) : this.select ? chosen + ' selected' : this.pan ? 'Drag to pan' : 'Drag to move'}</span>
+      ${this.select ? splitAction('Selection', button('select', 'Done', 'check', 'go'), tool('clearGroup', 'Select none', 'close', '', !chosen)) : ''}
+      ${ghost ? (place ? (brush(ghost.type) ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) : '') +
+        splitAction('Place ' + MODULES[ghost.type].name, place || button('clearTool', 'Done', 'check', 'go'), turn, about) : ''}`,
     );
     this.camera();
   }

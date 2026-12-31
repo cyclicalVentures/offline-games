@@ -1,4 +1,4 @@
-import { assigned, jobStatus, jobTitle, progress, unlocked } from './automation-state';
+import { assigned, jobCount, jobStatus, jobTitle, progress, unlocked } from './automation-state';
 import { slots } from './automation';
 import {
   CELL,
@@ -183,7 +183,7 @@ function automationPanel(m: OwnModuleView, s: OwnShipView, mid: number) {
   const a = s.automation;
   if (m.type === 'automationCore') return `<div class="row">
     <b class="${m.automationPowered ? 'mint' : 'gold'}">${m.automationPowered ? 'Powered' : 'Offline'}</b>
-    <span>${slots(s)} · ${a?.jobs.length ?? 0} jobs</span></div>
+    <span>${slots(s)} · ${jobCount(s)} jobs</span></div>
     ${button('automation', 'Manage automation', 'automation', 'go')}`;
   if (!unlocked(a) || m.leaving || (m.type !== 'command' && !MODULES[m.type].drill)) return '';
   const job = assigned(s, mid);

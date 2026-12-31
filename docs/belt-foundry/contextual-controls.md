@@ -92,3 +92,22 @@ On .57 the Warp orders strip overflowed by 14 px at 568 × 320 and clipped the r
 Run `scripts/e2e-belt-foundry-contextual.ts` with `--flight` for ship controls, or `--trade` for inventory, order review, colony prices and transfers. The direct choices column uses the same six browser sessions as the baseline. A dash marks a flow outside this check. The comparison ends before submitting a limit order. The follow-up check changes delivery to the depot and opens review. In Warp the test sends Wire to Courier and checks the transfer receipt.
 
 Direct choices replace the shared popup across trading, transfers, recipes, production, freight, pickups and jettison. Groups with over ten choices offer a local name search. Selecting a ship or changing the order type still requires the original explicit action to send cargo or place an order.
+
+## Builder and acquisition
+
+On the local direct-choice parent `697748ef`, the Miner example at 568 × 320 needed two taps to review the placement core. Core parts opened the bill, then Review core purchase opened the quote. The attached cart reaches the same quote in **one tap**. Closing without paying returns to the draft in **one tap instead of two**. Both Warp and Colony had the same counts. The price shown is a maximum. Confirmation stays separate.
+
+Use `scripts/e2e-belt-foundry-contextual.ts --builder` with the local browser dependencies. The test opens the builder in both modes, checks selection and the Miner quote, changes bills and verifies that review spends nothing. At 568 × 320 it also changes depots and confirms a purchase. The narrow fixture checked rotation, cancelling placement, and a receipt for 26/26 units with no further buy action. The quote uses the existing order and freight accounting. The shortcut appears only when there is a shortfall after those deductions.
+
+## Active jobs
+
+The comparison uses the direct-choice parent `697748ef` at 568 × 320 in both modes. Each count starts on the map with two jobs. Run `scripts/e2e-belt-foundry-contextual.ts --jobs` to exercise the same actions on all three landscape sizes.
+
+| Action | Before | Active jobs |
+|---|---:|---:|
+| Pause the second job | 3 | 2 |
+| Remove the second job, including confirmation | 4 | 3 |
+
+Each row groups details, pause or resume, and cancel. Details retain the editable goal, priorities, materials and timing. The test declines one removal, reopens the saved game with that job paused and then confirms removal. The other job stays in place.
+
+The summary uses the owner's current view. Finished one-time Make jobs disappear. Stocked Maintain jobs, paused jobs and blocked routes remain actionable. A production order linked to an automation job has just one row. Unlinked production orders use the existing production controls. The host still counts its stored rows for admission and moves priority one slot at a time. The client waits for confirmation at each step when moving across hidden rows. No schedule, history or save format changes are required.

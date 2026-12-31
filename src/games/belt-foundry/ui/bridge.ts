@@ -1,9 +1,10 @@
 import { pairButton } from '../../../lobby/controls';
 import { Automation, automationAction } from './automation';
-import { jobTitle, unlocked } from './automation-state';
+import { activeJobs, basicOrders, jobTitle, prioritySteps, unlocked } from './automation-state';
 import { flightControls } from './flight-controls';
 import { splitAction } from './action-group';
 import { FleetAttention } from './fleet-attention';
+import { orderTitle } from './ship-production';
 import './automation.css';
 import { miningContact } from './mining-contact';
 import { visibleName } from './identity';
@@ -1121,11 +1122,11 @@ export class Bridge {
     const e = this.editor;
     if (!e || e.connecting || !this.ship || this.busy) return;
     if (e.kind !== 'refit' && !this.positioning) {
+      // Reviewing the core is safe while moving. Only positioning needs a valid launch.
+      if (e.short) { e.scope = 'core'; this.panel = 'materials'; return; }
       const issue = e.issue;
       if (issue) return this.toast(issue);
-      // What is not in reach yet is on the list of parts.
-      if (e.short) { e.scope = 'core'; this.panel = 'materials'; }
-      else this.placeHull();
+      this.placeHull();
       return;
     }
     const g = this.state.goal;
@@ -1178,7 +1179,9 @@ export class Bridge {
       await task;
       const summary = purchaseSummary(cart);
       if (this.cart === cart && this.panel === 'buyMissing' && summary) {
+        // A direct quote returns to the bill after payment so the receipt and outstanding parts stay visible.
         this.closePanel();
+        if (!this.panel && this.editor) this.panel = 'materials';
         this.partsNotice = { panel: this.panel, text: summary + ' · ' + stationName(this.view, cart.station) };
       }
     } finally {
@@ -1192,6 +1195,7 @@ export class Bridge {
       this.restoreScroll = this.partsBack?.scroll;
       this.partsBack = undefined;
       this.cart = undefined;
+      if (!this.panel) this.original?.focus({ preventScroll: true });
       return;
     }
     this.panel = this.panel === 'filter' ? 'module' : '';
@@ -1699,16 +1703,28 @@ export class Bridge {
     if (this.busy) return;
     const command = manager.act(this.view, s, key, arg, n, qty);
     if (!command) return;
-    const send = () => {
-      if (this.automation !== manager || this.id !== manager.ship || !unlocked(this.ship?.automation)) return;
-      void this.send(command, () => {
-        manager.accepted(s, command);
-      }, error => { manager.error = error; });
+    const send = async () => {
+      const steps = command.type === 'automationJob' && (command.action === 'up' || command.action === 'down')
+        ? prioritySteps(s, command.job, command.action) : 1;
+      for (let i = 0; i < steps; i++) {
+        if (this.automation !== manager || this.id !== manager.ship || !unlocked(this.ship?.automation)) return;
+        let accepted = false;
+        await this.send(command, () => {
+          accepted = true;
+          manager.accepted(s, command);
+        }, error => { manager.error = error; });
+        if (!accepted) return;
+      }
     };
-    if (command.type === 'automationJob' && command.action === 'cancel') {
-      const job = s.automation?.jobs.find(j => j.id === command.job);
-      if (job) this.sure({ title: 'Remove ' + jobTitle(job) + '?', yes: 'Remove job', no: 'Keep job' }, send);
-    } else send();
+    if ((command.type === 'automationJob' || command.type === 'productionOrder') && command.action === 'cancel') {
+      const job = command.type === 'automationJob' ? activeJobs(s).find(j => j.id === command.job) :
+        basicOrders(s).find(o => o.id === command.order);
+      if (!job) return;
+      const title = 'plan' in job ? jobTitle(job) : orderTitle(job);
+      this.sure({ title: 'Remove ' + title + '?', yes: 'Remove job', no: 'Keep job' }, () => {
+        if (this.ship && manager.act(this.view, this.ship, key, arg, n)) void send();
+      });
+    } else void send();
   }
 
   run(action: string) {
@@ -1832,8 +1848,13 @@ export class Bridge {
       this.sure({ title: 'Concede this match?', yes: 'Concede' }, () => send({ type: 'concede' }));
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot', station: this.payer });
-    else if (key === 'buyMissing' || key === 'pickupParts') {
-      if (s && !this.buying && !v.practice && !v.result && ['partInfo', 'construction', 'materials', 'buyMissing'].includes(this.panel)) {
+    else if (key === 'buyMissing' || key === 'pickupParts' || key === 'quoteParts') {
+      const direct = key === 'quoteParts';
+      const allowed = direct ? e && !this.positioning && !this.floor && !this.panel && !e.connecting &&
+        e.id === ship && arg === (e.quoteScope ?? 'refit') :
+        ['partInfo', 'construction', 'materials', 'buyMissing'].includes(this.panel);
+      if (s && allowed && !this.buying && !v.practice && !v.result) {
+        if (direct && e?.quoteScope) e.scope = e.quoteScope;
         if (this.panel !== 'buyMissing') {
           this.partsNotice = undefined;
           this.partsBack = { panel: this.panel, scroll: scrollPosition(this.query('.panels')) };
@@ -1841,7 +1862,7 @@ export class Bridge {
         const station = key === 'pickupParts' ? +arg : this.panel === 'buyMissing' ? this.cart?.station : undefined;
         const selection = this.panel === 'partInfo' && this.info ? e?.selection(this.info, this.selectedInfo) :
           this.panel === 'buyMissing' ? this.cart?.selection : undefined;
-        const scope = this.panel === 'buyMissing' ? this.cart?.scope : this.panel === 'materials' ? e?.purchaseScope : undefined;
+        const scope = this.panel === 'buyMissing' ? this.cart?.scope : direct || this.panel === 'materials' ? e?.purchaseScope : undefined;
         this.cart = review(v, ship, e?.plan, station, selection, scope);
         this.panel = 'buyMissing';
       }
@@ -1962,7 +1983,7 @@ export class Bridge {
       this.pointers.cancel();
       if (+arg !== ship) this.choose(+arg);
       if ('room' in link && hull.modules[link.room]) this.pick({ kind: 'ship', id: +arg, module: link.room });
-      else if ('job' in link && hull.automation?.jobs.some(j => j.id === link.job)) {
+      else if ('job' in link && activeJobs(hull).some(j => j.id === link.job)) {
         this.automation = new Automation(v, +arg, String(link.job));
         this.enter('automation');
       } else if ('good' in link) this.inspect(link.good);
@@ -2709,7 +2730,7 @@ export class Bridge {
     const covered = !!this.floor || (!!this.editor && !this.positioning);
     const { focus, follow } = this.state;
     const ship = follow && focus?.kind === 'ship' && focus.id !== this.id ? visibleName(this.view, focus.id) : this.ship?.name;
-    const subject = this.floor === 'automation' ? 'Automation' : this.floor ? 'Resources' : this.editor ? 'Builder' : ship ? 'Viewing ' + ship : 'Map';
+    const subject = this.floor === 'automation' ? 'Automation' : this.floor ? 'Resources' : this.editor ? 'Builder · ' + this.editor.plan.name : ship ? 'Viewing ' + ship : 'Map';
     this.watch.show(this.session, this.view, this.warning, covered, subject);
   }
   render() {
@@ -2810,6 +2831,10 @@ export class Bridge {
         ? sheet(data, key)
         : '',
     );
+    // A sheet over the grid covers all its controls. Keep keyboard and touch on the same surface.
+    const closed = workshop.inert && editing && !data;
+    workshop.inert = editing && !!data;
+    if (closed) this.original?.focus({ preventScroll: true });
     restoreAdvanced?.();
     paint(
       this.query('.holding'),

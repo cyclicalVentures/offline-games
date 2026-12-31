@@ -3,7 +3,7 @@ import {
   type Command, type Good, type Receipt, type View,
 } from '../shared';
 import { badge } from './atlas';
-import { button, esc, fmt } from './icons';
+import { button, esc, fmt, tool } from './icons';
 import { fundsOf, lacking, onOrder, outstanding, planBill, launchOf, shares, type LaunchScope, type Selection } from './parts';
 import type { Plan } from './plan';
 import { exchangesOf, stationName, stationNear } from './station';
@@ -30,6 +30,13 @@ export function shortages(v: View, id: number, draft?: Plan, room?: Selection, s
     const incoming = Math.min(missing, pending[good] ?? 0);
     return { good, incoming, need: missing - incoming };
   });
+}
+
+/** Opens a quote only for unmet demand. Orders and freight already paid for count here too. */
+export function quoteShortcut(v: View, id: number, draft: Plan, scope: LaunchScope | undefined, busy: boolean) {
+  if (!shortages(v, id, draft, undefined, scope).some(row => row.need)) return '';
+  const label = scope === 'core' ? 'Review core purchase' : scope === 'whole' ? 'Review whole ship purchase' : 'Review missing parts purchase';
+  return tool('quoteParts:' + (scope ?? 'refit'), label, 'cart', 'quote-parts', busy);
 }
 
 export function purchaseButton(v: View, id: number, busy: boolean, plan?: Plan, room?: Selection, scope?: LaunchScope) {
@@ -180,14 +187,17 @@ export function checkoutPanel(v: View, cart: Checkout, busy: boolean): SheetData
   return {
     title: results ? busy ? 'Placing orders…' : 'Purchase results' : cart.scope ? scope + ' · Quote' : 'Buy missing parts',
     wide: true,
-    body: `${!results && cart.scope ? `<div class="decision-summary purchase-decision">
+    body: `<div class="parts-checkout"><div class="stack">
+      ${!results && cart.scope ? `<div class="decision-summary purchase-decision">
       <b class="${changed || !forecast || forecast.left.length ? 'gold' : 'mint'}">${changed ? 'Quote changed. Refresh before buying.' : core || 'No connected core yet.'}</b>
       <small>${range}${here ? 'In bot range' : 'Out of bot range · Collect at ' + stationName(v, station)}${timing ? ' · ' + timing : ''}</small></div>` : ''}
       <div class="row"><b>${heading}</b><small>${credits(freeCash(v))} free · ${freeRoom(v)} spaces</small></div>
       ${results && cart.stopped ? `<b class="coral">${esc(cart.stopped)}</b>` : ''}
       ${results || places.length < 2 ? `<b>Pickup · ${stationName(v, station)}</b>` :
-        `<div class="tabs">${places.map((_, i) => button('pickupParts:' + i, stationName(v, i), 'depot', station === i ? 'active' : '')).join('')}</div>`}
+        `<div class="tabs" role="group" aria-label="Pickup depot">${places.map((_, i) =>
+          `<button type="button" data-do="pickupParts:${i}" aria-pressed="${station === i}">${esc(stationName(v, i))}</button>`).join('')}</div>`}
       <small>${cart.scope && !results ? 'If filled, collect the parts before placing the ship.' : (here ? 'Within bot range' : 'Out of bot range · Bring the parts to your ship') + '. ' + building}</small>
+    </div><div class="quote-lines">
       ${rows.map(r => {
         const fill = results?.[r.good];
         const bought = results ? fill?.filled ?? 0 : r.filled;
@@ -201,8 +211,8 @@ export function checkoutPanel(v: View, cart: Checkout, busy: boolean): SheetData
         return `<div class="rule" data-good="${r.good}"><div class="row"><b>${badge(r.good)}${GOOD_INFO[r.good].name}</b>
           <span>${bought}/${r.need} · ${credits(results ? fill?.cash ?? 0 : r.cash)}</span></div><small>${details.join(' · ')}</small></div>`;
       }).join('')}
-      <small>${results ? 'See My orders for fills and freight.' : (extra ? credits(extra) + ' above the best asking prices. ' : '') + 'Prices can move. Each market order is capped at the line total and can fill partially.'}</small>`,
-    foot: button('close', busy && results ? 'Stop after order' : 'Back', 'back') +
+      <small>${results ? 'See My orders for fills and freight.' : (extra ? credits(extra) + ' above the best asking prices. ' : '') + 'Prices can move. Each market order is capped at the line total and can fill partially.'}</small></div></div>`,
+    foot: (busy && results ? button('close', 'Stop after order', 'stop') : '') +
       (results ? left ? button('buyMissing', 'Review remaining', 'trade', 'go', busy) : ''
         : changed && cart.scope ? button('buyMissing', 'Refresh quote', 'trade', 'go', busy)
         : (changed ? button('buyMissing', 'Refresh quote') : '') +

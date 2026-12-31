@@ -68,7 +68,8 @@ describe.each(['warp', 'colony'] as const)('%s builder purchases', mode => {
     const { state, market, view, cart, submit, audit } = setup(mode);
     market('truss', 4, 120);
     market('motor', 6, 150);
-    market('iron', 1, 59219, 0, 0, 'buy');
+    // Leave exactly 781 cents free, independent of the starting balance.
+    market('iron', 1, view().me.cash - 781, 0, 0, 'buy');
     const cash = cart();
     expect(cash.total).toBe(780);
     expect(cash.units).toBe(6);

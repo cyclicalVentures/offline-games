@@ -68,7 +68,6 @@
 .bf .auto-heading,
 .bf .auto-reading,
 .bf .auto-rank,
-.bf .auto-ops,
 .bf .auto-submit {
   display: flex;
   align-items: center;
@@ -104,24 +103,25 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(204px, 36%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   padding-inline: var(--leftPad) var(--rightPad);
   width: min(100%, 1100px);
   justify-self: center;
 }
-.bf .auto-queue {
-  min-height: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  background: var(--ink);
-  border-right: 1px solid var(--edge);
+.bf .auto-body:has(> .auto-nav) { grid-template-rows: auto minmax(0, 1fr); }
+.bf .auto-body:has(.auto-list):has(.auto-focus) {
+  grid-template-columns: minmax(232px, 40%) minmax(0, 1fr);
 }
 .bf .auto-nav {
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr) minmax(44px, auto);
-  gap: 4px;
-  padding: 6px;
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 3px;
+  padding-block: 4px;
 }
+.bf .auto-nav .tabs { display: flex; gap: 3px; }
+.bf .auto-nav button { flex: 1 0 auto; }
+.bf .auto-console header .auto-nav { padding: 0; flex: 0 0 auto; }
 .bf .auto-launch:not(:empty) + .paths-key { top: calc(var(--upper) + 101px + var(--lesson)); }
 /* A wide sheet can leave just one column of camera tools on a short phone.
    Keep the Automation shortcut completely clear of the sheet edge. */
@@ -131,10 +131,10 @@
 .bf .compact-tools + .flight-ui .auto-tool span,
 .bf .console.inspecting .auto-tool span,
 .bf .console.training .auto-tool span { display: none; }
-.bf .console .auto-nav button { padding-inline: 4px; white-space: nowrap; }
+.bf .console .auto-nav button { padding-inline: 9px; white-space: nowrap; }
 .bf .auto-nav button[data-do="auto:add"] { gap: 3px; }
 .bf .auto-nav button[data-do="auto:add"] span { white-space: nowrap; }
-@media (min-width: 541px) and (max-width: 825px) and (orientation: landscape), (max-width: 335px) {
+@media (max-width: 335px) {
   .bf .auto-nav button[data-do="auto:add"] span { display: none; }
 }
 .bf .auto-list,
@@ -150,31 +150,31 @@
   padding: 12px;
   line-height: 1.4;
 }
-.bf .auto-console .auto-list button {
-  width: 100%;
+.bf .auto-list {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 6px 0;
+}
+.bf .console .auto-list button:first-child {
   text-align: left;
-  gap: 10px;
-  padding: 11px 9px;
-  color: inherit;
-  border-radius: 0;
-  border: 0;
-  border-top: 1px solid var(--edge);
+  gap: 8px;
+  padding: 8px;
   background: transparent;
 }
-.bf .auto-console .auto-list button[aria-pressed=true] {
-  background: #1c425c;
-  color: #fff;
-}
-.bf .auto-list button > .bf-icon { width: 18px; color: #98cdec; }
-.bf .auto-index {
-  color: #95b0c3;
-  min-width: 2ch;
-  text-align: right;
-}
+.bf .console .auto-list button[aria-pressed=true] { background: #1c425c; }
+.bf .auto-list button:first-child > .bf-icon { width: 16px; color: #98cdec; }
+.bf .auto-route { max-width: 41%; }
+.bf .auto-index { color: #95b0c3; text-align: right; }
 .bf .auto-label {
   flex: 1;
   display: grid;
-  gap: 4px;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bf .auto-console:not([data-page=list]) .auto-list :is(.auto-route, .auto-progress, .auto-index, button:first-child > .bf-icon) {
+  display: none;
 }
 .bf .auto-focus {
   min-width: 0;
@@ -212,6 +212,21 @@
     gap: 3px;
   }
   .bf .auto-pair .step input { padding-inline: 1px; }
+}
+.bf .auto-field .choices { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 541px) and (orientation: landscape) {
+  .bf .auto-fields:has([data-options=autoGood]) {
+    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  }
+  .bf .auto-fields:has([data-options=autoGood]) .auto-pair { display: contents; }
+  .bf .auto-fields:has([data-options=autoGood]) .auto-field {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 3px;
+  }
+  .bf .auto-field:has([data-options=autoGood] input) > span { display: none; }
+  .bf .auto-fields:has([data-options=autoGood]) > small { grid-column: 1 / -1; }
+  .bf .auto-fields .choices .choice-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 78px), 1fr)); }
 }
 .bf .turn-automation { max-width: 100%; overflow-wrap: anywhere; }
 .bf .auto-field > span { color: var(--sub); }
@@ -275,7 +290,6 @@
 }
 .bf .auto-rank > span { flex: 1; }
 .bf .auto-rank { border-top: 1px solid var(--edge); padding-top: 8px; }
-.bf .auto-ops button { flex: 1; }
 .bf .auto-machines { gap: 6px; }
 .bf .auto-machines button { text-align: left; }
 .bf .auto-machines button > span:first-child { flex: 1; }
@@ -294,8 +308,7 @@
   .bf .auto-form, .bf .auto-fields, .bf .auto-detail { gap: 5px; }
   .bf .auto-detail .auto-rank, .bf .auto-submit { padding-top: 4px; }
   .bf .auto-field { gap: 4px; grid-template-columns: minmax(84px, 29%) minmax(0, 1fr); }
-  .bf .auto-console .auto-list button { gap: 6px; padding: 8px 4px; }
-  .bf .auto-nav { padding: 4px; }
+  .bf .console .auto-nav button { padding-inline: 6px; }
   .bf .auto-submit button.go .bf-icon { display: none; }
 }
 @media (max-width: 540px), (orientation: portrait) {
@@ -308,13 +321,14 @@
   .bf .auto-console header button { grid-row: span 2; }
   .bf .auto-console .auto-slots { grid-column: 3; grid-row: 1; }
   .bf .auto-power, .bf .auto-slots { font-size: var(--size-meta); gap: 3px; }
-  .bf .auto-body {
+  .bf .auto-console header .auto-nav { grid-column: 1 / -1; }
+  .bf .auto-console .auto-body:has(.auto-list):has(.auto-focus) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
-  .bf .auto-queue { display: contents; }
-  .bf .auto-nav { grid-row: 1; background: var(--ink); }
-  .bf .auto-console:not([data-page=list]) .auto-list,
-  .bf .auto-console[data-page=list] .auto-focus { display: none; }
-  .bf .auto-focus, .bf .auto-list { grid-row: 2; }
+  .bf .auto-console[data-page=job] .auto-body:has(> .auto-nav) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .bf .auto-console:is([data-page=add], [data-page=rooms]) .auto-list,
+  .bf .auto-console[data-page=job] .auto-list > :not(:has([aria-pressed=true])) { display: none; }
 }

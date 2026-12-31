@@ -223,14 +223,15 @@
   color: var(--gold);
 }
 .bf .drawing {
+  --readouts: max(44px, 24px + var(--trip-height, 0px));
   position: relative;
   grid-area: drawing;
   min-height: 0;
 }
 .bf .drawing canvas {
   position: absolute;
-  inset: calc(24px + var(--trip-height, 0px)) 0 0;
-  height: calc(100% - 24px - var(--trip-height, 0px));
+  inset: var(--readouts) 0 0;
+  height: calc(100% - var(--readouts));
 }
 .bf .drawing:has(.trip-time) {
   --trip-height: 22px;
@@ -275,8 +276,7 @@
   background: #071424df;
   border-radius: 4px;
 }
-/* Bots and power of the draft, on one line above the grid. It never reaches over the grid, where it would
- * take rooms from the finger. The same page opens from a row in Parts that has the full height for a finger. */
+/* Reserve the entire hit area above the grid, including stations without a trip time. */
 .bf .console .capacity button {
   position: absolute;
   z-index: 1;
@@ -284,8 +284,8 @@
   display: grid;
   grid-template-columns: minmax(min-content, 5fr) minmax(min-content, 6fr) auto;
   gap: 14px;
-  height: 24px;
-  min-height: 0;
+  height: var(--readouts);
+  min-height: 44px;
   padding: 0 8px 0 10px;
   border: 0;
   border-radius: 0;
@@ -645,3 +645,46 @@
   z-index: 1;
   pointer-events: none;
 }
+
+.bf .console .drydock header button { white-space: nowrap; flex: none; }
+.bf .console .drydock header .grow { min-width: 0; }
+.bf .console .drydock [data-do=fold][aria-expanded=false] { color: var(--mint); background: #154541; }
+.bf .console .drydock .split-action button:first-child { min-width: 66px; }
+.bf .console .drydock .quote-parts { color: var(--mint); background: #154541; }
+.bf .console .drydock .split-action button { padding-inline: 6px; }
+.bf .console .drydock footer .split-action button:first-child { flex-direction: column; gap: 0; padding-block: 2px; }
+.bf .console .partrow {
+  border: 1px solid #3e5970;
+  border-radius: 9px;
+  overflow: hidden;
+  margin-block: 3px;
+}
+.bf .console .partrow button { border-radius: 0; border: none; }
+.bf .console .partrow button + button { box-shadow: inset 1px 0 #7999ae4d; }
+@container dock (max-width: 720px) {
+  .bf .console .drydock header [data-do=apply] svg,
+  .bf .console .drydock header [data-do=materials] svg { display: none; }
+  .bf .console .drydock header button { padding-inline: 4px; }
+  .bf .drydock header:has(.split-action) .grow { visibility: hidden; }
+}
+.bf .console:has(.workshop:not([hidden])) .watch-subject {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.bf .parts-checkout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.bf .parts-checkout > .stack { gap: 6px; }
+.bf .parts-checkout .stack > .row { flex-wrap: wrap; gap: 2px; }
+.bf .console .parts-checkout .tabs button { padding-inline: 4px; flex: 1; }
+.bf .parts-checkout .rule { padding: 4px 0; }
+.bf .parts-checkout .rule .row { flex-wrap: wrap; gap: 2px; }
+.bf .parts-checkout .rule .row > span { margin-left: auto; }
+.bf .parts-checkout .rule .packet { width: 17px; height: 17px; }
+.bf .parts-checkout .quote-lines { border-left: 1px solid var(--edge); padding-left: 10px; }

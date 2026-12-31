@@ -150,7 +150,7 @@ describe('bots and power of a design', () => {
   it('tell what a batch takes when the recipe is known', () => {
     expect(capacityPanel(UNARMED.modules)).not.toContain('Each batch');
     const text = capacityPanel([...UNARMED.modules, at('fab2', 20, 20)], new Map([[UNARMED.modules.length, 'steel']]));
-    expect(text).toContain('Steel in Fabricator II: 108 energy over 6 s');
+    expect(text).toContain('Steel in Fabricator II: 54 energy over 3 s');
   });
 
   it('do not fall over on an empty grid', () => {

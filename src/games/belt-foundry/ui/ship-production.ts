@@ -12,6 +12,9 @@ export const reasons: Record<ProductionView['status'], string> = {
   inputs: 'Waiting for materials',
 };
 
+export const openOrder = (o: ProductionView) => o.kind !== 'make' || o.status !== 'done';
+export const orderTitle = (o: ProductionView) => (o.kind === 'make' ? 'Make ' : 'Maintain ') + GOOD_INFO[o.good].name;
+
 export function orderLabel(o: ProductionView) {
   const progress = o.kind === 'make' ? o.made + '/' + o.qty + ' made' : o.aboard + '/' + o.qty + ' aboard';
   return progress + ' · ' + reasons[o.status];
@@ -21,7 +24,7 @@ export function productionControls(v: View, id: number, recipe: Recipe, qty: num
   const ship = v.ships[id];
   if (!ship?.own) return '';
   const ships = Object.entries(v.ships).flatMap(([value, h]) => h.own ? [{ value, label: h.name }] : []);
-  const order = ship.production?.find(o => o.good === recipe.good);
+  const order = ship.production?.find(o => o.good === recipe.good && openOrder(o));
   const rooms = Object.entries(ship.modules).filter(([, m]) => !m.leaving && m.fab && m.fab.tier >= recipe.tier);
   const selector = ships.length > 1 ? pick('rateShip', 'Production ship', ships, String(id)) : `<b class="cut">${esc(ship.name)}</b>`;
   if (!rooms.length && !order)
@@ -30,7 +33,7 @@ export function productionControls(v: View, id: number, recipe: Recipe, qty: num
   const needsRoom = room && (!room[1].fab!.auto || !room[1].on);
   const inspect = needsRoom ? button('rateRoom:' + room[0], 'Open fabricator') : '';
   const title = `<div class="row">${selector}<small>Batch of ${recipe.output}</small></div>`;
-  if (order && order.status !== 'done') {
+  if (order) {
     if (order.job !== undefined) return `<section class="ship-work">${title}
       <div class="row">${button('automation:' + order.job, 'Manage job', 'automation')}<span>${orderLabel(order)}</span></div></section>`;
     const { paused, machines, id: orderId } = order;
@@ -45,7 +48,6 @@ export function productionControls(v: View, id: number, recipe: Recipe, qty: num
       ${button('work:cancel:' + orderId, 'Cancel', undefined, '', busy)}${inspect}</div></section>`;
   }
   return `<section class="ship-work" data-key="produce-${recipe.good}">${title}
-    ${order ? '<small class="mint">' + orderLabel(order) + '</small>' : ''}
     <div class="work-actions">${stepper('craft', 'Units to make or maintain', qty, 1, 100000)}
       ${button('produce:make', 'Make', undefined, 'go', busy)}
       ${button('produce:maintain', 'Maintain', undefined, '', busy)}</div>
