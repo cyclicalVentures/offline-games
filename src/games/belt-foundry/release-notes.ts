@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.56', 'In the ship editor, the first tap works after you drag a part from the list.',
+    'Undo works after you paint tiles or move a group of modules.'),
   release('0.22.55', 'In Four Fathoms, a new disc falls from the top of the board.',
     'Discs stay in position when a phone reconnects.'),
   release('0.22.54', 'Zoom in on a visible ship to follow it without Attack mode.',
