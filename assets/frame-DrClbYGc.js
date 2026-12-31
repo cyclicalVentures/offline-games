@@ -165,6 +165,7 @@ function updatePorts(g) {
 const defenseGame = (g) => g.scenario === 'watch' || g.scenario === 'knights';
 
 export function actor(g) {
+  if (g.phase === 'raid_choice') return g.raidChoices[0].id;
   if (g.phase === 'retreat') return g.retreat.knight.playerId;
   if (g.phase === 'special_building') return g.specialBuildOrder[g.specialBuildIndex];
   if (g.phase === 'gold') return g.gold[0];
@@ -388,6 +389,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
   if (setup && !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
+  if (phase === 'raid_choice' && type !== 'WATCH') return reject('Resolve the raid first.');
   if (phase === 'retreat' && (type !== 'WATCH' || action.kind !== 'retreat'))
     return reject('Relocate the displaced knight first.');
   if (state.pairLead != null && type === 'OFFER_TRADE') return reject('Bank trades only for the second player.');
@@ -410,7 +412,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (action.kind === 'land') awardRoutes(g);
       break;
     case 'WATCH':
-      if (!defenseGame(g) || !base.watch.play(g,p,action)) return invalid();
+      if (!defenseGame(g) || !base.watch.play(g,p,action,random)) return invalid();
       if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
       break;
     case 'ROLL_DICE':
@@ -532,7 +534,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   }
   if (g.scenario === 'harbors' && ['PLACE_INITIAL_SETTLEMENT', 'BUILD_SETTLEMENT', 'BUILD_CITY'].includes(type))
     updatePorts(g);
-  if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat &&
+  if (g.status === 'playing' && g.phase !== 'special_building' && !g.retreat && !g.raidChoices &&
       score(byId(g, g.currentPlayerId)) >= g.settings.victoryPoints) {
     g.status = 'finished';
     g.winnerId = g.currentPlayerId;
@@ -606,16 +608,26 @@ export function watchRules() {
     p.devCards.push(pile.pop());
     log(g,p.id,'drew a progress card');
   }
+  function pillage(g,p,city) {
+    city.building.type = 'settlement';
+    delete city.wall;
+    ++p.settlementsBuilt;
+    --p.citiesBuilt;
+    log(g,p.id,'lost a city to a raid');
+  }
   function attack(g,random) {
+    const choices = [];
     g.fleet = 0;
     if (++g.attacks === 1) g.hexes.find((h) => h.type === 'desert').hasRobber = true;
     const defense = force(g), enemy = threat(g);
-    if (defense >= enemy && enemy > 0) {
+    if (defense >= enemy && (enemy > 0 || (g.scenario === 'knights' && defense > 0))) {
       const top = Math.max(...g.players.map((p) => strength(g,p)));
       const leaders = g.players.filter((p) => strength(g,p) === top);
       if (leaders.length === 1) {
         ++leaders[0].defenses;
         log(g,leaders[0].id,'led the defense (+1)');
+      } else if (g.scenario === 'knights') {
+        for (const p of leaders) choices.push({id:p.id,kind:'reward'});
       } else {
         for (const p of leaders) progress(g,p,materials[random(g.private,3)],random);
       }
@@ -624,13 +636,15 @@ export function watchRules() {
       const low = Math.min(...exposed.map((p) => strength(g,p)));
       for (const p of exposed) {
         if (strength(g,p) !== low) continue;
-        const city = readyCities(g,p)[0];
-        city.building.type = 'settlement';
-        delete city.wall;
-        ++p.settlementsBuilt;
-        --p.citiesBuilt;
-        log(g,p.id,'lost a city to a raid');
+        const sites = readyCities(g,p);
+        if (g.scenario === 'knights' && sites.length > 1) choices.push({id:p.id,kind:'pillage'});
+        else pillage(g,p,sites[0]);
       }
+    }
+    if (choices.length) {
+      const offset = g.turnOrder.indexOf(g.currentPlayerId);
+      const order = [...g.turnOrder.slice(offset), ...g.turnOrder.slice(0,offset)];
+      g.raidChoices = choices.sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id));
     }
     for (const v of g.vertices) if (v.knight) v.knight.active = false;
     return (defense >= enemy ? 'Held' : 'Raided') + ' · ' + defense + ' vs ' + enemy;
@@ -680,10 +694,37 @@ export function watchRules() {
         if (p.levels[key] && a <= p.levels[key]+1) progress(g,p,key,random);
     }
     log(g,g.currentPlayerId,g.event);
-    if (a+b !== 7) return produce(g,a+b);
+    if (g.raidChoices) {
+      g.phase = 'raid_choice';
+      return;
+    }
+    afterEvent(g,a+b);
+  }
+  function afterEvent(g,sum) {
+    if (sum !== 7) return produce(g,sum);
     g.pendingDiscarders = g.players.filter((p) => count(p) > 7 + 2*cities(g,p).filter((v) => v.wall).length)
       .map((p) => p.id);
     g.phase = g.pendingDiscarders.length ? 'discard' : g.attacks ? 'move_robber' : 'action';
+  }
+  // The triggering roll stays on the board. Resolve all losses/rewards
+  // before counting production and wall protection for that same roll.
+  function resolveRaid(g,p,{kind,key,vertexId},random) {
+    const next = g.raidChoices?.[0];
+    if (next?.id !== p.id || kind !== next.kind) return false;
+    if (kind === 'reward') {
+      if (!materials.includes(key)) return false;
+      progress(g,p,key,random);
+    } else if (kind === 'pillage') {
+      const city = readyCities(g,p).find((v) => v.id === vertexId);
+      if (!city) return false;
+      pillage(g,p,city);
+    } else return false;
+    g.raidChoices.shift();
+    if (!g.raidChoices.length) {
+      delete g.raidChoices;
+      afterEvent(g,g.lastDiceRoll[0]+g.lastDiceRoll[1]);
+    }
+    return true;
   }
   // Follow only this player's continuous roads. You can pass friendly pieces.
   // A foreign piece ends a path, even when its knight is inactive.
@@ -771,16 +812,22 @@ export function watchRules() {
     return room(1) ? g.vertices.filter((v) => !v.building && !v.knight &&
       v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === p.id)) : [];
   }
-  function improve(g,p,key,apply) {
-    if (!materials.includes(key)) return false;
+  function metroClaim(g,p,key) {
     const level = p.levels[key]+1;
-    if (!p.citiesBuilt || level > 5 || p.resources[key] < level) return false;
     const holder = g.vertices.find((v) => v.metro === key);
     const owner = holder && g.players.find((q) => q.id === holder.building.playerId);
     const gain = level >= 4 && (!owner || owner !== p && level > owner.levels[key]);
-    const city = readyCities(g,p)[0];
-    if (level >= 4 && !city && owner !== p) return false;
+    return {level,holder,owner,gain,sites:readyCities(g,p)};
+  }
+  function improve(g,p,key,apply,vertexId) {
+    if (!materials.includes(key)) return false;
+    const {level,holder,owner,gain,sites} = metroClaim(g,p,key);
+    if (!p.citiesBuilt || level > 5 || p.resources[key] < level) return false;
+    if (level >= 4 && !sites.length && owner !== p) return false;
     if (apply) {
+      const choose = g.scenario === 'knights' && gain && (sites.length > 1 || vertexId != null);
+      const city = choose ? sites.find((v) => v.id === vertexId) : sites[0];
+      if (gain && !city) return false;
       give(g,p,key,-level);
       p.levels[key] = level;
       if (gain) {
@@ -796,9 +843,10 @@ export function watchRules() {
     }
     return true;
   }
-  function play(g,p,action) {
+  function play(g,p,action,random) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
+    if (g.phase === 'raid_choice') return resolveRaid(g,p,action,random);
     if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
     if (kind === 'discard') {
       if (g.phase !== 'discard' || !cards || typeof cards !== 'object' || Array.isArray(cards)) return false;
@@ -809,7 +857,7 @@ export function watchRules() {
       g.pendingDiscarders.shift();
       if (!g.pendingDiscarders.length) g.phase = g.attacks ? 'move_robber' : 'action';
     } else if (g.phase !== 'action') return false;
-    else if (kind === 'improve') return improve(g,p,key,true);
+    else if (kind === 'improve') return improve(g,p,key,true,vertexId);
     else if (kind === 'market') {
       if (!materials.includes(key) || !Object.hasOwn(g.bank,resource) || key === resource || !g.bank[resource]) return false;
       const cost = p.levels.cloth >= 3 ? 2 : 4;
@@ -839,7 +887,7 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, targets, improve, play, count };
+  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
 }
 
 // Fog Run uses moving cargo vessels. They never extend roads or count towards a
@@ -1261,6 +1309,8 @@ function scenarioTable(api, store, scenario, mode, start) {
     const [show, open] = useState(null);
     const player = byId(g, id), active = byId(g, actor(g)), mine = active.id === id;
     const { phase, freeRoadsRemaining: free } = g;
+    const decision = g.raidChoices?.[0]?.kind;
+    const metro = tool?.startsWith('metro:') ? tool.slice(6) : null;
     const initial = phase === 'initial_road', special = phase === 'special_building';
     const build = (phase === 'action' || special) && !g.pendingTradeOffer;
     const raid = phase === 'move_robber' || tool === 'knight';
@@ -1304,6 +1354,11 @@ function scenarioTable(api, store, scenario, mode, start) {
       });
       if (tool === 'land' && sailing) return options.sites.map((v) =>
         target(...location(v), 'Outpost ' + v.id, () => sail('land', { vertexId:v.id }), 28));
+      if (patrol && (decision === 'pillage' || metro)) {
+        return watch.readyCities(g,player).map((v) => target(...location(v),
+          (metro ? 'Metropolis at ' : 'Downgrade city ') + v.id,
+          () => send({type:'WATCH',kind:metro ? 'improve' : 'pillage',key:metro,vertexId:v.id}),29));
+      }
       if (patrol && (phase === 'retreat' || tool === 'march' || tool === 'chase')) {
         const kind = phase === 'retreat' ? 'retreat' : tool;
         const start = kind === 'march' && from === null;
@@ -1372,6 +1427,8 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (tool === 'sail') prompt = !sailing ? 'Choose a ship' :
       (sailing.ship.cargo === 'settler' ? 'Settler' : sailing.ship.cargo === null ? 'Empty' : 'Fish') +
         ' · ' + sailing.ship.left + ' moves';
+    if (metro) prompt = 'Choose a city for ' + watch.tracks[metro];
+    if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
     if (tool === 'march') prompt = from === null ? 'Choose an active knight' : 'Move or displace a weaker knight';
     if (tool === 'chase') prompt = 'Choose a knight beside the robber';
@@ -1442,6 +1499,8 @@ function scenarioTable(api, store, scenario, mode, start) {
               title:special ? 'Pass' : 'End Turn', 'data-end-turn': special ? undefined : '' })),
         mine && ocean && build && !tool && !free && h('div',{className:'sc-row sc-shipping'},
           routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')))),
+      mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
+        ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),{key}))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
         h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) })),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,
@@ -1461,7 +1520,8 @@ function scenarioTable(api, store, scenario, mode, start) {
           patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
           h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
           h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
-          h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. The first eligible city is chosen automatically.')),
+          h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. ',
+            patrol ? 'Choose a city when several qualify. Tied defenders choose their own tracks.' : 'The first eligible city is chosen automatically.')),
         voyage && h(Fragment,null,
           h('p',null,'Each ship can move 4 edges per turn. Spend 1 wool once per ship for 2 extra moves. Reaching fog reveals land and stops that ship. Gold gives a resource of your choice.'),
           h('p',null,'Your first ship carries a settler. Sail beside an island and choose Settle island. Load another at your mainland building for the cost of a settlement.'),
@@ -1523,10 +1583,15 @@ function scenarioTable(api, store, scenario, mode, start) {
       h('b',null,'Improvements'),
       ...watch.materials.map((key) => {
         const level = p.levels[key];
+        const raise = () => {
+          const claim = watch.metroClaim(g,p,key);
+          if (patrol && claim.gain && claim.sites.length > 1) select('metro:' + key);
+          else action('improve',{key});
+        };
         return h('div', {key,className:'sc-row'},
           h('div',null,watch.tracks[key] + ' ' + level + ' · ' + p.resources[key] + ' ' + key,
             h('small',{className:'sc-perk'}, (level >= 3 ? '✓ ' : 'III · ') + perks[key])),
-          button(level < 5 ? 'Raise · ' + (level+1) : 'Max', () => action('improve',{key}),
+          button(level < 5 ? 'Raise · ' + (level+1) : 'Max', raise,
             { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
       }),
       h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
