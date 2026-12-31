@@ -24,7 +24,7 @@
 // Both seats must understand the explicit scrap order and its refusals.
 export const CONTRACT = 40;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 66;
+export const RULES_VERSION = 67;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

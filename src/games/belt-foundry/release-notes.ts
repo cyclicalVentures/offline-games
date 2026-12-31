@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.53', 'All ships can automate tasks in new matches.',
+    'New matches do not use NIUs or Automation Cores.',
+    'Production still needs bots, power, and materials.'),
   release('0.22.51', 'Catan has City Watch, a scenario with city upgrades, knights, and raids.'),
   release('0.22.50', 'Catan has Harbors and Friendly Robber game variants.'),
   release('0.22.49', 'Catan has an optional Auto-end function when no legal action remains.'),

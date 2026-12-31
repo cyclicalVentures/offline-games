@@ -88,12 +88,13 @@ import { makeWorld, nextArrival } from './world';
 // A .42 host would silently drop the journal under unfamiliar dispatch rules.
 // A host that cannot replay scrapShip must not roll back to a checkpoint with the ship still present.
 // A .44 host would discard post-checkpoint work under the new dispatch timing.
-export const SCHEMA = 34;
+// Earlier hosts cannot interpret recipe list 3 without Automation Cores.
+export const SCHEMA = 35;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
  * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33];
+export const OLDER: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34];
 
 export interface Setup {
   match: string;
