@@ -1323,6 +1323,7 @@ export class Bridge {
         else this.leaveFloor();
       } else if (key === 'destination' && (draft.sent || draft.station !== +arg)) this.bulk = new Unload(+arg);
       else if (key === 'clearLoads') this.bulk = new Unload(draft.station);
+      else if (key === 'loadShip' && !this.busy) draft.toggleShip(this.view, +arg);
       else if (key === 'load' && isGood(at ?? '')) draft.toggle(this.view, +arg, at as Good);
       else if (key === 'sendLoads') {
         const command = draft.command(this.view);

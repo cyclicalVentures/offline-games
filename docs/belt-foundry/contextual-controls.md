@@ -124,3 +124,16 @@ At local parent `e405e0bb`, turning an unfinished transfer into a recurring job 
 The previous path took three taps to reach Courier's Automation screen, three for the good and endpoints, one to open limits and six on the quantity fields and keypad. The comparison excludes the initial transfer setup, scrolling, waiting and the extra Back test. Run `scripts/e2e-belt-foundry-contextual.ts --freight-draft` on the candidate. Use the same script with `--baseline` on the parent. Both modes use seed 7, zero rivals and the three phone sizes above.
 
 The selected amount becomes the minimum shipment. The other free units stay in reserve. Future trips may carry more. The review names a separate carrier and favors one with enough room, then the starter Courier. If all eligible carriers need space, the existing waiting-job review applies. Back preserves the transfer. The tests also cover pausing, reopening a solo save at 568 × 320 and cancelling the job. One-time delivery receipts still use Repeat. In Colony the latest receipt sits below the send and receive choices so the flight button cannot cover it.
+
+## Bulk transfer
+
+The remaining repeated action in Bulk was checking each type of cargo, even when the whole shipment fit. The existing ship heading now selects the available cargo in one tap. Its checkbox shows partial selections. **Add remaining** keeps edited quantities. **Deselect cargo** affects that ship alone. Colony food and water have separate checks. The final Transfer button stays in place.
+
+| From the map with two ships at Depot 1 | Freight parent `0e141f05` | Ship selection |
+|---|---:|---:|
+| Select the starter ship's four goods, 100 units | 6 | 3 |
+| Select both ships' twelve cargo rows and send 149 units | 15 | 5 |
+
+Both paths begin with Transfer and Bulk. The second path ends with the same two manifests of 100 and 49 units. The counts exclude loading the saved fixture, scrolling, waiting and the separate cancellation check. The heading stays informational for a single good, an out-of-range ship or a load that needs individual choices to fit. Reserved amounts stay aboard.
+
+Run `node --import tsx scripts/e2e-belt-foundry-bulk.ts` with `BELT_SHOTS` set for pictures. Use the same fixture with `--baseline` against the parent. The seed 7 save starts with two ships beside Depot 1 in Warp and Colony. The three landscape sizes above exercise touch input, safe areas, 44 px targets, the disabled initial action, exact draft quantities and the two confirmed loads. At 568 × 320 the test also rotates with an edited quantity, clears each ship independently, switches depots and backs out before measuring.

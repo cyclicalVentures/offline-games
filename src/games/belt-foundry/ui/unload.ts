@@ -7,6 +7,23 @@ import { stepper, tabs } from './widgets';
 
 const free = ({ cargo }: OwnShipView, g: Good) => Math.max(0, (cargo.stock[g] ?? 0) - (cargo.held[g] ?? 0));
 const space = (v: View) => v.me.depot.capacity - usedDepot(v.me.depot);
+const lifeSupport = (v: View, g: Good) => v.colony && (g === 'food' || g === 'water');
+
+// Only offer a shortcut when the player doesn't need to choose which goods get the remaining space.
+function cargoGroup(v: View, s: OwnShipView, selected: Stock | undefined, left: number) {
+  const cargo = goodsIn(v.mode).filter(g => !lifeSupport(v, g) && free(s, g));
+  if (cargo.length < 2) return;
+  const missing = cargo.filter(g => selected?.[g] === undefined);
+  const adding = missing.reduce((sum, g) => sum + free(s, g), 0);
+  if (adding > left) return;
+  if (!missing.length) return { goods: cargo, pressed: 'true', label: 'Deselect cargo' };
+  const partial = missing.length < cargo.length;
+  return {
+    goods: missing,
+    pressed: partial ? 'mixed' : 'false',
+    label: (partial ? 'Add remaining' : 'Select all') + ' · ' + fmt(adding),
+  };
+}
 
 /** A local draft only. Checked amounts stay fixed when stock changes. A different destination gets a blank draft. */
 export class Unload {
@@ -24,6 +41,15 @@ export class Unload {
     }
     if (Object.keys(row).length) this.checked.set(id, row);
     else this.checked.delete(id);
+  }
+  toggleShip(v: View, id: number) {
+    const s = v.ships[id];
+    if (!s?.own || s.near.station !== this.station || this.sent || v.result) return;
+    const { count, problem } = this.plan(v);
+    if (problem) return;
+    const group = cargoGroup(v, s, this.checked.get(id), space(v) - count);
+    if (!group) return;
+    for (const g of group.goods) this.toggle(v, id, g);
   }
   amount(v: View, name: string, n: number) {
     const [, ship, g] = name.split('-');
@@ -66,13 +92,18 @@ export class Unload {
       const near = s.near.station === this.station;
       const goods = goodsIn(v.mode).filter((g) => selected?.[g] !== undefined || (near && left && free(s, g)))
         .sort((a, b) => free(s, b) - free(s, a));
+      const group = near && !problem && !v.result && cargoGroup(v, s, selected, left);
       const reason = !near ? 'Out of range' : !left ? 'No space left' : !goods.length ? 'No cargo' : 'In range';
-      return `<div data-key="ship-${id}"><div class="row"><b>${esc(s.name)}</b>
-        <small class="${near ? 'mint' : 'coral'}">${reason}</small></div>
+      const heading = group ? `<button class="unload-ship" data-do="loadShip:${id}" aria-pressed="${group.pressed}" ${busy ? 'disabled' : ''}>
+        <b class="cut">${esc(s.name)}</b>
+        ${v.colony && (free(s, 'food') || free(s, 'water')) ? '<small class="gold">Food &amp; water separate</small>' : ''}
+        <span>${group.label}</span><i>${group.pressed === 'true' ? icon('check') : group.pressed === 'mixed' ? icon('minus') : ''}</i></button>`
+        : `<div class="row"><b class="cut">${esc(s.name)}</b><small class="${near ? 'mint' : 'coral'}">${reason}</small></div>`;
+      return `<div data-key="ship-${id}">${heading}
         ${goods.map((g) => {
           const active = selected?.[g] !== undefined;
           const max = Math.min(free(s, g), left + (selected?.[g] ?? 0));
-          const supply = v.colony && (g === 'food' || g === 'water');
+          const supply = lifeSupport(v, g);
           const title = GOOD_INFO[g].name;
           const n = selected?.[g] ?? max;
           const held = s.cargo.held[g] ?? 0;

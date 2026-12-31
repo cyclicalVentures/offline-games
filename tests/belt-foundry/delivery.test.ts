@@ -159,6 +159,30 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     }
   });
 
+  it('selects free bulk cargo per ship, leaving reservations, edited amounts and explicit supplies alone', () => {
+    const { state, id, view, send, check } = scene(mode);
+    const supplies = mode === 'colony' ? { food: 3, water: 2 } : {};
+    const other = shipAt(state, 0, UNARMED.modules, { steel: 5, wire: 4, ...supplies });
+    other.y += 20 * CELL;
+    send(batch(id, 2));
+    const v = view(), draft = new Unload(0);
+    draft.toggle(v, id, 'steel');
+    draft.amount(v, 'load-' + id + '-steel', 9);
+    draft.toggleShip(v, id);
+    const first = { ship: id, goods: { steel: 9, wire: 12, polymer: 7, wafer: 8 } };
+    if (mode === 'colony') draft.toggle(v, other.id, 'water');
+    draft.toggleShip(v, other.id);
+    const second = { ship: other.id, goods: { steel: 5, wire: 4, ...(mode === 'colony' && { water: 2 }) } };
+    const command = { type: 'unload', station: 0, loads: [first, second] } as const;
+    expect(draft.command(v)).toEqual(command);
+    draft.toggleShip(v, other.id);
+    expect(draft.command(v)).toEqual({ ...command, loads: mode === 'colony' ? [first, { ship: other.id, goods: { water: 2 } }] : [first] });
+    draft.toggleShip(v, other.id);
+    send(draft.command(v)!);
+    expect(draft.command(view())).toBeUndefined();
+    check();
+  });
+
   it('bounds the available list and the checked quantities by stock and remaining shared room in check order', () => {
     const { state, id, send, view, check } = scene(mode);
     endow(state, 0, 'iron', 1985, 1);
@@ -178,6 +202,8 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     draw();
     expect(h.n).toBe(2);
     const draft = new Unload(0);
+    expect(draft.html(v, false)).not.toContain('loadShip:' + id);
+    draft.toggleShip(v, id);
     expect(draft.command(v)).toBeUndefined();
     expect(draft.html(v, false)).not.toContain('load:' + id + ':wafer');
     draft.toggle(v, id, 'wire');

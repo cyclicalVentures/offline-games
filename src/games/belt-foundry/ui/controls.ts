@@ -265,7 +265,7 @@ export class Haul {
 
   private delivered(v: View, ship: number) {
     const p = this.pending;
-    if (p && !this.review && p.route === this.routeFor(ship) && p.good === this.good)
+    if (p && p.draft === this.draft && !this.review && p.route === this.routeFor(ship) && p.good === this.good)
       return completed(v, ship, p.transfer, p.good);
   }
 
@@ -295,26 +295,29 @@ export class Haul {
     return near && Number.isInteger(this.n) && this.n > 0 && this.n <= this.maximum(v, ship);
   }
 
-  private pending?: { transfer: number; tick: number; route: string; good: Good };
+  private draft = 0;
+  private pending?: { transfer: number; tick: number; route: string; good: Good; draft: number };
   /** A guest may receive the receipt before the projection containing its job. */
   receipt(ship: number) {
-    const route = this.routeFor(ship), good = this.good;
+    const route = this.routeFor(ship), good = this.good, draft = this.draft;
     return (transfer: number, tick: number) => {
-      if (this.review?.route === route && this.review.good === good) this.review = undefined;
-      this.pending = { transfer, tick, route, good };
+      if (draft === this.draft && this.review?.route === route && this.review.good === good) this.review = undefined;
+      this.pending = { transfer, tick, route, good, draft };
     };
   }
 
   active(v: View, ship: number) {
     const { pending, receive, peer, good } = this;
-    if (pending && pending.tick >= v.tick && !v.me.transfers[pending.transfer] &&
-        pending.route === this.routeFor(ship) && pending.good === good)
+    const same = pending && pending.route === this.routeFor(ship) && pending.good === good;
+    if (same && pending.tick >= v.tick && !v.me.transfers[pending.transfer])
       return { id: String(pending.transfer), html: '<b role="status" class="haul-progress">Queued · Waiting for bots</b>' };
-    // After confirmation the projection already deducts this transfer. More
-    // can be queued against the remaining stock. Existing jobs stay in the list.
-    if ((!pending || v.tick > pending.tick) && this.maximum(v, ship) > 0) return;
+    // The first view can arrive several ticks after the receipt. Follow this
+    // load until an explicit quantity edit or cargo selection starts another.
+    const current = same && pending.draft === this.draft && v.me.transfers[pending.transfer];
+    if (!current && (!pending || v.tick > pending.tick) && this.maximum(v, ship) > 0) return;
     const from = receive ? peer : ship, to = receive ? ship : peer;
     for (const [id, t] of Object.entries(v.me.transfers)) {
+      if (current && t !== current) continue;
       if (t.deal || t.sale || t.automatic !== undefined || t.from !== from || t.to !== to ||
           (peer === 'depot' && (t.station ?? 0) !== this.at(v, ship)) ||
           !(t.manifest?.[good] || t.left[good] || t.carried[good])) continue;
@@ -339,6 +342,7 @@ export class Haul {
     this.n = this.review ? chosen ?? this.review.qty : Math.min(max, chosen ?? max);
   }
   select(g: Good, id?: number) {
+    this.draft++;
     this.good = g;
     this.selected.set(id === undefined ? this.route : this.routeFor(id), g);
   }
@@ -346,6 +350,7 @@ export class Haul {
     // Editing the amount after a handover is also an explicit review. Keep
     // that edit instead of forcing Repeat to overwrite it with the old lot.
     const done = v && ship !== undefined && this.delivered(v, ship);
+    this.draft++;
     if (done) this.review = { route: this.route, good: done.good, qty: done.qty };
     this.n = n;
     this.amounts.set(this.route + '/' + this.good, n);

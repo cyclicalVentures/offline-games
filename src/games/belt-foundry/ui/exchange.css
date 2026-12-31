@@ -471,6 +471,23 @@
   padding: 6px;
   background: #0b1930;
 }
+.bf .unload-ship {
+  width: 100%;
+  padding-inline: 8px;
+  margin-bottom: 2px;
+}
+.bf .unload-ship :is(b, small) {
+  margin-right: auto;
+}
+.bf .unload-ship :is(small, span) {
+  flex: none;
+}
+.bf .unload-ship span {
+  color: var(--mint);
+}
+.bf .unload .unload-row {
+  min-height: 49px;
+}
 .bf .unload-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(164px, 28vw, 218px);
@@ -488,7 +505,8 @@
   margin-left: auto;
   text-align: right;
 }
-.bf .unload-row i {
+.bf .unload-row i,
+.bf .unload-ship i {
   display: grid;
   place-items: center;
   flex: none;

@@ -73,6 +73,29 @@ describe.each(['warp', 'colony'] as const)('%s manual transfer receipts', mode =
     expect(corp.transfers).toHaveLength(0);
   });
 
+  it('tracks the repeated load when the first view arrives after its receipt tick', () => {
+    const { s, id, view, haul, send, finish, refresh } = setup(mode);
+    const first = send(5);
+    finish();
+    haul.repeat(view(), id, first, 'steel');
+    const second = send(5);
+    step(s);
+    step(s);
+    refresh();
+    expect(haul.maximum(view(), id)).toBeGreaterThan(0);
+    expect(haul.active(view(), id)?.id).toBe(String(second));
+    expect(haul.readyToSend(view(), id)).toBe(false);
+    expect(haul.recent(view(), id)).toBe('');
+    haul.edit(3, view(), id);
+    expect(haul.readyToSend(view(), id)).toBe(true);
+    const third = send(3);
+    step(s);
+    expect(haul.active(view(), id)?.id).toBe(String(third));
+    haul.select('steel', id);
+    expect(haul.readyToSend(view(), id)).toBe(true);
+    expect(Object.keys(view().me.transfers)).toEqual([String(second), String(third)]);
+  });
+
   it('does not clamp to available stock or expand to Max, even during a refresh', () => {
     const { id, view, haul, send, refresh, finish } = setup(mode);
     const first = send(40);
