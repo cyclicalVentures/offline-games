@@ -440,6 +440,11 @@ export function dragGrid(
     },
     { signal },
   );
+  // The list already owns the drag and any inertia. A native fling can
+  // otherwise consume the next tap, even on a control outside this list.
+  tree.addEventListener('touchmove', e => {
+    if (grab?.source === 'list' && grab.doing !== 'press' && e.cancelable) e.preventDefault();
+  }, { passive: false, signal });
   // The end of a drag is not a tap on the folder or button below it.
   tree.addEventListener(
     'click',
