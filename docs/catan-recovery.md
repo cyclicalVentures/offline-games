@@ -121,6 +121,30 @@ Launch or move a ship, or build a road, to uncover an adjacent unknown space. A 
 
 Run `--fog` for three and six shared seats plus a host and two guests. In the paired fixture the host puts a gold tile first. A guest launches the discovering ship, loses a channel, then reopens their saved seat during the choice. Only that guest can take the resource. The test verifies that it is paid once and that the two hidden supplies remain absent on guests.
 
+## Seafarers scenario 4
+
+**Through the Desert** (`through-desert`) uses the [2025 variable setup](https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf#page=10) at three or four seats and the [extended board](https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf#page=7) at five or six. The target is 14. Only sites touching mainland terrain are available during setup. The three deserts in the smaller game have the robber in the middle. The larger game seeds it on one of five deserts. The larger board keeps the printed terrain and numbers, randomizes port types and uses paired turns.
+
+[Roads may cross between deserts](https://www.catan.com/faq/seafarers). A site touching only desert and water is available after setup but grants no bonus. Each player scores two extra points once per region beyond the desert and once per small island. The extension treats the two separated areas across the desert as distinct regions. A +2 marks eligible sites.
+
+Use `--desert --layout` to check three and six shared seats and a three-browser match. A guest's initial road runs between two deserts. After saved-seat return the test stages supplies and a non-seven, builds the next road through the normal controls, interrupts the primary channel, settles the far side and checks all scores.
+
+## Seafarers scenario 5
+
+**Forgotten Tribe** (`forgotten-tribe`) uses the [fixed 2025 layout](https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf#page=12) for three and four seats, with six shuffled port markers, four private development cards and eight points. The [five- and six-seat layout](https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf#page=8) has eight port markers, six cards and ten points. It uses paired turns. The target is 13. The optional variable mainland layout is omitted.
+
+Only numbered land can host a settlement or a moved robber. The pirate begins at sea. Building or moving a ship onto a marked edge takes its reward once. The host deals the hidden cards from the development deck at setup. Cards count as newly bought, including the normal immediate scoring of hidden victory points. Blue markers give ports. A port can be placed beside an owned settlement or its upgraded city, with at least one intervening edge between ports. If no legal edge exists it stays in hand until a coastal build opens space. A pending placement pauses free routes and prevents ending the turn.
+
+Run `--tribe --shared` for shared openings at three and six seats. Run `--tribe --paired` for a three-browser game. After setup and rejoin, the test supplies ship costs and a non-seven. A guest builds the route, receives a card privately, loses a channel, reopens the save during port placement, installs the port, then earns a point. All screens must agree on the public rewards.
+
+## Seafarers scenario 6
+
+**Cloth for Catan** (`cloth-trade`) follows the [fixed 2025 boards](https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf#page=14) for three and four players and the [paired extension](https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf#page=9). The third settlement provides starting resources. Only the large islands allow player buildings and the robber. A ship reaching a village closes the route, collects cloth while supplies last and unlocks the pirate for that player. A village that starts production with cloth shares it with its partners, using the common supply for any shortfall. An adjacent ship can lose cloth or a resource to the pirate.
+
+Each pair of cloth adds a point. Longest Route is absent. A player can win with 14 points on their turn. At turn end, five exhausted villages trigger comparison of all scores including hidden points, then cloth. The extension uses the same five-village trigger. Exact ties share the result. Variable setup is omitted.
+
+Run `--cloth --shared` for three setup rounds, exit and resume at three and six seats. Run `--cloth --paired` for three touch browsers. After setup the fixture stages supplies and rolls. A guest connects to a village, loses one channel, leaves and reopens their seat. The next production must give a second cloth and show the new point and supply on all three phones.
+
 ## Knight Patrol
 
 **Knight Patrol** (`knights`) is a separate custom 13-point scenario. Existing `watch` saves still use stationary knights. The [Cities & Knights FAQ](https://www.catan.com/faq/cities-knights) covers rank supply, promotion, activation, blocked roads and relocation. The [2025 extension](https://www.catan.com/sites/default/files/2025-03/CN3088%20CATAN%E2%80%93Cities%20%26%20Knights%205-6_%20Rulebook.pdf#page=3) describes paired play for five or six.

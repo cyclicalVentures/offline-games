@@ -79,7 +79,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     const deck = watch || voyage ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
-      ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.routes),
+      pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.routes),
       scenario: scenario.id, private: stream, players, turnOrder: order, currentPlayerId: order[0],
       settings: { gameMode, expansionMode, victoryPoints: scenario.target, mapSeed: seed },
       status: 'initial_placement', initialPlacementRound: 1, initialPlacementIndex: 0, phase: 'initial_settlement',
@@ -89,10 +89,15 @@ function scenarioStore(api, store, host, scenario, mode) {
       largestArmyPlayerId: null, largestArmyCount: 0, lastDiceRoll: null, lastDistribution: null,
       pendingDiscarders: [], pendingTradeOffer: null, log: [],
       specialBuildPhaseActive: false, specialBuildOrder: [], specialBuildIndex: 0,
-      pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
+      newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
     if (scenario.routes === 'fog') prepareFog(gameState);
+    if (scenario.routes === 'tribe') prepareTribe(gameState,deck);
+    if (scenario.routes === 'cloth') {
+      gameState.clothSupply = 10;
+      for (const p of players) p.fabric = 0;
+    }
     if (scenario.id === 'knights') gameState.settings.paired = players.length > 4;
     watch?.prepare(gameState, shuffled);
     voyage?.prepare(gameState, shuffled);

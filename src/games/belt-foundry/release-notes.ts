@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.79', 'Play Through the Desert, Forgotten Tribe, and Cloth for Catan.',
+    'Get points for settling across deserts or on new islands.',
+    'Trade with villages and resume pending port choices.'),
   release('0.22.78', 'Set mining priorities and find the nearest deposit automatically.',
     'Pause automatic mining with a manual move.',
     'Keep mining orders when you save and resume.'),

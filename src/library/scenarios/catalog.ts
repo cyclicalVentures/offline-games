@@ -33,6 +33,27 @@ export const scenarios = {
     target: 12,
     routes: 'fog',
   },
+  'through-desert': {
+    name: 'Through the Desert',
+    family: 'Seafarers',
+    hint: 'Start on the mainland. Your first settlement in each region across the desert or on a small island earns 2 extra points.',
+    target: 14,
+    routes: 'desert',
+  },
+  'forgotten-tribe': {
+    name: 'Forgotten Tribe',
+    family: 'Seafarers',
+    hint: 'Send ships to marked edges to claim a point, a card or a port. Only numbered land can be settled.',
+    target: 13,
+    routes: 'tribe',
+  },
+  'cloth-trade': {
+    name: 'Cloth for Catan',
+    family: 'Seafarers',
+    hint: 'Start with three settlements on the large islands. Sail to a village for cloth now and on its number. Each pair scores a point.',
+    target: 14,
+    routes: 'cloth',
+  },
   knights: {
     name: 'Knight Patrol',
     family: 'Cities & Knights',
@@ -100,6 +121,21 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 · Scenario 3', time: '75–120',
     hook: 'Follow the fog for free resources. A new coast can open a road inland or leave your ships with open water.',
     detail: 'Each discovery draws a hidden tile. Productive land gets a number. Gold offers a resource choice. Score through normal building, routes and cards, with no island bonus. At 5–6 seats explore 18 hidden tiles with paired turns.',
+  },
+  'through-desert': {
+    edition: '2025 · Scenario 4', time: '75–120',
+    hook: 'Cross the desert by road or sail around it. Pick a route to gold before a rival claims the best spot.',
+    detail: 'Each player earns 2 extra points once per new region. Roads can cross between deserts. A settlement on desert alone earns no bonus. At 5–6 seats a wider desert separates two bonus regions from home, with paired turns.',
+  },
+  'forgotten-tribe': {
+    edition: '2025 · Scenario 5', time: '75–120',
+    hook: 'Race for a hidden card or bring a port home for better trades. Move an open ship to collect another reward.',
+    detail: 'The Forgotten Tribe uses fixed terrain. Ships claim each marked edge once. New cards wait a turn, but hidden points count immediately. Place ports beside your coastal settlements with a gap between ports. Five or six seats use paired turns.',
+  },
+  'cloth-trade': {
+    edition: '2025 · Scenario 6', time: '90–120',
+    hook: 'Connect to villages to earn cloth and unlock the pirate. Each village has just five cloth to give.',
+    detail: 'Only your third start pays resources. Cloth pairs score instead of Longest Route. At five empty villages, finish the turn and compare points, then cloth. Fixed terrain with eight villages, or twelve and paired turns at 5–6 seats.',
   },
   knights: {
     edition: 'Custom scenario', time: '90–120',
