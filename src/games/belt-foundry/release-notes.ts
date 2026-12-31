@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.57', 'In a new match, each player starts with a reaction wheel on the Prospector.',
+    'The Prospector starts with a mining order for the nearest suitable iron or carbon asteroid.',
+    'You can change or stop the order at any time.'),
   release('0.22.56', 'In the ship editor, the first tap works after you drag a part from the list.',
     'Undo works after you paint tiles or move a group of modules.'),
   release('0.22.55', 'In Four Fathoms, a new disc falls from the top of the board.',
