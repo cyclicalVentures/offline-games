@@ -84,7 +84,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
     if (scenario.id === 'knights') gameState.settings.paired = players.length > 4;
-    watch?.prepare(gameState);
+    watch?.prepare(gameState, shuffled);
     voyage?.prepare(gameState, shuffled);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;
     store.setState({

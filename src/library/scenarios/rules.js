@@ -12,7 +12,7 @@ export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
 export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
   + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
-  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.catches?.length ?? 0);
+  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0) + (p.catches?.length ?? 0);
 export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
 
 function updatePorts(g) {
@@ -182,8 +182,8 @@ function goldPhase(g) {
   g.phase = g.gold.length && goods.some((k) => g.bank[k]) ? 'gold' : 'action';
   if (g.phase !== 'gold') g.gold = [];
 }
-function roll(g, id, base, random) {
-  const a = random(g.private, 6) + 1, b = random(g.private, 6) + 1;
+function roll(g, id, base, random, chosen) {
+  const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
   if (defenseGame(g)) return base.watch.event(g,a,b,random);
@@ -279,6 +279,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       break;
     case 'WATCH':
       if (!defenseGame(g) || !base.watch.play(g,p,action,random)) return invalid();
+      if (action.kind === 'progress' && action.key === 'forecast') roll(g,id,base,random,action.dice);
       if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
       break;
     case 'ROLL_DICE':

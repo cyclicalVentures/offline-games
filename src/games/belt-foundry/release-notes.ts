@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.70', 'Use all 18 Science cards in new Knight Patrol games.',
+    'Select targets and dice from the game controls.'),
   release('0.22.69', 'Select private progress cards in Knight Patrol.',
     'Resolve progress card choices before the turn ends.'),
   release('0.22.68', 'Review missing parts directly in the ship builder.',

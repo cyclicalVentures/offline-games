@@ -14,6 +14,21 @@ export function watchRules() {
     rally: ['Rally', 'Activate all your knights'],
   };
   const decks = { paper: ['orchard','timber'], cloth: ['kiln','flocks'], coin: ['iron','rally'] };
+  // New games deal from a finite pile. A saved game without progressStock
+  // continues with its original shuffled pairs, including its random stream.
+  const science = {
+    forecast: ['Set dice', 'Choose both numbers before rolling. The event stays random.', 2],
+    hoist: ['Lift', 'Raise one track for one fewer commodity.', 2],
+    stonework: ['Rampart', 'Add a free wall to a city.', 1],
+    exchange: ['Swap numbers', 'Pick two discs. The robber stays put.', 2],
+    harvest: ['Harvest', 'Take 2 wheat per field touching your buildings.', 2],
+    clinic: ['Clinic', 'Build a city for 1 wheat and 2 ore.', 2],
+    quarry: ['Quarry', 'Take 2 ore per mountain touching your buildings.', 2],
+    paving: ['Pavers', 'Build up to two free roads.', 2],
+    forge: ['Forge', 'Promote up to two knights for free.', 2],
+    press: ['Press', 'Score a public point immediately.', 1],
+  };
+  const cardInfo = (key) => science[key] ?? effects[key];
   const log = (g, playerId, text) => g.log.push({ timestamp:Date.now(), playerId, text });
   const count = (p) => Object.values(p.resources).reduce((a,b) => a+b, 0);
   const knights = (g,p) => g.vertices.filter((v) => v.knight?.playerId === p.id);
@@ -63,7 +78,7 @@ export function watchRules() {
     } else return false;
     return true;
   }
-  function prepare(g) {
+  function prepare(g,shuffle) {
     g.fleet = 0;
     g.attacks = 0;
     g.event = null;
@@ -72,6 +87,11 @@ export function watchRules() {
     for (const key of materials) {
       g.bank[key] = g.players.length > 4 ? (g.scenario === 'knights' ? 18 : 15) : 12;
       g.private.piles[key] = [];
+    }
+    if (g.scenario === 'knights') {
+      const cards = Object.entries(science).flatMap(([key,entry]) => Array(entry[2]).fill(key));
+      g.private.piles.paper = shuffle(g.private,cards);
+      g.progressStock = {paper:cards.length};
     }
     for (const p of g.players) {
       p.defenses = p.metropolises = 0;
@@ -83,8 +103,12 @@ export function watchRules() {
   // The array's final element is the top card.
   function putBack(g,p,index) {
     const key = p.devCards[index];
-    const track = materials.find((k) => decks[k].includes(key));
-    if (g.scenario === 'knights') g.private.piles[track].unshift(key);
+    const track = Object.hasOwn(science,key) ? 'paper' : materials.find((k) => decks[k].includes(key));
+    if (g.scenario === 'knights') {
+      const pile = g.private.piles[track];
+      pile.unshift(key);
+      if (g.progressStock?.[track] != null) g.progressStock[track] = pile.length;
+    }
     p.devCards.splice(index,1);
   }
   function trim(g,p,indices) {
@@ -102,10 +126,18 @@ export function watchRules() {
   function progress(g,p,key,random) {
     const pile = g.private.piles[key];
     if (!pile.length) {
+      if (g.progressStock?.[key] != null) return;
       pile.push(...decks[key]);
       if (random(g.private,2)) pile.reverse();
     }
-    p.devCards.push(pile.pop());
+    const card = pile.pop();
+    if (g.progressStock?.[key] != null) g.progressStock[key] = pile.length;
+    if (card === 'press') {
+      p.progressPoints = (p.progressPoints ?? 0) + 1;
+      log(g,p.id,'built a press (+1)');
+      return;
+    }
+    p.devCards.push(card);
     log(g,p.id,'drew a progress card');
   }
   function pillage(g,p,city) {
@@ -216,7 +248,7 @@ export function watchRules() {
     const next = g.raidChoices?.[0];
     if (next?.id !== p.id || kind !== next.kind) return false;
     if (kind === 'reward') {
-      if (!materials.includes(key)) return false;
+      if (!materials.includes(key) || g.progressStock?.[key] === 0) return false;
       progress(g,p,key,random);
       if (p.id !== g.currentPlayerId && p.devCards.length > 4) {
         next.kind = 'return_progress';
@@ -308,8 +340,8 @@ export function watchRules() {
   const prices = {
     recruit: {wool:1,ore:1}, promote:{wool:1,ore:1}, activate:{wheat:1}, wall:{brick:2},
   };
-  function sites(g,p,kind) {
-    if (!Object.hasOwn(prices,kind) || !Object.entries(prices[kind]).every(([k,n]) => p.resources[k] >= n)) return [];
+  function sites(g,p,kind,free = false) {
+    if (!Object.hasOwn(prices,kind) || (!free && !Object.entries(prices[kind]).every(([k,n]) => p.resources[k] >= n))) return [];
     const troops = knights(g,p);
     const room = (rank) => troops.filter((v) => v.knight.rank === rank).length < 2;
     if (kind === 'activate') return troops.filter((v) => !v.knight.active);
@@ -329,16 +361,16 @@ export function watchRules() {
     const gain = level >= 4 && (!owner || owner !== p && level > owner.levels[key]);
     return {level,holder,owner,gain,sites:readyCities(g,p)};
   }
-  function improve(g,p,key,apply,vertexId) {
+  function improve(g,p,key,apply,vertexId,discount = 0) {
     if (!materials.includes(key)) return false;
     const {level,holder,owner,gain,sites} = metroClaim(g,p,key);
-    if (!p.citiesBuilt || level > 5 || p.resources[key] < level) return false;
+    if (!p.citiesBuilt || level > 5 || p.resources[key] < level-discount) return false;
     if (level >= 4 && !sites.length && owner !== p) return false;
     if (apply) {
       const choose = g.scenario === 'knights' && gain && (sites.length > 1 || vertexId != null);
       const city = choose ? sites.find((v) => v.id === vertexId) : sites[0];
       if (gain && !city) return false;
-      give(g,p,key,-level);
+      give(g,p,key,discount-level);
       p.levels[key] = level;
       if (gain) {
         if (holder) {
@@ -353,11 +385,81 @@ export function watchRules() {
     }
     return true;
   }
+  // Both the board and the host preview the second promotion after the
+  // first one has returned its lower rank to supply. Commit both together.
+  function scienceTargets(g,p,key,first) {
+    if (key === 'hoist') return materials.filter((k) => improve(g,p,k,false,null,1));
+    if (key === 'stonework') return sites(g,p,'wall',true);
+    if (key === 'clinic') return p.citiesBuilt < 4 && p.resources.wheat >= 1 && p.resources.ore >= 2 ?
+      g.vertices.filter((v) => v.building?.playerId === p.id && v.building.type === 'settlement') : [];
+    if (key === 'exchange') return g.hexes.filter((h) => h.id !== first && [3,4,5,9,10,11].includes(h.numberToken));
+    if (key === 'forge') {
+      const available = sites(g,p,'promote',true);
+      if (first == null) return available;
+      const v = available.find((v) => v.id === first);
+      if (!v) return [];
+      const vertices = [...g.vertices];
+      vertices[first] = {...v,knight:{...v.knight,rank:v.knight.rank+1,promoted:true}};
+      return sites({...g,vertices},p,'promote',true);
+    }
+    return [];
+  }
+  function yieldAmount(g,p,resource) {
+    const tiles = new Set(g.vertices.filter((v) => v.building?.playerId === p.id).flatMap((v) => v.adjacentHexIds));
+    const matches = [...tiles].filter((i) => terrain[g.hexes[i].type] === resource);
+    return Math.min(2*matches.length,g.bank[resource]);
+  }
+  function useScience(g,p,{key,dice,track,vertexId,first,second}) {
+    if (g.scenario !== 'knights' || !g.progressStock || g.currentPlayerId !== p.id) return false;
+    if (key === 'forecast') return g.phase === 'roll' && Array.isArray(dice) && dice.length === 2 &&
+      [dice[0],dice[1]].every((n) => Number.isInteger(n) && n >= 1 && n <= 6);
+    if (g.phase !== 'action') return false;
+    if (key === 'hoist') return improve(g,p,track,true,vertexId,1);
+    if (key === 'harvest' || key === 'quarry') {
+      const resource = key === 'harvest' ? 'wheat' : 'ore';
+      give(g,p,resource,yieldAmount(g,p,resource));
+    } else if (key === 'paving') {
+      g.freeRoadsRemaining = Math.min(2,15-p.roadsBuilt);
+    } else if (key === 'stonework' || key === 'clinic') {
+      const v = scienceTargets(g,p,key).find((v) => v.id === vertexId);
+      if (!v) return false;
+      if (key === 'stonework') v.wall = true;
+      else {
+        give(g,p,'wheat',-1);
+        give(g,p,'ore',-2);
+        v.building.type = 'city';
+        --p.settlementsBuilt;
+        ++p.citiesBuilt;
+      }
+    } else if (key === 'forge' || key === 'exchange') {
+      const a = scienceTargets(g,p,key).find((v) => v.id === first);
+      if (!a) return false;
+      const b = scienceTargets(g,p,key,first).find((v) => v.id === second);
+      if (key === 'exchange') {
+        if (!b) return false;
+        [a.numberToken,b.numberToken] = [b.numberToken,a.numberToken];
+      } else {
+        if (second != null && !b) return false;
+        for (const v of b ? [a,b] : [a]) {
+          ++v.knight.rank;
+          v.knight.promoted = true;
+        }
+      }
+    } else return false;
+    return true;
+  }
   function play(g,p,action,random) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
     if (g.phase === 'raid_choice') return resolveRaid(g,p,action,random);
     if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
+    if (kind === 'progress' && typeof key === 'string' && Object.hasOwn(science,key)) {
+      const i = p.devCards.indexOf(key);
+      if (i === -1 || !useScience(g,p,action)) return false;
+      putBack(g,p,i);
+      log(g,p.id,'played ' + science[key][0]);
+      return true;
+    }
     if (kind === 'discard') {
       if (g.phase !== 'discard' || !cards || typeof cards !== 'object' || Array.isArray(cards)) return false;
       const entries = Object.entries(cards);
@@ -397,5 +499,6 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, trim, trade, pricesForTrade, terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
+  return { materials, tracks, effects, cardInfo, scienceTargets, yieldAmount, trim, trade, pricesForTrade,
+    terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
 }

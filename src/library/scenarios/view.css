@@ -182,6 +182,30 @@
   border-radius: 9px;
 }
 .sc-game footer .sc-watch { flex: 0 0 78px }
+.sc-game footer .sc-cards { flex: 0 0 44px; color: #a7f3d0; border-color: #34d39980; background: #064e3b66 }
+.sc-game footer .sc-cards + .sc-watch { flex-basis: 62px; font-size: 11px }
+.sc-progress { display: grid; justify-content: stretch; text-align: left; gap: 3px; padding: 10px 12px }
+.sc-progress small { color: #cbd5e1; font-size: 13px }
+.sc-dice { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; margin-top: 6px }
+.sc-dice .sc-btn { font-size: 18px; padding: 0 }
+.sc-dice [aria-pressed=true] { background: #fef3c7; color: #0f172a }
+.sc-dice [aria-label^=Red][aria-pressed=true] { background: #be123c; color: white }
+@media (max-height: 440px) and (orientation: landscape) {
+  /* The action prompt already shows the roll. Give this space to the
+     publisher's build menu when it shares the short half-width footer. */
+  [data-patrol] .sc-build ~ div { display: none }
+  [data-patrol] .sc-actions:has(.sc-build) { flex-wrap: nowrap }
+  [data-patrol] .sc-build { min-width: 0 }
+  [data-patrol] .sc-build button { padding-inline: 2px }
+  [data-patrol] footer .sc-row { gap: 2px }
+  [data-patrol] .sc-panel:has(.sc-dice,.sc-progress) { padding: 8px 12px; gap: 4px }
+  [data-patrol] .sc-panel > div:has(> .sc-dice) {
+    display: grid; grid-template-columns: 116px minmax(0,1fr); align-items: center; font-size: 13px
+  }
+  [data-patrol] .sc-panel:has(.sc-progress) { grid-template-columns: repeat(2,minmax(0,1fr)); width: min(100%,600px) }
+  [data-patrol] .sc-panel:has(.sc-progress) > :is(.sc-heading,small) { grid-column: 1/-1 }
+  [data-patrol] .sc-progress { padding: 6px 10px }
+}
 .sc-perk { display: block; color: #abdedc }
 .sc-panel small { font-weight: 500; line-height: 1.35 }
 .sc-panel .sc-roster .sc-btn { font-size: 13px }

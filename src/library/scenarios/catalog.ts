@@ -15,7 +15,7 @@ export const scenarios = {
   knights: {
     name: 'Knight Patrol',
     family: 'Cities & Knights',
-    hint: 'Train knights to defend cities, displace rivals or chase the robber. Custom game with six progress effects.',
+    hint: 'Train knights to defend cities, displace rivals or chase the robber. Improve cities to draw progress cards.',
     target: 13,
   },
   watch: {
@@ -68,7 +68,7 @@ export const guides: Record<Scenario | 'classic', Guide> = {
   knights: {
     edition: 'Custom scenario', time: '90–120',
     hook: 'March along your roads to cut a rival’s route, or leave your knight ready for the next raid.',
-    detail: 'Activate with grain. From your next turn, move or displace a weaker knight. Earn points with cities, metropolises and defense. Choose which city to protect and which progress track to draw from after a tied defense. Six custom progress effects. Paired turns for 5–6.',
+    detail: 'Activate with grain. From your next turn, move or displace a weaker knight. Score with cities, metropolises and defense. The 18 Science cards let you set dice, swap numbers and build for less. Trade and Politics use simpler custom cards. Paired turns for 5–6.',
   },
   watch: {
     edition: 'Custom scenario', time: '90–120',

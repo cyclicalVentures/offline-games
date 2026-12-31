@@ -18,6 +18,8 @@ export function rollSeat(state, mode, clientId, phase = 'roll') {
   if (!seat || seat !== game.currentPlayerId) return;
   const player = game.players.find((p) => p.id === seat);
   if (!player || player.isBot) return;
+  // A progress card can replace this roll. Keep the preference for later turns.
+  if (phase === 'roll' && game.scenario === 'knights' && player.devCards?.includes('forecast')) return;
   if (mode === 'local') {
     if (!state.onlineRole && ['hotseat', 'solo'].includes(state.gameMode)) return seat;
   } else if (

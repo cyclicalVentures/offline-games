@@ -36,6 +36,18 @@ it('requires the local network role, identity and active human seat', () => {
   expect(rollSeat(s, 'host', 'host')).toBeUndefined();
 });
 
+it('waits for a manual choice only when the current Patrol player can set dice', () => {
+  const s = playing();
+  s.gameState.players[1].devCards = ['forecast'];
+  expect(rollSeat(s,'join','guest')).toBe('guest');
+  s.gameState.scenario = 'knights';
+  expect(rollSeat(s,'join','guest')).toBeUndefined();
+  expect(rollSeat({...s,gameMode:'hotseat',onlineRole:null},'local')).toBeUndefined();
+  s.gameState.players[0].devCards = ['forecast'];
+  s.gameState.players[1].devCards = ['forge'];
+  expect(rollSeat(s,'join','guest')).toBe('guest');
+});
+
 it('uses the newly revealed shared seat and never plays for a bot', () => {
   const s = { ...playing(), gameMode: 'hotseat', localPlayerId: 'host', onlineRole: null };
   expect(rollSeat(s, 'local')).toBe('guest');

@@ -160,6 +160,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     const { phase, freeRoadsRemaining: free } = g;
     const decision = g.raidChoices?.[0]?.kind;
     const metro = tool?.startsWith('metro:') ? tool.slice(6) : null;
+    const forecast = mine && patrol && phase === 'roll' && player.devCards.includes('forecast');
     const initial = phase === 'initial_road', special = phase === 'special_building';
     const build = (phase === 'action' || special) && !g.pendingTradeOffer;
     const raid = phase === 'move_robber' || tool === 'knight';
@@ -170,6 +171,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       if (result.valid) { cancel(); play(null); open(null); }
       return result;
     };
+    const progress = (key,choice) => send({type:'WATCH',kind:'progress',key,...choice});
+    const select = (kind,source = null) => { open(null); choose(kind); moveFrom(source); };
     const targets = (kind) => g.edges.filter((e) => canLink(g, id, e, kind, from));
     const ships = ocean && player.shipsBuilt < 15 ? targets('ship') : [];
     const roads = player.roadsBuilt < 15 ? targets('road') : [];
@@ -203,10 +206,27 @@ function scenarioTable(api, store, scenario, mode, start) {
       });
       if (tool === 'land' && sailing) return options.sites.map((v) =>
         target(...location(v), 'Outpost ' + v.id, () => sail('land', { vertexId:v.id }), 28));
-      if (patrol && (decision === 'pillage' || metro)) {
+      if (patrol && (decision === 'pillage' || metro || tool === 'hoist')) {
         return watch.readyCities(g,player).map((v) => target(...location(v),
-          (metro ? 'Metropolis at ' : 'Downgrade city ') + v.id,
-          () => send({type:'WATCH',kind:metro ? 'improve' : 'pillage',key:metro,vertexId:v.id}),29));
+          (metro || tool === 'hoist' ? 'Metropolis at ' : 'Downgrade city ') + v.id,
+          () => tool === 'hoist' ? progress(tool,{track:from,vertexId:v.id}) :
+            send({type:'WATCH',kind:metro ? 'improve' : 'pillage',key:metro,vertexId:v.id}),29));
+      }
+      if (patrol && build && ['clinic','stonework','exchange','forge'].includes(tool)) {
+        return watch.scienceTargets(g,player,tool,from).map((v) => {
+          if (tool === 'exchange') {
+            const {x,y} = center(v);
+            return target(x,y,'Swap ' + v.numberToken + ' on tile ' + v.id,() => from == null ?
+              moveFrom(v.id) : progress(tool,{first:from,second:v.id}),46);
+          }
+          if (tool === 'forge') return target(...location(v),'Forge ' + v.id,() => {
+            if (from != null) return progress(tool,{first:from,second:v.id});
+            if (watch.scienceTargets(g,player,tool,v.id).length) moveFrom(v.id);
+            else progress(tool,{first:v.id});
+          },29);
+          return target(...location(v),(tool === 'clinic' ? 'Upgrade settlement ' : 'Add wall ') + v.id,
+            () => progress(tool,{vertexId:v.id}),29);
+        });
       }
       if (patrol && (phase === 'retreat' || tool === 'march' || tool === 'chase')) {
         const kind = phase === 'retreat' ? 'retreat' : tool;
@@ -261,7 +281,7 @@ function scenarioTable(api, store, scenario, mode, start) {
       choose(kind);
     }
     let prompt = special ? 'Special build' : g.pairLead ? 'Second turn · Bank only' : 'Build or trade';
-    if (phase === 'roll') prompt = 'Roll';
+    if (phase === 'roll') prompt = forecast ? 'Roll or choose both dice' : 'Roll';
     if (phase === 'initial_settlement') prompt = 'Place a settlement · ' + g.initialPlacementRound + '/2';
     if (phase === 'initial_settlement' && watch && g.initialPlacementRound === 2) prompt = 'Place your city · 2/2';
     if (phase === 'initial_settlement' && voyage && g.initialPlacementRound === 1) prompt = 'Choose a coastal start';
@@ -277,6 +297,12 @@ function scenarioTable(api, store, scenario, mode, start) {
       (sailing.ship.cargo === 'settler' ? 'Settler' : sailing.ship.cargo === null ? 'Empty' : 'Fish') +
         ' · ' + sailing.ship.left + ' moves';
     if (metro) prompt = 'Choose a city for ' + watch.tracks[metro];
+    if (tool === 'hoist') prompt = 'Choose a city for ' + watch.tracks[from];
+    if (tool === 'clinic') prompt = 'Choose a settlement · 1 wheat + 2 ore';
+    if (tool === 'stonework') prompt = 'Choose a city for a free wall';
+    if (tool === 'exchange') prompt = from == null ? 'Choose the first number' :
+      'Swap ' + g.hexes[from].numberToken + ' with another number';
+    if (tool === 'forge') prompt = from == null ? 'Choose a knight to promote' : 'Promote a second knight or finish';
     if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
     if (decision === 'return_progress') prompt = 'Return excess progress cards';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
@@ -298,9 +324,10 @@ function scenarioTable(api, store, scenario, mode, start) {
         (g.scenario === 'harbors' ? ' · Ports ' + (p.portPoints ?? 0) + (p.strongestPorts ? ' (+2)' : '') : '') +
         ' · Hand ' + (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b, 0)) +
         (voyage ? '' : ' · Cards ' + (p.hiddenDevCardCount ?? p.devCards.length)) +
-        (watch ? ' · Strength ' + watch.strength(g,p) + ' · Defense +' + p.defenses + ' · Metropolis +' + 2*p.metropolises : ''))));
+        (watch ? ' · Strength ' + watch.strength(g,p) + ' · Defense +' + p.defenses + ' · Metropolis +' + 2*p.metropolises : '') +
+        (p.progressPoints ? ' · Progress +' + p.progressPoints : ''))));
     if (g.status === 'finished') return panel(byId(g, g.winnerId).name + ' wins', null, ...summary);
-    return h('div', { className: 'sc-game' },
+    return h('div', { className: 'sc-game', 'data-patrol':patrol || undefined },
       h('header', null,
         h('div', {className:'glass-dark rounded-2xl sc-heading'},
           button(h(Fragment,null,dot(player),h('span',{className:'truncate'},player.name),h(api.Users,{size:14})),
@@ -321,8 +348,14 @@ function scenarioTable(api, store, scenario, mode, start) {
             choose('sail');
             if (fleet.length === 1) moveFrom(fleet[0].id);
           }),
+          patrol && player.devCards.length > 0 && button(h(Fragment,null,
+            h('svg',{width:17,height:20,viewBox:'0 0 18 21',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':true},
+              h('rect',{x:5,y:1,width:12,height:16,rx:2}),h('path',{d:'M2 5v13q0 2 2 2h9M8 6h6M8 10h4'})),
+            player.devCards.length),() => open('progress'),
+            {className:'sc-btn sc-cards','aria-label':'Progress cards · ' + player.devCards.length,disabled:!!tool}),
           watch ?
-          button((patrol ? 'Knights' : 'Watch') + ' · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
+          button(patrol ? 'Knights' : 'Watch · ' + player.devCards.length, () => open('watch'),
+            { className:'sc-btn sc-main sc-watch',disabled:!!tool }) : !voyage && h(api.Cards, { ...props,
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
         h('div', { className: 'sc-row sc-actions' },
           (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
@@ -341,6 +374,8 @@ function scenarioTable(api, store, scenario, mode, start) {
             options.fish !== undefined && primary('Fish', () => sail('fish')),
             options.deliver && primary('Deliver', () => sail('deliver')),
             options.boost && button('+2 · wool', () => sail('boost'))),
+          forecast && primary('Set dice',() => open('forecast')),
+          tool === 'forge' && from != null && primary('Promote one',() => progress('forge',{first:from})),
           mine && tool && !initial && !free && button('Cancel', cancel),
           (!mine || !build || !tool) && !initial && !free && !raid &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
@@ -356,7 +391,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       patrol && mine && (decision === 'return_progress' || show === 'return') &&
         h(ReturnProgress,{p:player,send,close:decision ? null : close}),
       mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
-        ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),{key}))),
+        ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),
+          {key,disabled:g.progressStock?.[key] === 0}))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
         h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) })),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,
@@ -367,14 +403,26 @@ function scenarioTable(api, store, scenario, mode, start) {
       card && h(api.Card, { ...props, cardType: card, onConfirm: send, onClose: () => play(null) }),
       show === 'score' && panel('Players · ' + scenario.target + ' points', close, ...summary,
         h(api.Bank, { state: g }), h('div', { className: 'sc-log' }, h(api.Log, { log: g.log, players: g.players }))),
-      show === 'watch' && h(WatchPanel, {g, p:player, close, send, select: (kind) => {close(); choose(kind);} }),
+      show === 'watch' && h(WatchPanel, {g, p:player, close, send, select}),
+      patrol && show === 'progress' && h(ProgressPanel,{g,p:player,close,open,select,progress}),
+      forecast && show === 'forecast' && h(SetDice,{progress,close}),
+      show === 'hoist' && panel('Lift · Save one',close,
+        ...watch.scienceTargets(g,player,'hoist').map((track) => {
+          const claim = watch.metroClaim(g,player,track);
+          return button(watch.tracks[track] + ' ' + claim.level + ' · ' + (claim.level-1) + ' ' + track,
+            () => claim.gain && claim.sites.length > 1 ? select('hoist',track) : progress('hoist',{track}),{key:track});
+        })),
       show === 'bank' && h(BankTrade, {g,p:player,close,send}),
       show === 'rules' && panel(scenario.name, close, h('p', null, scenario.hint),
         g.settings.paired && h('p',null,'After the roller, the third player clockwise can build, play cards, move a ship and trade with the bank. Then the dice pass to the roller’s left.'),
         watch && h(Fragment,null,
           patrol && h('p',null,'Active knights can act from your next turn. Follow your roads to an empty junction or a weaker rival. An adjacent knight can drive the robber away. Acting spends activation.'),
           patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
-          h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
+          h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. ',
+            patrol ? 'Use Trade to exchange them.' : 'Trade commodities at the bank in Watch.'),
+          patrol && h('p',null,g.progressStock ?
+            'Science has 18 cards. Set dice pauses Auto roll until you choose. Trade and Politics use custom pairs.' :
+            'This saved game uses six custom progress effects.'),
           h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
           h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. ',
             patrol ? 'Choose a city when several qualify. Tied defenders choose their own tracks.' : 'The first eligible city is chosen automatically.')),
@@ -447,13 +495,54 @@ function scenarioTable(api, store, scenario, mode, start) {
           {key:k, disabled:!g.bank[k]}))));
   }
 
+  function SetDice({progress,close}) {
+    const [dice,set] = useState([null,null]);
+    const total = dice.every(Boolean) ? dice[0]+dice[1] : null;
+    return panel('Set dice',close,
+      ...['Red · Progress','White'].map((label,i) => h('div',{key:i},label,
+        h('div',{className:'sc-dice'},[1,2,3,4,5,6].map((n) =>
+          button(n,() => set(i ? [dice[0],n] : [n,dice[1]]),
+            {key:n,'aria-pressed':dice[i] === n,'aria-label':(i ? 'White ' : 'Red ') + n}))))),
+      h('small',null,'The event die still rolls. Red determines who draws progress.'),
+      primary(total ? 'Play · ' + total : 'Choose both dice',() => progress('forecast',{dice}),!total));
+  }
+
+  function ProgressPanel({g,p,close,open,select,progress}) {
+    const mine = p.id === g.currentPlayerId && !g.pendingTradeOffer && !g.freeRoadsRemaining;
+    return panel('Progress',close,
+      ...p.devCards.map((key,i) => {
+        const [title,description] = watch.cardInfo(key);
+        const resource = key === 'harvest' ? 'wheat' : key === 'quarry' ? 'ore' : null;
+        const enabled = mine && (key === 'forecast' ? g.phase === 'roll' : g.phase === 'action');
+        const placed = ['clinic','stonework','exchange','forge','hoist'].includes(key);
+        const allowed = placed ? watch.scienceTargets(g,p,key).length > 0 :
+          key === 'paving' ? p.roadsBuilt < 15 : legacyPlayable(g,p,key);
+        const play = () => {
+          if (key === 'forecast' || key === 'hoist') open(key);
+          else if (placed) select(key);
+          else progress(key);
+        };
+        return button(h(Fragment,null,h('strong',null,title,
+          resource && ' · +' + watch.yieldAmount(g,p,resource) + ' ' + resource),
+          h('small',null,description)),play,
+          {key:i,className:'sc-btn sc-progress',disabled:!enabled || !allowed,'aria-label':title});
+      }),
+      h('small',null,'Keep up to four. Extra cards go back at the end of your turn.'));
+  }
+
+  function legacyPlayable(g,p,key) {
+    const gain = watch.effects[key]?.[2];
+    return gain ? !!g.bank[gain] : key !== 'rally' ||
+      g.vertices.some((v) => v.knight?.playerId === p.id && !v.knight.active);
+  }
+
   function ReturnProgress({p,send,close}) {
     const [indices,select] = useState([]);
     const needed = p.devCards.length - 4;
     return panel('Return ' + needed + ' · Keep four',close,
       ...p.devCards.map((card,i) => {
         const chosen = indices.includes(i);
-        return button(watch.effects[card][0],() => select(chosen ? indices.filter((j) => j !== i) : [...indices,i]),
+        return button(watch.cardInfo(card)[0],() => select(chosen ? indices.filter((j) => j !== i) : [...indices,i]),
           {key:i,'aria-pressed':chosen,disabled:!chosen && indices.length >= needed});
       }),
       primary(close ? 'Return and end' : 'Return cards',() =>
@@ -478,7 +567,7 @@ function scenarioTable(api, store, scenario, mode, start) {
   }
 
   function WatchPanel({ g,p,close,send,select }) {
-    const canAct = p.id === actor(g) && g.phase === 'action' && !g.pendingTradeOffer;
+    const canAct = p.id === actor(g) && g.phase === 'action' && !g.pendingTradeOffer && !g.freeRoadsRemaining;
     const [offer, set] = useState(null);
     const exchange = p.levels.cloth >= 3 ? 2 : 4;
     const action = (kind, rest) => send({type:'WATCH',kind,...rest});
@@ -509,14 +598,12 @@ function scenarioTable(api, store, scenario, mode, start) {
           button(level < 5 ? 'Raise · ' + (level+1) : 'Max', raise,
             { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
       }),
-      patrol && h('small',null,'Keep four progress cards. On your own turn you can play the extras before ending.'),
       h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
-      p.devCards.length > 0 && h('b',null,'Progress'),
-      ...p.devCards.map((card,i) => {
-        const [title,description,gain] = watch.effects[card];
+      !patrol && p.devCards.length > 0 && h('b',null,'Progress'),
+      !patrol && p.devCards.map((card,i) => {
+        const [title,description] = watch.effects[card];
         return button(title + ' · ' + description, () => action('progress',{key:card}),
-          {key:i,disabled:!canAct || (gain ? !g.bank[gain] :
-            !g.vertices.some((v) => v.knight?.playerId === p.id && !v.knight.active))});
+          {key:i,disabled:!canAct || !legacyPlayable(g,p,card)});
       }),
       !patrol && h('b',null,'Market · ' + exchange + ' for 1'),
       !patrol && h('div',{className:'sc-row'},watch.materials.map((key) => button(key, () => set(key === offer ? null : key),

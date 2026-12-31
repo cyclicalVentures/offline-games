@@ -117,6 +117,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
   await p.screenshot({ path: resolve(files, 'play-' + count + '.png') });
+  if (mode === 'knights' && process.argv.includes('--science')) return scienceChecks(p);
   if (mode === 'watch' || mode === 'knights') await cityChecks(p,mode === 'knights');
   else if (mode === 'voyage') await voyageChecks(p, count);
   else if (count === 3 && mode === 'twin-isles') await endChecks(p, true);
@@ -164,8 +165,99 @@ async function voyageChecks(p: Page, count: number) {
   await tap(p,'End');
 }
 
+async function patrolLayout(p:Page, label:string, selector:string) {
+  const initial=p.viewportSize()!;
+  for (const [width,height] of [[320,640],[390,844],[412,915],[640,320],[844,390],[915,412]]) {
+    await p.setViewportSize({width,height});
+    const report=await app(p).locator(selector).evaluate(async (area) => {
+      await document.fonts.ready;
+      const controls=[...area.querySelectorAll('button')].filter((el) => el.offsetWidth);
+      const bounds=controls.map((el) => el.getBoundingClientRect());
+      const box=area.getBoundingClientRect();
+      return {
+        overflow:area.scrollWidth > area.clientWidth + 1 || box.x < 0 || box.right > innerWidth+1 ||
+          box.bottom>innerHeight+1 || box.y<0,
+        clipped:controls.filter((el) => el.scrollWidth > el.clientWidth + 1 ||
+          el.getBoundingClientRect().right > box.right+1 || el.getBoundingClientRect().bottom > box.bottom+1)
+          .map((el) => el.textContent),
+        overlap:bounds.some((a,i) => bounds.slice(i+1).some((b) =>
+          Math.min(a.right,b.right)-Math.max(a.x,b.x)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)>1)),
+      };
+    });
+    await p.screenshot({path:resolve(files,label+'-'+width+'.png')});
+    assert.deepEqual(report,{overflow:false,clipped:[],overlap:false},label+' '+width+' '+JSON.stringify(report));
+  }
+  await p.setViewportSize(initial);
+}
+
+async function scienceChecks(p: Page) {
+  const f=app(p);
+  const controls=f.locator('.sc-cards');
+  // Stage only a late-game hand and a seeded event. Every play, target,
+  // dismissal and resume goes through the installed game's controls.
+  await p.frames().find((fr) => fr.parentFrame() === p.mainFrame())!.evaluate(async () => {
+    const store=await window.testStore;
+    const board=structuredClone(store.getState().gameState);
+    const game=board as unknown as {private:{seed:number;piles:{paper:string[]}};progressStock:{paper:number}};
+    const deck=game.private.piles.paper;
+    if (deck.length!==18) throw Error('Expected a new Science pile');
+    const me=board.players.find((q) => q.id===board.currentPlayerId)!;
+    for (const key of ['forecast','exchange','hoist','paving']) me.devCards.push(...deck.splice(deck.indexOf(key),1));
+    game.progressStock.paper=deck.length;
+    board.phase='roll';
+    board.lastDiceRoll=null;
+    game.private.seed=1;
+    (store as unknown as {setState(input:object):void}).setState({gameState:board});
+  });
+  await f.getByText('Roll or choose both dice').waitFor();
+  await p.waitForTimeout(2100);
+  assert.equal(await f.locator('[data-auto-roll]').count(),0);
+  await tap(p,'Set dice');
+  await tap(p,'Red 2');
+  await tap(p,'White 4');
+  await patrolLayout(p,'set-dice','.sc-panel');
+  await tap(p,'Play · 6');
+  await f.getByText('Science · 2',{exact:true}).waitFor();
+  await f.locator('.og-show').waitFor({state:'detached'});
+  await patrolLayout(p,'hand','footer');
+  await controls.tap();
+  await patrolLayout(p,'progress','.sc-panel');
+  await tap(p,'Lift');
+  await tap(p,'Science 1 · 0 paper');
+  await controls.tap();
+  await tap(p,'Swap numbers');
+  const first=f.locator('[aria-label^="Swap 3 on tile "]').first();
+  const second=f.locator('[aria-label^="Swap 9 on tile "]').first();
+  const a=Number((await first.getAttribute('aria-label'))!.split(' ').at(-1));
+  const b=Number((await second.getAttribute('aria-label'))!.split(' ').at(-1));
+  await first.tap();
+  await tap(p,'Cancel');
+  await tap(p,'Progress cards · 2');
+  await tap(p,'Swap numbers');
+  await first.tap();
+  await second.tap();
+  await tap(p,'Progress cards · 1');
+  await tap(p,'Pavers');
+  await f.locator('[aria-label^="road "]').first().tap();
+  await f.getByText('Free routes · 1 left').waitFor();
+  await exit(p);
+  const saved=await record(p);
+  const board=saved.state!.gameState!;
+  assert.deepEqual([a,b].map((i) => (board.hexes[i] as {numberToken:number}).numberToken),[9,3]);
+  assert.equal((board as unknown as {progressStock:{paper:number}}).progressStock.paper,18);
+  await p.locator('[data-save="' + saved.id + '"] [data-role=resume]').tap();
+  await f.getByText('Free routes · 1 left').waitFor();
+  await p.screenshot({path:resolve(files,'road-restored.png')});
+  await f.locator('[aria-label^="road "]').first().tap();
+  await tap(p,'End');
+  await tap(p,'Show Cards');
+  await f.locator('button[data-auto-roll]').waitFor();
+  await exit(p);
+  console.log('Science dice, Lift, cancel, number swap, free road restore and Auto roll passed at six phone sizes');
+}
+
 async function cityChecks(p: Page, patrol: boolean) {
-  const open = () => tap(p,patrol ? 'Knights · 0' : 'Watch · 0');
+  const open = () => tap(p,patrol ? 'Knights' : 'Watch · 0');
   const f = app(p);
   assert.equal(await role(p, 'auto-end').isVisible(), false);
   // Supply a known hand in the browser test only, then use the real buttons.
@@ -310,6 +402,10 @@ async function raidChecks(p:Page) {
         ++me.citiesBuilt;
         --me.settlementsBuilt;
       } else {
+        // Resume a pre-Science Patrol game with its original progress hands.
+        const saved=board as unknown as {progressStock?:object;private:{piles:Record<string,string[]>}};
+        delete saved.progressStock;
+        saved.private.piles={paper:[],cloth:[],coin:[]};
         for (const q of board.players) {
           sites.find((v) => !v.building && !v.knight)!.knight = {playerId:q.id,active:true,rank:1};
           q.devCards = ['orchard','kiln','rally','iron'];
@@ -607,6 +703,78 @@ async function pairedMarket(group: Page[], id: string) {
   console.log('Mixed offer, decline, guest acceptance and private commodity counts passed');
 }
 
+async function pairedScience(group:Page[],id:string) {
+  const [host,guest,other]=group;
+  const client=(await record(guest,id)).client;
+  await host.frames().find((fr) => fr.parentFrame() === host.mainFrame())!.evaluate(async (client) => {
+    const store=await window.testStore;
+    const board=structuredClone(store.getState().gameState);
+    const game=board as unknown as {private:{seed:number;piles:{paper:string[]}};progressStock:{paper:number}};
+    const deck=game.private.piles.paper;
+    const me=board.players.find((q) => q.id===board.currentPlayerId)!;
+    const next=board.players.find((q) => q.id===client)!;
+    board.turnOrder=[me.id,client,...board.turnOrder.filter((id) => id!==me.id && id!==client)];
+    for (const key of ['forecast','clinic','quarry','forge']) next.devCards.push(...deck.splice(deck.indexOf(key),1));
+    deck.push(...deck.splice(deck.indexOf('harvest'),1));
+    (next as unknown as {levels:{paper:number}}).levels.paper=1;
+    me.devCards.push(...deck.splice(deck.indexOf('forecast'),1));
+    game.progressStock.paper=deck.length;
+    board.phase='roll';
+    board.lastDiceRoll=null;
+    game.private.seed=1;
+    (store as unknown as {setState(input:object):void}).setState({gameState:board});
+  },client);
+  await tap(host,'Set dice');
+  await tap(host,'Red 2');
+  await tap(host,'White 3');
+  await tap(host,'Play · 5');
+  const pending=app(guest).getByRole('dialog',{name:/Return 1/});
+  await pending.waitFor();
+  const snapshot=await record(host,id);
+  await other.waitForFunction(({id,revision}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.revision===revision,{id,revision:snapshot.revision});
+  const view=(await record(other,id)).state!.gameState!;
+  assert.equal('private' in view,false);
+  assert.ok(!JSON.stringify(view).includes('harvest'));
+  assert.ok(!JSON.stringify(view).includes('quarry'));
+  assert.equal(await app(other).getByRole('dialog',{name:/Return 1/}).count(),0);
+  assert.equal((view.players.find((q) => q.id===client) as unknown as {hiddenDevCardCount:number}).hiddenDevCardCount,5);
+  await background(guest,true);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await background(guest,false);
+  await pairedStatus(group);
+  await interruptPhone(guest,650);
+  await pairedStatus(group);
+  await pending.waitFor();
+  assert.equal((await record(guest,id)).revision,snapshot.revision);
+  assert.equal(await guest.locator('dialog.ll-pair[open]').count(),0);
+  await guest.screenshot({path:resolve(files,'guest-return-restored.png')});
+  await tap(guest,'Harvest');
+  await tap(guest,'Return cards');
+  await tap(host,'End');
+  await app(guest).getByText('Roll or choose both dice').waitFor();
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  assert.equal((await record(guest,id)).client,client);
+  await tap(guest,'Set dice');
+  await tap(guest,'Red 6');
+  await tap(guest,'White 5');
+  await guest.screenshot({path:resolve(files,'guest-dice-restored.png')});
+  await tap(guest,'Play · 11');
+  await Promise.all(group.map((p) => p.waitForFunction(({id,revision}) => {
+    const t=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+    return !t.pendingAction && t.revision===revision+3;
+  },{id,revision:snapshot.revision})));
+  const after=(await record(host,id)).state!.gameState! as unknown as
+    {lastDiceRoll:number[];private:{piles:{paper:string[]}};players:{id:string;devCards:string[]}[]};
+  assert.deepEqual(after.lastDiceRoll,[6,5]);
+  assert.deepEqual(after.private.piles.paper.slice(0,2),['forecast','harvest']);
+  assert.deepEqual(after.players.find((q) => q.id===client)!.devCards,['clinic','quarry','forge']);
+  console.log('Guest-only return, foreground, primary loss, saved seat and host-confirmed chosen dice passed');
+}
+
 async function paired(group: Page[], mode = 'twin-isles') {
   const [host, ...guests] = group;
   await host.locator('[data-mode="' + mode + '"]').tap();
@@ -704,6 +872,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
   console.log('Paired scenarios, private views, guest moves, auto roll and automatic saved seats passed');
   if (mode === 'knights') {
     await pairedMarket(group,id);
+    if (process.argv.includes('--science')) await pairedScience(group,id);
     saved = await check();
   }
   if (process.argv.includes('--recover')) {

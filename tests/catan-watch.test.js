@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { draw, scenarioMap } from '../src/library/scenarios/map.js';
+import { draw, scenarioMap, shuffled } from '../src/library/scenarios/map.js';
 import { actor, canLink, canSettle, goods, scenarioPlay, score, routeLength } from '../src/library/scenarios/rules.js';
 import { watchRules } from '../src/library/scenarios/watch.js';
 import { rollEvent } from '../src/library/roll-feedback.js';
@@ -16,7 +16,7 @@ function table(count = 3) {
     phase:'action',private:{seed:101},bank:Object.fromEntries(goods.map((k) => [k,19])),
     log:[],gold:[],pirate:null,
   };
-  watch.prepare(g);
+  watch.prepare(g,shuffled);
   return g;
 }
 function grant(g,k,n,id = 0) {
@@ -431,7 +431,7 @@ function market(g,offer,request,type='BANK_TRADE') {
 it.each([3,4,5,6])('prices commodity trades with the player’s harbor and trade path for %i seats', (n) => {
   const g=table(n);
   g.scenario='knights';
-  watch.prepare(g);
+  watch.prepare(g,shuffled);
   expect(g.bank.paper).toBe(n>4?18:12);
   grant(g,'paper',4);
   grant(g,'wood',2);
@@ -536,4 +536,189 @@ it('holds a tied defense on the same seat until the extra progress card is resol
   expect(last.raidChoices).toEqual([{id:'1',kind:'return_progress'}]);
   expect(tryMove(last,command('reward',{key:'coin'})).valid).toBe(false);
   expect(move(last,command('return_progress',{indices:[4]})).phase).toBe('move_robber');
+});
+
+function newPatrol(n=3) {
+  const g=table(n);
+  g.scenario='knights';
+  g.settings.paired=n>4;
+  watch.prepare(g,shuffled);
+  return g;
+}
+const card=(key,fields) => command('progress',{key,...fields});
+function deal(g,keys,id=0,track='paper') {
+  const deck=g.private.piles[track];
+  for (const key of keys) {
+    const i=deck.indexOf(key);
+    expect(i).toBeGreaterThanOrEqual(0);
+    g.players[id].devCards.push(...deck.splice(i,1));
+  }
+  g.progressStock[track]=deck.length;
+}
+it.each([3,4,5,6])('deals a finite reproducible Science pile for %i players and preserves old pairs', (n) => {
+  const g=newPatrol(n);
+  const deck=g.private.piles.paper;
+  expect(deck).toEqual(newPatrol(n).private.piles.paper);
+  expect(deck).toHaveLength(18);
+  for (const k of ['forecast','hoist','exchange','harvest','clinic','quarry','paving','forge','stonework','press'])
+    expect(deck.filter((v) => v===k)).toHaveLength(['stonework','press'].includes(k)?1:2);
+  g.players[0].levels.paper=1;
+  g.private.piles.paper=[];
+  g.progressStock.paper=0;
+  expect(roll(g,1,2,3).players[0].devCards).toEqual([]);
+  const old=table(n);
+  old.scenario='knights';
+  old.players[0].levels.paper=1;
+  expect(['orchard','timber']).toContain(roll(JSON.parse(JSON.stringify(old)),1,2,3).players[0].devCards[0]);
+});
+it('scores a public point out of turn without filling the hand or triggering an early win', () => {
+  const g=newPatrol();
+  deal(g,['forecast','forge','exchange','paving'],1);
+  Object.assign(g.players[1],{defenses:12});
+  g.players[1].levels.paper=1;
+  const deck=g.private.piles.paper;
+  deck.push(...deck.splice(deck.indexOf('press'),1));
+  const result=roll(g,2,3,3);
+  expect(score(result.players[1])).toBe(13);
+  expect(result.players[1].devCards).toHaveLength(4);
+  expect(result.phase).toBe('action');
+  expect(result.status).toBe('playing');
+  expect(result.progressStock.paper).toBe(13);
+  g.currentPlayerId='1';
+  expect(roll(g,2,3,3).winnerId).toBe('1');
+});
+it('lets the roller pick both dice once and still resolves the seeded event before production', () => {
+  const g=newPatrol();
+  deal(g,['forecast']);
+  const pick=card('forecast',{dice:[2,4]});
+  expect(tryMove(g,pick).valid).toBe(false);
+  g.phase='roll';
+  g.players[1].levels.paper=1;
+  g.private.seed=1;
+  for (const dice of [[],null,[1],[0,1],[2,3,4],[7,1],['2',3],[1,1.2],[2,NaN]])
+    expect(tryMove(g,card('forecast',{dice})).valid).toBe(false);
+  expect(tryMove(g,pick,'1').valid).toBe(false);
+  const result=move(JSON.parse(JSON.stringify(g)),pick);
+  expect(result.lastDiceRoll).toEqual([2,4]);
+  expect(result.event).toBe('Science · 2');
+  expect(result.players[1].devCards).toEqual([g.private.piles.paper.at(-1)]);
+  expect(result.players[0].devCards).toEqual([]);
+  expect(result.private.piles.paper[0]).toBe('forecast');
+  expect(result.progressStock.paper).toBe(17);
+  expect(rollEvent(result).total).toBe(6);
+  expect(tryMove(result,pick).valid).toBe(false);
+  expect(move(g,{type:'ROLL_DICE',dice:[2,4]}).lastDiceRoll).toEqual([4,1]);
+  grant(g,'ore',8);
+  expect(move(g,card('forecast',{dice:[3,4]})).phase).toBe('discard');
+  g.pendingTradeOffer={fromPlayerId:'0',rejectedByPlayerIds:[]};
+  expect(tryMove(g,pick).valid).toBe(false);
+});
+it('takes one discount per improvement including a free first level and a chosen metropolis', () => {
+  const g=newPatrol();
+  deal(g,['hoist','hoist']);
+  const first=card('hoist',{track:'paper'});
+  expect(tryMove(g,first).valid).toBe(false);
+  city(g,0);
+  city(g,1);
+  const one=move(g,first);
+  expect(one.players[0].levels.paper).toBe(1);
+  expect(one.players[0].resources.paper).toBe(0);
+  one.players[0].levels.paper=3;
+  grant(one,'paper',2);
+  expect(tryMove(one,{...first,vertexId:0,discount:2}).valid).toBe(false);
+  grant(one,'paper',1);
+  expect(tryMove(one,first).valid).toBe(false);
+  const metro=move(one,{...first,vertexId:1});
+  expect(metro.vertices[1].metro).toBe('paper');
+  expect(metro.players[0].resources.paper).toBe(0);
+  expect(metro.players[0].devCards).toEqual([]);
+});
+it('checks the settlement owner, city supply, exact price and free wall limit', () => {
+  const g=newPatrol();
+  deal(g,['clinic','stonework']);
+  const upgrade=card('clinic',{vertexId:2});
+  const wall=card('stonework',{vertexId:2});
+  g.vertices[2].building={playerId:'0',type:'settlement'};
+  g.players[0].settlementsBuilt=1;
+  grant(g,'ore',2);
+  expect(tryMove(g,upgrade).valid).toBe(false);
+  grant(g,'wheat',1);
+  expect(tryMove(g,wall).valid).toBe(false);
+  const built=move(g,upgrade);
+  expect(built.players[0]).toMatchObject({citiesBuilt:1,settlementsBuilt:0,resources:{wheat:0,ore:0}});
+  expect(move(built,wall).vertices[2].wall).toBe(true);
+  for (const i of [0,1,3]) { city(built,i); built.vertices[i].wall=true; }
+  expect(tryMove(built,wall).valid).toBe(false);
+  g.vertices[2].building.playerId='1';
+  expect(tryMove(g,upgrade).valid).toBe(false);
+  g.vertices[2].building.playerId='0';
+  g.players[0].citiesBuilt=4;
+  expect(tryMove(g,upgrade).valid).toBe(false);
+});
+it('swaps only eligible tile discs, never the robber or the terrain', () => {
+  const g=newPatrol();
+  deal(g,['exchange']);
+  const ids=[3,9].map((n) => g.hexes.find((h) => h.numberToken===n).id);
+  const [first,second]=ids;
+  g.hexes[first].hasRobber=true;
+  for (const h of g.hexes.filter((h) => ![3,4,5,9,10,11].includes(h.numberToken))) {
+    expect(tryMove(g,card('exchange',{first,second:h.id})).valid).toBe(false);
+    expect(tryMove(g,card('exchange',{first:h.id,second})).valid).toBe(false);
+  }
+  expect(tryMove(g,card('exchange',{first,second:first})).valid).toBe(false);
+  const r=move(g,card('exchange',{first,second}));
+  expect(r.hexes[first]).toEqual({...g.hexes[first],numberToken:9});
+  expect(r.hexes[second]).toEqual({...g.hexes[second],numberToken:3});
+  expect(r.progressStock.paper).toBe(18);
+});
+it.each([['quarry','mountain','ore'],['harvest','field','wheat']])('counts distinct adjacent tiles for %s and respects the bank', (key,type,resource) => {
+  const g=newPatrol();
+  deal(g,[key]);
+  g.vertices[0].adjacentHexIds=[0,1];
+  g.vertices[1].adjacentHexIds=[0,2];
+  g.vertices[2].adjacentHexIds=[3];
+  city(g,0);
+  g.vertices[1].building={playerId:'0',type:'settlement'};
+  city(g,2,1);
+  for(const i of [0,1,3]) g.hexes[i].type=type;
+  g.hexes[0].hasRobber=true;
+  g.hexes[2].type='hill';
+  for(const n of [5,2,0]) {
+    g.bank[resource]=n;
+    const r=move(g,card(key));
+    expect(r.players[0].resources[resource]).toBe(Math.min(4,n));
+    expect(r.bank[resource]).toBe(Math.max(0,n-4));
+    expect(r.players[0].devCards).toEqual([]);
+  }
+});
+it('checks supply after each free promotion, rank 3 unlock and once per knight', () => {
+  const g=newPatrol();
+  deal(g,['forge','forge']);
+  for(const i of [0,1,2,3]) g.vertices[i].knight={playerId:'0',rank:i<2?1:2,active:i===2};
+  const two=card('forge',{first:2,second:0});
+  expect(tryMove(g,two).valid).toBe(false);
+  g.players[0].levels.coin=3;
+  expect(tryMove(g,card('forge',{first:0,second:2})).valid).toBe(false);
+  expect(tryMove(g,card('forge',{first:2,second:2})).valid).toBe(false);
+  const r=move(g,two);
+  expect(r.vertices[2].knight).toMatchObject({rank:3,promoted:true,active:true});
+  expect(r.vertices[0].knight).toMatchObject({rank:2,promoted:true,active:false});
+  expect(tryMove(r,card('forge',{first:0})).valid).toBe(false);
+  expect(move(r,card('forge',{first:3})).vertices[3].knight.rank).toBe(3);
+});
+it('restores free road placement, blocks unrelated actions and honors the last piece', () => {
+  const g=newPatrol(6);
+  city(g,0);
+  deal(g,['paving','harvest']);
+  const r=move(g,card('paving'));
+  expect(r.freeRoadsRemaining).toBe(2);
+  expect(tryMove(r,card('harvest')).valid).toBe(false);
+  expect(tryMove(r,{type:'END_TURN'}).valid).toBe(false);
+  const edgeId=r.edges.find((e) => canLink(r,'0',e,'road')).id;
+  const one=move(JSON.parse(JSON.stringify(r)),{type:'BUILD_ROAD',edgeId});
+  expect(one.players[0].roadsBuilt).toBe(1);
+  expect(one.freeRoadsRemaining).toBe(1);
+  expect(move(one,{type:'SKIP_ROUTES'}).freeRoadsRemaining).toBe(0);
+  g.players[0].roadsBuilt=14;
+  expect(move(g,card('paving')).freeRoadsRemaining).toBe(1);
 });
