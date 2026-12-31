@@ -146,7 +146,7 @@ export const byId = (g, id) => g.players.find((p) => p.id === id);
 export const canPay = (p, cost) => Object.entries(cost).every(([k, n]) => p.resources[k] >= n);
 export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.hasLongestRoad ? 2 : 0)
   + (p.hasLargestArmy ? 2 : 0) + 2 * p.islands.length + (p.strongestPorts ? 2 : 0)
-  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.catches?.length ?? 0);
+  + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0) + (p.catches?.length ?? 0);
 export const score = (p) => visiblePoints(p) + p.devCards.filter((card) => card === 'victory_point').length;
 
 function updatePorts(g) {
@@ -316,8 +316,8 @@ function goldPhase(g) {
   g.phase = g.gold.length && goods.some((k) => g.bank[k]) ? 'gold' : 'action';
   if (g.phase !== 'gold') g.gold = [];
 }
-function roll(g, id, base, random) {
-  const a = random(g.private, 6) + 1, b = random(g.private, 6) + 1;
+function roll(g, id, base, random, chosen) {
+  const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
   if (defenseGame(g)) return base.watch.event(g,a,b,random);
@@ -413,6 +413,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       break;
     case 'WATCH':
       if (!defenseGame(g) || !base.watch.play(g,p,action,random)) return invalid();
+      if (action.kind === 'progress' && action.key === 'forecast') roll(g,id,base,random,action.dice);
       if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
       break;
     case 'ROLL_DICE':
@@ -577,6 +578,21 @@ export function watchRules() {
     rally: ['Rally', 'Activate all your knights'],
   };
   const decks = { paper: ['orchard','timber'], cloth: ['kiln','flocks'], coin: ['iron','rally'] };
+  // New games deal from a finite pile. A saved game without progressStock
+  // continues with its original shuffled pairs, including its random stream.
+  const science = {
+    forecast: ['Set dice', 'Choose both numbers before rolling. The event stays random.', 2],
+    hoist: ['Lift', 'Raise one track for one fewer commodity.', 2],
+    stonework: ['Rampart', 'Add a free wall to a city.', 1],
+    exchange: ['Swap numbers', 'Pick two discs. The robber stays put.', 2],
+    harvest: ['Harvest', 'Take 2 wheat per field touching your buildings.', 2],
+    clinic: ['Clinic', 'Build a city for 1 wheat and 2 ore.', 2],
+    quarry: ['Quarry', 'Take 2 ore per mountain touching your buildings.', 2],
+    paving: ['Pavers', 'Build up to two free roads.', 2],
+    forge: ['Forge', 'Promote up to two knights for free.', 2],
+    press: ['Press', 'Score a public point immediately.', 1],
+  };
+  const cardInfo = (key) => science[key] ?? effects[key];
   const log = (g, playerId, text) => g.log.push({ timestamp:Date.now(), playerId, text });
   const count = (p) => Object.values(p.resources).reduce((a,b) => a+b, 0);
   const knights = (g,p) => g.vertices.filter((v) => v.knight?.playerId === p.id);
@@ -626,7 +642,7 @@ export function watchRules() {
     } else return false;
     return true;
   }
-  function prepare(g) {
+  function prepare(g,shuffle) {
     g.fleet = 0;
     g.attacks = 0;
     g.event = null;
@@ -635,6 +651,11 @@ export function watchRules() {
     for (const key of materials) {
       g.bank[key] = g.players.length > 4 ? (g.scenario === 'knights' ? 18 : 15) : 12;
       g.private.piles[key] = [];
+    }
+    if (g.scenario === 'knights') {
+      const cards = Object.entries(science).flatMap(([key,entry]) => Array(entry[2]).fill(key));
+      g.private.piles.paper = shuffle(g.private,cards);
+      g.progressStock = {paper:cards.length};
     }
     for (const p of g.players) {
       p.defenses = p.metropolises = 0;
@@ -646,8 +667,12 @@ export function watchRules() {
   // The array's final element is the top card.
   function putBack(g,p,index) {
     const key = p.devCards[index];
-    const track = materials.find((k) => decks[k].includes(key));
-    if (g.scenario === 'knights') g.private.piles[track].unshift(key);
+    const track = Object.hasOwn(science,key) ? 'paper' : materials.find((k) => decks[k].includes(key));
+    if (g.scenario === 'knights') {
+      const pile = g.private.piles[track];
+      pile.unshift(key);
+      if (g.progressStock?.[track] != null) g.progressStock[track] = pile.length;
+    }
     p.devCards.splice(index,1);
   }
   function trim(g,p,indices) {
@@ -665,10 +690,18 @@ export function watchRules() {
   function progress(g,p,key,random) {
     const pile = g.private.piles[key];
     if (!pile.length) {
+      if (g.progressStock?.[key] != null) return;
       pile.push(...decks[key]);
       if (random(g.private,2)) pile.reverse();
     }
-    p.devCards.push(pile.pop());
+    const card = pile.pop();
+    if (g.progressStock?.[key] != null) g.progressStock[key] = pile.length;
+    if (card === 'press') {
+      p.progressPoints = (p.progressPoints ?? 0) + 1;
+      log(g,p.id,'built a press (+1)');
+      return;
+    }
+    p.devCards.push(card);
     log(g,p.id,'drew a progress card');
   }
   function pillage(g,p,city) {
@@ -779,7 +812,7 @@ export function watchRules() {
     const next = g.raidChoices?.[0];
     if (next?.id !== p.id || kind !== next.kind) return false;
     if (kind === 'reward') {
-      if (!materials.includes(key)) return false;
+      if (!materials.includes(key) || g.progressStock?.[key] === 0) return false;
       progress(g,p,key,random);
       if (p.id !== g.currentPlayerId && p.devCards.length > 4) {
         next.kind = 'return_progress';
@@ -871,8 +904,8 @@ export function watchRules() {
   const prices = {
     recruit: {wool:1,ore:1}, promote:{wool:1,ore:1}, activate:{wheat:1}, wall:{brick:2},
   };
-  function sites(g,p,kind) {
-    if (!Object.hasOwn(prices,kind) || !Object.entries(prices[kind]).every(([k,n]) => p.resources[k] >= n)) return [];
+  function sites(g,p,kind,free = false) {
+    if (!Object.hasOwn(prices,kind) || (!free && !Object.entries(prices[kind]).every(([k,n]) => p.resources[k] >= n))) return [];
     const troops = knights(g,p);
     const room = (rank) => troops.filter((v) => v.knight.rank === rank).length < 2;
     if (kind === 'activate') return troops.filter((v) => !v.knight.active);
@@ -892,16 +925,16 @@ export function watchRules() {
     const gain = level >= 4 && (!owner || owner !== p && level > owner.levels[key]);
     return {level,holder,owner,gain,sites:readyCities(g,p)};
   }
-  function improve(g,p,key,apply,vertexId) {
+  function improve(g,p,key,apply,vertexId,discount = 0) {
     if (!materials.includes(key)) return false;
     const {level,holder,owner,gain,sites} = metroClaim(g,p,key);
-    if (!p.citiesBuilt || level > 5 || p.resources[key] < level) return false;
+    if (!p.citiesBuilt || level > 5 || p.resources[key] < level-discount) return false;
     if (level >= 4 && !sites.length && owner !== p) return false;
     if (apply) {
       const choose = g.scenario === 'knights' && gain && (sites.length > 1 || vertexId != null);
       const city = choose ? sites.find((v) => v.id === vertexId) : sites[0];
       if (gain && !city) return false;
-      give(g,p,key,-level);
+      give(g,p,key,discount-level);
       p.levels[key] = level;
       if (gain) {
         if (holder) {
@@ -916,11 +949,81 @@ export function watchRules() {
     }
     return true;
   }
+  // Both the board and the host preview the second promotion after the
+  // first one has returned its lower rank to supply. Commit both together.
+  function scienceTargets(g,p,key,first) {
+    if (key === 'hoist') return materials.filter((k) => improve(g,p,k,false,null,1));
+    if (key === 'stonework') return sites(g,p,'wall',true);
+    if (key === 'clinic') return p.citiesBuilt < 4 && p.resources.wheat >= 1 && p.resources.ore >= 2 ?
+      g.vertices.filter((v) => v.building?.playerId === p.id && v.building.type === 'settlement') : [];
+    if (key === 'exchange') return g.hexes.filter((h) => h.id !== first && [3,4,5,9,10,11].includes(h.numberToken));
+    if (key === 'forge') {
+      const available = sites(g,p,'promote',true);
+      if (first == null) return available;
+      const v = available.find((v) => v.id === first);
+      if (!v) return [];
+      const vertices = [...g.vertices];
+      vertices[first] = {...v,knight:{...v.knight,rank:v.knight.rank+1,promoted:true}};
+      return sites({...g,vertices},p,'promote',true);
+    }
+    return [];
+  }
+  function yieldAmount(g,p,resource) {
+    const tiles = new Set(g.vertices.filter((v) => v.building?.playerId === p.id).flatMap((v) => v.adjacentHexIds));
+    const matches = [...tiles].filter((i) => terrain[g.hexes[i].type] === resource);
+    return Math.min(2*matches.length,g.bank[resource]);
+  }
+  function useScience(g,p,{key,dice,track,vertexId,first,second}) {
+    if (g.scenario !== 'knights' || !g.progressStock || g.currentPlayerId !== p.id) return false;
+    if (key === 'forecast') return g.phase === 'roll' && Array.isArray(dice) && dice.length === 2 &&
+      [dice[0],dice[1]].every((n) => Number.isInteger(n) && n >= 1 && n <= 6);
+    if (g.phase !== 'action') return false;
+    if (key === 'hoist') return improve(g,p,track,true,vertexId,1);
+    if (key === 'harvest' || key === 'quarry') {
+      const resource = key === 'harvest' ? 'wheat' : 'ore';
+      give(g,p,resource,yieldAmount(g,p,resource));
+    } else if (key === 'paving') {
+      g.freeRoadsRemaining = Math.min(2,15-p.roadsBuilt);
+    } else if (key === 'stonework' || key === 'clinic') {
+      const v = scienceTargets(g,p,key).find((v) => v.id === vertexId);
+      if (!v) return false;
+      if (key === 'stonework') v.wall = true;
+      else {
+        give(g,p,'wheat',-1);
+        give(g,p,'ore',-2);
+        v.building.type = 'city';
+        --p.settlementsBuilt;
+        ++p.citiesBuilt;
+      }
+    } else if (key === 'forge' || key === 'exchange') {
+      const a = scienceTargets(g,p,key).find((v) => v.id === first);
+      if (!a) return false;
+      const b = scienceTargets(g,p,key,first).find((v) => v.id === second);
+      if (key === 'exchange') {
+        if (!b) return false;
+        [a.numberToken,b.numberToken] = [b.numberToken,a.numberToken];
+      } else {
+        if (second != null && !b) return false;
+        for (const v of b ? [a,b] : [a]) {
+          ++v.knight.rank;
+          v.knight.promoted = true;
+        }
+      }
+    } else return false;
+    return true;
+  }
   function play(g,p,action,random) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
     if (g.phase === 'raid_choice') return resolveRaid(g,p,action,random);
     if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
+    if (kind === 'progress' && typeof key === 'string' && Object.hasOwn(science,key)) {
+      const i = p.devCards.indexOf(key);
+      if (i === -1 || !useScience(g,p,action)) return false;
+      putBack(g,p,i);
+      log(g,p.id,'played ' + science[key][0]);
+      return true;
+    }
     if (kind === 'discard') {
       if (g.phase !== 'discard' || !cards || typeof cards !== 'object' || Array.isArray(cards)) return false;
       const entries = Object.entries(cards);
@@ -960,7 +1063,8 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, trim, trade, pricesForTrade, terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
+  return { materials, tracks, effects, cardInfo, scienceTargets, yieldAmount, trim, trade, pricesForTrade,
+    terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
 }
 
 // Fog Run uses moving cargo vessels. They never extend roads or count towards a
@@ -1171,7 +1275,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
     if (scenario.id === 'knights') gameState.settings.paired = players.length > 4;
-    watch?.prepare(gameState);
+    watch?.prepare(gameState, shuffled);
     voyage?.prepare(gameState, shuffled);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;
     store.setState({
@@ -1384,6 +1488,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     const { phase, freeRoadsRemaining: free } = g;
     const decision = g.raidChoices?.[0]?.kind;
     const metro = tool?.startsWith('metro:') ? tool.slice(6) : null;
+    const forecast = mine && patrol && phase === 'roll' && player.devCards.includes('forecast');
     const initial = phase === 'initial_road', special = phase === 'special_building';
     const build = (phase === 'action' || special) && !g.pendingTradeOffer;
     const raid = phase === 'move_robber' || tool === 'knight';
@@ -1394,6 +1499,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       if (result.valid) { cancel(); play(null); open(null); }
       return result;
     };
+    const progress = (key,choice) => send({type:'WATCH',kind:'progress',key,...choice});
+    const select = (kind,source = null) => { open(null); choose(kind); moveFrom(source); };
     const targets = (kind) => g.edges.filter((e) => canLink(g, id, e, kind, from));
     const ships = ocean && player.shipsBuilt < 15 ? targets('ship') : [];
     const roads = player.roadsBuilt < 15 ? targets('road') : [];
@@ -1427,10 +1534,27 @@ function scenarioTable(api, store, scenario, mode, start) {
       });
       if (tool === 'land' && sailing) return options.sites.map((v) =>
         target(...location(v), 'Outpost ' + v.id, () => sail('land', { vertexId:v.id }), 28));
-      if (patrol && (decision === 'pillage' || metro)) {
+      if (patrol && (decision === 'pillage' || metro || tool === 'hoist')) {
         return watch.readyCities(g,player).map((v) => target(...location(v),
-          (metro ? 'Metropolis at ' : 'Downgrade city ') + v.id,
-          () => send({type:'WATCH',kind:metro ? 'improve' : 'pillage',key:metro,vertexId:v.id}),29));
+          (metro || tool === 'hoist' ? 'Metropolis at ' : 'Downgrade city ') + v.id,
+          () => tool === 'hoist' ? progress(tool,{track:from,vertexId:v.id}) :
+            send({type:'WATCH',kind:metro ? 'improve' : 'pillage',key:metro,vertexId:v.id}),29));
+      }
+      if (patrol && build && ['clinic','stonework','exchange','forge'].includes(tool)) {
+        return watch.scienceTargets(g,player,tool,from).map((v) => {
+          if (tool === 'exchange') {
+            const {x,y} = center(v);
+            return target(x,y,'Swap ' + v.numberToken + ' on tile ' + v.id,() => from == null ?
+              moveFrom(v.id) : progress(tool,{first:from,second:v.id}),46);
+          }
+          if (tool === 'forge') return target(...location(v),'Forge ' + v.id,() => {
+            if (from != null) return progress(tool,{first:from,second:v.id});
+            if (watch.scienceTargets(g,player,tool,v.id).length) moveFrom(v.id);
+            else progress(tool,{first:v.id});
+          },29);
+          return target(...location(v),(tool === 'clinic' ? 'Upgrade settlement ' : 'Add wall ') + v.id,
+            () => progress(tool,{vertexId:v.id}),29);
+        });
       }
       if (patrol && (phase === 'retreat' || tool === 'march' || tool === 'chase')) {
         const kind = phase === 'retreat' ? 'retreat' : tool;
@@ -1485,7 +1609,7 @@ function scenarioTable(api, store, scenario, mode, start) {
       choose(kind);
     }
     let prompt = special ? 'Special build' : g.pairLead ? 'Second turn · Bank only' : 'Build or trade';
-    if (phase === 'roll') prompt = 'Roll';
+    if (phase === 'roll') prompt = forecast ? 'Roll or choose both dice' : 'Roll';
     if (phase === 'initial_settlement') prompt = 'Place a settlement · ' + g.initialPlacementRound + '/2';
     if (phase === 'initial_settlement' && watch && g.initialPlacementRound === 2) prompt = 'Place your city · 2/2';
     if (phase === 'initial_settlement' && voyage && g.initialPlacementRound === 1) prompt = 'Choose a coastal start';
@@ -1501,6 +1625,12 @@ function scenarioTable(api, store, scenario, mode, start) {
       (sailing.ship.cargo === 'settler' ? 'Settler' : sailing.ship.cargo === null ? 'Empty' : 'Fish') +
         ' · ' + sailing.ship.left + ' moves';
     if (metro) prompt = 'Choose a city for ' + watch.tracks[metro];
+    if (tool === 'hoist') prompt = 'Choose a city for ' + watch.tracks[from];
+    if (tool === 'clinic') prompt = 'Choose a settlement · 1 wheat + 2 ore';
+    if (tool === 'stonework') prompt = 'Choose a city for a free wall';
+    if (tool === 'exchange') prompt = from == null ? 'Choose the first number' :
+      'Swap ' + g.hexes[from].numberToken + ' with another number';
+    if (tool === 'forge') prompt = from == null ? 'Choose a knight to promote' : 'Promote a second knight or finish';
     if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
     if (decision === 'return_progress') prompt = 'Return excess progress cards';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
@@ -1522,9 +1652,10 @@ function scenarioTable(api, store, scenario, mode, start) {
         (g.scenario === 'harbors' ? ' · Ports ' + (p.portPoints ?? 0) + (p.strongestPorts ? ' (+2)' : '') : '') +
         ' · Hand ' + (p.hiddenResourceCount ?? Object.values(p.resources).reduce((a,b) => a+b, 0)) +
         (voyage ? '' : ' · Cards ' + (p.hiddenDevCardCount ?? p.devCards.length)) +
-        (watch ? ' · Strength ' + watch.strength(g,p) + ' · Defense +' + p.defenses + ' · Metropolis +' + 2*p.metropolises : ''))));
+        (watch ? ' · Strength ' + watch.strength(g,p) + ' · Defense +' + p.defenses + ' · Metropolis +' + 2*p.metropolises : '') +
+        (p.progressPoints ? ' · Progress +' + p.progressPoints : ''))));
     if (g.status === 'finished') return panel(byId(g, g.winnerId).name + ' wins', null, ...summary);
-    return h('div', { className: 'sc-game' },
+    return h('div', { className: 'sc-game', 'data-patrol':patrol || undefined },
       h('header', null,
         h('div', {className:'glass-dark rounded-2xl sc-heading'},
           button(h(Fragment,null,dot(player),h('span',{className:'truncate'},player.name),h(api.Users,{size:14})),
@@ -1545,8 +1676,14 @@ function scenarioTable(api, store, scenario, mode, start) {
             choose('sail');
             if (fleet.length === 1) moveFrom(fleet[0].id);
           }),
+          patrol && player.devCards.length > 0 && button(h(Fragment,null,
+            h('svg',{width:17,height:20,viewBox:'0 0 18 21',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':true},
+              h('rect',{x:5,y:1,width:12,height:16,rx:2}),h('path',{d:'M2 5v13q0 2 2 2h9M8 6h6M8 10h4'})),
+            player.devCards.length),() => open('progress'),
+            {className:'sc-btn sc-cards','aria-label':'Progress cards · ' + player.devCards.length,disabled:!!tool}),
           watch ?
-          button((patrol ? 'Knights' : 'Watch') + ' · ' + player.devCards.length, () => open('watch'), { className:'sc-btn sc-main sc-watch' }) : !voyage && h(api.Cards, { ...props,
+          button(patrol ? 'Knights' : 'Watch · ' + player.devCards.length, () => open('watch'),
+            { className:'sc-btn sc-main sc-watch',disabled:!!tool }) : !voyage && h(api.Cards, { ...props,
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
         h('div', { className: 'sc-row sc-actions' },
           (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
@@ -1565,6 +1702,8 @@ function scenarioTable(api, store, scenario, mode, start) {
             options.fish !== undefined && primary('Fish', () => sail('fish')),
             options.deliver && primary('Deliver', () => sail('deliver')),
             options.boost && button('+2 · wool', () => sail('boost'))),
+          forecast && primary('Set dice',() => open('forecast')),
+          tool === 'forge' && from != null && primary('Promote one',() => progress('forge',{first:from})),
           mine && tool && !initial && !free && button('Cancel', cancel),
           (!mine || !build || !tool) && !initial && !free && !raid &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
@@ -1580,7 +1719,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       patrol && mine && (decision === 'return_progress' || show === 'return') &&
         h(ReturnProgress,{p:player,send,close:decision ? null : close}),
       mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
-        ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),{key}))),
+        ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),
+          {key,disabled:g.progressStock?.[key] === 0}))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
         h(api.Discard, { ...props, onDiscard: (cards) => send({ type: 'DISCARD_CARDS', cards }) })),
       mine && phase === 'gold' && panel('Choose a resource · ' + g.gold.filter((key) => key === id).length, null,
@@ -1591,14 +1731,26 @@ function scenarioTable(api, store, scenario, mode, start) {
       card && h(api.Card, { ...props, cardType: card, onConfirm: send, onClose: () => play(null) }),
       show === 'score' && panel('Players · ' + scenario.target + ' points', close, ...summary,
         h(api.Bank, { state: g }), h('div', { className: 'sc-log' }, h(api.Log, { log: g.log, players: g.players }))),
-      show === 'watch' && h(WatchPanel, {g, p:player, close, send, select: (kind) => {close(); choose(kind);} }),
+      show === 'watch' && h(WatchPanel, {g, p:player, close, send, select}),
+      patrol && show === 'progress' && h(ProgressPanel,{g,p:player,close,open,select,progress}),
+      forecast && show === 'forecast' && h(SetDice,{progress,close}),
+      show === 'hoist' && panel('Lift · Save one',close,
+        ...watch.scienceTargets(g,player,'hoist').map((track) => {
+          const claim = watch.metroClaim(g,player,track);
+          return button(watch.tracks[track] + ' ' + claim.level + ' · ' + (claim.level-1) + ' ' + track,
+            () => claim.gain && claim.sites.length > 1 ? select('hoist',track) : progress('hoist',{track}),{key:track});
+        })),
       show === 'bank' && h(BankTrade, {g,p:player,close,send}),
       show === 'rules' && panel(scenario.name, close, h('p', null, scenario.hint),
         g.settings.paired && h('p',null,'After the roller, the third player clockwise can build, play cards, move a ship and trade with the bank. Then the dice pass to the roller’s left.'),
         watch && h(Fragment,null,
           patrol && h('p',null,'Active knights can act from your next turn. Follow your roads to an empty junction or a weaker rival. An adjacent knight can drive the robber away. Acting spends activation.'),
           patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
-          h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. Trade commodities at the bank in Watch.'),
+          h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. ',
+            patrol ? 'Use Trade to exchange them.' : 'Trade commodities at the bank in Watch.'),
+          patrol && h('p',null,g.progressStock ?
+            'Science has 18 cards. Set dice pauses Auto roll until you choose. Trade and Politics use custom pairs.' :
+            'This saved game uses six custom progress effects.'),
           h('p',null,'Fleet faces advance the raid. At 7, match the city count with active strength. A sole leader gains 1 point. Tied leaders draw progress. On defeat, the weakest exposed players each lose a city. Knights then rest.'),
           h('p',null,'Other faces draw progress when the first die is within your track range. Level 4 claims a protected metropolis worth 2 extra points. Level 5 can take it. ',
             patrol ? 'Choose a city when several qualify. Tied defenders choose their own tracks.' : 'The first eligible city is chosen automatically.')),
@@ -1671,13 +1823,54 @@ function scenarioTable(api, store, scenario, mode, start) {
           {key:k, disabled:!g.bank[k]}))));
   }
 
+  function SetDice({progress,close}) {
+    const [dice,set] = useState([null,null]);
+    const total = dice.every(Boolean) ? dice[0]+dice[1] : null;
+    return panel('Set dice',close,
+      ...['Red · Progress','White'].map((label,i) => h('div',{key:i},label,
+        h('div',{className:'sc-dice'},[1,2,3,4,5,6].map((n) =>
+          button(n,() => set(i ? [dice[0],n] : [n,dice[1]]),
+            {key:n,'aria-pressed':dice[i] === n,'aria-label':(i ? 'White ' : 'Red ') + n}))))),
+      h('small',null,'The event die still rolls. Red determines who draws progress.'),
+      primary(total ? 'Play · ' + total : 'Choose both dice',() => progress('forecast',{dice}),!total));
+  }
+
+  function ProgressPanel({g,p,close,open,select,progress}) {
+    const mine = p.id === g.currentPlayerId && !g.pendingTradeOffer && !g.freeRoadsRemaining;
+    return panel('Progress',close,
+      ...p.devCards.map((key,i) => {
+        const [title,description] = watch.cardInfo(key);
+        const resource = key === 'harvest' ? 'wheat' : key === 'quarry' ? 'ore' : null;
+        const enabled = mine && (key === 'forecast' ? g.phase === 'roll' : g.phase === 'action');
+        const placed = ['clinic','stonework','exchange','forge','hoist'].includes(key);
+        const allowed = placed ? watch.scienceTargets(g,p,key).length > 0 :
+          key === 'paving' ? p.roadsBuilt < 15 : legacyPlayable(g,p,key);
+        const play = () => {
+          if (key === 'forecast' || key === 'hoist') open(key);
+          else if (placed) select(key);
+          else progress(key);
+        };
+        return button(h(Fragment,null,h('strong',null,title,
+          resource && ' · +' + watch.yieldAmount(g,p,resource) + ' ' + resource),
+          h('small',null,description)),play,
+          {key:i,className:'sc-btn sc-progress',disabled:!enabled || !allowed,'aria-label':title});
+      }),
+      h('small',null,'Keep up to four. Extra cards go back at the end of your turn.'));
+  }
+
+  function legacyPlayable(g,p,key) {
+    const gain = watch.effects[key]?.[2];
+    return gain ? !!g.bank[gain] : key !== 'rally' ||
+      g.vertices.some((v) => v.knight?.playerId === p.id && !v.knight.active);
+  }
+
   function ReturnProgress({p,send,close}) {
     const [indices,select] = useState([]);
     const needed = p.devCards.length - 4;
     return panel('Return ' + needed + ' · Keep four',close,
       ...p.devCards.map((card,i) => {
         const chosen = indices.includes(i);
-        return button(watch.effects[card][0],() => select(chosen ? indices.filter((j) => j !== i) : [...indices,i]),
+        return button(watch.cardInfo(card)[0],() => select(chosen ? indices.filter((j) => j !== i) : [...indices,i]),
           {key:i,'aria-pressed':chosen,disabled:!chosen && indices.length >= needed});
       }),
       primary(close ? 'Return and end' : 'Return cards',() =>
@@ -1702,7 +1895,7 @@ function scenarioTable(api, store, scenario, mode, start) {
   }
 
   function WatchPanel({ g,p,close,send,select }) {
-    const canAct = p.id === actor(g) && g.phase === 'action' && !g.pendingTradeOffer;
+    const canAct = p.id === actor(g) && g.phase === 'action' && !g.pendingTradeOffer && !g.freeRoadsRemaining;
     const [offer, set] = useState(null);
     const exchange = p.levels.cloth >= 3 ? 2 : 4;
     const action = (kind, rest) => send({type:'WATCH',kind,...rest});
@@ -1733,14 +1926,12 @@ function scenarioTable(api, store, scenario, mode, start) {
           button(level < 5 ? 'Raise · ' + (level+1) : 'Max', raise,
             { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
       }),
-      patrol && h('small',null,'Keep four progress cards. On your own turn you can play the extras before ending.'),
       h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
-      p.devCards.length > 0 && h('b',null,'Progress'),
-      ...p.devCards.map((card,i) => {
-        const [title,description,gain] = watch.effects[card];
+      !patrol && p.devCards.length > 0 && h('b',null,'Progress'),
+      !patrol && p.devCards.map((card,i) => {
+        const [title,description] = watch.effects[card];
         return button(title + ' · ' + description, () => action('progress',{key:card}),
-          {key:i,disabled:!canAct || (gain ? !g.bank[gain] :
-            !g.vertices.some((v) => v.knight?.playerId === p.id && !v.knight.active))});
+          {key:i,disabled:!canAct || !legacyPlayable(g,p,card)});
       }),
       !patrol && h('b',null,'Market · ' + exchange + ' for 1'),
       !patrol && h('div',{className:'sc-row'},watch.materials.map((key) => button(key, () => set(key === offer ? null : key),
@@ -1944,6 +2135,30 @@ function scenarioTable(api, store, scenario, mode, start) {
   border-radius: 9px;
 }
 .sc-game footer .sc-watch { flex: 0 0 78px }
+.sc-game footer .sc-cards { flex: 0 0 44px; color: #a7f3d0; border-color: #34d39980; background: #064e3b66 }
+.sc-game footer .sc-cards + .sc-watch { flex-basis: 62px; font-size: 11px }
+.sc-progress { display: grid; justify-content: stretch; text-align: left; gap: 3px; padding: 10px 12px }
+.sc-progress small { color: #cbd5e1; font-size: 13px }
+.sc-dice { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; margin-top: 6px }
+.sc-dice .sc-btn { font-size: 18px; padding: 0 }
+.sc-dice [aria-pressed=true] { background: #fef3c7; color: #0f172a }
+.sc-dice [aria-label^=Red][aria-pressed=true] { background: #be123c; color: white }
+@media (max-height: 440px) and (orientation: landscape) {
+  /* The action prompt already shows the roll. Give this space to the
+     publisher's build menu when it shares the short half-width footer. */
+  [data-patrol] .sc-build ~ div { display: none }
+  [data-patrol] .sc-actions:has(.sc-build) { flex-wrap: nowrap }
+  [data-patrol] .sc-build { min-width: 0 }
+  [data-patrol] .sc-build button { padding-inline: 2px }
+  [data-patrol] footer .sc-row { gap: 2px }
+  [data-patrol] .sc-panel:has(.sc-dice,.sc-progress) { padding: 8px 12px; gap: 4px }
+  [data-patrol] .sc-panel > div:has(> .sc-dice) {
+    display: grid; grid-template-columns: 116px minmax(0,1fr); align-items: center; font-size: 13px
+  }
+  [data-patrol] .sc-panel:has(.sc-progress) { grid-template-columns: repeat(2,minmax(0,1fr)); width: min(100%,600px) }
+  [data-patrol] .sc-panel:has(.sc-progress) > :is(.sc-heading,small) { grid-column: 1/-1 }
+  [data-patrol] .sc-progress { padding: 6px 10px }
+}
 .sc-perk { display: block; color: #abdedc }
 .sc-panel small { font-weight: 500; line-height: 1.35 }
 .sc-panel .sc-roster .sc-btn { font-size: 13px }
