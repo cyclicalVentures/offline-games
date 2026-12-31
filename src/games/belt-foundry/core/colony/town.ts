@@ -1,4 +1,4 @@
-import { FULL, GOODS, fareOf, wantedBy, type ColonyQuotes, type Good, type PriceTier, type Stock, type TownView } from '../../shared';
+import { FULL, GOODS, fareOf, freeAutomation, wantedBy, type ColonyQuotes, type Good, type PriceTier, type Stock, type TownView } from '../../shared';
 import { bag, toStock } from '../bag';
 import type { Account, State } from '../state';
 import { cashOf, pay, stockOf, type Here } from './economy/accounts';
@@ -23,7 +23,8 @@ import type { Town } from './town-state';
 export function startTown(state: State, account: Account, index: number): Town {
   bag(OPENING.stock).forEach((n, good) => (account.stock[account.stock.length - 1][good] += n));
   return {
-    ...(!state.practice && { electronics: openElectronics(state, account) }),
+    // Nobody needs an NIU where automation is free, so the colony does not start that line.
+    ...(!state.practice && !freeAutomation() && { electronics: openElectronics(state, account) }),
     account: index,
     homes: OPENING.homes,
     farms: OPENING.farms,

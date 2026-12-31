@@ -59,12 +59,13 @@ function singleMiner(state: State) {
 /** A match with nothing in the way, for trying out one rule at a time. */
 export class Scene {
   readonly state: State;
-  constructor({ players = 1, seed = 3, mode = 'warp' as 'warp' | 'colony', empty = true, practice = false, plan = undefined as MapPlan | undefined } = {}) {
+  constructor({ players = 1, seed = 3, mode = 'warp' as 'warp' | 'colony', empty = true, practice = false, plan = undefined as MapPlan | undefined, recipes = undefined as number | undefined } = {}) {
     this.state = newMatch({
       match: 'scene',
       mode,
       seed,
       practice,
+      recipes,
       players: Array.from({ length: players }, (_, i) => ({ name: 'P' + i, human: true })),
     }, plan ?? (practice ? FIRST_MAP : mode === 'colony' ? MAP : ONE_STATION));
     if (!practice) singleMiner(this.state);

@@ -1,5 +1,5 @@
 import { Automation, automationAction } from './automation';
-import { jobTitle } from './automation-state';
+import { jobTitle, unlocked } from './automation-state';
 import { FleetAttention } from './fleet-attention';
 import './automation.css';
 import { miningContact } from './mining-contact';
@@ -571,7 +571,7 @@ export class Bridge {
         this.resource = order.good;
       }
     }
-    if (this.floor === 'automation' && !this.ship?.automation?.cores) {
+    if (this.floor === 'automation' && !unlocked(this.ship?.automation)) {
       this.picker.close();
       this.query<HTMLDialogElement>('.number-pad[open]')?.close();
     }
@@ -1686,7 +1686,7 @@ export class Bridge {
       } else this.leaveFloor();
       return;
     }
-    if (!s.automation?.cores) return;
+    if (!unlocked(s.automation)) return;
     if (key === 'autoRoom') {
       if (s.modules[+arg]) {
         manager.room = +arg;
@@ -1699,7 +1699,7 @@ export class Bridge {
     const command = manager.act(this.view, s, key, arg, n, qty);
     if (!command) return;
     const send = () => {
-      if (this.automation !== manager || this.id !== manager.ship || !this.ship?.automation?.cores) return;
+      if (this.automation !== manager || this.id !== manager.ship || !unlocked(this.ship?.automation)) return;
       void this.send(command, () => {
         manager.accepted(s, command);
       }, error => { manager.error = error; });

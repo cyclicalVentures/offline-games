@@ -1,4 +1,4 @@
-import { GOODS, clamp, exponential, type Good, type Stock } from '../shared';
+import { GOODS, clamp, exponential, freeAutomation, type Good, type Stock } from '../shared';
 import { BATCHES, REFERENCE as reference, bag, bookAt, indexOf, kindsIn, pour, total, type Bag } from './bag';
 import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, placeOrder } from './market';
 import { believe, type Heard } from './hearsay';
@@ -86,8 +86,9 @@ export function runTraders(state: State) {
   runContracts(state);
   // The appended NIU book has no seeded dealer inventory. Only paid,
   // landed shipments are quoted there. Keep the other books on the
-  // original rotation, including during a saved journal replay.
-  const kinds = kindsIn(state) - 1;
+  // original rotation, including during a saved journal replay. A match
+  // with free automation has no NIU book, so its rotation is the same.
+  const kinds = kindsIn(state) - (freeAutomation() ? 0 : 1);
   state.accounts.forEach((account, owner) => {
     // Everyone looks at a few books each second, never at all of them at once.
     if (account.kind === 'maker' && state.tick % 2 === owner % 2)

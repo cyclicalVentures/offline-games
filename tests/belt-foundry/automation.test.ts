@@ -33,7 +33,7 @@ function check(state: State) {
   expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
 }
 function setup(mode: 'warp' | 'colony', stock: Stock = ample, modules = shop) {
-  const state = newMatch({ mode, seed: 7, match: 'automate', players: [{ name: 'Test', human: true }] });
+  const state = newMatch({ mode, seed: 7, match: 'automate', recipes: 2, players: [{ name: 'Test', human: true }] });
   const h = shipAt(state, 0, modules, stock);
   const ship = h.id, fabs = planOf(h).fabs, cores = h.parts.filter(p => p.type === 'automationCore');
   const own = () => viewFor(state, 0).ships[ship] as OwnShipView;
@@ -56,7 +56,7 @@ function setup(mode: 'warp' | 'colony', stock: Stock = ample, modules = shop) {
 
 describe.each(['warp', 'colony'] as const)('%s Automation Core', mode => {
   it('physically builds the two-slot module only after bots bring its one missing NIU', () => {
-    const scene = new Scene({ mode });
+    const scene = new Scene({ mode, recipes: 2 });
     const h = scene.ship(base, { cargo: { steel: 8, wire: 4, wafer: 2, control: 2 } });
     const view = () => (viewFor(scene.state, 0).ships[h.id] as OwnShipView).automation;
     expect(scene.add(h, core)).toMatchObject({ ok: true });
@@ -267,6 +267,7 @@ it.each(['warp', 'colony'] as const)('%s guest alone owns the queue across a dro
   const table = openTable();
   let ship = 0;
   await table.start({ mode, rivals: 0 }, state => {
+    state.project.recipes = 2;
     ship = shipAt(state, 0, shop, { copper: 4 }, 1).id;
   });
   const view = () => (table.guest.view!.ships[ship] as OwnShipView).automation!;

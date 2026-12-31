@@ -16,7 +16,7 @@ import { signsOf } from '../../src/games/belt-foundry/ui/signs';
 import { along, shipAt } from './colony/people-ships';
 
 function factory(mode: GameMode) {
-  const state = newMatch({ mode, seed: 7, match: 'automation-ui', players: [{ name: 'One', human: true }] });
+  const state = newMatch({ mode, seed: 7, match: 'automation-ui', recipes: 2, players: [{ name: 'One', human: true }] });
   const h = shipAt(state, 0, along(['command', 'quarters', 'automationCore', 'reactor', 'fab1', 'largeStorage']),
     { copper: 20, iron: 18, carbon: 12 });
   const ship = h.id;

@@ -6,7 +6,7 @@ import {
 import { shortageActions } from './shortages';
 import { badge } from './atlas';
 import { forecast, more, readings } from './automation-estimate';
-import { assigned, chipFor, jobChip, jobStatus, jobTitle, progress } from './automation-state';
+import { assigned, chipFor, isFree, jobChip, jobStatus, jobTitle, progress, unlocked } from './automation-state';
 import { button, esc, fmt, icon, tool } from './icons';
 import { recipesIn, fabFor } from './goods';
 import { pick, type Option } from './picker';
@@ -45,11 +45,13 @@ export const slots = (s: OwnShipView) => (s.automation?.used ?? 0) + '/' + (s.au
 
 export function automationAction(s: OwnShipView) {
   const a = s.automation;
-  const state = !a?.cores ? 'Needs Automation Core' : !a.powered ? 'Core offline' : slots(s);
+  const locked = !unlocked(a), running = a?.used ?? 0;
+  const state = locked ? 'Needs Automation Core' : isFree(a) ? running ? running + ' running' : 'Add a job' :
+    !a!.powered ? 'Core offline' : slots(s);
   const label = 'Automation · ' + state;
   return `<button type="button" data-do="automation" class="auto-tool" aria-label="${label}" title="${label}"
-    data-locked="${!a?.cores}">${icon('automation')}<span>Automation</span>
-    ${!a?.cores ? '<i class="auto-lock"></i>' : `<i class="${!a.powered ? 'waiting' : 'automated'}"></i>`}</button>`;
+    data-locked="${locked}">${icon('automation')}<span>Automation</span>
+    ${locked ? '<i class="auto-lock"></i>' : isFree(a) && !running ? '' : `<i class="${!a!.slots ? 'waiting' : 'automated'}"></i>`}</button>`;
 }
 
 /** The queue is owned by the host. Only the unfinished form and the selected row live here. */
@@ -80,6 +82,9 @@ export class Automation {
     this.qty = RECIPES[this.product].output;
     const s = v.ships[ship];
     if (!s?.own) return;
+    // Begin with work this ship can do. The starters carry no fabricator.
+    const rooms = Object.values(s.modules).filter(m => !m.leaving);
+    this.kind = rooms.some(m => m.fab) ? 'industry' : rooms.some(m => MODULES[m.type].drill) ? 'mine' : 'freight';
     const jobs = s.automation?.jobs ?? [];
     if (start === 'mine' || start === 'freight') {
       this.page = 'add';
@@ -131,7 +136,7 @@ export class Automation {
   }
 
   act(v: View, s: OwnShipView, key: string, arg: string, n: string, qty?: number): Command | undefined {
-    if (!s.automation?.cores) return;
+    if (!s.automation || !unlocked(s.automation)) return;
     const ship = this.ship, jobs = s.automation.jobs;
     this.error = '';
     if (key === 'autoType' && arg !== this.kind) this.expanded = false;
@@ -147,7 +152,7 @@ export class Automation {
       this.selected = +n;
       this.page = 'job';
     }
-    if (arg === 'submit' && s.automation?.cores && this.page === 'add') {
+    if (arg === 'submit' && this.page === 'add') {
       const plan = this.plan(v);
       if (plan && jobs.length < MAX_AUTOMATION_JOBS) return { type: 'automate', ship, plan };
     }
@@ -207,7 +212,7 @@ export class Automation {
   }
 
   private requirement(s: OwnShipView, plan: Plan) {
-    if (!s.automation?.powered) return 'Power the Automation Core';
+    if (!s.automation?.slots) return 'Power the Automation Core';
     const rooms = Object.values(s.modules).filter(m => !m.leaving);
     if (plan.kind === 'industry') {
       const { tier } = RECIPES[plan.good];
@@ -221,12 +226,12 @@ export class Automation {
   private form(v: View, s: OwnShipView, busy: boolean) {
     const a = s.automation;
     const plan = this.plan(v);
-    const estimate = a?.cores && plan ? forecast(v, this.ship, s, plan) : undefined;
+    const estimate = unlocked(a) && plan ? forecast(v, this.ship, s, plan) : undefined;
     const existing = plan?.kind === 'industry' && s.production?.some(o => o.good === plan.good && o.status !== 'done');
-    const fail = !a?.cores ? '' : a.jobs.length >= MAX_AUTOMATION_JOBS ?
+    const fail = !a || !unlocked(a) ? '' : a.jobs.length >= MAX_AUTOMATION_JOBS ?
       'Remove a job before adding another.' : existing ? 'This product already has an order.' : !plan ? 'Choose a valid route.' : '';
     const showing = !!(this.expanded && plan && estimate);
-    const wait = !!a?.cores && !fail && plan && (this.requirement(s, plan) || estimate?.wait);
+    const wait = unlocked(a) && !fail && plan && (this.requirement(s, plan) || estimate?.wait);
     const reason = fail || wait || estimate?.key || '';
     const cargo = plan && (plan.kind === 'mine' ? plan.ore : plan.good);
     const name = cargo === 'niu' ? 'NIU' : cargo ? GOOD_INFO[cargo].name : '';
@@ -257,7 +262,7 @@ export class Automation {
       ${quantityField('autoGoal-' + j.id, p.target === 'make' ? 'Total units to make' : 'Units to keep aboard', p.qty, 1, 100000)}</label>` : '';
     const path = p.kind === 'industry' ? '' : `<p>${esc(summary(v, p))}</p>`;
     const estimate = forecast(v, this.ship, s, p, j);
-    const state = j.active ? 'Using 1 slot' : 'No slot in use';
+    const state = isFree(s.automation) ? j.active ? 'Running' : 'Not running' : j.active ? 'Using 1 slot' : 'No slot in use';
     const need = j.remainingMissing ?? j.missing;
     const actions = j.order === undefined ? '' : shortageActions(v, this.ship, 'p' + j.order);
     const parts = actions || (need && units(need) ? `<small class="gold">${j.remainingMissing ? 'Target short' : 'Next batch short'} ${esc(contents(need))}</small>` : '');
@@ -307,7 +312,7 @@ export class Automation {
     }
     if (!jobs.length && this.page !== 'rooms') this.page = 'add';
     const current = jobs.find(j => j.id === this.selected) ?? jobs[0];
-    const locked = !a?.cores;
+    const locked = !unlocked(a), free = isFree(a);
     const detail = locked ? this.form(v, s, true) : this.page === 'rooms' ? this.rooms(s) :
       this.page === 'add' || !current ? this.form(v, s, busy) : this.job(v, s, current, jobs.indexOf(current) + 1, busy);
     const row = (j: Job, index: number) => `<button data-do="auto:job:${j.id}" data-key="job-row-${j.id}"
@@ -318,16 +323,16 @@ export class Automation {
     const power = a?.cores ? a.powered + '/' + a.cores + ' powered' : '';
     return `<section class="auto-console" aria-label="Automation" data-page="${locked ? 'add' : this.page}">
       <header>${button('leaveMarket', 'Back', 'back')}<h2>Automation</h2><strong class="cut">${esc(s.name)}</strong>
-        ${locked ? '' : `<span class="auto-power ${a?.powered ? 'mint' : 'gold'}">${icon('power')}${power}</span>
+        ${locked || free ? '' : `<span class="auto-power ${a?.powered ? 'mint' : 'gold'}">${icon('power')}${power}</span>
         <span class="auto-slots">${icon('automation')}${slots(s)}</span>`}</header>
       ${locked ? `<div class="auto-unlock" role="status">${icon('automation')}<span>Automations are unlocked by adding an Automation Core to your ship</span></div>` : ''}
       <fieldset class="auto-body"${locked ? ' disabled' : ''}>
         <div class="auto-queue">
           <div class="auto-nav">${button('auto:list', 'Jobs ' + jobs.length, undefined, this.page === 'list' || this.page === 'job' ? 'active' : '')}
             ${button('auto:rooms', 'Modules', undefined, this.page === 'rooms' ? 'active' : '')}
-            ${button('auto:add', 'Add job', 'plus', 'go', busy || !a?.cores || jobs.length >= MAX_AUTOMATION_JOBS)}</div>
+            ${button('auto:add', 'Add job', 'plus', 'go', busy || locked || jobs.length >= MAX_AUTOMATION_JOBS)}</div>
           <div class="auto-list scroll">${jobs.length ? jobs.map(row).join('') : '<h3>No jobs yet</h3>'}
-            ${locked ? '' : '<small>Running jobs keep their slots. Ready jobs start in order. One flight at a time.</small>'}
+            ${locked ? '' : `<small>${free ? 'One flight at a time.' : 'Running jobs keep their slots. Ready jobs start in order. One flight at a time.'}</small>`}
             ${!locked && jobs.length >= MAX_AUTOMATION_JOBS ? '<small class="gold">Queue full. Remove a job to add another.</small>' : ''}
           </div>
         </div>

@@ -254,7 +254,7 @@ export class Lesson {
       ],
       done: [
         'First batch complete',
-        'Fabricators II and III make advanced parts. Later, an Automation Core can queue jobs. Make and Maintain are free in Resources.',
+        'Fabricators II and III make advanced parts. Automation can mine, haul and make goods for you.',
       ],
       target: fights
         ? [

@@ -12,7 +12,7 @@ import { step } from '../../src/games/belt-foundry/core/step';
 import { along, park, shipAt } from './colony/people-ships';
 
 const game = (mode: GameMode = 'colony', seats = 1) => newMatch({
-  seed: 11, match: 'supply', mode, players: Array.from({ length: seats }, (_, i) => ({ name: 'P' + i, human: true })),
+  seed: 11, match: 'supply', mode, recipes: 2, players: Array.from({ length: seats }, (_, i) => ({ name: 'P' + i, human: true })),
 });
 function clean(state: State) {
   expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
@@ -30,12 +30,12 @@ const order = { type: 'produce', kind: 'make', good: 'niu', qty: 1 } as const;
 
 describe('Neural Intelligence Units', () => {
   it('keeps the saved indices and separates a Warp recipe from a Colony delivery', () => {
+    const s = game();
     expect(GOODS.slice(20)).toEqual(['water', 'food', 'cultures', 'lattice', 'niu']);
     expect(goodsIn('warp')).toContain('niu');
     expect(goodsIn('warp')).not.toContain('lattice');
     expect(MODULES.automationCore.bom).toEqual({ steel: 8, wire: 4, wafer: 2, control: 2, niu: 1 });
     expect(COLONY_RECIPES.niu).toEqual({ lattice: 1, control: 2, wafer: 4 });
-    const s = game();
     const h = shipAt(s, 0, machine, inputs);
     const ship = h.id;
     const module = h.parts.find(p => p.type === 'fab3')!.id;

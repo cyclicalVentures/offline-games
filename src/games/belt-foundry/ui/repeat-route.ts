@@ -19,7 +19,7 @@ function carriers(v: View, r: Receipt, good: Good) {
       !valid(r.from) || !valid(r.to)) return [];
   // The helm cannot target its own hull at either end of a freight run.
   return Object.entries(v.ships).flatMap(([id, h]) =>
-    h.own && h.automation?.powered && h.automation.jobs.length < MAX_AUTOMATION_JOBS &&
+    h.own && h.automation?.slots && h.automation.jobs.length < MAX_AUTOMATION_JOBS &&
       key(r.from) !== 's' + id && key(r.to) !== 's' + id && h.activity !== 'foundation' ? [+id] : []);
 }
 

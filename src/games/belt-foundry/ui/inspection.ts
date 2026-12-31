@@ -1,4 +1,4 @@
-import { assigned, jobStatus, jobTitle, progress } from './automation-state';
+import { assigned, jobStatus, jobTitle, progress, unlocked } from './automation-state';
 import { slots } from './automation';
 import {
   CELL,
@@ -185,7 +185,7 @@ function automationPanel(m: OwnModuleView, s: OwnShipView, mid: number) {
     <b class="${m.automationPowered ? 'mint' : 'gold'}">${m.automationPowered ? 'Powered' : 'Offline'}</b>
     <span>${slots(s)} · ${a?.jobs.length ?? 0} jobs</span></div>
     ${button('automation', 'Manage automation', 'automation', 'go')}`;
-  if (!a?.cores || m.leaving || (m.type !== 'command' && !MODULES[m.type].drill)) return '';
+  if (!unlocked(a) || m.leaving || (m.type !== 'command' && !MODULES[m.type].drill)) return '';
   const job = assigned(s, mid);
   if (!job || job.plan.kind === 'industry') return '';
   return `<button data-do="automation:${job.id}" class="auto-linked">${icon('automation')}<span>${esc(jobTitle(job))}
@@ -195,7 +195,7 @@ function automationPanel(m: OwnModuleView, s: OwnShipView, mid: number) {
 function factory(m: OwnModuleView, id: number, ship: OwnShipView | undefined, mode: GameMode) {
   const f = m.fab!;
   const job = ship && assigned(ship, id);
-  const enabled = !!ship?.automation?.cores;
+  const enabled = unlocked(ship?.automation);
   const tier = MODULES[m.type].fab!.tier;
   const free = ship ? remaining(ship.cargo.stock, ship.cargo.held) : {};
   const loaded = addStock(addStock({ ...free }, m.input?.stock ?? {}), m.input?.incoming ?? {});

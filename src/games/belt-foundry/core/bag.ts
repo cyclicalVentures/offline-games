@@ -1,4 +1,4 @@
-import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, TICK_RATE, baseSeconds, fabSpeed, goodsIn, perRecipes, playBy, type FabGood, type GameMode, type Good, type ModuleDef, type ModuleType, type ProjectSpec, type Stock, type Tier } from '../shared';
+import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, TICK_RATE, baseSeconds, fabSpeed, freeAutomation, goodsIn, perRecipes, playBy, type FabGood, type GameMode, type Good, type ModuleDef, type ModuleType, type ProjectSpec, type Stock, type Tier } from '../shared';
 
 /** Whole units by position in `GOODS`. The simulation's own form of a `Stock`. */
 export type Bag = number[];
@@ -54,8 +54,10 @@ const batches = perRecipes((): readonly (Batch | null)[] => GOODS.map((good, i) 
   );
 }));
 const references = perRecipes(() => GOODS.map((good) => GOOD_INFO[good].reference));
-const colonyBatches = perRecipes(() => batches().map((b, i) => i === indexOf.niu ? null : b));
-export let BATCHES = batches();
+const batchesIn = (mode: GameMode) => perRecipes(() => batches().map((b, i) =>
+  i === indexOf.niu && (mode === 'colony' || freeAutomation()) ? null : b));
+const byMode = { warp: batchesIn('warp'), colony: batchesIn('colony') };
+export let BATCHES = byMode.warp();
 /** Length at full power and crew. A half tick is carried across identical batches. */
 export const batchTicks = (batch: Batch, tier: Tier) => batch.ticks / fabSpeed(tier);
 export const cycleTicks = (duration: number, half?: true) => half ? Math.floor(duration) : Math.ceil(duration);
@@ -64,6 +66,6 @@ export let REFERENCE = references();
 /** From here on everything goes by the recipes of this match, see `playBy`. Whatever moves one on or looks at one begins with it. */
 export function goBy({ project, mode }: { mode?: GameMode; project: Pick<ProjectSpec, 'recipes' | 'prices'> }) {
   playBy(project);
-  BATCHES = mode === 'colony' ? colonyBatches() : batches();
+  BATCHES = byMode[mode ?? 'warp']();
   REFERENCE = references();
 }

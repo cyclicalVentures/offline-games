@@ -103,6 +103,8 @@ export interface Setup {
   /** Fresh host setups always pass a level. Omit it to reproduce a pre-27 setup. */
   pirates?: PirateDifficulty;
   practice?: boolean;
+  /** Fresh setups omit it. List 2 reproduces a match with Automation Cores and NIUs. */
+  recipes?: number;
   /** A warp race without this. Each mode has its own solo lesson. */
   mode?: GameMode;
   /** Only for a colony match. */
@@ -172,13 +174,13 @@ function shuttleCourse(): ReturnType<typeof makeWorld> {
   return { centres: [], stations, homes: [{ x: stations[0].x, y: 0, angle: TURN / 2 }], rocks: [] };
 }
 
-export function newMatch({ match, seed, players, practice = false, mode = 'warp', pirates, minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
+export function newMatch({ match, seed, players, practice = false, mode = 'warp', pirates, recipes = RECIPE_LIST, minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
   const colony = mode === 'colony';
   const lesson = practice && colony;
   const raids = !practice && isPirateLevel(pirates);
   const raiderSeat = !practice && (colony || raids);
   const prices = colony ? COLONY_PRICES : PRICES;
-  goBy({ mode, project: { recipes: RECIPE_LIST, prices } });
+  goBy({ mode, project: { recipes, prices } });
   if (lesson) {
     seed = COLONY_LESSON_SEED;
     players = players.filter((p) => p.human).slice(0, 1);
@@ -234,7 +236,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     mode: colony ? 'colony' : 'warp',
     ...(raids && { pirates }),
     streams,
-    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices, recipes: RECIPE_LIST },
+    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices, recipes },
     world,
     corps: sides.map(({ name, human }, seat) => ({
       seat,

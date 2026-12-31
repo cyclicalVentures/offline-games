@@ -104,11 +104,15 @@ const FORMER: Recipes = {
 };
 /** List 1 used the same ingredients and nominal durations but all rooms worked at one speed. */
 const UNIFORM: Recipes = { ...LATEST };
-/** List 2 scales work and machine speed together at the first eligible tier. */
-export const RECIPE_LIST = 2;
+/** List 2 scales work and machine speed together at the first eligible tier. Automation still took a core and its NIU. */
+const NEURAL: Recipes = { ...LATEST };
+/** From list 3 every ship can automate. NIUs and Automation Cores are neither made, traded nor built. */
+export const RECIPE_LIST = 3;
 /** The recipes in force, see `playBy`. */
 export let RECIPES = LATEST;
-export const tieredFabs = () => RECIPES === LATEST;
+export const tieredFabs = () => RECIPES === LATEST || RECIPES === NEURAL;
+/** Whether automation is free in the match in force. Earlier matches keep their cores and NIUs until they end. */
+export const freeAutomation = () => RECIPES === LATEST;
 const SPEED: Readonly<Record<Tier, number>> = { 1: 1, 2: 2, 3: 4 };
 export const fabSpeed = (tier: Tier) => tieredFabs() ? SPEED[tier] : 1;
 /** Standard machine seconds. For example a motor needs 24, so II takes 12 s and III takes 6 s. */
@@ -203,7 +207,7 @@ const infoWith = (recipes: Recipes): Readonly<Record<Good, GoodInfo>> => {
     }),
   ) as Record<Good, GoodInfo>;
 };
-const INFO = new Map([LATEST, UNIFORM, FORMER].map((recipes) => [recipes, infoWith(recipes)]));
+const INFO = new Map([LATEST, NEURAL, UNIFORM, FORMER].map((recipes) => [recipes, infoWith(recipes)]));
 export let GOOD_INFO = INFO.get(RECIPES)!;
 /** Like RECIPES, selected before simulation or display. Zero denotes an unnumbered old match. */
 export let ROOM_PRICES: number | undefined;
@@ -215,7 +219,7 @@ export let ROOM_PRICES: number | undefined;
  */
 export function playBy(project?: { recipes?: number; prices?: number }) {
   ROOM_PRICES = project ? project.prices ?? 0 : undefined;
-  RECIPES = !project || project.recipes === RECIPE_LIST ? LATEST : project.recipes ? UNIFORM : FORMER;
+  RECIPES = !project || project.recipes === RECIPE_LIST ? LATEST : project.recipes === 2 ? NEURAL : project.recipes ? UNIFORM : FORMER;
   GOOD_INFO = INFO.get(RECIPES)!;
 }
 /** Something that follows from the recipes in force. It is worked out once for each list. */

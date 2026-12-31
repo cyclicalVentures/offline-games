@@ -1,5 +1,5 @@
 import {
-  AUTOMATION_SLOTS, MAX_AUTOMATION_JOBS, type AutomationStatus, type AutomationView, type Command,
+  AUTOMATION_SLOTS, MAX_AUTOMATION_JOBS, freeAutomation, type AutomationStatus, type AutomationView, type Command,
   type ProductionView, type RejectCode, type Stock,
 } from '../shared';
 import { movementView, runMovement, stopMovement, validateMovement } from './automation-movement';
@@ -18,7 +18,10 @@ const dispatch: MovementHook<void> = runMovement;
 export const corePowered = (p: Part) =>
   p.type === 'automationCore' && !p.leaving && working(p) && p.energy > 0;
 
+/** Free automation needs no core. Then only real power, crew, storage and
+ * demand decide what runs, and one job at a time flies the ship. */
 function capacity(hull: Hull) {
+  if (freeAutomation()) return { cores: 0, powered: 0, slots: MAX_AUTOMATION_JOBS };
   let cores = 0, powered = 0;
   for (const p of planOf(hull).powered) {
     if (p.type !== 'automationCore') continue;
@@ -176,7 +179,7 @@ export function limitJobs(state: State, hull: Hull) {
 export function automationView(state: State, hull: Hull, work: ProductionView[] = [], held?: Held,
   remaining?: ReadonlyMap<number, Stock>): AutomationView | undefined {
   const counts = capacity(hull);
-  if (!counts.cores && !hull.automation?.jobs.length && !hull.ghosts.some(p => p.type === 'automationCore')) return;
+  if (!freeAutomation() && !counts.cores && !hull.automation?.jobs.length && !hull.ghosts.some(p => p.type === 'automationCore')) return;
   const view: AutomationView = { ...counts, used: 0, jobs: [] };
   for (const job of hull.automation?.jobs ?? []) {
     const { id, plan, order } = job;

@@ -83,8 +83,8 @@ describe('real bots sell at the colony', () => {
     expect(dealingsOf(state, state.colony!, 0)).toMatchObject({ earned: note.price });
     expect(dealingsOf(state, state.colony!, 0).sold[g.carbon]).toBe(20);
     expect(viewFor(state, 0).volumes!.colonyBuys).toEqual({ carbon: 20 });
-    // The only outbound volume is the maker's paid opening shipment.
-    expect(viewFor(state, 0).volumes!.colonySells).toEqual({ niu: 1 });
+    // Nobody else buys there. The makers fetch no NIUs where automation is free.
+    expect(viewFor(state, 0).volumes!.colonySells).toEqual({});
     expect(aboard(ship, 'carbon') + inHands(state, 0, 'carbon')).toBeLessThanOrEqual(had.goods - 20);
     expect(state.corps[0].tally!.sold[g.carbon]).toBe(20);
     expect(state.corps[0].tally!.earned[g.carbon]).toBe(note.price);

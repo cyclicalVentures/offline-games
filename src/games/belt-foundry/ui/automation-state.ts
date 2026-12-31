@@ -6,13 +6,17 @@ import { reasons } from './ship-production';
 
 const message: Record<AutomationStatus, string> = {
   ...reasons,
-  queued: 'Waiting for a slot', noCore: 'Needs an Automation Core', corePower: 'Core needs power',
+  queued: 'Waiting for its turn', noCore: 'Needs an Automation Core', corePower: 'Core needs power',
   moving: 'In flight', mining: 'Mining', loading: 'Loading', unloading: 'Unloading',
   noOre: 'No known deposit here', noSource: 'Source unavailable', noDestination: 'Destination unavailable',
   noDrill: 'Needs a working drill', minCargo: 'Waiting for minimum load', busy: 'Ship busy',
   manualRoute: 'Manual route · Resume when ready', threat: 'Danger nearby', depleted: 'Deposit exhausted',
   destinationFull: 'Destination full', sourceLow: 'Waiting for stock at source', cargoFull: 'Full · Waiting for pickup',
 };
+
+/** Free automation has job room without any core. A match with core rules needs one aboard. */
+export const isFree = (a: OwnShipView['automation']) => !!a && !a.cores && a.slots > 0;
+export const unlocked = (a: OwnShipView['automation']) => !!a && (a.cores > 0 || a.slots > 0);
 
 export const jobStatus = (job: Job) =>
   job.status === 'manualRoute' && !job.paused ? 'Waiting for the manual route' :
@@ -44,11 +48,12 @@ export function assigned(ship: OwnShipView, id: number) {
  * recipe, a ship with no automation equipment, or a paused movement assignment. */
 export function chipFor(ship: OwnShipView, id: number, m: OwnModuleView): Chip | undefined {
   const a = ship.automation;
-  if (!a?.cores || m.leaving) return;
+  if (!a || !unlocked(a) || m.leaving) return;
   if (!m.fab && !MODULES[m.type].drill && m.type !== 'command' && m.type !== 'automationCore') return;
   if (m.type === 'automationCore') return m.automationPowered ? 'automated' : 'waiting';
   const job = assigned(ship, id);
-  if (m.fab ? !m.fab.auto : !job) return;
-  if (!a.powered || !m.on || reasonsOf(m).some(b => b.code !== 'noTarget' && b.code !== 'stockTarget')) return 'waiting';
+  // Every fabricator may take orders. Only mark those that a job uses.
+  if (m.fab && !isFree(a) ? !m.fab.auto : !job) return;
+  if (!a.slots || !m.on || reasonsOf(m).some(b => b.code !== 'noTarget' && b.code !== 'stockTarget')) return 'waiting';
   return job ? jobChip(job) : 'automated';
 }

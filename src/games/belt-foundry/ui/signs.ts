@@ -1,4 +1,4 @@
-import { chipFor } from './automation-state';
+import { chipFor, unlocked } from './automation-state';
 import type { OwnShipView } from '../shared';
 import { MODULES, boxOf, quiet, reasonsOf, spotIn, type Blocker, type Good, type OwnModuleView, type Spot } from '../shared';
 import { changingUntil } from './changeover';
@@ -271,7 +271,7 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
 // A square chip in the corner belongs to the owner. Shortage discs stay in
 // their normal positions and draw last. Never put an assignment on a contact.
 export function drawAutomation(c: Pen, ship: OwnShipView, s: number, turn: number) {
-  if (s < 10 || !ship.automation?.cores) return;
+  if (s < 10 || !unlocked(ship.automation)) return;
   const size = Math.max(9, Math.min(17, s * 0.62));
   for (const key in ship.modules) {
     const m = ship.modules[key];

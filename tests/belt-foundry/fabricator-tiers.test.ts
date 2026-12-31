@@ -39,7 +39,8 @@ it('bounds rival manufacturing time by the capacity of eligible machines', () =>
 
 // Use the changeover test's working shop. Its own bots fetch the ingredients, staff the machine and put away the output.
 function workshop(mode: GameMode, legacy: boolean) {
-  const scene = new Scene({ mode });
+  // The recorded hash comes from a match that began with list 2.
+  const scene = new Scene({ mode, recipes: legacy ? 2 : undefined });
   if (legacy) {
     scene.state.project.recipes = 1;
     scene.state.project.prices = mode === 'warp' ? 6 : 7;

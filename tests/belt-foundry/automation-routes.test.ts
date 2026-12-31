@@ -15,7 +15,7 @@ import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { intended } from '../../src/games/belt-foundry/ui/plan';
 import { at } from './scene';
 
-const setup = (mode: GameMode) => newMatch({ match: 'automation', seed: 7, mode, players: [{ name: 'Operator', human: true }] });
+const setup = (mode: GameMode) => newMatch({ match: 'automation', seed: 7, mode, recipes: 2, players: [{ name: 'Operator', human: true }] });
 const clean = (s: State) => expect([...problems(s), ...tallyProblems(s)]).toEqual([]);
 const send = (s: State, command: Command, seat = 0) => {
   const c = parseCommand(command);
@@ -83,6 +83,7 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' powered routes
     let s!: State;
     await table.start({ mode, seed: 7, rivals: 0 }, state => {
       s = state;
+      s.project.recipes = 2;
       const [miner, courier] = hullsOf(s, seat);
       equip(s, miner);
       equip(s, courier);
@@ -262,6 +263,7 @@ for (const mode of ['warp', 'colony'] as const) describe(mode + ' powered routes
     let s!: State;
     await table.start({ mode, rivals: 0, seed: 7 }, state => {
       s = state;
+      s.project.recipes = 2;
       equip(s, hullsOf(s, 1)[1]);
     });
     const [a, b] = hullsOf(s, 1), [host] = hullsOf(s, 0);

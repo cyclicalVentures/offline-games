@@ -9,7 +9,7 @@ import { along, shipAt } from './colony/people-ships';
 
 for (const mode of ['warp', 'colony'] as const) {
   it(mode + ' reviews only a live completed receipt before explicitly queuing a separate freight helm', () => {
-    const state = newMatch({ mode, seed: 7, match: 'repeat', players: [{ name: 'One', human: true }] });
+    const state = newMatch({ mode, seed: 7, match: 'repeat', recipes: 2, players: [{ name: 'One', human: true }] });
     const [source, target] = state.hulls;
     const receipt = { id: 19, from: { ship: source.id }, to: { ship: target.id }, goods: { steel: 3 } };
     expect(canRepeatRoute(viewFor(state, 0), receipt, 'steel')).toBe(false);
