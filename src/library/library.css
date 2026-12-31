@@ -289,6 +289,31 @@ body.has-library {
   background: #215356;
   border-color: #87aaa3;
 }
+.game-library footer .lib-android {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  padding: 8px;
+  min-height: 44px;
+  border-radius: 8px;
+  background: #16474b;
+  font: 700 17px/1.2 Tail;
+  text-underline-offset: 3px;
+}
+.game-library footer .lib-android:is(:hover, :active) {
+  background: #215356;
+}
+.lib-android svg {
+  width: 19px;
+  color: var(--gold);
+}
+.lib-android span {
+  font-size: 14px;
+  white-space: nowrap;
+}
 .lib-share svg {
   width: 19px;
   color: var(--gold);

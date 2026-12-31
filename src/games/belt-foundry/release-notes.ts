@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.82', 'Download the Android app from Games on Android.',
+    'The app download is separate from game updates.'),
   release('0.22.81', 'Play Fishing on Catan.',
     'Catch and spend fish for additional actions.',
     'Pass the boot and resume pending fish choices.'),

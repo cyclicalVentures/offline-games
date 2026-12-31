@@ -2,6 +2,7 @@ import { versionLabel } from '../pwa/version.js';
 import { defaultPlayerName, playerNameError } from '../player';
 import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
+import { androidDownload } from './android-app';
 import { partner } from './packages';
 import { mountLobby } from '../lobby/view';
 import { onStrategoLaunch } from '../lobby/room';
@@ -99,6 +100,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
         </svg>Updates
       </button>
       <small><span data-testid="fleet-version">${escape(version)}</span> · <a href="?phones=1">Remembered phones</a></small>
+      ${androidDownload()}
       <p class="lib-error" role="alert"></p>
     </footer></main>`;
   const unmount = mountLobby(table.querySelector('.lib-lobby')!, playerName);

@@ -4,7 +4,7 @@
 
 ## Channel and recovery
 
-The release branch starts at the actual 0.6.1 source `ee9d03c`. The previous published tree is [040af25](https://github.com/cyclicalVentures/offline-games/commit/040af256ed7a11ff3d1cbf05813a360244d27298). GitHub Pages serves the root of `modem-preview` at [Offline Games](https://cyclicalventures.github.io/offline-games/). Preserve that parent and its empty `.nojekyll`. The publication tree contains only the tested `dist/` files and that marker. Use a separate checkout, verify the live parent and fast-forward only. Never push source to the static channel.
+The release branch starts at the actual 0.6.1 source `ee9d03c`. The previous published tree is [040af25](https://github.com/cyclicalVentures/offline-games/commit/040af256ed7a11ff3d1cbf05813a360244d27298). GitHub Pages serves the root of `modem-preview` at [Offline Games](https://cyclicalventures.github.io/offline-games/). Preserve that parent and its empty `.nojekyll`. Use the [Pages staging instructions](android-download.md) to keep the versioned Android download alongside the tested `dist/` files and that marker. Use a separate checkout, verify the live parent and fast-forward only. Never push source to the static channel.
 
 To repeat the in-place upgrade check, use the 0.7.0 source with its lock and the archived static commit available locally.
 

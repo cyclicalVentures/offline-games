@@ -407,6 +407,8 @@ function recovery() {
 self.addEventListener('fetch', event => {
   const req = event.request, url = new URL(req.url);
   if (req.method !== 'GET' || !url.href.startsWith(SCOPE)) return;
+  // A user-initiated Pages download must never resolve to the cached launcher.
+  if (url.href.startsWith(SCOPE + 'downloads/android/') && url.pathname.endsWith('.apk')) return;
   // Package bytes can only be read by the verified sandbox launcher.
   if (packagePath(url.href.slice(SCOPE.length))) {
     event.respondWith(new Response(null,{status:404}));

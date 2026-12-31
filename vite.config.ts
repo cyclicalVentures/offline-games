@@ -84,6 +84,8 @@ function offlineGame(): Plugin {
         source: JSON.stringify({ version: VERSION, built: release.built }),
       });
       this.emitFile({ type: 'asset', fileName: 'update.html', source: page });
+      if ([...files].some(path => /\.apk$/i.test(path) || path.startsWith('./downloads/')))
+        throw Error('Keep Android downloads outside the web precache and peer release');
       files.add('./peer-release.bin');
       files.add('./update.html');
       peerFiles.push(...files);
