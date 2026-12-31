@@ -1,11 +1,12 @@
 # Offline Games
 
-[Open the game library](https://cyclicalventures.github.io/offline-games/) on each phone. Install the PWA and open it once with internet access. Wait for **Ready offline**. This installs all three games together. Choose a game on every phone, then host or join on the same Wi-Fi network or personal hotspot.
+[Open the game library](https://cyclicalventures.github.io/offline-games/) on each phone. Install the PWA and open it once with internet access. Wait for **Ready offline**. The games install together. Host or join on the same Wi-Fi network or personal hotspot.
 
 | Game | Players | How to play |
 | --- | --- | --- |
 | [Last Light](https://cyclicalventures.github.io/offline-games/?game=last-light) | 2–4 | Command a fleet, staff island mines and bring rubies home. Play on one phone, over Wi-Fi or by sound. |
 | [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–4 on Wi-Fi, 3–6 on one phone | Choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. For five or six players choose **Pass one phone**. |
+| [Signal Ridge](docs/stratego.md) | 2 on Wi-Fi | Play with Stratego rules. Hide your flag, disarm bombs and break through the passes. |
 | [Four Fathoms](https://cyclicalventures.github.io/offline-games/?game=four) | 2 | Tap a column to drop a disc. Connect four across, down or diagonally. Pass a phone or use Wi-Fi. |
 
 ### Keep a Wi-Fi lobby between games
@@ -16,6 +17,12 @@
 4. When the app returns to the foreground, a surviving primary or verified standby can automatically rejoin. Phones cannot discover each other from saved names or keys alone. After a restart or loss of both links, return to **Wi-Fi lobby** for fresh QR codes or choose **Use sound** on previously paired phones. Sound requires microphone consent on both phones. A browser can suspend the app at any time.
 
 You can also pair directly for just one game. The host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. A brief interruption can recover on a surviving connection. Closing the browser ends an active Four Fathoms table. Catan Web and Last Light have saved games.
+
+### Play Signal Ridge
+
+Pair in the Wi-Fi lobby. On the host, choose **Signal Ridge**, select an opponent and tap **Start game**. The game opens on each lobby phone. Extra phones watch with both armies hidden. Red is the host and moves first.
+
+Each player gets a private formation. Shuffle it, drag to swap or tap two posts, then tap **Ready**. Use **Full map** on smaller screens and tap the area you want to enlarge. **Ranks** explains special attacks and tracks losses. Both phones save automatically. To resume, reconnect the same phones and use **Resume** on the host. Keep the original host save, which holds both armies and the move history needed to enforce repetition.
 
 ### Resume Catan Web
 
@@ -32,7 +39,7 @@ For phone testing and details of the pinned publisher adapter see [Catan recover
 
 ### How the library works
 
-- The library keeps the launcher document alive and closes each game's session on exit. A match uses a fresh pair of random stream addresses over one authenticated phone link. Only the invited phone sees the game claim. Game data and signed update chunks have separate frame types. The two bundled games use the same Wi-Fi sessions, player IDs, validated messages and recovery code. Last Light exchanges sealed simultaneous orders. Four Fathoms sends one move at a time.
+- The library keeps the launcher document alive and closes each game's session on exit. A match uses a fresh pair of random stream addresses over one authenticated phone link. Only the invited phone sees the game claim. Game data and signed update chunks have separate frame types. The bundled games share Wi-Fi sessions, player IDs and recovery code. Last Light exchanges sealed simultaneous orders. Four Fathoms sends one move at a time. Signal Ridge sends each phone a separate view.
 - [Catan Web](https://github.com/sergeykrasilnikov1/catan-web) is an independently published browser application. Its [MIT license](https://github.com/sergeykrasilnikov1/catan-web/blob/main/LICENSE) credits Dillen Lim. Online installs fetch its JavaScript and CSS directly from the publisher. Offline installs receive them from a paired phone. Both check the pinned hashes before saving the library. The browser application runs in an isolated frame. Its Local Tabs messages travel on paired data channels. The host sends a private reply only to the intended connection.
 - Every phone shows the dice for about one second, followed by the total and the resources each player received. A sheep represents wool. With reduced motion enabled, the results appear in place. The animation uses the installed app’s public roll and distribution. It sends no extra network messages. Recheck the board adapter in `src/library/roll-feedback.js` when changing the pinned version.
 - The publisher’s lobby shows six seats, but its Local Tabs mode accepts four players including the host. The library limits pairing to three guests. For a bigger table use the built-in Hotseat mode on one phone.
@@ -130,6 +137,7 @@ Update all phones before resuming a Last Light table. Rules 19 use a separate pa
 | --- | --- |
 | Launcher routing, lobby presence, match streams and automatic update selection | `src/main.ts`, `src/lobby/` |
 | Game library, verified browser package and local tab transport | `src/library/` |
+| Signal Ridge · Stratego rules | `src/games/stratego/` |
 | Four Fathoms | `src/games/four/` |
 | Fleet state, named places, ship holds, piles and vaults | `src/games/naval/fleet/model.ts`, `map.ts`, `rubies.ts`, `game.ts` |
 | Crew transfers, sailing costs, repairs, upgrades and first mate | `src/games/naval/fleet/planning.ts`, `upgrades.ts`, `mate.ts` |

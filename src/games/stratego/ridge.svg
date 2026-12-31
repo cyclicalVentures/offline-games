@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 264" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#345366"/><stop offset=".46" stop-color="#da886a"/><stop offset=".75" stop-color="#ffcf85"/>
+    </linearGradient>
+    <path id="fir" d="M0 0l-4 11h2l-5 10h3l-6 11h20L4 21h3L2 11h2z" fill="#092c34"/>
+    <path id="light" d="M0 1h4m-2-2v4" stroke="#ffe1aa" stroke-linecap="round"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h640v264H0z"/>
+  <circle cx="428" cy="113" r="72" fill="#ffda96" opacity=".25"/>
+  <circle cx="428" cy="113" r="56" fill="#ffe3a1"/>
+  <g fill="#ffd59a" opacity=".5">
+    <path d="M38 78l115-8 13 5 94 3zm204 8 169-9 64 9zm226-36 92-11 37 11zM109 37l90-6 27 6z"/>
+  </g>
+  <use href="#light" x="352" y="22"/><use href="#light" x="247" y="50"/>
+  <use href="#light" x="570" y="21"/><use href="#light" x="94" y="26"/>
+  <path fill="#947176" d="M0 152l110-67 48 20 26-10 93 42 52-17 21 10 44-30 21 9 90-42 135 45v114H0z"/>
+  <path fill="#4e606d" d="M0 166l123-62 23 12 77-48 68 63 85-89 52 78 20-5 65 56 79-63 48 53v103H0z"/>
+  <path fill="#fff1ce" d="M325 95l51-53 35 52-26-19-9 21-9-24-14 19 1-13zm-142-2 40-25 32 30-33-16-9 7-3-8z"/>
+  <path fill="#253f51" d="M376 42l52 78 20-5 65 56-55 8-81-62 13 2-14-23 9-21 26 19zM223 68l68 63-30-11-6-22z"/>
+  <path fill="#345461" d="M0 140l99-8 88 26 29-12 75 39 48-13 35 6 148-39 118 15v110H0z"/>
+  <path fill="#d4a373" d="M194 182h254l-150 8 69 7-226 9 103-13z"/>
+  <g stroke="#f6ce8c" stroke-width="5"><path d="M516 66v117m60-84v73"/></g>
+  <path d="M515 66c-32-4-42 18-85 7l12 16-14 17c45 11 53-11 87-6z" fill="#ef5842" stroke="#ffbb76" stroke-width="2"/>
+  <path d="M575 99c-22-7-43 16-69 5l9 16-12 13c30 8 49-13 72-5z" fill="#4baac4" stroke="#b2e0d8" stroke-width="2"/>
+  <path d="m482 86-10 10-10-5 9-10zm72 29-7 8-8-4 7-8z" fill="#fff1ce"/>
+  <path fill="#173e46" d="M0 145l151 33 120 40 143-37 82-26 75-6 69-28v143H0z"/>
+  <path fill="#092c34" d="M0 160l130 47 74 6 60 18 86-14 49-16 79-12 60-15 102-33v123H0z"/>
+  <g>
+    <use href="#fir" transform="translate(22 91) scale(3)"/><use href="#fir" transform="translate(55 121) scale(2)"/>
+    <use href="#fir" transform="translate(95 150) scale(2)"/><use href="#fir" transform="translate(131 167) scale(1.6)"/>
+    <use href="#fir" transform="translate(413 157) scale(1.5)"/><use href="#fir" x="445" y="166"/>
+    <use href="#fir" transform="translate(603 87) scale(2.6)"/><use href="#fir" transform="translate(636 60) scale(3)"/>
+  </g>
+</svg>

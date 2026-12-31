@@ -4,6 +4,7 @@ const titles = {
   'belt-foundry': 'Belt Foundry',
   'catan-web': 'Catan Web',
   four: 'Four Fathoms',
+  stratego: 'Signal Ridge',
   'last-light': 'Last Light',
 };
 export type Title = keyof typeof titles;

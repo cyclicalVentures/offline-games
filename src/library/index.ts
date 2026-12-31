@@ -4,6 +4,7 @@ import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
 import { partner } from './packages';
 import { mountLobby } from '../lobby/view';
+import { onStrategoLaunch } from '../lobby/room';
 export { wifiControls as linkButtons, pairingHint } from '../lobby/controls';
 import { measureScreen, screens } from './screen';
 import './library.css';
@@ -39,6 +40,13 @@ const games = [
     <g fill="#224f48"><path d="M78 47l-8 21h4l-7 10h22l-7-10h4zM96 26L86 52h4L80 68h32l-10-16h5z"/><path d="M93 59h5v15h-5zm-17 7h4v18h-4z"/></g></svg>`,
   },
   {
+    key: 'stratego',
+    title: 'Signal Ridge',
+    players: '2 players · Wi-Fi',
+    detail: 'Stratego · Hidden ranks',
+    image: '',
+  },
+  {
     key: 'four',
     title: 'Four Fathoms',
     players: '2 players',
@@ -70,6 +78,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
   }
   if (game === 'belt-foundry') return (await import('../games/belt-foundry')).mountBelt(table, playerName());
   if (game === 'four') return (await import('../games/four/ui')).mountFour(table);
+  if (game === 'stratego') return (await import('../games/stratego/ui')).mountStratego(table);
   if (game === 'catan-web') return (await import('./external')).mountExternal(table);
   table.innerHTML = `<main class="game-library">
     <header><h1>Offline Games</h1><a href="?radio=1" aria-label="Audio check">${icon('radio')}</a></header>
@@ -93,6 +102,8 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
       <p class="lib-error" role="alert"></p>
     </footer></main>`;
   const unmount = mountLobby(table.querySelector('.lib-lobby')!, playerName);
+  const life = new AbortController();
+  onStrategoLaunch(life.signal, () => table.querySelector<HTMLAnchorElement>('.lib-stratego')?.click());
   const share = table.querySelector<HTMLButtonElement>('[data-action="share-update"]')!;
   const problem = table.querySelector<HTMLElement>('[role="alert"]')!;
   async function openSharing() {
@@ -114,5 +125,8 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
     history.replaceState(history.state, '', url);
     void openSharing();
   }
-  return unmount;
+  return () => {
+    life.abort();
+    unmount();
+  };
 }

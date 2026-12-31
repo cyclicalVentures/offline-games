@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.61', 'You can play Signal Ridge, a two-player game of Stratego.',
+    'Choose a player from the lobby and start the game.',
+    'Other phones can watch the game without seeing hidden ranks.'),
   release('0.22.60', 'You can play Far Shores, a new sea scenario for Catan with a 14-point goal.',
     'With five or six players, a second player takes a turn and trades with the bank.',
     'Other Catan modes keep their current rules.'),

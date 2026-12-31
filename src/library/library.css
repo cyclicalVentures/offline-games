@@ -105,8 +105,8 @@ body.has-library {
   display: grid;
   gap: 13px;
   flex: 1;
-  grid-template-rows: minmax(160px, 1.4fr) repeat(3, minmax(112px, 1fr));
-  max-height: 790px;
+  grid-template-rows: minmax(140px, 1.4fr) repeat(4, minmax(104px, 1fr));
+  max-height: 900px;
 }
 .lib-game {
   position: relative;
@@ -171,6 +171,12 @@ body.has-library {
 }
 .lib-catan-web {
   background: linear-gradient(113deg, #542c2e 42%, #c9693d);
+}
+.lib-stratego {
+  background:
+    linear-gradient(100deg, #082930 12%, #082930d6 36%, transparent 75%),
+    url('../games/stratego/ridge.svg') right center / cover;
+  text-shadow: 0 2px 3px #082930;
 }
 .lib-belt-foundry {
   background:
@@ -366,7 +372,7 @@ body.has-library {
     gap: 8px;
   }
   .game-library nav {
-    grid-template-rows: minmax(119px, 1.4fr) repeat(3, minmax(98px, 1fr));
+    grid-template-rows: minmax(119px, 1.4fr) repeat(4, minmax(98px, 1fr));
     gap: 9px;
   }
   .lib-game {
@@ -383,8 +389,9 @@ body.has-library {
   }
   .game-library nav {
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(2, minmax(118px, 1fr));
+    grid-template-rows: repeat(3, minmax(118px, 1fr));
   }
+  .lib-last-light { grid-row: span 2; }
   .lib-last-light h2 {
     font-size: clamp(24px, 4vw, 40px);
   }
@@ -414,7 +421,7 @@ body.has-library {
     font-size: 30px;
   }
   .game-library nav {
-    grid-template-rows: repeat(2, minmax(96px, 1fr));
+    grid-template-rows: repeat(3, minmax(96px, 1fr));
     gap: 9px;
   }
   .game-library footer {

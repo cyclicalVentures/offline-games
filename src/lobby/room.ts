@@ -7,7 +7,7 @@ import { linkState, linkStatus } from './state';
 import { browserPage } from './page';
 import { choosePlayer } from './choose';
 import { Mender, type Known, type Mending } from './mend';
-import { gameFrame, MatchPort, unpack, type GamePeer } from './session';
+import { address, gameFrame, MatchPort, unpack, type GamePeer } from './session';
 import { Updates } from './updates';
 import { LobbyRestart, resumeLobby, type Member } from './restart';
 import { allows, setLobby, titleOf, type Title } from './role';
@@ -18,6 +18,22 @@ const changes = new EventTarget();
 const returning = new Map<string, Member & { problem?: string }>();
 let restoring = false;
 let selected: Title | undefined;
+let activeMatch: string | undefined;
+const launches = new EventTarget();
+
+/** Selecting the card is just browsing. Only a started table calls its
+ * lobby guests. No seat or game state is granted by this announcement. */
+export function launchStratego(match: string, signal: AbortSignal) {
+  if (selected !== 'stratego' || !address(match) || signal.aborted) return;
+  activeMatch = match;
+  for (const c of phones.values()) c.announce();
+  signal.addEventListener('abort', () => {
+    if (activeMatch === match) activeMatch = undefined;
+  }, { once: true });
+}
+export function onStrategoLaunch(signal: AbortSignal, open: () => void) {
+  launches.addEventListener('start', open, { signal });
+}
 
 function members() {
   const list = new Map<string, Member>();
@@ -119,6 +135,7 @@ const ownName = () => loadPlayerName().trim() || 'Player';
 
 class Connection {
   game?: Title;
+  match?: string;
   readonly port: MatchPort;
   readonly identity;
   private channel?: RTCDataChannel;
@@ -154,6 +171,10 @@ class Connection {
   get buffered() {
     return this.channel?.bufferedAmount ?? 0;
   }
+  announce() {
+    if (activeMatch && selected === 'stratego' && this.peer.role === 'host' && this.ready)
+      this.send({ type: 'launch', game: selected, match: activeMatch });
+  }
   send(value: object) {
     if (this.channel?.readyState !== 'open') return;
     try {
@@ -184,15 +205,23 @@ class Connection {
         this.port.reconcile(m.route);
         if (this.peer.role === 'join') {
           this.game = titleOf(m.game);
+          if (this.game !== 'stratego') this.match = undefined;
           changed();
         }
         if (m.type === 'hello') {
           this.send({ type: 'present', route: this.port.route, game: selected });
+          this.announce();
           updates.advertise(this);
         }
       } else if (m.type === 'selected' && this.peer.role === 'join') {
         this.game = titleOf(m.game);
+        this.match = undefined;
         changed();
+      } else if (m.type === 'launch' && this.peer.role === 'join' && this.ready &&
+        this.game === 'stratego' && m.game === this.game && address(m.match) && this.match !== m.match) {
+        this.match = m.match;
+        changed();
+        launches.dispatchEvent(new Event('start'));
       } else if (m.type === 'restarting') {
         this.restarting = true;
         asleep.delete(this.identity.id);
@@ -236,6 +265,7 @@ class Connection {
         asleep.delete(id);
         note(id, { id, name, host: peer.role === 'host', at: Date.now() });
         this.send({ type: 'hello', route: this.port.route, game: selected });
+        this.announce();
         updates.connect(this);
       } else updates.remove(this);
     }

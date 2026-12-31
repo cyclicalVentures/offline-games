@@ -13,6 +13,7 @@ afterEach(() => {
 const hooks = {
   launcher: ['data-lobby="host"', 'data-lobby="join"'],
   four: ['data-role="host"', 'data-role="join"'],
+  stratego: ['data-role="host"', 'data-role="join"'],
   'catan-web': ['data-role="host"', 'data-role="join"'],
   'last-light': ['data-action="host-setup"', 'data-action="join-setup"'],
   'belt-foundry': ['data-do="host"', 'data-do="guest"'],

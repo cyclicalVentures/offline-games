@@ -12,12 +12,14 @@ const actions = {
   'last-light': ['data-action="host-setup"', 'data-action="join-setup"'],
   'catan-web': ['data-role="host"', 'data-role="join"'],
   four: ['data-role="host"', 'data-role="join"'],
+  stratego: ['data-role="host"', 'data-role="join"'],
 };
 const pairing = {
   'belt-foundry': 'data-do="pair"',
   'last-light': 'data-action="wifi-pair"',
   'catan-web': 'data-role="pair"',
   four: 'data-pair',
+  stratego: 'data-pair',
 };
 
 export const pairingHint = 'Use the same Wi-Fi or hotspot. Pair once by QR or paste a code. Remembered phones can use sound.';
