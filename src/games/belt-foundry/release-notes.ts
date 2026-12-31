@@ -3,6 +3,10 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.54', 'Zoom in on a visible ship to follow it without Attack mode.',
+    'The games use the same Wi-Fi lobby and pairing controls.',
+    'The camera reads QR codes at more than one scale.',
+    'Catan has Fog Run, with hidden islands, cargo ships, and fish deliveries.'),
   release('0.22.53', 'All ships can automate tasks in new matches.',
     'New matches do not use NIUs or Automation Cores.',
     'Production still needs bots, power, and materials.'),
