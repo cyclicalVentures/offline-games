@@ -415,9 +415,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (action.kind === 'land') awardRoutes(g);
       break;
     case 'WATCH':
-      if (!defenseGame(g) || !base.watch.play(g,p,action,random,visiblePoints)) return invalid();
+      if (!defenseGame(g) || !base.watch.play(g,p,action,random,visiblePoints,canLink)) return invalid();
       if (action.kind === 'progress' && action.key === 'forecast') roll(g,id,base,random,action.dice);
-      if (['recruit','march','retreat'].includes(action.kind)) awardRoutes(g);
+      if (['recruit','march','retreat','surrender','enlist'].includes(action.kind) ||
+          (action.kind === 'progress' && ['reroute','oust'].includes(action.key))) awardRoutes(g);
       break;
     case 'ROLL_DICE':
       if (phase !== 'roll') return invalid();
@@ -606,7 +607,6 @@ export function watchRules() {
     tariff: ['Commodity levy', 'Take one matching commodity from each rival who has it.', 2],
   };
   const packs = {paper:science,cloth:commerce};
-  const cardInfo = (key) => science[key] ?? commerce[key] ?? effects[key];
   const log = (g, playerId, text) => g.log.push({ timestamp:Date.now(), playerId, text });
   const count = (p) => Object.values(p.resources).reduce((a,b) => a+b, 0);
   const knights = (g,p) => g.vertices.filter((v) => v.knight?.playerId === p.id);
@@ -615,6 +615,9 @@ export function watchRules() {
   const readyCities = (g,p) => cities(g,p).filter((v) => !v.metro);
   const force = (g) => g.players.reduce((n,p) => n + strength(g,p), 0);
   const threat = (g) => g.players.reduce((n,p) => n + p.citiesBuilt, 0);
+  const politics = councilRules({knights,count,clockwise,activate,displace,recruitSites,take,log});
+  packs.coin = politics.cards;
+  const cardInfo = (key) => science[key] ?? commerce[key] ?? politics.cards[key] ?? effects[key];
   function give(g,p,key,n) {
     p.resources[key] += n;
     g.bank[key] -= n;
@@ -716,9 +719,9 @@ export function watchRules() {
     }
     const card = pile.pop();
     if (g.progressStock?.[key] != null) g.progressStock[key] = pile.length;
-    if (card === 'press') {
+    if (card === 'press' || card === 'charter') {
       p.progressPoints = (p.progressPoints ?? 0) + 1;
-      log(g,p.id,'built a press (+1)');
+      log(g,p.id,'earned ' + cardInfo(card)[0] + ' (+1)');
       return;
     }
     p.devCards.push(card);
@@ -888,6 +891,12 @@ export function watchRules() {
     const start = ready.find((v) => v.id === from);
     return start ? destinations(g,from,start.knight) : [];
   }
+  function displace(g,to,displaced) {
+    if (destinations(g,to.id,displaced,true).length) {
+      g.retreat = {from:to.id,knight:displaced};
+      g.phase = 'retreat';
+    } else log(g,displaced.playerId,'returned a stranded knight to supply');
+  }
   function maneuver(g,p,{kind,from,vertexId}) {
     if (kind === 'march' && !Number.isInteger(from)) return false;
     const to = targets(g,p,kind,from).find((v) => v.id === vertexId);
@@ -907,12 +916,7 @@ export function watchRules() {
       delete g.vertices[from].knight;
       to.knight.active = false;
       log(g,p.id,displaced ? 'displaced a knight' : 'moved a knight');
-      if (displaced) {
-        if (destinations(g,to.id,displaced,true).length) {
-          g.retreat = {from:to.id,knight:displaced};
-          g.phase = 'retreat';
-        } else log(g,displaced.playerId,'returned a stranded knight to supply');
-      }
+      if (displaced) displace(g,to,displaced);
     }
     return true;
   }
@@ -924,6 +928,10 @@ export function watchRules() {
   const prices = {
     recruit: {wool:1,ore:1}, promote:{wool:1,ore:1}, activate:{wheat:1}, wall:{brick:2},
   };
+  function recruitSites(g,p) {
+    return g.vertices.filter((v) => !v.building && !v.knight &&
+      v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === p.id));
+  }
   function sites(g,p,kind,free = false) {
     if (!Object.hasOwn(prices,kind) || (!free && !Object.entries(prices[kind]).every(([k,n]) => p.resources[k] >= n))) return [];
     const troops = knights(g,p);
@@ -935,8 +943,7 @@ export function watchRules() {
       const owned = cities(g,p);
       return owned.filter((v) => v.wall).length < 3 ? owned.filter((v) => !v.wall) : [];
     }
-    return room(1) ? g.vertices.filter((v) => !v.building && !v.knight &&
-      v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === p.id)) : [];
+    return room(1) ? recruitSites(g,p) : [];
   }
   function metroClaim(g,p,key) {
     const level = p.levels[key]+1;
@@ -1089,7 +1096,8 @@ export function watchRules() {
     } else log(g,other.id,'had no commodity to exchange');
     return true;
   }
-  function resolveProgress(g,p,{kind,cards,resource}) {
+  function resolveProgress(g,p,action) {
+    const {kind,cards,resource} = action;
     const choice = g.progressChoice;
     if (choice?.id !== p.id || choice.kind !== kind) return false;
     if (kind === 'dues') {
@@ -1107,21 +1115,23 @@ export function watchRules() {
       take(q,p,resource,1);
       delete g.private.dockResource;
       log(g,p.id,'exchanged goods at the dock');
-    } else return false;
+    } else return politics.resolve(g,p,action);
     delete g.progressChoice;
     g.phase = 'action';
     return true;
   }
-  function play(g,p,action,random,points) {
+  function play(g,p,action,random,points,canLink) {
     const { kind, key, resource, vertexId, cards } = action;
     if (typeof kind !== 'string') return false;
     if (g.phase === 'progress_choice') return resolveProgress(g,p,action);
     if (g.phase === 'raid_choice') return resolveRaid(g,p,action,random);
     if (['retreat','march','chase'].includes(kind)) return maneuver(g,p,action);
-    if (kind === 'progress' && typeof key === 'string' && (Object.hasOwn(science,key) || Object.hasOwn(commerce,key))) {
+    if (kind === 'progress' && typeof key === 'string' && materials.some((k) => Object.hasOwn(packs[k],key))) {
       const i = p.devCards.indexOf(key);
       if (i === -1 || g.scenario !== 'knights') return false;
-      if (Object.hasOwn(science,key) ? !useScience(g,p,action) : !useCommerce(g,p,action,points)) return false;
+      const applied = Object.hasOwn(science,key) ? useScience(g,p,action) :
+        Object.hasOwn(commerce,key) ? useCommerce(g,p,action,points) : politics.play(g,p,action,random,points,canLink);
+      if (!applied) return false;
       putBack(g,p,i);
       log(g,p.id,'played ' + cardInfo(key)[0]);
       return true;
@@ -1166,9 +1176,143 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, cardInfo, scienceTargets, yieldAmount, merchantTiles, higherScores,
+  return { materials, tracks, effects, cardInfo, scienceTargets, yieldAmount, merchantTiles, higherScores, politics, recruitSites,
     trim, trade, pricesForTrade,
     terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
+}
+
+// Politics can change the acting seat without changing whose turn it is.
+// Keep only public targets and the remaining seat order in progressChoice.
+function councilRules({knights,count,clockwise,activate,displace,recruitSites,take,log}) {
+  const cards = {
+    reroute: ['Roadworks', 'Remove an open road. If it’s yours, you may rebuild it elsewhere.', 2],
+    muster: ['Muster', 'Activate every resting knight for free.', 2],
+    intel: ['Spyglass', 'See a rival’s progress cards. You may take one.', 3],
+    oust: ['Expel', 'Displace a rival knight touching one of your roads.', 2],
+    losses: ['Setback', 'Rivals tied with you or ahead discard half their goods, rounded down.', 2],
+    collection: ['Sweep', 'Move the robber and steal one random good from each neighboring rival.', 2],
+    defection: ['Defection', 'A rival removes a knight. Place one of equal or lower rank in the same active state.', 2],
+    charter: ['Charter', 'Score a public point immediately.', 1],
+    gifts: ['Celebration', 'Each rival ahead of you gives you two goods of their choice if able.', 2],
+  };
+  const seat = (g,id) => g.players.find((q) => q.id === id);
+  function rivals(g,p,key) {
+    return g.players.filter((q) => q !== p && (key === 'intel' ?
+      (q.hiddenDevCardCount ?? q.devCards.length) > 0 : knights(g,q).length > 0));
+  }
+  function openRoads(g) {
+    return g.edges.filter((e) => e.road && e.vertexIds.some((i) => {
+      const v = g.vertices[i], owner = e.road.playerId;
+      // A rival interrupting the route does not turn a through-road into
+      // an open end. A knight at the end must retain its connection.
+      return v.building?.playerId !== owner && v.knight?.playerId !== owner &&
+        !v.adjacentEdgeIds.some((j) => j !== e.id && g.edges[j].road?.playerId === owner);
+    }));
+  }
+  function expellable(g,p) {
+    return g.vertices.filter((v) => v.knight && v.knight.playerId !== p.id &&
+      v.adjacentEdgeIds.some((i) => g.edges[i].road?.playerId === p.id));
+  }
+  function ranks(g,p,limit) {
+    return [1,2,3].filter((n) => n <= limit && knights(g,p).filter((v) => v.knight.rank === n).length < 2);
+  }
+  function required(p,kind) {
+    return kind === 'gifts' ? Math.min(2,count(p)) : Math.floor(count(p)/2);
+  }
+  function prompt(g,choice) {
+    g.progressChoice = choice;
+    g.phase = 'progress_choice';
+    return true;
+  }
+  function play(g,p,{key,edgeId,to,vertexId,hexId,targetId},random,points,canLink) {
+    if (g.phase !== 'action' || p.id !== g.currentPlayerId || g.progressStock?.coin == null) return false;
+    if (key === 'reroute') {
+      const e = openRoads(g).find((e) => e.id === edgeId);
+      if (!e) return false;
+      const owner = seat(g,e.road.playerId);
+      if (to != null) {
+        if (owner !== p || !Number.isInteger(to) || !canLink(g,p.id,g.edges[to],'road',edgeId)) return false;
+        g.edges[to].road = e.road;
+      } else --owner.roadsBuilt;
+      e.road = null;
+    } else if (key === 'muster') {
+      const troops = knights(g,p);
+      if (!troops.some((v) => !v.knight.active)) return false;
+      for (const v of troops) activate(g,v.knight);
+    } else if (key === 'intel' || key === 'defection') {
+      if (!rivals(g,p,key).some((q) => q.id === targetId)) return false;
+      return prompt(g,key === 'intel' ? {kind:key,id:p.id,targetId} : {kind:'surrender',id:targetId});
+    } else if (key === 'oust') {
+      const v = expellable(g,p).find((v) => v.id === vertexId);
+      if (!v) return false;
+      const knight = v.knight;
+      delete v.knight;
+      displace(g,v,knight);
+    } else if (key === 'losses' || key === 'gifts') {
+      const remaining = clockwise(g).slice(1).filter((id) => {
+        const q = seat(g,id);
+        return (key === 'losses' ? points(q) >= points(p) : points(q) > points(p)) && required(q,key);
+      });
+      if (remaining.length) return prompt(g,{kind:key,id:remaining.shift(),remaining});
+    } else if (key === 'collection') {
+      const tile = Number.isInteger(hexId) && g.hexes[hexId];
+      if (!g.attacks || !tile || tile.hasRobber || tile.type === 'sea') return false;
+      for (const h of g.hexes) h.hasRobber = h === tile;
+      const adjacent = new Set(g.vertices.filter((v) => v.building && v.adjacentHexIds.includes(hexId))
+        .map((v) => v.building.playerId));
+      for (const id of clockwise(g).slice(1)) {
+        if (!adjacent.has(id)) continue;
+        const q = seat(g,id);
+        const hand = Object.keys(g.bank).flatMap((k) => Array(q.resources[k]).fill(k));
+        if (hand.length) take(p,q,hand[random(g.private,hand.length)],1);
+      }
+    } else return false;
+    return true;
+  }
+  function resolve(g,p,{kind,index,cards,vertexId,rank,pass}) {
+    const choice = g.progressChoice;
+    const owner = seat(g,g.currentPlayerId);
+    if (kind === 'intel') {
+      const q = seat(g,choice.targetId);
+      if (pass !== true) {
+        if (!Number.isInteger(index) || index < 0 || index >= q.devCards.length) return false;
+        p.devCards.push(...q.devCards.splice(index,1));
+      }
+    } else if (kind === 'gifts' || kind === 'losses') {
+      if (!cards || typeof cards !== 'object' || Array.isArray(cards)) return false;
+      const entries = Object.entries(cards);
+      if (entries.some(([k,n]) => !Object.hasOwn(g.bank,k) || !Number.isInteger(n) || n < 0 || n > p.resources[k]) ||
+          entries.reduce((s,[,n]) => s+n,0) !== required(p,kind)) return false;
+      for (const [k,n] of entries) {
+        if (kind === 'gifts') take(owner,p,k,n);
+        else { p.resources[k] -= n; g.bank[k] += n; }
+      }
+      log(g,p.id,kind === 'gifts' ? 'contributed goods' : 'discarded goods');
+      if (choice.remaining.length) {
+        choice.id = choice.remaining.shift();
+        return true;
+      }
+    } else if (kind === 'surrender') {
+      const v = knights(g,p).find((v) => v.id === vertexId);
+      if (!v) return false;
+      const {rank,active} = v.knight;
+      delete v.knight;
+      log(g,p.id,'returned a knight');
+      if (ranks(g,owner,rank).length && recruitSites(g,owner).length)
+        return prompt(g,{kind:'enlist',id:owner.id,rank,active});
+    } else if (kind === 'enlist') {
+      if (pass !== true) {
+        const v = recruitSites(g,p).find((v) => v.id === vertexId);
+        if (!v || !ranks(g,p,choice.rank).includes(rank)) return false;
+        v.knight = {playerId:p.id,rank,active:choice.active};
+        log(g,p.id,'placed a rank ' + rank + ' knight');
+      }
+    } else return false;
+    delete g.progressChoice;
+    g.phase = 'action';
+    return true;
+  }
+  return {cards,play,resolve,openRoads,expellable,rivals,ranks,required};
 }
 
 // Fog Run uses moving cargo vessels. They never extend roads or count towards a
@@ -1332,13 +1476,14 @@ export function scenarioMessage(message, game, watch) {
   if (!field || !payload[field]) return message;
   const view = {...payload[field]};
   delete view.private;
-  // Only the already-filtered view for the entitled seat may inspect a
-  // rival's goods. Never reveal their progress cards or mutate the source.
+  // Authorize inspection only on the already-filtered view for one seat.
+  // A card grants access to one category of goods or cards at a time.
+  delete view.inspection;
   const choice = game?.progressChoice;
   const viewers = view.players?.filter((p) => p.hiddenResourceCount == null);
-  if (choice?.kind === 'dues' && viewers?.length === 1 && viewers[0].id === choice.id) {
+  if (['dues','intel'].includes(choice?.kind) && viewers?.length === 1 && viewers[0].id === choice.id) {
     const rival = game.players.find((p) => p.id === choice.targetId);
-    view.inspection = {...rival.resources};
+    view.inspection = choice.kind === 'dues' ? {...rival.resources} : [...rival.devCards];
   }
   if (watch) view.players = view.players.map((p) => {
     if (p.hiddenResourceCount == null) return p;
@@ -1606,6 +1751,9 @@ function scenarioTable(api, store, scenario, mode, start) {
     const player = byId(g, id), active = byId(g, actor(g)), mine = active.id === id;
     const { phase, freeRoadsRemaining: free } = g;
     const decision = g.raidChoices?.[0]?.kind;
+    const reply = g.progressChoice?.kind;
+    const ranks = mine && reply === 'enlist' ? watch.politics.ranks(g,player,g.progressChoice.rank) : [];
+    const rank = ranks.includes(from) ? from : ranks.at(-1);
     const metro = tool?.startsWith('metro:') ? tool.slice(6) : null;
     const forecast = mine && patrol && phase === 'roll' && player.devCards.includes('forecast');
     const initial = phase === 'initial_road', special = phase === 'special_building';
@@ -1655,6 +1803,25 @@ function scenarioTable(api, store, scenario, mode, start) {
         const {x,y} = center(v);
         return target(x,y,'Merchant on ' + v.type + ' ' + v.id,() => progress('merchant',{hexId:v.id}),43);
       });
+      if (tool === 'reroute') {
+        if (from != null) return targets('road').map((e) => target(...edgeCenter(g,e),'Relocate road to ' + e.id,
+          () => progress(tool,{edgeId:from,to:e.id})));
+        return watch.politics.openRoads(g).map((e) => {
+          const own = e.road.playerId === id;
+          return target(...edgeCenter(g,e),(own ? 'My road ' : 'Remove rival road ') + e.id,
+            () => own ? moveFrom(e.id) : progress(tool,{edgeId:e.id}));
+        });
+      }
+      if (tool === 'collection') return g.hexes.filter((v) => !v.hasRobber).map((v) => {
+        const {x,y} = center(v);
+        return target(x,y,'Sweep tile ' + v.id,() => progress(tool,{hexId:v.id}),43);
+      });
+      if (tool === 'oust') return watch.politics.expellable(g,player).map((v) =>
+        target(...location(v),'Expel knight ' + v.id,() => progress(tool,{vertexId:v.id}),28));
+      if (reply === 'surrender') return g.vertices.filter((v) => v.knight?.playerId === id).map((v) =>
+        target(...location(v),'Return knight ' + v.id,() => send({type:'WATCH',kind:reply,vertexId:v.id}),28));
+      if (reply === 'enlist') return watch.recruitSites(g,player).map((v) =>
+        target(...location(v),'Enlist at ' + v.id,() => send({type:'WATCH',kind:reply,rank,vertexId:v.id}),28));
       if (tool === 'sail' && !sailing)
         return fleet.map((e) => target(...edgeCenter(g,e), 'Choose ship ' + e.id, () => moveFrom(e.id), 28));
       if (tool === 'sail' && sailing) return [...options.routes.keys()].map((edgeId) => {
@@ -1762,8 +1929,12 @@ function scenarioTable(api, store, scenario, mode, start) {
       'Swap ' + g.hexes[from].numberToken + ' with another number';
     if (tool === 'forge') prompt = from == null ? 'Choose a knight to promote' : 'Promote a second knight or finish';
     if (tool === 'merchant') prompt = 'Place the merchant beside your building';
-    if (g.progressChoice?.kind === 'dues') prompt = 'Choose goods';
-    if (g.progressChoice?.kind === 'dock_reply') prompt = 'Choose a commodity';
+    if (tool === 'reroute') prompt = from == null ? 'Choose an open road' : 'Rebuild for free or remove the road';
+    if (tool === 'oust') prompt = 'Choose a rival knight beside your road';
+    if (tool === 'collection') prompt = 'Move the robber · Steal from each rival here';
+    if (reply) prompt = {dues:'Choose goods',dock_reply:'Choose a commodity',gifts:'Give goods',losses:'Discard goods',
+      intel:'Inspect progress cards',surrender:'Choose your knight to return',
+      enlist:'Place a new ' + (g.progressChoice.active ? 'active' : 'inactive') + ' knight'}[reply];
     if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
     if (decision === 'return_progress') prompt = 'Return excess progress cards';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
@@ -1838,8 +2009,12 @@ function scenarioTable(api, store, scenario, mode, start) {
             options.boost && button('+2 · wool', () => sail('boost'))),
           forecast && primary('Set dice',() => open('forecast')),
           tool === 'forge' && from != null && primary('Promote one',() => progress('forge',{first:from})),
+          tool === 'reroute' && from != null && button('Remove only',() => progress(tool,{edgeId:from})),
+          mine && reply === 'enlist' && h(Fragment,null,
+            ...ranks.map((n) => button('Rank ' + n,() => moveFrom(n),{key:n,'aria-pressed':rank === n})),
+            button('Skip',() => send({type:'WATCH',kind:reply,pass:true}))),
           mine && tool && !initial && !free && button('Cancel', cancel),
-          (!mine || !build || !tool) && !initial && !free && !raid &&
+          (!mine || !build || !tool) && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
             patrol && player.devCards.length > 4 ? open('return') : send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
@@ -1851,7 +2026,8 @@ function scenarioTable(api, store, scenario, mode, start) {
       patrol && (show === 'market' || g.pendingTradeOffer) &&
         h(Market,{g,p:player,send,close,open}),
       patrol && show === 'dock' && player.docks && h(Dock,{g,p:player,send,close}),
-      patrol && mine && g.progressChoice && h(ProgressChoice,{g,p:player,send}),
+      patrol && mine && ['dues','dock_reply','intel'].includes(reply) && h(ProgressChoice,{g,p:player,send}),
+      mine && ['losses','gifts'].includes(reply) && h(WatchDiscard,{key:id,p:player,send,kind:reply}),
       patrol && mine && (decision === 'return_progress' || show === 'return') &&
         h(ReturnProgress,{p:player,send,close:decision ? null : close}),
       mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
@@ -1871,9 +2047,10 @@ function scenarioTable(api, store, scenario, mode, start) {
         g,p:player,close,send,select,site:g.vertices[show?.site],
       }),
       patrol && show === 'progress' && h(ProgressPanel,{g,p:player,close,open,select,progress}),
-      patrol && show === 'dues' && panel('Collect dues',close,
-        ...watch.higherScores(g,player,visiblePoints).map((q) => button(h(Fragment,null,dot(q),q.name,
-          ' · ' + visiblePoints(q) + ' points'),() => progress('dues',{targetId:q.id}),{key:q.id}))),
+      patrol && ['dues','defection','intel'].includes(show) && panel(watch.cardInfo(show)[0],close,
+        ...(show === 'dues' ? watch.higherScores(g,player,visiblePoints) : watch.politics.rivals(g,player,show))
+          .map((q) => button(h(Fragment,null,dot(q),q.name,' · ' + visiblePoints(q) + ' points'),
+            () => progress(show,{targetId:q.id}),{key:q.id}))),
       patrol && ['levy','tariff','freight'].includes(show) && panel(watch.cardInfo(show)[0],close,
         h('div',{className:'sc-roster'},
           (show === 'levy' ? goods : show === 'tariff' ? watch.materials : Object.keys(g.bank)).map((resource) =>
@@ -1893,7 +2070,9 @@ function scenarioTable(api, store, scenario, mode, start) {
           patrol && h('p',null,'If displaced, retreat along your roads. If no space is free, the knight returns to supply. Even inactive knights break enemy roads.'),
           h('p',null,'Cities on forest, pasture and mountain give paper, cloth and coin alongside the usual resource. ',
             patrol ? 'Use Trade to exchange them.' : 'Trade commodities at the bank in Watch.'),
-          patrol && g.progressStock?.cloth != null && h('p',null,
+          patrol && g.progressStock?.coin != null && h('p',null,
+            'Each track has 18 cards. Set dice pauses Auto roll. The merchant gives a point and a 2:1 rate. Some cards pass control to a rival for a private choice.'),
+          patrol && g.progressStock?.cloth != null && g.progressStock?.coin == null && h('p',null,
             'Science and Trade each have 18 cards. Set dice pauses Auto roll. The merchant gives its owner a point and a 2:1 rate on that tile’s resource. Politics uses custom pairs.'),
           patrol && g.progressStock?.cloth == null && h('p',null,g.progressStock ?
             'Science has 18 cards. Set dice pauses Auto roll until you choose. Trade and Politics use custom pairs.' :
@@ -1979,6 +2158,11 @@ function scenarioTable(api, store, scenario, mode, start) {
       ...watch.materials.filter((k) => p.resources[k]).map((resource) =>
         button('Give ' + resource,() => send({type:'WATCH',kind,resource}),{key:resource})));
     const q = byId(g,targetId);
+    if (kind === 'intel') return panel('Spyglass · ' + q.name,null,
+      h('small',null,'Choose a progress card to take.'),
+      ...(g.inspection ?? q.devCards).map((card,index) => button(watch.cardInfo(card)[0],
+        () => send({type:'WATCH',kind,index}),{key:index})),
+      button('Pass',() => send({type:'WATCH',kind,pass:true})));
     const hand = g.inspection ?? q.resources;
     const needed = Math.min(2,Object.values(hand).reduce((sum,n) => sum+n,0));
     return panel('Collect dues · ' + q.name,null,
@@ -2023,14 +2207,19 @@ function scenarioTable(api, store, scenario, mode, start) {
         const resource = key === 'harvest' ? 'wheat' : key === 'quarry' ? 'ore' : null;
         const enabled = mine && (key === 'forecast' ? g.phase === 'roll' : g.phase === 'action');
         const placed = ['clinic','stonework','exchange','forge','hoist'].includes(key);
-        const allowed = key === 'dues' ? watch.higherScores(g,p,visiblePoints).length > 0 :
+        const allowed = ['defection','intel'].includes(key) ? watch.politics.rivals(g,p,key).length > 0 :
+          key === 'collection' ? g.attacks > 0 :
+          key === 'muster' ? watch.sites(g,p,'activate',true).length > 0 :
+          key === 'reroute' ? watch.politics.openRoads(g).length > 0 :
+          key === 'oust' ? watch.politics.expellable(g,p).length > 0 :
+          key === 'dues' ? watch.higherScores(g,p,visiblePoints).length > 0 :
           key === 'merchant' ? watch.merchantTiles(g,p).length > 0 :
           key === 'pier' ? g.pairLead == null && !g.settings.maritimeOnly :
           placed ? watch.scienceTargets(g,p,key).length > 0 :
           key === 'paving' ? p.roadsBuilt < 15 : legacyPlayable(g,p,key);
         const play = () => {
-          if (['forecast','hoist','levy','tariff','freight','dues'].includes(key)) open(key);
-          else if (placed || key === 'merchant') select(key);
+          if (['forecast','hoist','levy','tariff','freight','dues','intel','defection'].includes(key)) open(key);
+          else if (placed || ['merchant','reroute','oust','collection'].includes(key)) select(key);
           else if (key === 'pier') { if (progress(key).valid) open('dock'); }
           else progress(key);
         };
@@ -2062,20 +2251,21 @@ function scenarioTable(api, store, scenario, mode, start) {
         indices.length !== needed));
   }
 
-  function WatchDiscard({p,send}) {
+  function WatchDiscard({p,send,kind = 'discard'}) {
     const [cards, set] = useState({});
     const total = Object.values(cards).reduce((a,b) => a+b, 0);
-    const required = Math.floor(watch.count(p)/2);
-    return panel('Discard ' + total + ' / ' + required, null,
+    const required = watch.politics.required(p,kind);
+    const label = kind === 'gifts' ? 'Give' : 'Discard';
+    return panel(label + ' ' + total + ' / ' + required, null,
       ...Object.entries(p.resources).filter(([,n]) => n > 0).map(([key,n]) => {
         const chosen = cards[key] || 0;
         const change = (step) => set({...cards,[key]:chosen+step});
         return h('div', { key, className:'sc-row' },
-          button('−', () => change(-1), { disabled:!chosen }),
+          button('−', () => change(-1), { disabled:!chosen,'aria-label':'Remove ' + key }),
           key + ' · ' + chosen + ' / ' + n,
-          button('+', () => change(1), { disabled:chosen >= n || total === required }));
+          button('+', () => change(1), { disabled:chosen >= n || total === required,'aria-label':'Add ' + key }));
       }),
-      primary('Discard', () => send({type:'WATCH',kind:'discard',cards}), total !== required));
+      primary(label, () => send({type:'WATCH',kind,cards}), total !== required));
   }
 
   function WatchPanel({ g,p,close,send,select,site }) {
