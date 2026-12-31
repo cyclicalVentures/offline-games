@@ -325,7 +325,9 @@ function scenarioTable(api, store, scenario, mode, start) {
           onPlayDevCard: (c) => c === 'knight' ? choose('knight') : play(c) })),
         h('div', { className: 'sc-row sc-actions' },
           (phase === 'action' && !free && (!voyage || !tool || g.pendingTradeOffer)) &&
-            (g.pairLead ? mine && !tool && button('Bank', () => open('bank')) : h(api.Trade, { ...props, onDispatch: send })),
+            (patrol ? mine && !tool && !g.pendingTradeOffer &&
+              button(g.pairLead ? 'Bank' : 'Trade',() => open('market'),{className:'sc-btn sc-trade'}) :
+              g.pairLead ? mine && !tool && button('Bank', () => open('bank')) : h(api.Trade, { ...props, onDispatch: send })),
           mine && (initial || free > 0) && h(Fragment, null, (!voyage || roads.length > 0) && routeButton('road'),
             ocean && (!voyage || ships.length > 0) && routeButton('ship'),
             free > 0 && button('Done', () => send({ type: 'SKIP_ROUTES' }))),
@@ -348,6 +350,8 @@ function scenarioTable(api, store, scenario, mode, start) {
               title:special ? 'Pass' : 'End Turn', 'data-end-turn': special ? undefined : '' })),
         mine && ocean && build && !tool && !free && h('div',{className:'sc-row sc-shipping'},
           routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')))),
+      patrol && (show === 'market' || g.pendingTradeOffer) &&
+        h(Market,{g,p:player,send,close}),
       mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
         ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),{key}))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
@@ -382,6 +386,51 @@ function scenarioTable(api, store, scenario, mode, start) {
           h('p', null, 'Gold pays a resource you choose, twice for a city.'))),
       show === 'chat' && h(api.Chat, { isOpen: true, onClose: close }),
       error && button(error + ' ×', dismissError, { className: 'sc-btn sc-error' }));
+  }
+
+  // Extended trade panel for the five resources and three commodities.
+  function Market({g,p,send,close}) {
+    const [offer, give] = useState({});
+    const [request, take] = useState({});
+    const pending = g.pendingTradeOffer;
+    const summary = (bundle) => Object.entries(bundle).map(([k,n]) => n + ' ' + k).join(', ');
+    if (pending) {
+      if (pending.rejectedByPlayerIds.includes(p.id)) return null;
+      const mine = pending.fromPlayerId === p.id;
+      const reply = (type) => send({type,offerId:pending.id});
+      return panel(mine ? 'Your offer' : byId(g,pending.fromPlayerId).name + ' offers',null,
+        h('p',null,summary(pending.offer) + ' for ' + summary(pending.request)),
+        mine ? button('Cancel offer',() => reply('CANCEL_TRADE')) :
+          h('div',{className:'sc-row'},
+            button('Decline',() => reply('REJECT_TRADE')),
+            primary('Accept',() => reply('ACCEPT_TRADE'),!canPay(p,pending.request))));
+    }
+    const rates = watch.pricesForTrade(g,p,api.rates);
+    const {bank,players} = watch.terms(g,p,{offer,request},rates);
+    function row(label,chosen,other,set,offering) {
+      const update = (key,n) => {
+        const next = {...chosen};
+        if (!n) delete next[key];
+        else next[key]=n;
+        set(next);
+      };
+      return h('div',{className:'sc-market'},
+        h('b',null,label),
+        ...Object.keys(g.bank).map((k) => {
+          const n = chosen[k] ?? 0;
+          const available = offering ? p.resources[k] : g.bank[k];
+          return h('div',{key:k},
+            button(h(Fragment,null,k,h('small',null,offering ? available + ' · ' + rates[k] + ':1' : available + ' in bank')),
+              () => update(k,n+1), {'aria-label':label + ' ' + k,disabled:!!other[k] || (offering && n >= available)}),
+            n > 0 && button(n + ' −',() => update(k,n-1),{'aria-label':'Remove '+label+' '+k}));
+        }));
+    }
+    return panel(g.pairLead ? 'Bank trade' : 'Bank & Player Trade',close,
+      row('Give',offer,request,give,true),row('Get',request,offer,take,false),
+      h('p',null,(summary(offer) || 'Give') + ' → ' + (summary(request) || 'Get')),
+      h('div',{className:'sc-row'},
+        button('Trade with bank',()=>send({type:'BANK_TRADE',offer,request}),{disabled:!bank}),
+        !g.pairLead && primary('Offer to players',()=>send({type:'OFFER_TRADE',offer,request}),!players)));
   }
 
   function BankTrade({g,p,close,send}) {
@@ -451,8 +500,8 @@ function scenarioTable(api, store, scenario, mode, start) {
           {key:i,disabled:!canAct || (gain ? !g.bank[gain] :
             !g.vertices.some((v) => v.knight?.playerId === p.id && !v.knight.active))});
       }),
-      h('b',null,'Market · ' + exchange + ' for 1'),
-      h('div',{className:'sc-row'},watch.materials.map((key) => button(key, () => set(key === offer ? null : key),
+      !patrol && h('b',null,'Market · ' + exchange + ' for 1'),
+      !patrol && h('div',{className:'sc-row'},watch.materials.map((key) => button(key, () => set(key === offer ? null : key),
         {key,disabled:!canAct || p.resources[key] < exchange,'aria-pressed':offer === key}))),
       offer && h('div',{className:'sc-roster'},Object.keys(g.bank).filter((k) => k !== offer).map((resource) =>
         button('Get ' + resource, () => action('market',{key:offer,resource}),

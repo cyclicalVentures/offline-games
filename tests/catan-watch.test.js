@@ -423,3 +423,58 @@ it.each([3,4,5,6])('queues only tied leaders in turn order and draws once for %i
   expect(next.phase).toBe('action');
   expect(actor(next)).toBe('2');
 });
+
+const rates = () => ({wood:2,ore:4,wool:4,brick:4,wheat:4});
+function market(g,offer,request,type='BANK_TRADE') {
+  return scenarioPlay({watch,rates},draw,{type,offer,request},actor(g),g);
+}
+it.each([3,4,5,6])('prices commodity trades with the player’s harbor and trade path for %i seats', (n) => {
+  const g=table(n);
+  g.scenario='knights';
+  watch.prepare(g);
+  expect(g.bank.paper).toBe(n>4?18:12);
+  grant(g,'paper',4);
+  grant(g,'wood',2);
+  expect(market(g,{paper:3},{wool:1}).valid).toBe(false);
+  expect(market(g,{paper:4},{wool:1}).valid).toBe(true);
+  g.vertices[2].harbor={type:'generic'};
+  city(g,2,1);
+  expect(market(g,{paper:3},{wool:1}).valid).toBe(false);
+  g.vertices[2].building.playerId='0';
+  expect(market(g,{paper:3},{wool:1}).valid).toBe(true);
+  expect(market(g,{paper:2},{cloth:1}).valid).toBe(false);
+  g.players[0].levels.cloth=3;
+  const after=market(g,{paper:2,wood:2},{coin:1,wheat:1}).newState;
+  expect(after.players[0].resources).toMatchObject({paper:2,wood:0,coin:1,wheat:1});
+  for (const key of ['wood','paper','coin','wheat'])
+    expect(after.bank[key]+after.players[0].resources[key]).toBe(g.bank[key]+g.players[0].resources[key]);
+});
+it('rejects malformed, overlapping, empty, inflated and out-of-stock bank trades', () => {
+  const g=patrol();
+  grant(g,'paper',4);
+  for (const offer of [null,[],{},{paper:-4},{paper:1.5},{paper:8},{gold:4},{paper:'4'},{paper:NaN}]) {
+    expect(market(g,offer,{wood:1}).valid).toBe(false);
+    expect(market(g,offer,{wood:1},'OFFER_TRADE').valid).toBe(false);
+  }
+  for (const request of [{paper:1},{ore:0},{ore:2},{wheat:-1},{grain:1}])
+    expect(market(g,{paper:4},request).valid).toBe(false);
+  g.bank.ore=0;
+  expect(market(g,{paper:4},{ore:1}).valid).toBe(false);
+  expect(market(g,{paper:4},{ore:1},'OFFER_TRADE').valid).toBe(true);
+  g.phase='roll';
+  expect(market(g,{paper:4},{wood:1}).valid).toBe(false);
+});
+it('creates a resumable mixed offer only for the primary player', () => {
+  const g=patrol(5);
+  grant(g,'paper',4); grant(g,'wood',1);
+  const offer={paper:1,wood:1}, request={cloth:1,ore:2};
+  const result=market(g,offer,request,'OFFER_TRADE').newState;
+  const saved=JSON.parse(JSON.stringify(result));
+  expect(saved.pendingTradeOffer).toMatchObject({fromPlayerId:'0',offer,request,rejectedByPlayerIds:[]});
+  expect(actor(saved)).toBe('1');
+  expect(market(saved,{paper:4},{wheat:1}).valid).toBe(false);
+  expect(g.pendingTradeOffer).toBeUndefined();
+  g.pairLead='2';
+  expect(market(g,offer,request,'OFFER_TRADE').valid).toBe(false);
+  expect(market(g,{paper:4},{wheat:1}).valid).toBe(true);
+});

@@ -370,6 +370,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (!['DISCARD_CARDS','BUY_DEV_CARD','PLAY_MONOPOLY','PLAY_ROAD_BUILDING','PLAY_YEAR_OF_PLENTY',
         'BUILD_CITY','BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE',
         'END_TURN','PASS_SPECIAL_BUILD'].includes(type)) return invalid();
+      if (g.scenario === 'knights' && (type === 'BANK_TRADE' || type === 'OFFER_TRADE')) {
+        if (!base.watch.trade(g,p,action,base.rates)) return invalid();
+        break;
+      }
       if (type === 'END_TURN' && defenseGame(g)) {
         for (const v of g.vertices) if (v.knight?.playerId === id) {
           v.knight.promoted = false;

@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.67', 'Trade commodities with other players in Catan Knight Patrol.',
+    'Use bank and harbor rates, and resume a saved trade offer.'),
   release('0.22.66', 'Catan Knight Patrol waits for raid and metropolis choices before production or scoring.',
     'Resume a match during a raid and select the city to protect.'),
   release('0.22.65', 'Try the experimental OFDM sound connection with remembered phones.',

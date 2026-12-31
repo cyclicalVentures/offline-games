@@ -239,8 +239,49 @@ async function cityChecks(p: Page, patrol: boolean) {
     assert.equal(restored.revision,pending.revision + 1);
     console.log('Knight activation, displacement, saved retreat and return to the current turn passed');
     await raidChecks(p);
+    await marketChecks(p);
   }
   await tap(p,'End');
+}
+
+async function marketChecks(p:Page) {
+  const f = app(p);
+  await p.frames().find((fr) => fr.parentFrame() === p.mainFrame())!.evaluate(async () => {
+    const store = await window.testStore;
+    const board = structuredClone(store.getState().gameState);
+    for (const player of board.players) {
+      if (player.id === board.currentPlayerId) {
+        player.resources.paper += 3;
+        board.bank.paper -= 3;
+        (player as unknown as {levels:{cloth:number}}).levels.cloth = 3;
+      } else {
+        ++player.resources.wool;
+        --board.bank.wool;
+      }
+    }
+    (store as unknown as {setState(input:object):void}).setState({gameState:board});
+  });
+  await tap(p,'Trade');
+  await tap(p,'Give paper');
+  await tap(p,'Get wood');
+  assert.ok(await f.getByRole('button',{name:'Trade with bank'}).isDisabled());
+  await tap(p,'Give paper');
+  await tap(p,'Trade with bank');
+  await tap(p,'Trade');
+  await tap(p,'Give paper');
+  await tap(p,'Get wool');
+  await tap(p,'Offer to players');
+  await tap(p,'Show Cards');
+  const pending = await record(p);
+  await exit(p);
+  await p.locator('[data-save="' + pending.id + '"] [data-role=resume]').tap();
+  await tap(p,'Accept');
+  await tap(p,'Show Cards');
+  await f.getByRole('button',{name:'End',exact:true}).waitFor();
+  const saved = await record(p,pending.id);
+  assert.equal(saved.revision,pending.revision+1);
+  assert.equal(saved.state!.gameState!.currentPlayerId,pending.state!.gameState!.currentPlayerId);
+  console.log('Trade III, commodity offer and resuming a pending acceptance passed');
 }
 
 async function raidChecks(p:Page) {
@@ -493,6 +534,62 @@ async function pairedClassic(host: Page, guest: Page) {
   console.log('Classic host return, legal placement, wrong save rejection and correct match passed');
 }
 
+async function pairedMarket(group: Page[], id: string) {
+  const [host,one,two] = group;
+  await app(host).locator('.og-show').waitFor({state:'detached'});
+  // Set the host's hand and turn in this browser fixture. The normal offer
+  // broadcasts the private views. Only guest controls can settle the trade.
+  await host.frames().find((f) => f.parentFrame() === host.mainFrame())!.evaluate(async () => {
+    const store = await window.testStore;
+    const board = structuredClone(store.getState().gameState);
+    for (const p of board.players) {
+      const leader = (p as unknown as {isHost:boolean}).isHost;
+      if (leader) board.currentPlayerId = p.id;
+      for (const k of leader ? ['paper','wood'] : ['coin','brick']) {
+        ++p.resources[k];
+        --board.bank[k];
+      }
+    }
+    Object.assign(board,{phase:'action',pendingDiscarders:[],gold:[]});
+    (store as unknown as {setState(input:object):void}).setState({gameState:board});
+  });
+  await tap(host,'Trade');
+  for (const choice of ['Give paper','Give wood','Get coin','Get brick']) await tap(host,choice);
+  await tap(host,'Offer to players');
+  await Promise.all([one,two].map((p) => app(p).getByRole('button',{name:'Accept',exact:true}).waitFor()));
+  const proposed = await record(host,id);
+  await tap(one,'Decline');
+  await host.waitForFunction(({id,revision}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table.revision > revision,
+    {id,revision:proposed.revision});
+  await two.waitForFunction(({id,revision}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table.revision > revision,
+    {id,revision:proposed.revision});
+  await tap(two,'Accept');
+  await Promise.all(group.map((p) => p.waitForFunction(({id,revision}) => {
+    const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.' + id)!).table;
+    return !t.pendingAction && !t.state.gameState.pendingTradeOffer && t.revision === revision+2;
+  },{id,revision:proposed.revision})));
+  const tables = await Promise.all(group.map((p) => record(p,id)));
+  const before = proposed.state!.gameState!.players;
+  for (const [i,t] of tables.entries()) {
+    const own = t.state!.gameState!.players.find((q) => q.id === t.client)!;
+    const hand = own as unknown as {resources: Record<string,number>};
+    const initial = before.find((q) => q.id === t.client) as unknown as typeof hand;
+    for (const k of ['wood','paper','brick','coin']) {
+      const diff = ['wood','paper'].includes(k) ? i-1 : 1-i;
+      assert.equal(hand.resources[k],initial.resources[k] + diff);
+    }
+    if (i) for (const rival of t.state!.gameState!.players.filter((q) => q.id !== t.client)) {
+      const view = rival as unknown as {resources:Record<string,number>;hiddenResourceCount:number};
+      assert.ok(Object.values(view.resources).every((n) => n === 0));
+      const other = tables[0].state!.gameState!.players.find((q) => q.id === rival.id) as unknown as typeof hand;
+      assert.equal(view.hiddenResourceCount,Object.values(other.resources).reduce((n,v) => n+v,0));
+    }
+  }
+  console.log('Mixed offer, decline, guest acceptance and private commodity counts passed');
+}
+
 async function paired(group: Page[], mode = 'twin-isles') {
   const [host, ...guests] = group;
   await host.locator('[data-mode="' + mode + '"]').tap();
@@ -588,6 +685,10 @@ async function paired(group: Page[], mode = 'twin-isles') {
   await pairedStatus(group);
   assert.equal((await check()).revision, saved.revision);
   console.log('Paired scenarios, private views, guest moves, auto roll and automatic saved seats passed');
+  if (mode === 'knights') {
+    await pairedMarket(group,id);
+    saved = await check();
+  }
   if (process.argv.includes('--recover')) {
     // With neither WebRTC path alive, use the shared recovery prompt. Only
     // the lobby link is replaced here. Table admission must stay automatic.
@@ -629,7 +730,7 @@ try {
   } else if (watch || voyage) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     if (voyage) await Promise.all([shared(host, 3, 'voyage'), shared(guest, 6, 'voyage')]);
-    else await shared(host, 3, knights ? 'knights' : 'watch');
+    else if (!process.argv.includes('--paired')) await shared(host, 3, knights ? 'knights' : 'watch');
   } else if (variants) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);

@@ -26,6 +26,43 @@ export function watchRules() {
     p.resources[key] += n;
     g.bank[key] -= n;
   }
+  function pricesForTrade(g,p,harborRates) {
+    const rates = harborRates(p.id,g.vertices);
+    const port = g.vertices.some((v) => v.building?.playerId === p.id && v.harbor?.type === 'generic');
+    const price = p.levels.cloth >= 3 ? 2 : port ? 3 : 4;
+    for (const key of materials) rates[key] = price;
+    return rates;
+  }
+  function terms(g,p,{offer,request},rates) {
+    const valid = (bundle) => bundle && typeof bundle === 'object' && !Array.isArray(bundle) &&
+      Object.keys(bundle).length > 0 && Object.entries(bundle).every(([k,n]) =>
+        Object.hasOwn(g.bank,k) && Number.isSafeInteger(n) && n > 0);
+    if (g.phase !== 'action' || g.currentPlayerId !== p.id || g.pendingTradeOffer ||
+        !valid(offer) || !valid(request) ||
+        Object.entries(offer).some(([k,n]) => n > p.resources[k] || Object.hasOwn(request,k))) return {};
+    const bank = Object.entries(offer).every(([k,n]) => n % rates[k] === 0) &&
+      Object.entries(request).every(([k,n]) => n <= g.bank[k]) &&
+      Object.entries(offer).reduce((sum,[k,n]) => sum + n / rates[k],0) ===
+        Object.values(request).reduce((sum,n) => sum+n,0);
+    return {bank,players:!g.settings.maritimeOnly && g.pairLead == null};
+  }
+  function trade(g,p,action,harborRates) {
+    const {offer,request} = action;
+    const allowed = terms(g,p,action,pricesForTrade(g,p,harborRates));
+    if (action.type === 'BANK_TRADE' && allowed.bank) {
+      for (const [k,n] of Object.entries(offer)) give(g,p,k,-n);
+      for (const [k,n] of Object.entries(request)) give(g,p,k,n);
+      log(g,p.id,'traded with the bank');
+    } else if (action.type === 'OFFER_TRADE' && allowed.players) {
+      // Use the room's normal offer shape, so settlement and cancellation
+      // run through the publisher's existing player and offer ID checks.
+      g.tradeNumber = (g.tradeNumber ?? 0)+1;
+      g.pendingTradeOffer = {id:'market_'+g.tradeNumber,fromPlayerId:p.id,offer:{...offer},
+        request:{...request},rejectedByPlayerIds:[]};
+      log(g,p.id,'proposed a trade');
+    } else return false;
+    return true;
+  }
   function prepare(g) {
     g.fleet = 0;
     g.attacks = 0;
@@ -33,7 +70,7 @@ export function watchRules() {
     g.private.piles = {};
     for (const h of g.hexes) h.hasRobber = false;
     for (const key of materials) {
-      g.bank[key] = g.players.length > 4 ? 15 : 12;
+      g.bank[key] = g.players.length > 4 ? (g.scenario === 'knights' ? 18 : 15) : 12;
       g.private.piles[key] = [];
     }
     for (const p of g.players) {
@@ -330,5 +367,5 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
+  return { materials, tracks, effects, trade, pricesForTrade, terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
 }
