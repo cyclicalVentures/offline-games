@@ -3,6 +3,7 @@ import {
   BLUEPRINTS,
   CONTRACT,
   COURIER,
+  MINER,
   PROSPECTOR,
   GOODS,
   MAX_RIVALS,
@@ -44,7 +45,7 @@ export const fingerprint = (catalogue: unknown) =>
 export const VERSION = [
   CONTRACT,
   RULES,
-  fingerprint([TICK_RATE, GOODS, RECIPES, MODULES, BLUEPRINTS, STARTER, PRACTICE_STARTER, PROSPECTOR, COURIER]),
+  fingerprint([TICK_RATE, GOODS, RECIPES, MODULES, BLUEPRINTS, STARTER, PRACTICE_STARTER, PROSPECTOR, MINER, COURIER]),
 ].join('.');
 
 /** What the whole table can see besides the match itself. */

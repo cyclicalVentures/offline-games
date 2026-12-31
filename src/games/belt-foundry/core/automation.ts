@@ -82,6 +82,8 @@ export function automationCommand(state: State, hull: Hull, command: Manage,
     } else {
       const error = validateMovement(state, hull, plan);
       if (error) return error;
+      // Nobody gave the opening order, so the first flight job need not wait for it.
+      if (hull.route.length === 1 && hull.route[0].opening) hull.route = [];
     }
     const queue = hull.automation ??= { next: 1, jobs: [] };
     const job: AutomationJob = { id: queue.next++, plan: structuredClone(plan) };

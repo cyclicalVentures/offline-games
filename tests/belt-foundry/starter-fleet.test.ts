@@ -41,7 +41,8 @@ const mine = [at('fab1', -2, 1), at('largeStorage', -4, -4)];
 const ferry = [at('largeStorage', -2, 3), at('cabin', -2, -4), at('oxygen', -5, 1)];
 
 it('appends the four physical berths and retains the standard quarters and original room numbers', () => {
-  expect(MODULE_TYPES.slice(-2)).toEqual(['latticeBattery', 'smallBotBay']);
+  // Saved reports know rooms by their place. The retired core keeps its own after them.
+  expect(MODULE_TYPES.slice(-3)).toEqual(['latticeBattery', 'smallBotBay', 'automationCore']);
   expect(MODULES.smallBotBay).toMatchObject({
     w: 2, h: 2, mass: 7, bots: 4, floor: 'room', group: 'bots',
     bom: { steel: 10, polymer: 2, wire: 3, motor: 2, control: 2 },
@@ -123,6 +124,8 @@ describe.each(['warp', 'colony'] as const)('%s opening fleet', mode => {
   it('builds expansions without moving a module, with physical hauls and a reload in transit', async () => {
     const s = start(mode);
     const [a, b] = s.hulls;
+    // Keep the miner home, so that the stock below is exactly what the two ships came with.
+    expect(perform(s, 0, { type: 'stop', ship: a.id })).toMatchObject({ ok: true });
     for (let i = 0; i < 30; i++) step(s);
     draft(s, a, [...mine, at('fab2', -4, 3)]);
     expect(perform(s, 0, draft(s, a, mine))).toMatchObject({ ok: true });
@@ -175,6 +178,8 @@ describe.each(['warp', 'colony'] as const)('%s opening fleet', mode => {
   it('backs the loaded Courier away and settles on a pinned heading without moving the miner', () => {
     const s = start(mode);
     const [a, b] = s.hulls;
+    // It has set off for its first rock. Here it has to lie still beside the Courier.
+    expect(perform(s, 0, { type: 'stop', ship: a.id })).toMatchObject({ ok: true });
     const stay = [a.x, a.y], cargo = stock(b);
     const x = b.x - Math.round(12 * CELL * cosine(b.heading));
     const y = b.y - Math.round(12 * CELL * sine(b.heading));

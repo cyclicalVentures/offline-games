@@ -5,6 +5,7 @@ import {
   COLONY_PRICES,
   COLONY_STARTER,
   COURIER,
+  MINER,
   PROSPECTOR,
   DEFAULT_OPTIONS,
   PRACTICE_STARTER,
@@ -33,11 +34,12 @@ import {
 } from '../shared';
 import { COLONY_LESSON_SEED, GENERATOR, PROVISIONS, SHUTTLE } from '../shared/colony-practice';
 import { complete, goesOn } from './adrift';
-import { bag, goBy, pour, toStock, type Bag } from './bag';
+import { bag, goBy, indexOf, pour, toStock, type Bag } from './bag';
 import { COLONY_STREAMS, OUT, colonyPlace, startColony, withColony } from './colony/setup';
 import { MARKET } from './colony/market';
 import { addFirms, belongings } from './firms';
 import { changed, defOf, steerable } from './hull';
+import { mineSpot } from './flight';
 import { insideOf } from './industry';
 import { joinBooks, newAccount, newBooks } from './market';
 import { notify } from './notices';
@@ -45,7 +47,7 @@ import { blockedAt, shapeOf } from './physics';
 import { below, streamSeed } from './random';
 import { moveIn, newHull, newPart } from './refit';
 import { newMind } from './rivals';
-import { oreIn } from './rocks';
+import { oreIn, rockOf } from './rocks';
 import {
   CONTRACTS,
   COURIER_CARGO,
@@ -179,6 +181,8 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
   const colony = mode === 'colony';
   const lesson = practice && colony;
   const raids = !practice && isPirateLevel(pirates);
+  // Setups that reproduce an earlier map or recipe list keep the ship and the idle start of that time.
+  const current = !practice && plan === MAP && recipes === RECIPE_LIST;
   const raiderSeat = !practice && (colony || raids);
   const prices = colony ? COLONY_PRICES : PRICES;
   goBy({ mode, project: { recipes, prices } });
@@ -288,7 +292,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       contractFor(state, good, n, over, opens - CONTRACTS.notice, opens, opens + CONTRACTS.open),
     );
   const minerCargo = toStock(pour(bag(START_CARGO), bag(COURIER_CARGO), -1));
-  players.forEach((_, seat) => {
+  players.forEach(({ human }, seat) => {
     if (lesson) {
       const shuttle = assemble(state, seat, SHUTTLE.name, SHUTTLE.modules, bomOf(GENERATOR.type, state.project));
       shuttle.x = stations[0].x - DEPOT.radius - shapeOf(shuttle).radius - 12 * CELL;
@@ -298,7 +302,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       return;
     }
     const { x, y, angle } = homes[seat];
-    const { name, modules } = practice ? PRACTICE_STARTER : PROSPECTOR;
+    const { name, modules } = practice ? PRACTICE_STARTER : current && human ? MINER : PROSPECTOR;
     const hull = assemble(state, seat, name, modules, practice ? PRACTICE_CARGO : minerCargo);
     // It faces the first rock, with its back to the edge of the belt.
     Object.assign(hull, { x, y, heading: wrapHeading(angle + TURN / 2) });
@@ -343,7 +347,30 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
   if (!practice) state.startingMap = startingMap(state, centres);
   startTallies(state);
   runSight(state, true);
+  if (current) for (const corp of state.corps) if (corp.human) openingOrder(state, corp);
   return state;
+}
+/**
+ * The first miner sets off for the nearest rock in sight with both iron and carbon, which make steel, or else with either.
+ * It is an ordinary Mine waypoint. Any order replaces it, and it is given only once.
+ */
+export function openingOrder(state: State, corp: State['corps'][number]) {
+  const hull = state.hulls.find((h) => h.owner === corp.seat && !h.courier);
+  if (!hull) return;
+  const options = corp.finds.flatMap((find) => {
+    const rock = find.live && find.kind !== 'wreck' ? rockOf(state, find.rock) : undefined;
+    if (!rock) return [];
+    const ore = oreIn(rock);
+    const kinds = [indexOf.iron, indexOf.carbon].filter((g) => ore[g]).length;
+    return kinds ? [{ rock, kinds, far: distance(hull.x, hull.y, rock.x, rock.y) }] : [];
+  });
+  options.sort((a, b) => b.kinds - a.kinds || a.far - b.far || a.rock.id - b.rock.id);
+  for (const { rock } of options) {
+    const spot = mineSpot(state, hull, rock);
+    if (distance(0, 0, spot.x, spot.y) > state.world.radius || blockedAt(state, { ...hull, ...spot }, shapeOf(hull), hull)) continue;
+    hull.route = [{ kind: 'mine', ...spot, target: rock.id, opening: true }];
+    return;
+  }
 }
 /** Relief is still the original single miner, including in earlier saves. */
 const starterOf = ({ mode }: State) => (mode === 'colony' ? COLONY_STARTER : STARTER);

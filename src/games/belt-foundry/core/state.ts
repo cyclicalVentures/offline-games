@@ -336,6 +336,8 @@ export interface Waypoint {
   target: number | null;
   /** For an attack: the part to aim at. */
   aim?: number;
+  /** Set by the match before its first tick and not by a player. A flight job takes over from it. */
+  opening?: true;
   /** While something is in the way: since when, and where the ship was then. */
   held?: { since: Tick; x: number; y: number };
   /**

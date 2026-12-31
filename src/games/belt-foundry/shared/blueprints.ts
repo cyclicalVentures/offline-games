@@ -62,6 +62,12 @@ export const PROSPECTOR: Blueprint = {
     put('wedge', 0, 2, 1),
   ],
 };
+/** What a player starts with: the Prospector and a reaction wheel, off the upper end of the aft passage. There it balances
+ * the hull and leaves all four free berths open. Rivals start with the Prospector, which their building plans know. */
+export const MINER: Blueprint = {
+  name: PROSPECTOR.name,
+  modules: [...PROSPECTOR.modules, put('reactionWheel', -6, -5)],
+};
 /** A short run from the reactor to all three engines. The empty
  * aft berth below the hatch fits a second 2×2 room. */
 export const COURIER: Blueprint = {
