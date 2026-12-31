@@ -139,6 +139,24 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     const prev = perimeter[perimeter.length - 1];
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
+  if (routes === 'wagons') {
+    // Move the blank spaces to the center, or two opposite inland sites.
+    // Orient the two triangles in opposite directions on the larger board.
+    const holes = big ? [9,21] : [9];
+    const blanks = hexes.filter((h) => h.type==='desert' && !holes.includes(h.id));
+    for (const [i,id] of holes.entries()) {
+      const h = hexes[id];
+      if (h.type!=='desert') Object.assign(blanks.pop(),{type:h.type,numberToken:h.numberToken,hasRobber:false});
+      Object.assign(h,{type:'desert',numberToken:null,hasRobber:false,watering:true});
+      const ring = vertices.filter((v) => v.adjacentHexIds.includes(id));
+      const x = (h.q+h.r/2)*Math.sqrt(3), y = h.r*1.5;
+      ring.sort((a,b) => Math.atan2(a.y-y,a.x-x)-Math.atan2(b.y-y,b.x-x));
+      for (let j=i;j<6;j+=2) {
+        const v = ring[j];
+        v.spoke = v.adjacentEdgeIds.find((k) => !edges[k].land.includes(id));
+      }
+    }
+  }
   const fishing = routes === 'fish' ? fishingCoast(stream,perimeter,ports.length,hexes,vertices,big) : null;
   ports.forEach((type, i) => {
     const e = fishing ? fishing.docks[i] : perimeter[Math.floor((i * perimeter.length) / ports.length)];

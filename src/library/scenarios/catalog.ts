@@ -93,6 +93,12 @@ export const scenarios = {
     hint: 'Build beside blue fishing grounds or the lake. Spend fish on actions. The old boot means you need 11 points instead of 10.',
     target: 10,
   },
+  'merchant-trains': {
+    name: 'Merchant Trains',
+    family: 'Traders & Barbarians',
+    hint: 'Build a settlement or city to trigger a wagon vote. Bid wool and wheat. A building between wagons earns an extra point.',
+    target: 12,
+  },
   harbors: {
     name: 'Harbors',
     family: 'Traders & Barbarians',
@@ -194,15 +200,20 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     hook: 'Save a catch for a free road or card, or spend it now to get the robber out of your way.',
     detail: 'Keep up to seven fish tokens. Pay for one action at a time. A city draws twice. You can pass the old boot to a player with at least your visible points. It raises the target to 11 for its owner. At 5–6 seats use two lakes and paired turns.',
   },
+  'merchant-trains': {
+    edition: '2025 · Scenario 3 · Adapted map', time: '75–120',
+    hook: 'Steer a wagon toward your town or double a road’s length. Pool votes with a neighbor to win a close bid.',
+    detail: 'One vote round follows a turn with new buildings. Each wheat or wool buys one vote. All bids are spent. Start three trains from the center. The adapted 5–6 map has two inland watering holes, six starts and paired turns.',
+  },
   harbors: {
-    edition: 'Variant', time: '60–90',
+    edition: '2025 · Variant', time: '60–90',
     hook: 'Compete for the coast. A port city can swing the lead and give you better trades.',
-    detail: 'A settlement on a port counts once and a city counts twice. Reach three first for 2 points. A rival must pass your total to take the bonus.',
+    detail: 'A settlement on a port counts once and a city counts twice. Reach three first for 2 points. A rival must pass your total to take the bonus. New games at 5–6 seats use paired turns.',
   },
   friendly: {
-    edition: 'Variant', time: '60–90',
+    edition: '2025 · Variant', time: '60–90',
     hook: 'Enjoy a gentler opening. Time your third point to make the most of your protection from the robber.',
-    detail: 'Players with up to 2 visible points keep the robber away from their buildings. Hidden points do not end protection. When every move is blocked, use the desert.',
+    detail: 'Players with up to 2 visible points keep the robber away from their buildings. Hidden points do not end protection. When every move is blocked, use the desert. New games at 5–6 seats use paired turns.',
   },
   voyage: {
     edition: 'Custom scenario', time: '90–120',

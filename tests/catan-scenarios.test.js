@@ -3,7 +3,7 @@ import { scenarioMessage } from '../src/library/scenarios/store.js';
 import { draw, prepareFog, scenarioMap, shuffled } from '../src/library/scenarios/map.js';
 import {
   actor, awardRoutes, byId, canLink, canRaid, canSettle, goods, openShip, routeLength, scenarioIdle, scenarioPlay, score,
-  clothEnd, portSites, prepareTribe, prepareWorld, visiblePoints, canClaim, wonders, prepareFleet, navy, atFort, prepareFishing, fishAction, fishPayment, bootTargets,
+  clothEnd, portSites, prepareTribe, prepareWorld, visiblePoints, canClaim, wonders, prepareFleet, navy, atFort, prepareFishing, fishAction, fishPayment, bootTargets, wagonSites,
 } from '../src/library/scenarios/rules.js';
 
 function table(count = 3, seed = 17) {
@@ -1725,4 +1725,183 @@ it.each([['JOIN_ACCEPTED','gameState'],['GAME_STATE','state']])('masks all rival
   expect(view.players[1].fish).toEqual([2,3]);
   expect(view.private).toBeUndefined();
   expect(masked.players[0].fish).toEqual([1,2,1]);
+});
+
+it.each([['friendly',5],['harbors',6]])('resumes %s on the paired seat and keeps the older special-building path separate', (scenario,n) => {
+  let g = {...table(n),scenario,status:'playing',phase:'action'};
+  g.settings.paired = true;
+  const legacy = structuredClone(g);
+  delete legacy.settings.paired;
+  g = apply(g,{type:'END_TURN'});
+  expect(actor(g)).toBe('3');
+  expect(g.settings.maritimeOnly).toBe(true);
+  const restored = JSON.parse(JSON.stringify(g));
+  expect(attempt(restored,{type:'OFFER_TRADE',offer:{wood:1},request:{ore:1}}).error).toMatch(/Bank trades/);
+  expect(attempt(restored,{type:'ROLL_DICE'}).valid).toBe(false);
+  const next = apply(restored,{type:'END_TURN'});
+  expect(actor(next)).toBe('1');
+  expect(next.phase).toBe('roll');
+  expect(next.settings.maritimeOnly).toBe(false);
+  const publisher = {play:(_a,_id,b) => {
+    Object.assign(b,{phase:'special_building',specialBuildOrder:b.turnOrder.slice(1),specialBuildIndex:0});
+    return {valid:true,newState:b};
+  }};
+  const old = scenarioPlay(publisher,draw,{type:'END_TURN'},'0',legacy,[]).newState;
+  expect(old.phase).toBe('special_building');
+  expect(actor(old)).toBe('1');
+});
+
+function trainGame(n=6) {
+  const g = {...table(n),...scenarioMap(n,99,false,false,'wagons'),scenario:'merchant-trains',
+    phase:'action',status:'playing',wagons:n>4 ? 33 : 22};
+  Object.assign(g.settings,{paired:n>4,victoryPoints:12});
+  return g;
+}
+function bidRound(g,bids) {
+  g.wagonPending = true;
+  g = apply(g,{type:'END_TURN'});
+  const order = [...g.council.queue];
+  for (const [i,id] of order.entries()) {
+    expect(actor(g)).toBe(id);
+    resource(g,'wheat',bids[i] ?? 0,id);
+    g = apply(g,{type:'TRAIN_BID',wheat:bids[i] ?? 0,wool:0});
+  }
+  return g;
+}
+it.each([3,4,5,6])('Merchant Trains has the right %i-seat starts, clean center, connected coast and off-map robber',(n) => {
+  const g = trainGame(n);
+  const holes = g.hexes.filter((h) => h.watering);
+  expect(holes).toHaveLength(n>4 ? 2 : 1);
+  if (n<5) expect(holes[0].q===0 && holes[0].r===0).toBe(true);
+  expect(g.hexes.some((h) => h.hasRobber)).toBe(false);
+  expect(g.hexes.filter((h) => h.numberToken)).toHaveLength(n>4 ? 28 : 18);
+  expect(g.edges.some((e) => e.land.filter((i) => [6,8].includes(g.hexes[i].numberToken)).length>1)).toBe(false);
+  const sites = wagonSites(g);
+  expect(sites).toHaveLength(n>4 ? 6 : 3);
+  for (const {edgeId,from} of sites) {
+    expect(g.vertices[from].spoke).toBe(edgeId);
+    expect(g.edges[edgeId].land.some((i) => g.hexes[i].watering)).toBe(false);
+  }
+});
+
+it('queues only one wagon for multiple builds, none during setup, and never auto-ends pending votes', () => {
+  let g = trainGame();
+  const [a,b] = wagonSites(g);
+  const setup = {...g,status:'initial_placement',phase:'initial_settlement'};
+  expect(apply(setup,{type:'PLACE_INITIAL_SETTLEMENT',vertexId:a.from}).wagonPending).toBeUndefined();
+  for (const site of [a,b]) {
+    const edge = g.edges[site.edgeId];
+    edge.road = {playerId:'0'};
+    for (const k of goods) resource(g,k,1);
+    g = apply(g,{type:'BUILD_SETTLEMENT',vertexId:site.from});
+    expect(g.wagonPending).toBe(true);
+  }
+  expect(scenarioIdle(g,g.players[0])).toBe(false);
+  g = bidRound(g,[]);
+  expect(g.phase).toBe('train_place');
+  g = apply(g,{type:'TRAIN_PLACE',edgeId:a.edgeId});
+  expect(g.wagons).toBe(32);
+  expect(g.currentPlayerId).toBe('3');
+  expect(g.edges[a.edgeId].road).toBeTruthy();
+  expect(g.edges[a.edgeId].wagon.from).toBe(a.from);
+  expect(g.wagonPending).toBe(false);
+  g = bidRound(g,[0,0,0,0,0,0]);
+  expect(actor(g)).toBe('3');
+  g = apply(g,{type:'TRAIN_PLACE',edgeId:b.edgeId});
+  expect(g.phase).toBe('roll');
+  expect(actor(g)).toBe('1');
+});
+
+it('charges bids once and pauses regular actions until a majority owner has placed the wagon', () => {
+  let g = trainGame();
+  const site = wagonSites(g)[1];
+  g.wagonPending = true;
+  resource(g,'wool',1);
+  resource(g,'wheat',1,'1');
+  resource(g,'wool',2,'1');
+  g = apply(g,{type:'END_TURN'});
+  const vote = {type:'TRAIN_BID',wool:1,wheat:0};
+  expect(attempt(g,vote,'1').valid).toBe(false);
+  for (const wool of [-1,0.5,2,'1']) expect(attempt(g,{...vote,wool}).valid).toBe(false);
+  g = apply(g,vote);
+  expect(attempt(g,vote,'0').valid).toBe(false);
+  expect(attempt(g,{type:'END_TURN'}).valid).toBe(false);
+  expect(attempt(g,{type:'TRAIN_PLACE',edgeId:site.edgeId}).valid).toBe(false);
+  g = apply(JSON.parse(JSON.stringify(g)),{type:'TRAIN_BID',wool:2,wheat:1});
+  while (g.phase==='train_bid') g = apply(g,{...vote,wool:0});
+  expect(actor(g)).toBe('1');
+  expect(g.phase).toBe('train_place');
+  expect(attempt(g,{type:'TRAIN_PLACE',edgeId:-1}).valid).toBe(false);
+  g = apply(g,{type:'TRAIN_PLACE',edgeId:site.edgeId});
+  expect(g.bank.wool).toBe(19);
+  expect(g.bank.wheat).toBe(19);
+  expect(g.players[1].resources.wool).toBe(0);
+  expect(g.council).toBeUndefined();
+});
+
+it('saves a vote between seats, pools support for one location, and disallows splitting or voting twice', () => {
+  let g = bidRound(trainGame(),[2,1,1,1]);
+  const [a,b] = wagonSites(g);
+  const vote = (site) => ({type:'TRAIN_VOTE',edgeId:site.edgeId,votes:99});
+  expect(g.phase).toBe('train_vote');
+  g = apply(g,vote(a));
+  expect(attempt(g,vote(b),'0').valid).toBe(false);
+  g = apply(JSON.parse(JSON.stringify(g)),vote(b));
+  g = apply(g,vote(b));
+  g = apply(g,vote(b));
+  expect(g.edges[b.edgeId].wagon).toEqual({from:b.from,to:b.to});
+  expect(g.edges[a.edgeId].wagon).toBeUndefined();
+  expect(g.wagons).toBe(32);
+  expect(g.currentPlayerId).toBe('3');
+});
+
+it.each([[[0,2,1,1],'1'],[[0,1,1],'0']])('when sites tie on %j the largest single bidder or active seat %s chooses', (bids,id) => {
+  let g = bidRound(trainGame(),bids);
+  const [a,b,c] = wagonSites(g);
+  for (let i=1;i<bids.length;i++) g = apply(g,{type:'TRAIN_VOTE',edgeId:i===1 ? a.edgeId : b.edgeId});
+  expect(g.phase).toBe('train_place');
+  expect(actor(g)).toBe(id);
+  g = apply(g,{type:'TRAIN_PLACE',edgeId:c.edgeId});
+  expect(g.edges[c.edgeId].wagon).toBeTruthy();
+});
+
+it('weights shared roads twice, scores buildings between wagons once, and checks 12 before the paired handoff', () => {
+  let g = trainGame();
+  const first = wagonSites(g)[0];
+  g.edges[first.edgeId].wagon = {from:first.from,to:first.to};
+  const sites = wagonSites(g);
+  expect(sites.some((s) => s.from===first.from)).toBe(false);
+  const next = sites.find((s) => s.from===first.to);
+  const another = g.vertices[next.to].adjacentEdgeIds.find((i) => i!==next.edgeId);
+  for (const i of [first.edgeId,next.edgeId,another]) g.edges[i].road = {playerId:'0'};
+  place(g,g.vertices[first.to],'0','city');
+  Object.assign(g.players[0],{citiesBuilt:4,settlementsBuilt:1});
+  expect(routeLength(g,'0')).toBe(4);
+  g = bidRound(g,[0,1]);
+  expect(actor(g)).toBe('1');
+  g = apply(g,{type:'TRAIN_PLACE',edgeId:next.edgeId});
+  expect(g.players[0].route).toBe(5);
+  expect(g.players[0].hasLongestRoad).toBe(true);
+  expect(g.players[0].trainPoints).toBe(1);
+  expect(score(g.players[0])).toBe(12);
+  expect(g.winnerId).toBe('0');
+  expect(g.status).toBe('finished');
+});
+
+it('merges two arriving trains without a branch and stops bidding when the wagon supply is empty', () => {
+  const g = trainGame();
+  const site = wagonSites(g)[0];
+  const v = g.vertices[site.to];
+  for (const i of v.adjacentEdgeIds.slice(0,2)) {
+    const edge = g.edges[i];
+    edge.wagon = {from:edge.vertexIds.find((j) => j!==v.id),to:v.id};
+  }
+  const out = wagonSites(g).filter((s) => s.from===v.id);
+  expect(out).toHaveLength(1);
+  g.edges[out[0].edgeId].wagon = {from:v.id,to:out[0].to};
+  expect(wagonSites(g).some((s) => s.from===v.id)).toBe(false);
+  g.wagons = 0;
+  expect(wagonSites(g)).toEqual([]);
+  g.wagonPending = true;
+  expect(apply(g,{type:'END_TURN'}).currentPlayerId).toBe('3');
 });

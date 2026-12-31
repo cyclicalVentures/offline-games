@@ -78,10 +78,10 @@ async function launcher(p: Page) {
   console.log('Mode details, target, timing, seats and phone width passed',p.viewportSize()?.width);
 }
 const shipping = (mode:string) => scenarios[mode as Scenario]?.family === 'Seafarers';
-async function shared(p: Page, count: number, mode = 'twin-isles') {
+async function shared(p: Page, count: number, mode = 'twin-isles', legacy = false) {
   const ocean = shipping(mode);
-  const chart = ['four-islands','new-shores','fog-islands','through-desert','forgotten-tribe','cloth-trade','new-world','wonders','pirate-islands','fishing'].includes(mode);
-  const label = chart ? mode + '-' : '';
+  const chart = ['four-islands','new-shores','fog-islands','through-desert','forgotten-tribe','cloth-trade','new-world','wonders','pirate-islands','fishing','friendly','harbors','merchant-trains'].includes(mode);
+  const label = chart ? (legacy ? 'legacy-' : '') + mode + '-' : '';
   await p.locator('[data-mode="' + mode + '"]').tap();
   await role(p, 'local').tap();
   await tap(p, String(count));
@@ -147,6 +147,15 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
       if (state.phase === 'gold') await tap(p,'wood');
     }
     if (i === 0) {
+      if (legacy) {
+        // Simulate a saved pre-paired variant on the normal resume path.
+        await p.frames().find((f) => f.parentFrame()===p.mainFrame())!.evaluate(async () => {
+          const store = await window.testStore;
+          const board = structuredClone(store.getState().gameState) as unknown as {settings:{paired?:boolean}};
+          delete board.settings.paired;
+          (store as unknown as {setState(input:object):void}).setState({gameState:board});
+        });
+      }
       await exit(p);
       await role(p, 'resume').first().tap();
     }
@@ -171,6 +180,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
     if (await frame.locator('[aria-label="Steal from"]').count())
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
+  if (mode === 'merchant-trains') assert.equal(await frame.locator('[data-water]').count(),count>4 ? 2 : 1);
   if (mode === 'fishing') {
     assert.equal(await frame.locator('[data-ground]').count(),count>4 ? 8 : 6);
     assert.equal(await frame.locator('[data-lake]').count(),count>4 ? 2 : 1);
@@ -196,7 +206,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
   else if (count === 3 && mode === 'twin-isles') await endChecks(p, true);
   else await tap(p, 'End');
   await tap(p, 'Show Cards');
-  if (count > 4 && (ocean || mode==='fishing') && mode !== 'twin-isles') {
+  if (count > 4 && !legacy && (ocean || ['fishing','friendly','harbors','merchant-trains'].includes(mode)) && mode !== 'twin-isles') {
     const saved = await record(p);
     const g = saved.state!.gameState!;
     assert.equal(g.currentPlayerId, g.turnOrder[3]);
@@ -207,11 +217,26 @@ async function shared(p: Page, count: number, mode = 'twin-isles') {
     await p.locator('[data-save="' + saved.id + '"] [data-role=resume]').tap();
     if (mode === 'pirate-islands') await frame.getByText(/Warships 0/).waitFor();
     else await frame.getByText('Second turn · Bank only').waitFor();
+    if (['harbors','friendly'].includes(mode)) {
+      await p.screenshot({path:resolve(files,label+'second-turn.png')});
+      assert.equal(await frame.getByRole('button',{name:'Trade',exact:true}).count(),0);
+    }
     await tap(p,'End');
     await tap(p,'Show Cards');
     await frame.locator('button[data-auto-roll]').waitFor();
     assert.equal((await record(p)).state!.gameState!.currentPlayerId,g.turnOrder[1]);
-  } else if (count > 4) await tap(p, 'Pass');
+  } else if (count > 4) {
+    if (legacy) {
+      const old = await record(p);
+      assert.equal(old.state!.gameState!.phase,'special_building');
+      await exit(p);
+      await p.locator('[data-save="'+old.id+'"] [data-role=resume]').tap();
+      await frame.getByRole('button',{name:'Pass',exact:true}).waitFor();
+      assert.equal((await record(p)).state!.gameState!.phase,'special_building');
+      await p.screenshot({path:resolve(files,label+'special-restored.png')});
+    }
+    await tap(p,'Pass');
+  }
   await exit(p);
   assert.equal((await record(p)).scenario, mode);
   console.log('Shared setup, resume, auto roll and end turn', mode, count);
@@ -1146,7 +1171,15 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
     const player = g.players.find((p) => p.id === client)!;
     const leader = g.players.find((p) => (p as unknown as {isHost:boolean}).isHost)!;
     g.turnOrder = [leader.id,client,...g.turnOrder.filter((i) => i !== leader.id && i !== client)];
-    const supply = (g as typeof g & {scenario:string}).scenario === 'wonders' ? {wood:4,wool:12,brick:4,wheat:4,ore:6} :
+    const scenario = (g as typeof g & {scenario:string}).scenario;
+    if (scenario==='merchant-trains') for (const q of g.players) {
+      q.resources.wool++;
+      q.resources.wheat++;
+      g.bank.wool--;
+      g.bank.wheat--;
+    }
+    const supply = scenario === 'merchant-trains' ? {wood:0,wool:0,wheat:2,brick:0,ore:3} :
+      scenario === 'wonders' ? {wood:4,wool:12,brick:4,wheat:4,ore:6} :
       {wood:length+1,wool:kind === 'ship' ? length+1 : 1,brick:kind === 'road' ? length+1 : 1,wheat:1};
     for (const [key,n] of Object.entries(supply)) {
       player.resources[key] += n;
@@ -1160,7 +1193,7 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
   },{client,length:budget,kind});
   await tap(host,'End');
   const frame = app(guest);
-  await frame.locator('.sc-shipping').waitFor();
+  await frame.locator('.sc-build').waitFor();
   await frame.locator('.og-show').waitFor({state:'detached'});
   for (const edge of path) {
     if (kind === 'road') await frame.locator('.sc-build [title^="Road ("]').tap();
@@ -1171,6 +1204,51 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
       return !t.pendingAction && t.state.gameState.edges[edge][kind]?.playerId === client;
     },{id,edge,client,kind});
   }
+}
+
+async function pairedTrains(group:Page[],id:string) {
+  const [host,guest,rival] = group;
+  const client = (await record(guest,id)).client;
+  await buildPath(host,guest,id,client,[],'road');
+  const f = app(guest);
+  await f.locator('.sc-build [title^="City ("]').tap();
+  await f.locator('[aria-label^="city "]').first().tap();
+  await f.getByText('End your turn to vote on a wagon · 6',{exact:true}).waitFor();
+  await tap(guest,'End');
+  for (const p of [guest,rival,host]) {
+    await tap(p,p===rival ? 'Bid wheat' : 'Bid wool');
+    if (p===host) await p.screenshot({path:resolve(files,'merchant-trains-bids.png')});
+    await tap(p,'Bid 1');
+  }
+  const sites = (p:Page) => app(p).locator('[aria-label^="Wagon at "]');
+  await sites(guest).first().waitFor();
+  const label = (await sites(guest).first().getAttribute('aria-label'))!;
+  const edge = Number(label.split(' ').at(-1));
+  await sites(guest).first().tap();
+  await sites(rival).first().waitFor();
+  await interruptPhone(rival,650);
+  await pairedStatus(group);
+  await exit(rival);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await rival.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  await sites(rival).first().waitFor();
+  const vote = (await record(rival,id)).state!.gameState! as unknown as {
+    council:{bids:{id:string;edgeId:number;votes:number}[]};
+  };
+  assert.equal(vote.council.bids.length,3);
+  assert.equal(vote.council.bids[0].edgeId,edge);
+  await rival.screenshot({path:resolve(files,'merchant-trains-vote-restored.png')});
+  await sites(rival).last().tap();
+  await app(host).getByRole('button',{name:label,exact:true}).tap();
+  for (const phone of group) {
+    await app(phone).locator('[data-wagon="'+edge+'"]').waitFor();
+    const g = (await record(phone,id)).state!.gameState! as unknown as {wagons:number;council?:object};
+    assert.equal(g.wagons,21);
+    assert.equal(g.council,undefined);
+  }
+  await guest.screenshot({path:resolve(files,'merchant-trains-wagon.png')});
+  console.log('Guest city, open bids, saved rival vote, 2–1 wagon placement and next roller passed');
 }
 
 async function pairedFishing(group:Page[],id:string) {
@@ -1759,6 +1837,10 @@ async function paired(group: Page[], mode = 'twin-isles') {
     if (process.argv.includes('--loop')) await pairedLoop(group,id);
     saved = await check();
   }
+  if (mode==='merchant-trains') {
+    await pairedTrains(group,id);
+    saved = await check();
+  }
   if (mode==='fishing') {
     await pairedFishing(group,id);
     saved = await check();
@@ -1809,7 +1891,7 @@ try {
   const watch = knights || process.argv.includes('--watch');
   const voyage = process.argv.includes('--voyage');
   const picker = process.argv.includes('--launcher');
-  const shores = process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
+  const shores = process.argv.includes('--trains') ? 'merchant-trains' : process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
     'four-islands' : process.argv.includes('--new-shores') ? 'new-shores' : null;
   const two = process.argv.includes('--classic-pair');
   const variants = two || shores || picker || watch || voyage || process.argv.includes('--variants');
@@ -1832,7 +1914,10 @@ try {
     else if (!process.argv.includes('--paired')) await shared(host, 3, knights ? 'knights' : 'watch');
   } else if (variants) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
-    await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
+    if (process.argv.includes('--land-pairs')) {
+      await Promise.all([shared(host,6,'harbors'),shared(guest,5,'friendly')]);
+      await Promise.all([shared(host,5,'harbors',true),shared(guest,6,'friendly',true)]);
+    } else await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
   if (!two && !picker && !process.argv.includes('--shared'))
     await paired([host, guest, await phone(chrome)], shores ?? (knights ? 'knights' : watch ? 'watch' : voyage ? 'voyage' : 'twin-isles'));
