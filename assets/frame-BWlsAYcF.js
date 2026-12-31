@@ -508,6 +508,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (!base.watch.trade(g,p,action,base.rates)) return invalid();
         break;
       }
+      if (type === 'END_TURN' && g.scenario === 'knights' && p.devCards.length > 4 &&
+          (phase !== 'action' || !base.watch.trim(g,p,action.indices))) return reject('Choose progress cards to return.');
       if (type === 'END_TURN' && defenseGame(g)) {
         for (const v of g.vertices) if (v.knight?.playerId === id) {
           v.knight.promoted = false;
@@ -640,6 +642,26 @@ export function watchRules() {
       for (const key of materials) p.levels[key] = p.resources[key] = 0;
     }
   }
+  // Index choices keep card identities out of the public queue and log.
+  // The array's final element is the top card.
+  function putBack(g,p,index) {
+    const key = p.devCards[index];
+    const track = materials.find((k) => decks[k].includes(key));
+    if (g.scenario === 'knights') g.private.piles[track].unshift(key);
+    p.devCards.splice(index,1);
+  }
+  function trim(g,p,indices) {
+    if (!Array.isArray(indices) || p.devCards.length <= 4 || indices.length !== p.devCards.length-4 ||
+        new Set(indices).size !== indices.length ||
+        indices.some((i) => !Number.isInteger(i) || i < 0 || i >= p.devCards.length)) return false;
+    for (const i of [...indices].sort((a,b) => b-a)) putBack(g,p,i);
+    log(g,p.id,'returned progress cards');
+    return true;
+  }
+  function clockwise(g) {
+    const offset = g.turnOrder.indexOf(g.currentPlayerId);
+    return [...g.turnOrder.slice(offset), ...g.turnOrder.slice(0,offset)];
+  }
   function progress(g,p,key,random) {
     const pile = g.private.piles[key];
     if (!pile.length) {
@@ -683,8 +705,7 @@ export function watchRules() {
       }
     }
     if (choices.length) {
-      const offset = g.turnOrder.indexOf(g.currentPlayerId);
-      const order = [...g.turnOrder.slice(offset), ...g.turnOrder.slice(0,offset)];
+      const order = clockwise(g);
       g.raidChoices = choices.sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id));
     }
     for (const v of g.vertices) if (v.knight) v.knight.active = false;
@@ -731,8 +752,13 @@ export function watchRules() {
     } else {
       const key = materials[face-3];
       g.event = tracks[key] + ' · ' + a;
-      for (const p of g.players)
-        if (p.levels[key] && a <= p.levels[key]+1) progress(g,p,key,random);
+      const recipients = g.scenario === 'knights' ? clockwise(g).map((id) => g.players.find((p) => p.id === id)) : g.players;
+      for (const p of recipients) {
+        if (!p.levels[key] || a > p.levels[key]+1) continue;
+        progress(g,p,key,random);
+        if (g.scenario === 'knights' && p.id !== g.currentPlayerId && p.devCards.length > 4)
+          (g.raidChoices ??= []).push({id:p.id,kind:'return_progress'});
+      }
     }
     log(g,g.currentPlayerId,g.event);
     if (g.raidChoices) {
@@ -749,12 +775,18 @@ export function watchRules() {
   }
   // The triggering roll stays on the board. Resolve all losses/rewards
   // before counting production and wall protection for that same roll.
-  function resolveRaid(g,p,{kind,key,vertexId},random) {
+  function resolveRaid(g,p,{kind,key,vertexId,indices},random) {
     const next = g.raidChoices?.[0];
     if (next?.id !== p.id || kind !== next.kind) return false;
     if (kind === 'reward') {
       if (!materials.includes(key)) return false;
       progress(g,p,key,random);
+      if (p.id !== g.currentPlayerId && p.devCards.length > 4) {
+        next.kind = 'return_progress';
+        return true;
+      }
+    } else if (kind === 'return_progress') {
+      if (!trim(g,p,indices)) return false;
     } else if (kind === 'pillage') {
       const city = readyCities(g,p).find((v) => v.id === vertexId);
       if (!city) return false;
@@ -915,7 +947,7 @@ export function watchRules() {
         if (!knights(g,p).some((v) => !v.knight.active)) return false;
         for (const v of knights(g,p)) activate(g,v.knight);
       }
-      p.devCards.splice(p.devCards.indexOf(key),1);
+      putBack(g,p,p.devCards.indexOf(key));
     } else {
       const v = sites(g,p,kind).find((v) => v.id === vertexId);
       if (!v) return false;
@@ -928,7 +960,7 @@ export function watchRules() {
     log(g,p.id,kind === 'progress' ? 'played ' + effects[key][0] : kind);
     return true;
   }
-  return { materials, tracks, effects, trade, pricesForTrade, terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
+  return { materials, tracks, effects, trim, trade, pricesForTrade, terms, prepare, event, strength, force, threat, sites, targets, readyCities, metroClaim, improve, play, count };
 }
 
 // Fog Run uses moving cargo vessels. They never extend roads or count towards a
@@ -1470,6 +1502,7 @@ function scenarioTable(api, store, scenario, mode, start) {
         ' · ' + sailing.ship.left + ' moves';
     if (metro) prompt = 'Choose a city for ' + watch.tracks[metro];
     if (decision) prompt = decision === 'pillage' ? 'Choose a city to downgrade' : 'Choose a progress track';
+    if (decision === 'return_progress') prompt = 'Return excess progress cards';
     if (phase === 'retreat') prompt = 'Place the displaced knight';
     if (tool === 'march') prompt = from === null ? 'Choose an active knight' : 'Move or displace a weaker knight';
     if (tool === 'chase') prompt = 'Choose a knight beside the robber';
@@ -1536,7 +1569,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           (!mine || !build || !tool) && !initial && !free && !raid &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           mine && build && !tool && !free && button(special ? 'Pass' : 'End', () =>
-            send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
+            patrol && player.devCards.length > 4 ? open('return') : send({ type: special ? 'PASS_SPECIAL_BUILD' : 'END_TURN' }),
             { className:'sc-end rounded-xl font-outfit uppercase tracking-wider ' +
                 (special ? 'bg-amber-500 text-slate-950' : 'bg-red-600/90 text-white'),
               title:special ? 'Pass' : 'End Turn', 'data-end-turn': special ? undefined : '' })),
@@ -1544,6 +1577,8 @@ function scenarioTable(api, store, scenario, mode, start) {
           routeButton('ship'), !!movable?.length && button('Move ship', () => choose('move')))),
       patrol && (show === 'market' || g.pendingTradeOffer) &&
         h(Market,{g,p:player,send,close}),
+      patrol && mine && (decision === 'return_progress' || show === 'return') &&
+        h(ReturnProgress,{p:player,send,close:decision ? null : close}),
       mine && decision === 'reward' && panel('Tied defense · Choose a track',null,
         ...watch.materials.map((key) => button(watch.tracks[key],() => send({type:'WATCH',kind:'reward',key}),{key}))),
       mine && phase === 'discard' && (watch ? h(WatchDiscard,{p:player,send}) :
@@ -1636,6 +1671,20 @@ function scenarioTable(api, store, scenario, mode, start) {
           {key:k, disabled:!g.bank[k]}))));
   }
 
+  function ReturnProgress({p,send,close}) {
+    const [indices,select] = useState([]);
+    const needed = p.devCards.length - 4;
+    return panel('Return ' + needed + ' · Keep four',close,
+      ...p.devCards.map((card,i) => {
+        const chosen = indices.includes(i);
+        return button(watch.effects[card][0],() => select(chosen ? indices.filter((j) => j !== i) : [...indices,i]),
+          {key:i,'aria-pressed':chosen,disabled:!chosen && indices.length >= needed});
+      }),
+      primary(close ? 'Return and end' : 'Return cards',() =>
+        send(close ? {type:'END_TURN',indices} : {type:'WATCH',kind:'return_progress',indices}),
+        indices.length !== needed));
+  }
+
   function WatchDiscard({p,send}) {
     const [cards, set] = useState({});
     const total = Object.values(cards).reduce((a,b) => a+b, 0);
@@ -1684,6 +1733,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           button(level < 5 ? 'Raise · ' + (level+1) : 'Max', raise,
             { disabled:!canAct || !watch.improve(g,p,key,false), 'aria-label':'Improve ' + key }));
       }),
+      patrol && h('small',null,'Keep four progress cards. On your own turn you can play the extras before ending.'),
       h('small',null,'Each matching event draws progress on a first die of 1 through your level + 1. Requires level 1.'),
       p.devCards.length > 0 && h('b',null,'Progress'),
       ...p.devCards.map((card,i) => {
