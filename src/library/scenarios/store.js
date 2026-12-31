@@ -82,6 +82,7 @@ function scenarioStore(api, store, host, scenario, mode) {
   const watch = ['watch','knights'].includes(scenario.id) ? watchRules() : null;
   api.watch = watch;
   api.ocean = ocean;
+  api.layout = {fishing:'fish','merchant-trains':'wagons',rivers:'rivers'}[scenario.id] ?? scenario.routes;
 
   function start(roster, seed) {
     if (roster.length < 3 || roster.length > 6 || roster.some((p) => p.isBot)) return;
@@ -95,7 +96,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     const deck = watch || voyage ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
-      pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.id === 'fishing' ? 'fish' : scenario.id === 'merchant-trains' ? 'wagons' : scenario.routes),
+      pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, api.layout),
       scenario: scenario.id, private: stream, players, turnOrder: order, currentPlayerId: order[0],
       settings: { gameMode, expansionMode, victoryPoints: scenario.target, mapSeed: seed },
       status: 'initial_placement', initialPlacementRound: 1, initialPlacementIndex: 0, phase: 'initial_settlement',
@@ -108,6 +109,10 @@ function scenarioStore(api, store, host, scenario, mode) {
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (scenario.id === 'rivers') {
+      gameState.goldBuys = 0;
+      for (const p of players) Object.assign(p,{coins:0,wealthPoints:-2,bridgesBuilt:0});
+    }
     if (scenario.id === 'merchant-trains') gameState.wagons = players.length>4 ? 33 : 22;
     if (scenario.id === 'fishing') prepareFishing(gameState);
     if (scenario.routes === 'fleet') prepareFleet(gameState,deck);
@@ -121,7 +126,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     }
     // Only new games opt in. An older saved variant can still be partway
     // through the publisher's special building phase.
-    if (['knights','harbors','friendly','merchant-trains'].includes(scenario.id)) gameState.settings.paired = players.length > 4;
+    if (['knights','harbors','friendly','merchant-trains','rivers'].includes(scenario.id)) gameState.settings.paired = players.length > 4;
     watch?.prepare(gameState, shuffled);
     voyage?.prepare(gameState, shuffled);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;

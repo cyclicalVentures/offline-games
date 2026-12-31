@@ -3,7 +3,7 @@ import { scenarioMessage } from '../src/library/scenarios/store.js';
 import { draw, prepareFog, scenarioMap, shuffled } from '../src/library/scenarios/map.js';
 import {
   actor, awardRoutes, byId, canLink, canRaid, canSettle, goods, openShip, routeLength, scenarioIdle, scenarioPlay, score,
-  clothEnd, portSites, prepareTribe, prepareWorld, visiblePoints, canClaim, wonders, prepareFleet, navy, atFort, prepareFishing, fishAction, fishPayment, bootTargets, wagonSites,
+  clothEnd, portSites, prepareTribe, prepareWorld, visiblePoints, canClaim, wonders, prepareFleet, navy, atFort, prepareFishing, fishAction, fishPayment, bootTargets, wagonSites, bridgeSites, riverTerms,
 } from '../src/library/scenarios/rules.js';
 
 function table(count = 3, seed = 17) {
@@ -1904,4 +1904,237 @@ it('merges two arriving trains without a branch and stops bidding when the wagon
   expect(wagonSites(g)).toEqual([]);
   g.wagonPending = true;
   expect(apply(g,{type:'END_TURN'}).currentPlayerId).toBe('3');
+});
+
+function riverGame(count=3,seed=1) {
+  const g = {...table(count),...scenarioMap(count,seed,false,false,'rivers'),scenario:'rivers',goldBuys:0,
+    phase:'action',status:'playing'};
+  for (const p of g.players) Object.assign(p,{bridgesBuilt:0,coins:0,wealthPoints:-2});
+  Object.assign(g.settings,{paired:count>4,victoryPoints:10});
+  return g;
+}
+const rates = () => ({wool:2,wood:3,wheat:3,ore:3,brick:3});
+const exchange = (g,a,id=actor(g)) => scenarioPlay({...testBase,rates},draw,a,id,g);
+const purchase = (g,offer,request) => exchange(g,{type:'BANK_TRADE',offer,request});
+
+it.each([3,4,5,6])('Rivers seeds balanced boards with continuous water, playable roads and correct disc pools for %i seats',(count) => {
+  const big=count>4;
+  for (let seed=1;seed<=32;seed++) {
+    const g=riverGame(count,seed);
+    expect(g.hexes).toEqual(scenarioMap(count,seed,false,false,'rivers').hexes);
+    const swamps=g.hexes.filter((h) => !h.numberToken);
+    expect(swamps).toHaveLength(2);
+    expect(swamps.every((h) => h.river && h.type==='desert')).toBe(true);
+    expect(swamps.filter((h) => h.hasRobber)).toHaveLength(1);
+    expect(g.hexes.filter((h) => h.dual)).toHaveLength(big?0:1);
+    const discs=g.hexes.flatMap((h) => h.dual?[2,12]:h.numberToken?[h.numberToken]:[]);
+    expect(discs.sort()).toEqual(scenarioMap(count,seed,false).hexes.map((h) => h.numberToken).filter(Boolean).sort());
+    const water=g.edges.filter((e) => e.crossing);
+    expect(water).toHaveLength(big?10:7);
+    expect(water.every((e) => !e.port && e.land.every((i) => g.hexes[i].river===g.hexes[e.land[0]].river))).toBe(true);
+    expect(water.filter((e) => e.land.length===1)).toHaveLength(big?3:2);
+    for (const v of g.vertices) {
+      expect(v.adjacentEdgeIds.some((i) => !g.edges[i].crossing)).toBe(true);
+      expect(v.adjacentHexIds.filter((i) => [6,8].includes(g.hexes[i].numberToken)).length).toBeLessThan(2);
+    }
+    for (const type of ['forest','mountain','pasture','hill','field']) {
+      const tiles=g.hexes.filter((h) => h.type===type);
+      const avg=tiles.reduce((n,h) => n+(h.dual?2:6-Math.abs(h.numberToken-7)),0)/tiles.length;
+      expect(avg).toBeGreaterThanOrEqual(3);
+      expect(avg).toBeLessThan(3.7);
+    }
+  }
+});
+
+it('pays gold on a starting settlement and river road and never allows a road on a crossing',() => {
+  let g=riverGame();
+  const cross=g.edges.find((e) => e.crossing);
+  const v=g.vertices[cross.vertexIds[0]];
+  const road=v.adjacentEdgeIds.find((i) => !g.edges[i].crossing && g.edges[i].land.some((j) => g.hexes[j].river));
+  Object.assign(g,{phase:'initial_settlement',status:'initial_placement'});
+  g=apply(g,{type:'PLACE_INITIAL_SETTLEMENT',vertexId:v.id});
+  expect(g.players[0].coins).toBe(1);
+  expect(g.players.map((p) => p.wealthPoints)).toEqual([1,-2,-2]);
+  expect(attempt(g,{type:'BUILD_ROAD',edgeId:cross.id}).valid).toBe(false);
+  expect(attempt(g,{type:'BUILD_BRIDGE',edgeId:cross.id}).valid).toBe(false);
+  g=apply(g,{type:'BUILD_ROAD',edgeId:road});
+  expect(g.players[0].coins).toBe(2);
+  expect(g.players[0].roadsBuilt).toBe(1);
+});
+
+it('charges two brick and one wood per bridge, enforces three pieces and connects across the river',() => {
+  const g=riverGame();
+  const e=g.edges.find((e) => e.crossing && e.land.length===2);
+  const [v,w]=e.vertexIds.map((i) => g.vertices[i]);
+  const link=v.adjacentEdgeIds.find((i) => !g.edges[i].crossing);
+  resource(g,'brick',2);
+  resource(g,'wood',1);
+  const a={type:'BUILD_BRIDGE',edgeId:e.id};
+  expect(attempt(g,a).valid).toBe(false);
+  g.edges[link].road={playerId:'0'};
+  g.players[0].roadsBuilt=15;
+  expect(attempt(g,{...a,type:'BUILD_ROAD'}).valid).toBe(false);
+  expect(attempt({...g,freeRoadsRemaining:1},a).valid).toBe(false);
+  expect(attempt(g,{...a,edgeId:link}).valid).toBe(false);
+  g.players[0].bridgesBuilt=3;
+  expect(attempt(g,a).valid).toBe(false);
+  g.players[0].bridgesBuilt=2;
+  v.building={playerId:'1',type:'settlement'};
+  expect(attempt(g,a).valid).toBe(false);
+  v.building=null;
+  expect(bridgeSites(g,g.players[0])).toContain(e);
+  expect(scenarioIdle(g,g.players[0])).toBe(false);
+  const after=apply(g,a);
+  expect(after.players[0]).toMatchObject({coins:3,bridgesBuilt:3,route:2,roadsBuilt:15,resources:{brick:0,wood:0}});
+  expect(after.bank).toMatchObject({wood:19,brick:19});
+  expect(after.edges[e.id].road).toEqual({bridge:true,playerId:'0'});
+  expect(attempt(after,a).valid).toBe(false);
+  expect(canSettle(after,'0',after.vertices[w.id])).toBe(true);
+  expect(w.adjacentEdgeIds.some((i) => canLink(after,'0',after.edges[i],'road'))).toBe(true);
+  expect(scenarioIdle(after,after.players[0])).toBe(false);
+});
+
+it('pays a bank trade at port rates, limits gold purchases separately on each paired turn and blocks forged terms',() => {
+  let g=riverGame(5);
+  resource(g,'wool',2);
+  resource(g,'wood',3);
+  g.players[0].coins=4;
+  expect(purchase(g,{wool:1},{gold:1}).valid).toBe(false);
+  expect(purchase(g,{gold:1},{ore:1}).valid).toBe(false);
+  for (const items of [{gold:-2},{gold:2.2},{gold:'2'},{gold:6},{coins:1},{}])
+    expect(purchase(g,items,{ore:1}).valid).toBe(false);
+  expect(purchase(g,{gold:2},{gold:1}).valid).toBe(false);
+  g=purchase(g,{wool:2,wood:3},{gold:2}).newState;
+  expect(g.players[0].coins).toBe(6);
+  expect(g.goldBuys).toBe(0);
+  expect(purchase(g,{gold:6},{wood:3}).valid).toBe(false);
+  const order={offer:{gold:4},request:{ore:1,wheat:1}};
+  expect(riverTerms(g,g.players[0],order,{...rates(),gold:2}).bank).toBe(true);
+  g=purchase(g,order.offer,order.request).newState;
+  expect(g.players[0]).toMatchObject({coins:2,resources:{ore:1,wheat:1}});
+  expect(g.goldBuys).toBe(2);
+  expect(purchase(g,{gold:2},{ore:1}).valid).toBe(false);
+  expect(scenarioIdle(g,g.players[0])).toBe(true);
+  g=apply(JSON.parse(JSON.stringify(g)),{type:'END_TURN'});
+  expect(g.currentPlayerId).toBe('3');
+  expect(g.goldBuys).toBe(0);
+  g.players[3].coins=2;
+  expect(exchange(g,{type:'OFFER_TRADE',offer:{gold:1},request:{ore:1}}).valid).toBe(false);
+  expect(purchase(g,{gold:2},{ore:1}).valid).toBe(true);
+  g.bank.ore=0;
+  expect(purchase(g,{gold:2},{ore:1}).valid).toBe(false);
+});
+
+it('saves gold offers, allows one authenticated accepting seat and rechecks wealth on both sides',() => {
+  const start=riverGame();
+  start.settings.gameMode='online';
+  start.players[0].coins=2;
+  start.players[2].coins=1;
+  resource(start,'wood',1,'2');
+  const give={type:'OFFER_TRADE',offer:{gold:1},request:{wood:1}};
+  const g=JSON.parse(JSON.stringify(exchange(start,give).newState));
+  expect(g.players.map((p) => p.wealthPoints)).toEqual([1,-2,0]);
+  const accept={type:'ACCEPT_TRADE',offerId:g.pendingTradeOffer.id};
+  expect(exchange(g,accept,'0').valid).toBe(false);
+  expect(exchange(g,accept,'1').valid).toBe(false);
+  expect(exchange(g,{...accept,offerId:'stale'},'2').valid).toBe(false);
+  expect(exchange(g,{...accept,type:'CANCEL_TRADE'},'2').valid).toBe(false);
+  const refused=exchange(g,{...accept,type:'REJECT_TRADE'},'1').newState;
+  expect(exchange(refused,accept,'1').valid).toBe(false);
+  const settled=exchange(refused,accept,'2').newState;
+  expect(settled.players.map((p) => p.coins)).toEqual([1,0,2]);
+  expect(settled.players.map((p) => p.wealthPoints)).toEqual([0,-2,1]);
+  expect(settled.players[0].resources.wood).toBe(1);
+  expect(settled.players[2].resources.wood).toBe(0);
+  expect(settled.pendingTradeOffer).toBeNull();
+  expect(exchange(settled,accept,'2').valid).toBe(false);
+  expect(exchange(g,{...accept,type:'CANCEL_TRADE'},'0').newState.players[0].coins).toBe(2);
+});
+
+it('keeps all tied minima poor and takes the leader bonus away on a tie, then wins at ten on a sole lead',() => {
+  const g=riverGame();
+  g.players[1].coins=1;
+  Object.assign(g.players[0],{settlementsBuilt:1,citiesBuilt:4});
+  resource(g,'wool',4);
+  const first=purchase(g,{wool:2},{gold:1}).newState;
+  expect(first.players.map((p) => p.wealthPoints)).toEqual([0,0,-2]);
+  expect(score(first.players[0])).toBe(9);
+  const won=purchase(first,{wool:2},{gold:1}).newState;
+  expect(won.winnerId).toBe('0');
+  expect(score(won.players[0])).toBe(10);
+  const poor=purchase({...first,players:first.players.map((p) => ({...p,coins:2}))},{gold:2},{wheat:1}).newState;
+  expect(poor.players.map((p) => p.wealthPoints)).toEqual([-2,0,0]);
+  expect(score(poor.players[0])).toBe(7);
+});
+
+it('passes the dual token to normal production on 2 and 12 without altering the saved map',() => {
+  const g=riverGame();
+  g.phase='roll';
+  const tile=g.hexes.find((h) => h.dual);
+  for (const total of [2,12]) {
+    const res=scenarioPlay({distribute:(sum,state) => {
+      expect(sum).toBe(total);
+      expect(state.hexes.filter((h) => h.numberToken===sum).map((h) => h.id)).toEqual([tile.id]);
+    }},()=>total/2-1,{type:'ROLL_DICE'},'0',g);
+    expect(res.newState.hexes).toEqual(g.hexes);
+  }
+});
+
+it('never counts gold as cards on a seven or gives it to a robber',() => {
+  let g=riverGame();
+  g.phase='roll';
+  g.players[1].coins=9;
+  resource(g,'ore',1,'1');
+  const h=g.hexes.find((t) => t.type!=='desert');
+  place(g,g.vertices.find((v) => v.adjacentHexIds.includes(h.id)),'1');
+  const dice=[0,5];
+  g=apply(g,{type:'ROLL_DICE'},'0',()=>dice.shift());
+  expect(g.phase).toBe('move_robber');
+  g=apply(g,{type:'MOVE_ROBBER',hexId:h.id,stealFromPlayerId:'1'});
+  expect(g.players[0].resources.ore).toBe(1);
+  expect(g.players[1].coins).toBe(9);
+  expect(g.players[0].coins).toBe(0);
+});
+
+it('retains the poor penalty through a city upgrade, never awards city gold and checks the scenario target',() => {
+  const g=riverGame();
+  const v=g.vertices.find((v) => v.adjacentHexIds.some((i) => g.hexes[i].river));
+  place(g,v);
+  g.players[0].settlementsBuilt=3;
+  g.players[0].citiesBuilt=3;
+  const base={play:(a,id,board) => {
+    // Simulate the publisher checking building points before the scenario bonus.
+    --board.players[0].settlementsBuilt;
+    ++board.players[0].citiesBuilt;
+    board.vertices[a.vertexId].building.type='city';
+    if (board.settings.victoryPoints<=10) board.status='finished';
+    return {valid:true,newState:board};
+  }};
+  const upgraded=scenarioPlay(base,draw,{type:'BUILD_CITY',vertexId:v.id},'0',g).newState;
+  expect(upgraded.settings.victoryPoints).toBe(10);
+  expect(upgraded.status).toBe('playing');
+  expect(score(upgraded.players[0])).toBe(8);
+  expect(upgraded.players[0].coins).toBe(0);
+});
+
+it('restores the correct shared-device responder for a gold request and closes it after every decline',() => {
+  const g=riverGame(4);
+  resource(g,'wheat',1);
+  g.players[2].coins=4;
+  let offered=exchange(g,{type:'OFFER_TRADE',offer:{wheat:1},request:{gold:2}}).newState;
+  const decline={type:'REJECT_TRADE',offerId:offered.pendingTradeOffer.id};
+  const accept={...decline,type:'ACCEPT_TRADE'};
+  expect(actor(offered)).toBe('1');
+  expect(exchange(offered,accept,'2').valid).toBe(false);
+  offered=exchange(offered,decline).newState;
+  expect(actor(JSON.parse(JSON.stringify(offered)))).toBe('2');
+  const settled=exchange(offered,accept).newState;
+  expect(settled.players.map((p) => p.coins)).toEqual([2,0,2,0]);
+  expect(settled.players.map((p) => p.wealthPoints)).toEqual([0,-2,0,-2]);
+  expect(settled.players[2].resources.wheat).toBe(1);
+  expect(actor(settled)).toBe('0');
+  const declined=exchange(exchange(offered,decline).newState,decline).newState;
+  expect(declined.pendingTradeOffer).toBeNull();
+  expect(actor(declined)).toBe('0');
+  expect(declined.players[0].resources.wheat).toBe(1);
 });

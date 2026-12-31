@@ -3,6 +3,7 @@
 export const goods = ['wood', 'brick', 'wool', 'wheat', 'ore'];
 export const costs = {
   road: { wood: 1, brick: 1 },
+  bridge: { wood: 1, brick: 2 },
   ship: { wood: 1, wool: 1 },
   settlement: { wood: 1, brick: 1, wheat: 1, wool: 1 },
   city: { wheat: 2, ore: 3 },
@@ -14,7 +15,7 @@ export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.
   + (p.hasLargestArmy ? 2 : 0) + (p.islandValue ?? 2) * p.islands.length + (p.strongestPorts ? 2 : 0)
   + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0)
   + (Number.isInteger(p.merchant) ? 1 : 0) + (p.catches?.length ?? 0) + (p.seaPoints ?? 0)
-  + Math.floor((p.fabric ?? 0) / 2) + (p.trainPoints ?? 0);
+  + Math.floor((p.fabric ?? 0) / 2) + (p.trainPoints ?? 0) + (p.wealthPoints ?? 0);
 export const score = (p) => visiblePoints(p) + (p.finalCardPoints ?? p.devCards.filter((card) => card === 'victory_point').length);
 
 function updatePorts(g) {
@@ -70,6 +71,10 @@ export function canSettle(g, id, v) {
 }
 export function canLink(g, id, edge, kind, removed) {
   if (!edge || edge.road || edge.ship) return false;
+  if (kind==='bridge') {
+    if (g.scenario!=='rivers' || !edge.crossing || g.phase!=='action' || g.freeRoadsRemaining) return false;
+    kind = 'road';
+  } else if (edge.crossing) return false;
   if (kind === 'road' ? !edge.land.length : (!edge.sea.length && !edge.frame) || edge.sea.includes(g.pirate)) return false;
   if (g.settings?.routes === 'fleet' && !edge.land.some((i) => g.hexes[i].island === 0)) {
     if (kind !== 'ship' || g.phase === 'initial_road') return false;
@@ -464,6 +469,90 @@ function battle(g,p,random) {
   record(g,p.id,'attacked fortress · rolled ' + strength + ' · ' + result);
 }
 
+// Keep public gold separate from the resource hand, including during a
+// pending trade. The robber, discards, production and Monopoly see cards only.
+function wealth(g) {
+  const coins = g.players.map((p) => p.coins);
+  const low = Math.min(...coins), high = Math.max(...coins);
+  const leader = coins.filter((n) => n===high).length===1;
+  for (const p of g.players) p.wealthPoints = p.coins===low ? -2 : leader && p.coins===high ? 1 : 0;
+}
+function riverIncome(g,p,amount) {
+  p.coins += amount;
+  wealth(g);
+  record(g,p.id,'earned '+amount+' gold');
+}
+export function bridgeSites(g,p) {
+  if (g.scenario!=='rivers' || p.bridgesBuilt>=3 || !canPay(p,costs.bridge) || g.pendingTradeOffer ||
+      g.currentPlayerId!==p.id) return [];
+  return g.edges.filter((e) => canLink(g,p.id,e,'bridge'));
+}
+function funds(p,k) {
+  return k==='gold' ? p.coins : p.resources[k];
+}
+function covers(p,items) {
+  return Object.entries(items).every(([k,n]) => n<=funds(p,k));
+}
+export function riverTerms(g,p,{offer,request},rates) {
+  const valid = (items) => items && typeof items==='object' && !Array.isArray(items) &&
+    Object.keys(items).length>0 && Object.entries(items).every(([k,n]) =>
+      (goods.includes(k) || k==='gold') && Number.isSafeInteger(n) && n>0);
+  if (g.phase!=='action' || g.currentPlayerId!==p.id || g.freeRoadsRemaining || g.pendingTradeOffer ||
+      !valid(offer) || !valid(request) || !covers(p,offer) || Object.keys(offer).some((k) => k in request)) return {};
+  const bank = (offer.gold ?? 0)/2+g.goldBuys<=2 && Object.entries(offer).every(([k,n]) => n%rates[k]===0) &&
+    Object.entries(request).every(([k,n]) => k==='gold' || n<=g.bank[k]) &&
+    Object.entries(offer).reduce((sum,[k,n]) => sum+n/rates[k],0)===Object.values(request).reduce((a,b) => a+b,0);
+  return {bank,players:g.pairLead==null && !g.settings.maritimeOnly};
+}
+function riverTrade(g,p,a,rates) {
+  const change = (player,key,n) => {
+    if (key==='gold') player.coins += n;
+    else player.resources[key] += n;
+  };
+  const exchange = (from,to,items) => {
+    for (const [k,n] of Object.entries(items)) {
+      if (from) change(from,k,-n);
+      else if (k!=='gold') g.bank[k]-=n;
+      if (to) change(to,k,n);
+      else if (k!=='gold') g.bank[k]+=n;
+    }
+  };
+  const pending = g.pendingTradeOffer;
+  if (pending) {
+    if (a.offerId!==pending.id) return false;
+    const giver = byId(g,pending.fromPlayerId);
+    if (a.type==='CANCEL_TRADE' && p===giver) {
+      g.pendingTradeOffer = null;
+      record(g,p.id,'withdrew the offer');
+    } else if (a.type==='REJECT_TRADE' && p!==giver) {
+      pending.rejectedByPlayerIds.push(p.id);
+      if (pending.rejectedByPlayerIds.length===g.players.length-1) g.pendingTradeOffer = null;
+      record(g,p.id,'declined the offer');
+    } else if (a.type==='ACCEPT_TRADE' && p!==giver && covers(p,pending.request) && covers(giver,pending.offer)) {
+      exchange(giver,p,pending.offer);
+      exchange(p,giver,pending.request);
+      g.pendingTradeOffer = null;
+      record(g,p.id,'accepted the offer');
+    } else return false;
+  } else {
+    if (a.type!=='OFFER_TRADE' && a.type!=='BANK_TRADE') return false;
+    const allowed = riverTerms(g,p,a,{...rates(p.id,g.vertices),gold:2});
+    if (a.type==='BANK_TRADE' && allowed.bank) {
+      exchange(p,null,a.offer);
+      exchange(null,p,a.request);
+      g.goldBuys += (a.offer.gold ?? 0)/2;
+      record(g,p.id,'traded with the bank');
+    } else if (a.type==='OFFER_TRADE' && allowed.players) {
+      g.tradeNumber = (g.tradeNumber ?? 0)+1;
+      g.pendingTradeOffer = {id:'river_'+g.tradeNumber,fromPlayerId:p.id,offer:{...a.offer},
+        request:{...a.request},rejectedByPlayerIds:[]};
+      record(g,p.id,'proposed a trade');
+    } else return false;
+  }
+  wealth(g);
+  return true;
+}
+
 // A wagon points away from the watering hole. Only an unused start or a
 // tip without an outgoing wagon can extend. Roads and buildings can coexist
 // with a train. Meeting a second train never creates a second outgoing leg.
@@ -691,6 +780,8 @@ function afterPatrol(g,id,base,random) {
   // Gold is chosen from the remaining bank, clockwise from the roller.
   const tiles = g.hexes;
   g.hexes = tiles.filter((h) => h.type !== 'gold');
+  if (g.scenario==='rivers' && a+b===2)
+    g.hexes = g.hexes.map((h) => h.dual ? {...h,numberToken:2} : h);
   base.distribute(a + b, g);
   g.hexes = tiles;
   if (g.settings?.routes === 'cloth') produceCloth(g,a+b);
@@ -990,6 +1081,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         v.building = { playerId: id, type: 'settlement' };
         record(g, id, 'built a settlement');
       }
+      if (g.scenario==='rivers' && v.adjacentHexIds.some((i) => g.hexes[i].river)) riverIncome(g,p,1);
       if (setup && ['archipelago','world'].includes(g.settings?.routes)) {
         p.homeIslands ??= [];
         if (!p.homeIslands.includes(v.island)) p.homeIslands.push(v.island);
@@ -998,6 +1090,14 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         record(g, id, g.settings?.routes === 'desert' ? 'settled a new region (+2)' : 'reached a new island (+' + (p.islandValue ?? 2) + ')');
       }
       if (!setup && g.settings?.routes === 'tribe') offerPort(g,p);
+      awardRoutes(g);
+      break;
+    case 'BUILD_BRIDGE':
+      if (!bridgeSites(g,p).includes(e)) return invalid();
+      pay(g,p,costs.bridge);
+      e.road = {playerId:id,bridge:true};
+      ++p.bridgesBuilt;
+      riverIncome(g,p,3);
       awardRoutes(g);
       break;
     case 'BUILD_SHIP':
@@ -1016,6 +1116,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         Object.assign(e.ship, {left:4, cargo:setup ? 'settler' : null, boosted:false, stopped:false});
       } else if (kind === 'ship' && phase === 'action') g.newShips.push(edgeId);
       record(g, id, 'built a ' + kind);
+      if (g.scenario==='rivers' && e.land.some((i) => g.hexes[i].river)) riverIncome(g,p,1);
       discover(g,p,e);
       if (kind === 'ship') {
         deployShip(g,p,e);
@@ -1050,6 +1151,13 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (!['DISCARD_CARDS','BUY_DEV_CARD','PLAY_MONOPOLY','PLAY_ROAD_BUILDING','PLAY_YEAR_OF_PLENTY',
         'BUILD_CITY','BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE',
         'END_TURN','PASS_SPECIAL_BUILD'].includes(type)) return invalid();
+      if (g.scenario==='rivers') {
+        if (type==='END_TURN') g.goldBuys = 0;
+        if (['BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE'].includes(type)) {
+          if (!riverTrade(g,p,action,base.rates)) return invalid();
+          break;
+        }
+      }
       if (g.scenario === 'knights' && (type === 'BANK_TRADE' || type === 'OFFER_TRADE')) {
         if (!base.watch.trade(g,p,action,base.rates)) return invalid();
         break;
@@ -1097,7 +1205,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       // Existing phase checks, development deck, trades, discard and special building order.
       // Only our reducer can decide a scenario with a second victory condition.
       // Suppress the publisher's point-only check for this call, including city upgrades.
-      const conditional = g.scenario==='fishing' || fleet || g.settings?.routes === 'wonders';
+      const conditional = g.scenario==='rivers' || g.scenario==='fishing' || fleet || g.settings?.routes === 'wonders';
       if (conditional) g.settings.victoryPoints = Number.MAX_SAFE_INTEGER;
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
       if (!result.valid) return result;
@@ -1133,8 +1241,14 @@ export function scenarioPlay(base, random, action, id, state, deck) {
 // The remaining universal choices (city, cards and ports) are checked by mayEnd.
 export function scenarioIdle(g, p) {
   if (!['twin-isles', 'far-shores', 'new-shores', 'four-islands', 'fog-islands', 'through-desert',
-    'forgotten-tribe','cloth-trade','pirate-islands','wonders','new-world','fishing','merchant-trains','harbors', 'friendly'].includes(g.scenario)) return false;
+    'forgotten-tribe','cloth-trade','pirate-islands','wonders','new-world','fishing','merchant-trains','rivers','harbors', 'friendly'].includes(g.scenario)) return false;
   if (g.council || g.wagonPending) return false;
+  if (g.scenario==='rivers') {
+    // A port can still buy gold when the resource bank is completely empty.
+    const stock = goods.some((k) => g.bank[k]);
+    if (bridgeSites(g,p).length || (stock ? p.coins>=2 && g.goldBuys<2 : goods.some((k) => p.resources[k]>=2)))
+      return false;
+  }
   if (g.scenario==='fishing' && (g.phase!=='action' || bootTargets(g,p).length ||
       Object.keys(fishPrices).some((k) => fishAction(g,p,k)))) return false;
   if (g.settings?.routes === 'fleet' && (g.phase !== 'action' || atFort(p))) return false;

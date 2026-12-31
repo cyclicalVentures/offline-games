@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.84', 'Play the Rivers of Catan scenario.',
+    'Build bridges and earn gold.',
+    'Resume pending trades and keep public gold.'),
   release('0.22.83', 'Play the Merchant Trains scenario.',
     'Bid and move merchant wagons to earn points.',
     'Use paired turns in new Harbors and Friendly Robber games.'),

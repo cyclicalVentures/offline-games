@@ -93,6 +93,12 @@ export const scenarios = {
     hint: 'Build beside blue fishing grounds or the lake. Spend fish on actions. The old boot means you need 11 points instead of 10.',
     target: 10,
   },
+  rivers: {
+    name: 'Rivers of Catan',
+    family: 'Traders & Barbarians',
+    hint: 'Earn gold on the riverbanks. Build bridges to cross. A sole gold leader gets 1 point. Everyone tied for least loses 2.',
+    target: 10,
+  },
   'merchant-trains': {
     name: 'Merchant Trains',
     family: 'Traders & Barbarians',
@@ -199,6 +205,11 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 · Scenario 1', time: '60–90',
     hook: 'Save a catch for a free road or card, or spend it now to get the robber out of your way.',
     detail: 'Keep up to seven fish tokens. Pay for one action at a time. A city draws twice. You can pass the old boot to a player with at least your visible points. It raises the target to 11 for its owner. At 5–6 seats use two lakes and paired turns.',
+  },
+  rivers: {
+    edition: '2025 · Scenario 2 · Adapted map', time: '60–90',
+    hook: 'Spend gold to finish a build, or keep it to protect your lead. Bridges pay three gold and count toward Longest Route.',
+    detail: 'This adapted board has two rivers and a shared 2/12 tile. At 5–6 seats, play with three rivers, separate numbers and paired turns. Trade gold with players or buy up to two resources per turn at two gold each.',
   },
   'merchant-trains': {
     edition: '2025 · Scenario 3 · Adapted map', time: '75–120',

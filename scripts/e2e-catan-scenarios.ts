@@ -80,7 +80,7 @@ async function launcher(p: Page) {
 const shipping = (mode:string) => scenarios[mode as Scenario]?.family === 'Seafarers';
 async function shared(p: Page, count: number, mode = 'twin-isles', legacy = false) {
   const ocean = shipping(mode);
-  const chart = ['four-islands','new-shores','fog-islands','through-desert','forgotten-tribe','cloth-trade','new-world','wonders','pirate-islands','fishing','friendly','harbors','merchant-trains'].includes(mode);
+  const chart = ['four-islands','new-shores','fog-islands','through-desert','forgotten-tribe','cloth-trade','new-world','wonders','pirate-islands','fishing','friendly','harbors','merchant-trains','rivers'].includes(mode);
   const label = chart ? (legacy ? 'legacy-' : '') + mode + '-' : '';
   await p.locator('[data-mode="' + mode + '"]').tap();
   await role(p, 'local').tap();
@@ -180,6 +180,25 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     if (await frame.locator('[aria-label="Steal from"]').count())
       await frame.locator('[aria-label="Steal from"] button').last().tap();
   }
+  if (mode === 'rivers') {
+    assert.equal(await frame.locator('[data-crossing]').count(),count>4 ? 10 : 7);
+    assert.equal(await frame.locator('[data-river]').count(),count>4 ? 10 : 7);
+    const original = p.viewportSize()!;
+    for (const size of [original,{width:original.height,height:original.width}]) {
+      await p.setViewportSize(size);
+      const fits = await frame.getByRole('button',{name:'Build bridge'}).evaluate(async (el) => {
+        await new Promise(requestAnimationFrame);
+        const b = el.getBoundingClientRect();
+        return b.left>=0 && b.right<=innerWidth && b.bottom<=innerHeight && b.top>=0 && b.height>=32;
+      });
+      assert.ok(fits,'Bridge control outside the phone viewport');
+      if (size.width>size.height) await p.screenshot({path:resolve(files,label+'controls-'+count+'.png')});
+    }
+    await p.setViewportSize(original);
+    await tap(p,'Trade');
+    await frame.getByText(/2 gold buys one card/).waitFor();
+    await tap(p,'Done');
+  }
   if (mode === 'merchant-trains') assert.equal(await frame.locator('[data-water]').count(),count>4 ? 2 : 1);
   if (mode === 'fishing') {
     assert.equal(await frame.locator('[data-ground]').count(),count>4 ? 8 : 6);
@@ -206,7 +225,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
   else if (count === 3 && mode === 'twin-isles') await endChecks(p, true);
   else await tap(p, 'End');
   await tap(p, 'Show Cards');
-  if (count > 4 && !legacy && (ocean || ['fishing','friendly','harbors','merchant-trains'].includes(mode)) && mode !== 'twin-isles') {
+  if (count > 4 && !legacy && (ocean || ['fishing','friendly','harbors','merchant-trains','rivers'].includes(mode)) && mode !== 'twin-isles') {
     const saved = await record(p);
     const g = saved.state!.gameState!;
     assert.equal(g.currentPlayerId, g.turnOrder[3]);
@@ -1172,6 +1191,7 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
     const leader = g.players.find((p) => (p as unknown as {isHost:boolean}).isHost)!;
     g.turnOrder = [leader.id,client,...g.turnOrder.filter((i) => i !== leader.id && i !== client)];
     const scenario = (g as typeof g & {scenario:string}).scenario;
+    if (scenario==='rivers') { ++leader.resources.wheat; --g.bank.wheat; }
     if (scenario==='merchant-trains') for (const q of g.players) {
       q.resources.wool++;
       q.resources.wheat++;
@@ -1204,6 +1224,53 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
       return !t.pendingAction && t.state.gameState.edges[edge][kind]?.playerId === client;
     },{id,edge,client,kind});
   }
+}
+
+async function pairedRivers(group:Page[],id:string) {
+  const [host,guest] = group;
+  const client = (await record(guest,id)).client, owner = (await record(host,id)).client;
+  const balance = async (page:Page,seat:string) => {
+    const player = (await record(page,id)).state!.gameState!.players.find((p) => p.id===seat)!;
+    return (player as unknown as {coins:number}).coins;
+  };
+  await buildPath(host,guest,id,client,[],'road',1);
+  const f = app(guest), start = await balance(guest,client), before = await balance(host,owner);
+  assert.ok(start>=1);
+  await tap(guest,'Build bridge');
+  await f.locator('[aria-label^="Bridge at "]').first().tap();
+  for (const p of group) {
+    await app(p).locator('[data-bridge="'+client+'"]').waitFor();
+    assert.equal(await balance(p,client),start+3);
+  }
+  await guest.screenshot({path:resolve(files,'rivers-bridge.png')});
+  for (const key of ['Trade','Give gold','Give gold','Get wool']) await tap(guest,key);
+  await guest.screenshot({path:resolve(files,'rivers-gold.png')});
+  await tap(guest,'Trade with bank');
+  await guest.waitForFunction((id) => {
+    const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+    return !t.pendingAction && t.state.gameState.goldBuys===1;
+  },id);
+  for (const key of ['Trade','Give gold','Get wheat','Offer to players']) await tap(guest,key);
+  await app(host).getByRole('button',{name:'Accept',exact:true}).waitFor();
+  await interruptPhone(guest,650);
+  await pairedStatus(group);
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  await f.getByText('1 gold for 1 wheat',{exact:true}).waitFor();
+  await guest.screenshot({path:resolve(files,'rivers-offer-restored.png')});
+  await tap(host,'Accept');
+  for (const p of group) {
+    await p.waitForFunction((id) => {
+      const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+      return !t.pendingAction && !t.state.gameState.pendingTradeOffer && t.state.gameState.goldBuys===1;
+    },id);
+    assert.equal(await balance(p,client),start);
+    assert.equal(await balance(p,owner),before+1);
+    assert.equal(await app(p).locator('[data-bridge="'+client+'"]').count(),1);
+  }
+  console.log('Guest bridge, gold purchase, saved coin offer, host acceptance and three balances passed');
 }
 
 async function pairedTrains(group:Page[],id:string) {
@@ -1761,7 +1828,13 @@ async function paired(group: Page[], mode = 'twin-isles') {
       await ship.waitFor();
       if (await ship.isEnabled()) await ship.tap();
     }
-    if (mode==='fishing' && i<group.length*2 && !(i%2)) {
+    if (mode==='rivers' && active===guests[0] && i<group.length*2 && !(i%2)) {
+      const g = saved.state!.gameState! as unknown as {edges:{crossing?:boolean;vertexIds:number[]}[]};
+      const legal = await f.locator('[aria-label^="settlement "]').evaluateAll((els) =>
+        els.map((el) => Number(el.getAttribute('aria-label')!.split(' ')[1])));
+      const v = g.edges.filter((e) => e.crossing).flatMap((e) => e.vertexIds).find((j) => legal.includes(j))!;
+      await f.locator('[aria-label="settlement '+v+'"]').tap();
+    } else if (mode==='fishing' && i<group.length*2 && !(i%2)) {
       const board = saved.state!.gameState! as unknown as {vertices:{id:number;ground?:number;adjacentVertexIds:number[]}[]};
       const six = board.vertices.filter((v) => v.ground===6);
       const possible = active===guests[0] ? six : board.vertices.filter((v) =>
@@ -1837,6 +1910,10 @@ async function paired(group: Page[], mode = 'twin-isles') {
     if (process.argv.includes('--loop')) await pairedLoop(group,id);
     saved = await check();
   }
+  if (mode==='rivers') {
+    await pairedRivers(group,id);
+    saved = await check();
+  }
   if (mode==='merchant-trains') {
     await pairedTrains(group,id);
     saved = await check();
@@ -1891,7 +1968,7 @@ try {
   const watch = knights || process.argv.includes('--watch');
   const voyage = process.argv.includes('--voyage');
   const picker = process.argv.includes('--launcher');
-  const shores = process.argv.includes('--trains') ? 'merchant-trains' : process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
+  const shores = process.argv.includes('--rivers') ? 'rivers' : process.argv.includes('--trains') ? 'merchant-trains' : process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
     'four-islands' : process.argv.includes('--new-shores') ? 'new-shores' : null;
   const two = process.argv.includes('--classic-pair');
   const variants = two || shores || picker || watch || voyage || process.argv.includes('--variants');

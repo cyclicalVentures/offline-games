@@ -85,6 +85,16 @@ Fish actions cost 2 to remove the robber, 3 to steal a random resource, 4 to tak
 
 Run `--fishing` for three and six shared seats with rotated bounds checks, then a linked host and two guests. The paired fixture stages a full private hand, boot owner and a six for a rival's roll. A guest loses a channel and reopens the seat during the out-of-turn replacement. The guest replaces one token, passes the boot and pays for a road. The other guest must receive only the token count.
 
+## Rivers of Catan
+
+**Rivers of Catan** (`rivers`) uses a seeded, adapted mainland with original river courses and number positions. See the [2025 setup](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=11), [bridge, wealth and gold rules](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=12), [paired extension](https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf#page=6) and [official FAQ](https://www.catan.com/faq/traders-barbarians). Three and four seats use two rivers and a tile that produces on both 2 and 12. Five and six seats use a third river, separate numbers and paired turns. The robber starts on a swamp. This standalone version omits combinations and two-player play.
+
+Roads and settlements on river tiles pay 1 gold each, including during setup. Only a bridge can cross a dashed site. Spend two brick and one wood for a bridge, earn 3 gold and add a link to your road network. Each player has three bridges in addition to their roads. Free roads cannot pay for bridges.
+
+Trade accepts gold in player offers. The bank exchanges resources for gold at your port rates. Buy up to two resources per turn for 2 gold each. The second paired player gets a separate allowance. Gold is public and stays out of resource hands, sevens, robber theft and Monopoly. The sole richest player has one bonus point and everyone with the lowest balance loses two. The host recalculates wealth before checking the 10-point goal.
+
+Use `--rivers` for shared three- and six-seat setup, rotated board and bridge control bounds, and the linked three-seat test. The guest starts at a crossing. After a saved-seat rejoin, the fixture supplies building resources, a trade resource and a roll. The guest builds a bridge and buys a resource, then reopens a gold offer after losing one channel. The host accepts. Each client must agree on the bridge and balances.
+
 ## Merchant Trains
 
 **Merchant Trains** (`merchant-trains`) is a standalone 12-point scenario. The [2025 scenario](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=13) and [placement rules](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=14) use three starts around a watering hole and 22 wagons. The [five- and six-seat extension](https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf#page=7) uses six starts, 33 wagons and paired turns. The launcher labels the map as adapted because the exact positions and orientation of the two watering holes on the larger board are unverified. Two-player and combined scenarios are omitted.

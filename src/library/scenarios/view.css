@@ -203,11 +203,11 @@ main[data-chart] .board-zoom-controls { position: static; flex: none; flex-direc
 @media (max-height: 440px) and (orientation: landscape) {
   /* The action prompt already shows the roll. Give this space to the
      publisher's build menu when it shares the short half-width footer. */
-  [data-patrol] .sc-build ~ div { display: none }
-  [data-patrol] .sc-actions:has(.sc-build) { flex-wrap: nowrap }
-  [data-patrol] .sc-build { min-width: 0 }
-  [data-patrol] .sc-build button { padding-inline: 2px }
-  [data-patrol] footer .sc-row { gap: 2px }
+  [data-market] .sc-build ~ div { display: none }
+  [data-market] .sc-actions:has(.sc-build) { flex-wrap: nowrap }
+  [data-market] .sc-build { min-width: 0 }
+  [data-market] .sc-build button { padding-inline: 2px }
+  [data-market] footer .sc-row { gap: 2px }
   [data-patrol] .sc-panel:has(.sc-dice,.sc-progress,.sc-perk) { padding: 8px 12px; gap: 4px }
   [data-patrol] .sc-panel > div:has(> .sc-dice) {
     display: grid; grid-template-columns: 116px minmax(0,1fr); align-items: center; font-size: 13px
