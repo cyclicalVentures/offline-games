@@ -1,7 +1,7 @@
 /** Two owners, two ships each. Use the launcher, fleet selector, durable saves and real peer reconnect. */
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
-import { action, tap } from './belt-foundry-input';
+import { selection, action, tap } from './belt-foundry-input';
 import { comeBack, home, joinLobby, NAMES, openBelt, phones, watch } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
 import { flaws, viewport } from './belt-foundry-viewport';
@@ -78,10 +78,10 @@ try {
       await p.locator(`canvas[data-printed-${name.length + 6}="You · ${name}"]`).first().waitFor({ state: 'attached', timeout: 4000 });
       await shot(p, prefix + slot + '-map');
       await press(p, 'resources', 'resource:steel');
-      assert.equal(await action(p, 'pick:rateShip', '.ship-work').innerText(), name);
+      assert.equal(await selection(p, 'rateShip', '.ship-work').innerText(), name);
       await shot(p, prefix + slot + '-production');
       await tap(p, 'floor:transfer');
-      assert.equal(await action(p, 'pick:transferShip').innerText(), name);
+      assert.equal(await selection(p, 'transferShip').innerText(), name);
       await shot(p, prefix + slot + '-transfer');
       await tap(p, 'leaveMarket');
       console.log(prefix, ship.id, name, name.length);

@@ -4,7 +4,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MADE, MODULES, RECIPES, GOOD_INFO, GOODS } from '../src/games/belt-foundry/shared';
-import { enterAmount, action, choose, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { choices, selection, enterAmount, action, choose, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { noNativeWindows, ringed, styled } from './belt-foundry-look';
 import { launch, mode, shot, site, solo } from './belt-foundry-play';
 import { fingers, wait } from './belt-foundry-touch';
@@ -20,9 +20,9 @@ async function play(p: Page, name: string) {
     await styled(p, name + ' ' + scene);
     if (save) await shot(p, name + '-' + scene);
   };
-  const list = p.locator('.picker');
-  const option = (v: string) => list.locator('[role=option][data-value="' + v + '"]');
-  const chosen = () => list.locator('[aria-selected=true]').getAttribute('data-value');
+  const list = choices(p, 'recipe');
+  const option = (v: string) => list.locator('button[data-value="' + v + '"]');
+  const chosen = () => list.locator('[aria-pressed=true]').getAttribute('data-value');
   const tick = () => p.evaluate(() => window.watchBelt.view.tick);
   // Playwright's tap is a touch point that goes down and up in the browser, which makes the click.
   const press = (el: ReturnType<typeof option>) => el.tap();
@@ -76,82 +76,64 @@ async function play(p: Page, name: string) {
       .getByRole('button', { name: /Fabricator I/ })
       .first()
       .tap();
-    await action(p, 'pick:recipe').waitFor();
+    await choices(p, 'recipe').waitFor();
   };
   await open();
-  await look('recipe-closed');
-  await press(action(p, 'pick:recipe'));
-  await list.waitFor();
-  await look('recipe-open');
+  await look('recipes');
   const { tier } = MODULES.fab1.fab!;
   const makes = MADE.filter((g) => RECIPES[g].tier <= tier);
   assert(makes.length < MADE.length);
   assert.deepEqual(
-    await list.locator('[role=option]').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.value)),
+    await list.locator('button').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.value)),
     ['', ...makes],
     'only what this fabricator can make',
   );
   for (const g of makes) {
     const text = (await option(g).innerText()).replace(/\s+/g, ' ');
     const { inputs, output, seconds } = RECIPES[g];
-    assert.equal(text, [GOOD_INFO[g].name, ...GOODS.flatMap((k) => inputs[k] ?? []), output, seconds + ' s'].join(' '), 'amounts of ' + g);
+    assert(text.startsWith([GOOD_INFO[g].name, ...GOODS.flatMap((k) => inputs[k] ?? []), output, seconds + ' s'].join(' ')), 'amounts of ' + g);
     assert.equal(await option(g).locator('.packet, .bf-badge, .bf-ore, svg, i').count() > 1, true, 'pictures of the goods');
   }
-  // Behind the open list the match goes on, and nothing there can be reached.
+  // Live projections keep the inline choices interactive.
   const started = await tick();
   await p.waitForFunction((t) => window.watchBelt.view.tick > t + 5, started);
   assert(await list.isVisible());
-  assert.equal(await p.locator('.panels').evaluate((e) => (e as HTMLElement).inert), true);
+  assert.equal(await p.locator('.panels').evaluate((e) => (e as HTMLElement).inert), false);
   // The list scrolls below a finger without choosing anything.
-  const rolls = await list.locator('[role=listbox]').evaluate((e) => e.scrollHeight > e.clientHeight + 1);
-  const sizes = await list.locator('[role=option]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+  const rolls = await list.locator('.choice-grid').evaluate((e) => e.scrollHeight > e.clientHeight + 1);
+  const sizes = await list.locator('button').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
   assert(Math.min(...sizes) >= 44, 'every line is high enough for a finger');
   if (rolls) {
-    const a = await middle(option(makes[1]));
+    await list.locator('.choice-grid').scrollIntoViewIfNeeded();
+    const a = await middle(list.locator('.choice-grid'));
     await f.drag(a, { x: a.x, y: a.y - 70 });
     assert(await list.isVisible());
-    assert((await list.locator('[role=listbox]').evaluate((e) => e.scrollTop)) > 20, 'the list scrolled');
+    assert((await list.locator('.choice-grid').evaluate((e) => e.scrollTop)) > 20, 'the list scrolled');
   }
-  // Beside the list, the button with the cross and Escape change nothing.
   assert.equal(await chosen(), '');
-  await p.touchscreen.tap(8, 160);
-  await list.waitFor({ state: 'hidden' });
-  await key('pick:recipe');
-  await key('unpick');
-  await list.waitFor({ state: 'hidden' });
-  await key('pick:recipe');
-  await p.keyboard.press('Escape');
-  await list.waitFor({ state: 'hidden' });
-  assert.equal(await action(p, 'pick:recipe').getAttribute('data-value'), '');
   const recipe = () => p.evaluate(() => Object.values(window.watchBelt.ship!.modules).find((m) => m.fab)!.fab!.good);
   assert.equal(await recipe(), null);
   // By touch.
-  await press(action(p, 'pick:recipe'));
   await press(option(makes[1]));
-  await list.waitFor({ state: 'hidden' });
   await p.waitForFunction((g) => Object.values(window.watchBelt.ship!.modules).find((m) => m.fab)!.fab!.good === g, makes[1]);
-  assert.equal(await action(p, 'pick:recipe').getAttribute('data-value'), makes[1]);
+  assert.equal(await choices(p, 'recipe').getAttribute('data-value'), makes[1]);
   await look('recipe-chosen');
-  // With a keyboard: arrows, the first letters, Enter. The focus goes back to the button.
-  await action(p, 'pick:recipe').focus();
-  await p.keyboard.press('Enter');
-  await list.waitFor();
-  assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('role')), 'listbox');
-  const at = () => list.locator('[role=listbox]').getAttribute('aria-activedescendant');
-  assert.equal(await at(), 'pick-' + makes[1]);
+  // Arrows and typing move focus. Enter commits.
+  await option(makes[1]).focus();
+  const at = () => p.evaluate(() => (document.activeElement as HTMLElement).dataset.value);
+  assert.equal(await at(), makes[1]);
   await p.keyboard.press('ArrowDown');
-  assert.equal(await at(), 'pick-' + (makes[2] ?? makes[1]));
+  assert.equal(await at(), (makes[2] ?? makes[1]));
   await p.keyboard.press('Home');
-  assert.equal(await at(), 'pick-');
+  assert.equal(await at(), '');
   await p.keyboard.press('End');
-  assert.equal(await at(), 'pick-' + makes.at(-1));
+  assert.equal(await at(), makes.at(-1));
   await p.keyboard.type(GOOD_INFO[makes[0]].name.slice(0, 3).toLowerCase());
-  assert.equal(await at(), 'pick-' + makes[0]);
+  assert.equal(await at(), makes[0]);
   await look('recipe-keyboard');
   await p.keyboard.press('Enter');
-  await list.waitFor({ state: 'hidden' });
   await p.waitForFunction((g) => Object.values(window.watchBelt.ship!.modules).find((m) => m.fab)!.fab!.good === g, makes[0]);
-  assert.equal(await p.evaluate(() => (document.activeElement as HTMLElement).dataset.do), 'pick:recipe');
+  assert.equal(await p.evaluate(() => (document.activeElement as HTMLElement).dataset.do), 'option:recipe:' + makes[0]);
   await choose(p, 'recipe', '');
   await p.waitForFunction(() => Object.values(window.watchBelt.ship!.modules).find((m) => m.fab)!.fab!.good === null);
   await key('close');
@@ -159,20 +141,13 @@ async function play(p: Page, name: string) {
   // Who to trade with, and what to throw out.
   await key('transfer');
   await look('transfer');
-  await press(action(p, 'pick:peer'));
-  await list.waitFor();
-  await look('peer-open');
-  await key('unpick');
+  assert(await choices(p, 'peer').isVisible());
   await key('close');
   await key('cargo');
   await key('jettison');
   await look('jettison');
-  await press(action(p, 'pick:discardKind'));
-  await list.waitFor();
-  await look('cargo-open');
-  await press(option('steel'));
-  await list.waitFor({ state: 'hidden' });
-  assert.match(await action(p, 'pick:discardKind').innerText(), /Steel/);
+  await choose(p, 'discardKind', 'steel');
+  assert.match(await selection(p, 'discardKind').innerText(), /Steel/);
   // A question. The match goes on, and a second look decides.
   const steel = () => p.evaluate(() => window.watchBelt.ship!.cargo.stock.steel ?? 0);
   const had = await steel();
@@ -224,12 +199,8 @@ async function play(p: Page, name: string) {
   await look('ticket');
   const fields = { market: ['budget'], limit: ['price'], stop: ['budget', 'trigger'], stopLimit: ['price', 'trigger'] };
   for (const [kind, want] of [...Object.entries(fields), ['market', fields.market] as const]) {
-    await press(action(p, 'pick:kind'));
-    await list.waitFor();
-    if (kind === 'limit') await look('kind-open');
-    await press(option(kind));
-    await list.waitFor({ state: 'hidden' });
-    assert.equal(await action(p, 'pick:kind').getAttribute('data-value'), kind);
+    await choose(p, 'kind', kind);
+    assert.equal(await choices(p, 'kind').getAttribute('data-value'), kind);
     const there = await p
       .locator('.trading-floor :is([name=price],[name=trigger],[name=budget],[data-do="edit:price"],[data-do="edit:trigger"],[data-do="edit:budget"])')
       .evaluateAll((all) => [...new Set(all.map((e) => e.getAttribute('name') ?? (e as HTMLElement).dataset.do!.split(':')[1]))].sort());

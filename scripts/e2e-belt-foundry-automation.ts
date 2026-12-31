@@ -7,7 +7,7 @@ import { problems, tallyProblems } from '../src/games/belt-foundry/core/audit';
 import type { State } from '../src/games/belt-foundry/core/state';
 import type { GameMode, ModuleType } from '../src/games/belt-foundry/shared';
 import { along, shipAt } from '../tests/belt-foundry/colony/people-ships';
-import { action, choose, enterAmount, observe, tap } from './belt-foundry-input';
+import { choices, selection, action, choose, enterAmount, observe, tap } from './belt-foundry-input';
 import { comeBack, NAMES, openBelt, phones, watch } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
 import { beginWith } from './belt-foundry-trip';
@@ -60,7 +60,7 @@ try {
       await shot(p, prefix + stage);
       const issues = await flaws(p, area, primary);
       const clipped = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(
-        '.auto-console, .auto-fields, .auto-nav, .auto-focus, .auto-list, .auto-ops, .auto-more, .auto-reading, .sheet>.scroll, .picker, .picker .scroll, .number-pad, .trade-top'
+        '.auto-console, .auto-fields, .auto-nav, .auto-focus, .auto-list, .auto-ops, .auto-more, .auto-reading, .sheet>.scroll, .choices, .choice-grid, .number-pad, .trade-top'
       )].filter(e => e.clientWidth && !e.closest('[inert]') && e.scrollWidth > e.clientWidth + 1)
         .map(e => e.className + ' clips ' + (e.scrollWidth - e.clientWidth)));
       issues.push(...clipped);
@@ -122,10 +122,9 @@ try {
     assert.match(await p.locator('.auto-form').innerText(), /Make 6 Steel/);
     assert.equal((await p.locator('.auto-form').innerText()).match(/1 batch · 6 units/g)?.length, 1);
     await key('auto:details');
-    await key('pick:autoProduct');
-    await snap('recipes', 'unpick');
-    assert.equal(await p.locator('.picker [data-value=niu]').count(), mode === 'warp' ? 1 : 0);
-    await p.locator('.picker [role=option][data-value=wire]').tap();
+    await snap('recipes');
+    assert.equal(await choices(p, 'autoProduct').locator('[data-value=niu]').count(), mode === 'warp' ? 1 : 0);
+    await choose(p, 'autoProduct', 'wire');
     await key('autoTarget:maintain');
     await enterAmount(p, 'autoQty', '300');
     const add = async (id: number) => {
@@ -186,12 +185,9 @@ try {
     await key('automation');
     await key('auto:add');
     await key('autoType:mine');
-    assert.match(await action(p, 'pick:autoMineTo').innerText(), /Wait for pickup/);
+    assert.match(await selection(p, 'autoMineTo').innerText(), /Wait for pickup/);
     await snap('pickup', 'auto:submit');
-    await key('pick:autoMineTo');
-    await snap('destinations', 'unpick');
-    assert.match(await p.locator('.picker').innerText(), /Unload at Courier, then return/);
-    await key('unpick');
+    assert.match(await choices(p, 'autoMineTo').innerText(), /Unload at Courier, then return/);
     await choose(p, 'autoOre', 'copper');
     await choose(p, 'autoRegion', '1');
     await choose(p, 'autoMineTo', 'd2');
@@ -201,11 +197,10 @@ try {
     await key('autoType:freight');
     await choose(p, 'autoGood', 'niu');
     await choose(p, 'autoFrom', 'd0');
-    await key('pick:autoTo');
-    const endpoints = await p.locator('.picker [role=option]').allTextContents();
+    const endpoints = await choices(p, 'autoTo').locator('button').allTextContents();
     assert(!endpoints.some(t => /Colony|Depot 1|Northwind|Blue Horizon/.test(t)));
     assert(endpoints.some(t => /Depot 3/.test(t)) && endpoints.some(t => /Courier/.test(t)));
-    await p.locator('.picker [role=option][data-value=d2]').tap();
+    await choose(p, 'autoTo', 'd2');
     const more = action(p, 'auto:details');
     assert.equal(await more.getAttribute('aria-expanded'), 'false');
     await snap('freight-simple', 'auto:submit');

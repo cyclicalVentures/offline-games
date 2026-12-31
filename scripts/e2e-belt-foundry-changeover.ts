@@ -23,7 +23,7 @@ const look = (name: string) => shot(p, `changeover-${engine.name()}-${width}-${S
 type Fab = 'fab1' | 'fab2' | 'fab3';
 /** The fabricator with what the map shows on it. */
 const fab = (type: Fab) => p.evaluate((type) => window.watchBelt.rooms.find((r) => r.type === type)!, type);
-const option = (good: string) => p.locator(`.picker [role=option][data-value=${good}]`);
+const option = (good: string) => p.locator(`[data-options=recipe] button[data-value=${good}]`);
 async function open(type: Fab) {
   const { id } = await fab(type);
   await p.evaluate((id) => (window.watchBelt.lookAtRoom(id, 24), window.watchBelt.unfocus()), id);
@@ -59,18 +59,14 @@ try {
     await open(type);
     if (seconds) assert.match(await text('.sheet'), new RegExp(`Getting ready for another recipe takes ${seconds} seconds\\. It makes nothing meanwhile\\.`));
     else assert.doesNotMatch(await text('.sheet'), /another recipe takes/);
-    // What is coming takes a line more or less, and the button moves under the finger.
-    do await key('pick:recipe');
-    while (!(await option('wire').waitFor({ timeout: 2000 }).then(() => true, () => false)));
     await option('wire').scrollIntoViewIfNeeded();
     assert.equal(await option('wire').locator('.setup').count(), seconds ? 1 : 0);
     if (seconds) assert.equal(await option('wire').locator('.setup').innerText(), `${seconds} s to change`);
     assert.equal(await option(now).locator('.setup').count(), 0, 'what it makes now costs nothing');
     // No row runs over its edge.
-    assert.deepEqual(await p.locator('.picker [role=option]').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), []);
+    assert.deepEqual(await p.locator('[data-options=recipe] button').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), []);
     await look(type + '-list');
     if (type === 'fab2') break;
-    await key('unpick');
     await key('close');
   }
   console.log('  ✓ the list says before the choice what a change takes');

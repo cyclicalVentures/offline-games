@@ -1,4 +1,4 @@
-import { tool, esc, button } from './icons';
+import { tool, esc } from './icons';
 import { clamp } from './gestures';
 
 export function meter(n: number, total: number, description: string) {
@@ -21,7 +21,7 @@ export function step(root: HTMLElement, key: string, name: string) {
 }
 export function tabs(key: string, entries: Record<string, string>, selected: string) {
   return `<div class="tabs">${Object.entries(entries)
-    .map(([k, v]) => button(key + ':' + k, v, undefined, selected === k ? 'active' : ''))
+    .map(([k, v]) => `<button type="button" data-do="${esc(key + ':' + k)}" class="${selected === k ? 'active' : ''}" aria-pressed="${selected === k}"><span>${esc(v)}</span></button>`)
     .join('')}</div>`;
 }
 /** Settings that most players never need. They come last in a panel, after everything else. */

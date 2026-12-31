@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { flaws, viewport } from './belt-foundry-viewport';
 import { launch, shot, site } from './belt-foundry-play';
-import { enterAmount, action, choose, observe, tap } from './belt-foundry-input';
+import { selection, enterAmount, action, choose, observe, tap } from './belt-foundry-input';
 import { CREDIT } from '../src/games/belt-foundry/shared';
 import { fmt } from '../src/games/belt-foundry/ui/icons';
 
@@ -111,9 +111,9 @@ try {
     await key('transfer:depot');
     const selector = colony ? 'transferWith' : 'peer';
     const destination = (i: number) => (colony ? 'station:' : 'depot:') + i;
-    assert.match(await action(p, 'pick:' + selector).innerText(), new RegExp('Depot ' + (other + 1)));
+    assert.match(await selection(p, selector).innerText(), new RegExp('Depot ' + (other + 1)));
     await choose(p, selector, destination((other + 1) % 3));
-    assert.match(await action(p, 'pick:' + selector).innerText(), new RegExp('Depot ' + ((other + 1) % 3 + 1)));
+    assert.match(await selection(p, selector).innerText(), new RegExp('Depot ' + ((other + 1) % 3 + 1)));
     await look('transfer');
     await key(colony ? 'leaveMarket' : 'close');
     await key('center');

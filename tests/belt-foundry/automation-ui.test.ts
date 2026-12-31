@@ -100,7 +100,7 @@ describe.each(['warp', 'colony'] as const)('%s automation presentation', mode =>
     for (const key of [command, drill]) expect(inspect(key)).not.toContain('data-do="automation');
     delete s.automation;
     expect(inspect(fab)).toContain('Use for ship orders');
-    expect(inspect(fab)).toContain('pick:recipe');
+    expect(inspect(fab)).toContain('data-options="recipe"');
     expect(own().modules[fab].fab).toBeDefined();
   });
 

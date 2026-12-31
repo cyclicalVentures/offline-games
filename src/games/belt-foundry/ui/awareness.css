@@ -2,7 +2,7 @@
 .bf .console.watching {
   --upper: calc(var(--safe-top) + 44px);
 }
-.bf .console.watching :is(.chooser, .ask) {
+.bf .console.watching .ask {
   padding-top: var(--upper);
 }
 .bf .console .match-watch {

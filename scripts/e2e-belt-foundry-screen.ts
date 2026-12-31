@@ -155,9 +155,7 @@ async function play(p: Page, lens: Page, name: string, [long, short, edge]: numb
   await go(false);
   await look('match-again');
   await tap(p, 'transfer');
-  await tap(p, 'pick:peer');
-  await look('list');
-  await tap(p, 'unpick');
+  await look('transfer-choices');
   await tap(p, 'close');
   await tap(p, 'build');
   await look('builder');

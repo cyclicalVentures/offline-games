@@ -1,7 +1,7 @@
 /** A fresh launcher session, no fixture or host edits. Rotate while a live offer is expanded. */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { action, tap } from './belt-foundry-input';
+import { choices, tap } from './belt-foundry-input';
 import { site, launch, shot } from './belt-foundry-play';
 import { viewport, flaws } from './belt-foundry-viewport';
 
@@ -35,7 +35,7 @@ try {
       await key('floor:colony');
       await key('offer:wafer:bids');
       assert.match(await p.locator('.trade-top .funds').innerText(), /^Cash 1,000 cr$/);
-      const selected = action(p, 'pick:transferShip');
+      const selected = choices(p, 'transferShip');
       const id = await selected.getAttribute('data-value');
       assert(id);
       for (const [w, h, notch] of [[402, 874, 62], [360, 800, 24]]) {

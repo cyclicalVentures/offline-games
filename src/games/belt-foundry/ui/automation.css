@@ -215,7 +215,6 @@
 }
 .bf .turn-automation { max-width: 100%; overflow-wrap: anywhere; }
 .bf .auto-field > span { color: var(--sub); }
-.bf .auto-field .pick > span { overflow-wrap: anywhere; min-width: 0; }
 .bf .auto-field .step { width: min(100%, 245px); }
 .bf .auto-console .step input { text-align: center; }
 .bf .auto-submit {

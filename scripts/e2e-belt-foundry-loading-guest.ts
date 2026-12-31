@@ -6,7 +6,7 @@ import { cargoOf } from '../src/games/belt-foundry/core/hull';
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { loadingShips } from '../tests/belt-foundry/loading-ships';
-import { action, tap } from './belt-foundry-input';
+import { choices, action, tap } from './belt-foundry-input';
 import { comeBack, phones } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
 import { beginWith, engines } from './belt-foundry-trip';
@@ -25,7 +25,7 @@ try {
       await beginWith(host, guest, origin, state);
       await guest.waitForFunction(() => window.beltTable.view.tick > 5 && !window.beltTable.state!.pause);
       for (const key of ['ships', 'choose:' + a.id, 'resources', 'trade:buy:wire', 'quantity:10']) await tap(guest, key);
-      assert.equal(await action(guest, 'pick:buyTo').getAttribute('data-value'), String(a.id));
+      assert.equal(await choices(guest, 'buyTo').getAttribute('data-value'), String(a.id));
       await tap(guest, 'submit');
       await guest.waitForFunction(() => !!window.beltTable.view.me.transfers[1]?.carried.wire);
       assert.equal(await host.evaluate(() => window.beltTable.view.me.purchases), undefined);

@@ -1,7 +1,9 @@
 .sc-game, .sc-lobby, .sc-panel {
-  color: #fff5d7;
-  font: 600 15px/1.3 system-ui, sans-serif;
-  background: #0b2435;
+  color: #f1f5f9;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  background: #0f172a;
   -webkit-tap-highlight-color: transparent;
 }
 .sc-game, .sc-lobby {
@@ -23,9 +25,9 @@
   font-size: 22px;
   font-weight: 800;
 }
-.sc-lobby small, .sc-summary small { color: #a7d7dc }
+.sc-lobby small, .sc-summary small { color: #cbd5e1 }
 .sc-lobby strong, .sc-heading b { color: #ffdc85 }
-.sc-lobby p, .sc-panel p { color: #d5e8ec; font-weight: 500 }
+.sc-lobby p, .sc-panel p { color: #e2e8f0; font-weight: 500 }
 .sc-preview { flex: 1 0 160px; position: relative; min-height: 0 }
 .sc-preview > div:first-child { position: absolute; inset: 0 }
 .sc-row, .sc-heading {
@@ -38,26 +40,28 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid #ffffff30;
-  border-radius: 12px;
-  background: linear-gradient(#26556b, #173d53);
-  box-shadow: inset 0 -2px #06213366;
-  font: 700 14px system-ui;
-  color: #fff3cd;
   cursor: pointer;
   touch-action: manipulation;
 }
-.sc-btn:active, .sc-seat:active { transform: scale(.97) }
-.sc-btn:disabled { opacity: .43; cursor: default }
-.sc-main, .sc-btn[aria-pressed=true] {
-  background: linear-gradient(#ffe091, #f6b857);
-  border-color: #ffe2a5;
-  color: #162f3b;
-  font-weight: 800;
+.sc-btn {
+  min-height: 44px;
+  padding: 6px 10px;
+  gap: 5px;
+  border-radius: 12px;
+  border: 1px solid #fde68a33;
+  background: #020617a6;
+  color: #fef3c7;
+  font-size: 14px;
+  font-weight: 700;
 }
+.sc-btn:active, .sc-seat:active { transform: scale(.97) }
+.sc-btn:disabled { opacity: .45; cursor: default }
+.sc-btn[aria-pressed=true] {
+  background: #0ea5e933;
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.sc-main { font-weight: 900; text-transform: uppercase }
 .sc-lobby .sc-main { font-size: 17px; min-height: 50px; flex-shrink: 0 }
 .sc-lobby .sc-row .sc-btn { flex: 1 }
 .sc-lobby .sc-shuffle { position: absolute; bottom: 5px; right: 5px }
@@ -72,7 +76,8 @@
   align-items: center;
   min-height: 44px;
   padding: 6px 10px;
-  background: #122f46;
+  background: #020617a6;
+  border: 1px solid #fde68a30;
   border-radius: 10px;
 }
 .sc-roster label span { overflow-wrap: anywhere }
@@ -88,17 +93,43 @@
   box-shadow: inset 0 0 0 1px #ffffff70;
 }
 .sc-game main { flex: 1; min-height: 0 }
-.sc-game .sc-heading { font-size: 13px; min-height: 38px; gap: 4px }
-.sc-heading b { flex: 1; overflow-wrap: anywhere }
-.sc-heading .sc-btn { min-height: 36px; padding: 4px 7px; font-size: 12px }
-.sc-scores { display: flex; gap: 4px; overflow-x: auto }
-.sc-seat { flex: 1; min-width: 60px; min-height: 35px; padding: 4px 6px; font-size: 12px }
-.sc-seat span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
-.sc-seat[aria-current] { border-color: #ffe196; background: #604627 }
-.sc-game footer { display: grid; gap: 5px; justify-items: stretch }
-.sc-game footer > .sc-row { min-width: 0; justify-content: center }
-.sc-game footer .sc-btn { flex: 1; min-width: 0; padding: 3px; flex-direction: column; font-size: 12px; gap: 3px }
-.sc-game .sc-price, .sc-game .sc-price span { display: inline-flex; align-items: center; font-size: 10px }
+.sc-game header { display: grid; gap: 4px; min-width: 0 }
+.sc-game .sc-heading { min-width: 0; gap: 4px; padding: 4px 8px }
+.sc-heading .sc-btn { min-height: 32px; padding: 4px 7px; font-size: 12px }
+.sc-heading .sc-btn:first-child { min-width: 0; margin-right: auto; border-radius: 999px }
+.sc-heading .sc-btn:not(:first-child), .sc-heading svg { flex: none }
+.sc-phase {
+  padding: 4px 7px;
+  border: 1px solid #fde68a44;
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+.sc-phase[data-mine=true], .sc-seat[aria-current] { border-color: #34d399a8; color: #d1fae5; background: #10b9811a }
+.sc-scores { display: flex; gap: 4px; overflow-x: auto; min-width: 0; padding: 2px 0 }
+.sc-seat {
+  flex: 1 0 auto;
+  gap: 4px;
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fef3c7;
+  background: #020617a6;
+  border: 1px solid #fde68a26;
+}
+.sc-seat > span { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; line-height: 1 }
+.sc-seat .truncate { display: block; max-width: 66px; font-size: 11px }
+.sc-seat .sc-dot { flex-basis: 10px; height: 10px }
+.sc-game footer { display: grid; gap: 6px; padding: 6px 8px; grid-template-columns: minmax(0,1fr) }
+.sc-game footer .sc-row { min-width: 0; justify-content: center; gap: 4px }
+.sc-game footer .sc-btn { flex: 1; min-width: 0; min-height: 42px; padding: 3px; font-size: 12px; gap: 4px }
+.sc-end { flex: none; padding: 8px; min-height: 42px; border: 1px solid #f8717166; font-size: 11px; font-weight: 900 }
+.sc-build, .sc-build > div { flex: 1; min-width: 0; width: 100% }
+.sc-build > div > button { flex: 1; min-width: 0; min-height: 42px }
+.sc-build[data-deck=false] > div > button:last-child { display: none }
+.sc-price { display: inline-flex; gap: 2px }
 .sc-price svg { width: 13px; height: 13px }
 .sc-cover {
   background: #021623c9;
@@ -125,18 +156,20 @@
 .sc-target { cursor: pointer }
 .sc-target:hover circle:first-child, .sc-target:focus circle:first-child { fill: #ffe987bd }
 .sc-game .hex-tile text { font-size: 17px }
-@media (max-width: 520px) {
-  .sc-game footer .sc-row { gap: 3px }
-  .sc-game footer .sc-row:has(.sc-price) > :nth-last-child(2):not(.sc-btn) { display: none }
-}
-@media (max-width: 370px) {
-  .sc-price svg { width: 10px; height: 12px }
-  .sc-game footer .sc-btn { padding: 1px; font-size: 11px }
+@media (max-width: 355px) {
+  .sc-game footer { padding: 5px 4px }
+  .sc-game footer .sc-row { gap: 2px }
+  .sc-build > div > button { padding-inline: 2px }
+  .sc-end { padding-inline: 5px }
 }
 @media (max-height: 440px) and (orientation: landscape) {
   .sc-game { display: grid; grid-template-columns: minmax(0,1fr) 48%; grid-template-rows: 1fr auto }
   .sc-game main { grid-area: 1 / 1 / 3 / 2 }
-  .sc-game header, .sc-game footer { min-width: 0 }
+  .sc-game header { align-content: start }
+  .sc-game footer { min-width: 0; overflow: auto; padding: 4px; gap: 3px; max-height: 54dvh }
+  .sc-actions { flex-wrap: wrap }
+  .sc-build { min-width: 150px }
+  .sc-game footer .sc-btn { min-height: 36px }
 }
 .sc-fleet {
   display: flex;
@@ -144,7 +177,7 @@
   justify-content: space-between;
   font-size: 12px;
   padding: 5px 10px;
-  background: #163e50;
+  background: #1e293b;
   color: #aae5dc;
   border-radius: 9px;
 }

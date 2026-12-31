@@ -1,7 +1,7 @@
 /** Public depot navigation and a real split of starter stock. No input except touch. */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { action, enterAmount, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { choices, action, enterAmount, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, site, shot } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 
@@ -62,18 +62,16 @@ try {
   await resize(568, 320);
   const peer = await p.evaluate(() => Object.entries(window.watchBelt.view.ships).find(([,s]) => s.own && s.name === 'Courier')![0]);
   await key('transfer');
-  await accessible('nearby:' + peer);
-  await snap('nearby');
   const selector = colony ? 'transferWith' : 'peer';
-  await key('pick:' + selector);
-  const rows = p.locator('.picker [role=option]');
+  const nearby = 'option:' + selector + ':' + (colony ? 'ship:' : '') + peer;
+  await accessible(nearby);
+  await snap('nearby');
+  const rows = choices(p, selector).locator('button');
   assert.match(await rows.first().innerText(), /Courier/);
   assert.equal(await rows.count(), colony ? 5 : 4);
   await rows.first().tap();
-  // Return to the default out-of-range depot and try the shorter path.
-  await key('pick:' + selector);
-  await p.locator('.picker [role=option]').filter({ hasText: 'Depot 3' }).tap();
-  await key('nearby:' + peer);
+  await rows.filter({ hasText: 'Depot 3' }).tap();
+  await key(nearby);
   const qty = colony ? 'transferQty' : 'amount';
   assert.equal(await p.locator('[name=' + qty + ']').first().inputValue(), '68');
   await enterAmount(p, qty, '5');

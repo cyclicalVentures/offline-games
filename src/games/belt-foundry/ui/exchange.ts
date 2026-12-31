@@ -334,17 +334,18 @@ export class Exchange {
   private destinationField(item: Instrument, station: number) {
     const target = item.receivers.find((r) => r.id === this.destination)?.ship;
     const options = [...item.receivers.map(({ id, ship }) => ({
-      value: String(id), label: 'Buy & load · ' + ship.name,
-      note: `<small>${spaceFor(ship, item.id)} fit · ${ship.near.station === station ? 'In range' : 'Out of range'}</small>`,
-    })), { value: 'depot', label: 'Buy to depot' }];
+      value: String(id), label: ship.name,
+      say: 'Buy and load onto ' + ship.name + ', ' + spaceFor(ship, item.id) + ' fit, ' +
+        (ship.near.station === station ? 'in range' : 'out of range'),
+    })), { value: 'depot', label: 'Depot', say: 'Buy to depot' }];
     const select = this.review
       ? `<b>${target ? 'Buy &amp; load · ' + esc(target.name) : 'Buy to depot'}</b>`
       : pick('buyTo', 'Delivery', options, String(this.destination ?? 'depot'));
-    if (!target) return select;
+    if (!target) return this.review ? select : `<div class="buy-to">${select}<small>Keep at depot</small></div>`;
     const n = spaceFor(target, item.id);
     const note = target.near.station !== station ? 'Out of range · No auto flight' :
       n < this.qty ? 'In range · Extra waits at depot' : 'In range';
-    return `<div class="buy-to">${select}<small>${n} fit · ${note}</small></div>`;
+    return `<div class="buy-to">${select}<small>${this.review ? '' : 'Load ' + esc(target.name) + ' · '}${n} fit · ${note}</small></div>`;
   }
   private stock(item: Instrument, stops: readonly Stop[], space: number) {
     const { station, ready, near, far, held, ship, eligible } = this.supply(item, stops);
@@ -387,6 +388,7 @@ export class Exchange {
         (this.stop ? 'Market price when triggered.' : 'Market price at arrival.') + ' Unfilled units cancel.';
       return `<div class="ticket-body" data-key="ticket">${inputs}
         <div class="stack estimate">
+      ${this.review ? '' : `<small>${meanings[this.kind]}</small>`}
           <strong>${problem ? 'Planned' : 'Sell'} · ${this.qty} ${esc(item.label)}</strong>
           <span>${ready} ready + ${aboard} from ${source}</span>
           ${problem ? '<div role="alert">' + problem + '</div>' : `<span>Bots deliver to ${where} first.</span>`}
@@ -398,6 +400,7 @@ export class Exchange {
     }
     return `<div class="ticket-body" data-key="ticket">${inputs}
     <div class="stack estimate">
+      ${this.review ? '' : `<small>${meanings[this.kind]}</small>`}
       ${!this.stop || problem ? '' : `<strong class="gold">${reserve}</strong>`}
       ${this.buy ? this.destinationField(item, station) : ''}
       ${this.stop && this.buy && !problem ? `<small>Reserves ${fmt(this.qty)} of ${fmt(space)} free depot spaces.</small>` :
@@ -418,8 +421,8 @@ export class Exchange {
         'Order type',
         Object.entries(types).map(([value, label]) => ({
           value,
-          label,
-          note: `<small>${meanings[value as keyof typeof types]}</small>`,
+          label: value === 'stop' ? 'Stop' : label,
+          say: label + '. ' + meanings[value as keyof typeof types],
         })),
         this.kind,
       )}</div>`;

@@ -83,7 +83,7 @@
 .bf .console .orders .tabs {
   flex: none;
 }
-.bf .console :is(input, .pick) {
+.bf .console input {
   font: 500 var(--size-input) / 1.1 var(--type);
   background: #0a1b2a;
 }
@@ -463,6 +463,7 @@
   text-align: right;
 }
 .bf .haul-count {
+  grid-row: span 2;
   position: sticky;
   top: 0;
 }
@@ -931,10 +932,18 @@
 .bf .valuation > .row:first-child {
   font-size: var(--size-section);
 }
-.bf .resource-line {
+.bf .resource-line .split-action { width: 100%; }
+.bf .valuation summary {
   display: flex;
-  gap: 4px;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  line-height: 1.2;
 }
+.bf .valuation summary::before { content: '▸'; }
+.bf .valuation details[open] summary::before { content: '▾'; }
+.bf .valuation summary strong { margin-left: auto; }
+.bf .valuation details small { display: block; }
 .bf .resource-line button {
   flex: 0 0 auto;
   padding: 3px 6px;
@@ -982,8 +991,8 @@
   flex-wrap: wrap;
   gap: 4px 8px;
 }
-.bf .ship-work .pick {
-  max-width: 60%;
+.bf .ship-work .choices {
+  flex: 1 1 190px;
 }
 .bf .work-actions {
   display: flex;

@@ -220,15 +220,6 @@
   position: sticky;
   top: 0;
 }
-.bf .journey label {
-  display: grid;
-  gap: 4px;
-  color: var(--sub);
-  font-size: var(--size-meta);
-}
-.bf .journey .pick {
-  color: white;
-}
 .bf .manifest-pane {
   display: flex;
   flex-direction: column;
@@ -441,7 +432,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     max-height: 35dvh;
   }
-  .bf .transfer-floor:has(.town-book) .journey > :not(label) {
+  .bf .transfer-floor:has(.town-book) .journey > :not(.journey-field) {
     grid-column: 1 / -1;
   }
 }
@@ -463,8 +454,7 @@
   margin-bottom: 4px;
 }
 
-.bf .console .nearby-ship { color: var(--mint); min-width: 0; }
-.bf .nearby-ship span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .bf .console .haul-progress {
   display: flex;
   align-items: center;

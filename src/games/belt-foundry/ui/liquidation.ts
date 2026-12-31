@@ -1,3 +1,4 @@
+import { splitAction } from './action-group';
 import { CREDIT, GOOD_INFO, addStock, exchanges, goodsIn, quote, sellBook, usedDepot, type Good, type ProductionView, type Quote, type Stock, type View } from '../shared';
 import { badge } from './atlas';
 import { esc, fmt } from './icons';
@@ -106,22 +107,21 @@ export function valueList(v: View, estimate: Estimate, selected: Good, filter: R
         ${label}<small>${price ? fmt(price / CREDIT) : '—'}</small></button>`;
     };
     const info = all ? `${owned} owned, ${free} free, bids for ${all.filled}, ${all.left} unfilled, estimated ${cr(all.cash)}` : 'none';
-    return `<div class="resource-line" data-key="${good}">
-      <button class="value-row ${good === selected ? 'active' : ''} ${owned ? '' : 'none'}" data-do="resource:${good}" aria-label="${esc(name)}, ${info}">
+    const resource = `<button class="value-row ${good === selected ? 'active' : ''} ${owned ? '' : 'none'}" data-do="resource:${good}" aria-label="${esc(name)}, ${info}">
         <span class="line">${badge(good)}<b class="cut">${esc(name)}</b>${owned ? '<span>' + owned + ' owned · ' + free + ' free</span>' : ''}</span>
         ${all ? `<small>Bids ${all.filled} · ${all.left} left · <b class="mint">≈ ${cr(all.cash)}</b></small>` : ''}
         ${order ? `<small class="mint">${orderLabel(order)}</small>` : ''}
         ${need ? `<small class="gold">Need ${need}${pending ? ' · ' + pending + ' on order' : ''}</small>` : ''}
-      </button>
-      ${action('buy', asks[0]?.[0])}${owned ? action('sell', sellBook(v, good).bids[0]?.[0]) : ''}
-    </div>`;
+      </button>`;
+    return `<div class="resource-line" data-key="${good}">${splitAction(name, resource,
+      action('buy', asks[0]?.[0]), owned ? action('sell', sellBook(v, good).bids[0]?.[0]) : '')}</div>`;
   };
   return `<section class="valuation" data-key="valuation">
-    <div class="row"><b>Liquidation estimate</b><strong class="mint">${cr(proceeds)}</strong></div>
+    <details><summary><b>Liquidation estimate</b><strong class="mint">${cr(proceeds)}</strong></summary>
     <div class="row"><span>Cash ${cr(cash)} + sales</span><b class="gold">≈ ${cr(cash + proceeds)}</b></div>
     ${cashHeld ? `<small>Cash includes ${cr(cashHeld)} held for buys.</small>` : ''}
     <small>${orderLimit ? 'Order limit reached' : 'Sell now at depots · ' + cr(immediate)}</small>
-    <small>Assumes delivery · Live bids can change.</small>
+    <small>Assumes delivery · Live bids can change.</small></details>
     ${tabs('resourcesFilter', { all: 'All', owned: 'Owned', needed: 'Needed' }, filter)}
     ${filter === 'needed' ? '<small>Construction shortfalls after free stock and paid freight.</small>' : ''}
     ${goods.map(row).join('') || (filter === 'needed' ? '<small>No building parts missing.</small>' : '<small>No goods owned.</small>')}

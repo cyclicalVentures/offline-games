@@ -71,7 +71,7 @@ import { receiptOrder, scrollPosition, tradeBanner, type AcceptedTrade, type Tic
 import { isPage, outcome, rememberPage, reportPage, type Page } from './outcome';
 import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
-import { Picker, freshMenus, pick } from './picker';
+import { choiceKeys, filterChoices, pick, refreshChoices } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
 import { Alerts, arrived, message, newAttack, noticeTarget, noticeText, reliefTime, replacement } from './match';
@@ -117,7 +117,6 @@ export class Bridge {
   readonly scene: Belt;
   readonly state: SceneState;
   private pointers: Pointers;
-  private picker: Picker;
   private panel = '';
   private person?: number;
   private collapsed = false;
@@ -282,11 +281,11 @@ export class Bridge {
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="auto-launch"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div><div class="depot-index" hidden></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
-      <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div>
+      <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="toast" role="status"></div>
       </main>`;
     this.watch = new MatchWatch(el, signal, action => this.run(action));
     el.addEventListener('turn-change', () => this.showWatch(), { signal });
-    this.picker = new Picker(this.query('.chooser'), (name, value) => this.picked(name, value), signal);
+    choiceKeys(el, signal);
     // The chart needs landscape. The queue can be opened upright without turning twice.
     el.closest('.bf')?.querySelector('.turn')?.append(this.upright);
     this.upright.className = 'turn-automation';
@@ -394,6 +393,7 @@ export class Bridge {
       'input',
       (e) => {
         const t = e.target as HTMLInputElement;
+        if (t.dataset.filter) return filterChoices(t);
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
         this.shelf.input(t.name, t.value);
@@ -575,7 +575,6 @@ export class Bridge {
       }
     }
     if (this.floor === 'automation' && !unlocked(this.ship?.automation)) {
-      this.picker.close();
       this.query<HTMLDialogElement>('.number-pad[open]')?.close();
     }
     if (!this.ship) {
@@ -637,7 +636,6 @@ export class Bridge {
       this.query('.toast').textContent = '';
       this.pointers.cancel();
       this.el.querySelector('.console > .ask')?.dispatchEvent(new Event('leave'));
-      this.picker.close();
       this.query<HTMLDialogElement>('.number-pad')?.close();
       if (this.floor) this.leaveFloor(false);
       this.moving = this.positioning = false;
@@ -703,7 +701,7 @@ export class Bridge {
       if (index.hidden === show) index.hidden = !show;
     }
   }
-  /** Something was chosen from an open list. */
+  /** A direct choice, including compound ship and station IDs. */
   private picked(name: string, value: string) {
     if (this.floor === 'automation') this.automation?.pick(name, value);
     if (this.ticket) this.tradeError = '';
@@ -1787,8 +1785,9 @@ export class Bridge {
       step(this.el, key, arg);
       return;
     }
-    if (key === 'pick') {
-      this.picker.show(arg);
+    if (key === 'option') {
+      const choice = this.el.querySelector<HTMLElement>(`[data-do="${CSS.escape(action)}"]`);
+      if (choice && choice.getAttribute('aria-pressed') === 'false') this.picked(arg, choice.dataset.value!);
       return;
     }
     if (key === 'dangerMap') {
@@ -1796,7 +1795,6 @@ export class Bridge {
       this.query<HTMLDialogElement>('.number-pad[open]')?.close();
       if (e && this.ship && (e.plan.touched || e.kind !== 'refit' || e.plan.design)) this.draftBack = { id: e.id, kind: e.kind };
       this.el.querySelector('.console > .ask')?.dispatchEvent(new Event('leave'));
-      this.picker.close();
       this.pointers.cancel();
       if (this.floor) this.leaveFloor(false);
       if (e) this.leaveGrid();
@@ -1854,9 +1852,6 @@ export class Bridge {
     } else if (key === 'repeatHaul' && s && !this.busy && isGood(n)) {
       if (this.floor === 'transfer' && this.transfer?.tab === 'goods') this.transfer.cargo.repeat(v, ship, +arg, n);
       else if (this.panel === 'transfer') this.haul.repeat(v, ship, +arg, n);
-    } else if (key === 'nearby' && s && v.ships[+arg]?.own && s.near.ships.includes(+arg)) {
-      if (this.floor === 'transfer') this.picked('transferWith', 'ship:' + arg);
-      else if (this.panel === 'transfer') this.picked('peer', arg);
     } else if (key === 'cancelTransfer') send({ type: 'cancelTransfer', transfer: +arg });
     else if (key === 'resource' && isGood(arg)) this.inspect(arg);
     else if (key === 'rates' && s && !e) this.enter('rates');
@@ -2720,7 +2715,6 @@ export class Bridge {
   render() {
     if (this.signal.aborted) return;
     this.showWatch();
-    freshMenus();
     const { ship: s, editor: e, market: m, floor: open, positioning, view: v } = this;
     if (this.colonyLesson && s) {
       const ui = this.colonyLesson.html(v, this.id, s, this.busy, !!this.session.pause);
@@ -2834,7 +2828,7 @@ export class Bridge {
     classList.toggle('broad', !!data?.wide);
     classList.toggle('stocktaking', !!open);
     classList.toggle('steering', (this.moving || this.attacking || positioning) && !data);
-    this.picker.render();
+    refreshChoices(this.el);
     if (this.query('.number-pad[open]')) this.refreshPad?.();
     else this.refreshPad = undefined;
     this.state.steady = this.pointing;

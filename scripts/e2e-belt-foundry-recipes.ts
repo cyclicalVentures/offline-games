@@ -105,9 +105,7 @@ async function check(p: Page, name: string, motor: Takes, battery: Takes) {
   await p.locator('.sheet h2', { hasText: /^Fabricator II$/ }).waitFor();
   await makes(p, name, id, 'motor', motor);
   // The other recipe, out of the list of the same machine.
-  const option = p.locator('.picker [role=option][data-value=battery]');
-  do await tap(p, 'pick:recipe');
-  while (!(await option.waitFor({ timeout: 2000 }).then(() => true, () => false)));
+  const option = p.locator('[data-options=recipe] button[data-value=battery]');
   await option.scrollIntoViewIfNeeded();
   await look(p, name + '-list');
   await option.tap();

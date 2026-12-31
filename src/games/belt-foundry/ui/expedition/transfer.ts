@@ -3,7 +3,7 @@ import {
   type Command, type Good, type OwnShipView, type PriceTier, type View,
 } from '../../shared';
 import { badge } from '../atlas';
-import { Haul, inRangeFirst, nearbyShip, owned, ready, spaceFor, transfers } from '../controls';
+import { Haul, inRangeFirst, owned, ready, spaceFor, transfers } from '../controls';
 import { button, esc, fmt, icon } from '../icons';
 import { pick } from '../picker';
 import { depotAt, stationName, stationNear } from '../station';
@@ -186,10 +186,9 @@ export class TransferPlan {
     ].sort(inRangeFirst);
     const here = station === v.colony!.station;
     return `<div class="scroll stack journey">
-      <label>Ship${pick('transferShip', 'Ship', others.map(({ id, s }) => ({ value: String(id), label: s.name, icon: icon('ship') })), String(this.ship))}</label>
-      <label>With${pick('transferWith', 'Destination', options, peer)}</label>
+      <div class="journey-field">${pick('transferShip', 'Ship', others.map(({ id, s }) => ({ value: String(id), label: s.name, icon: icon('ship') })), String(this.ship))}</div>
+      <div class="journey-field"><small>Transfer with</small>${pick('transferWith', 'Destination', options, peer)}</div>
       ${!here && this.tab === 'goods' ? this.cargo.recent(v, this.ship) : ''}
-      ${!near && !here && this.tab === 'goods' && !v.practice ? nearbyShip(v, this.ship, s) : ''}
       ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
         ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', busy || !ready(s))
         : '<p>Bring the ships within airlock range.</p>'}
@@ -259,10 +258,11 @@ export class TransferPlan {
       ${!town && !receive && this.station !== undefined ? button('bulk:' + this.station, 'Bulk', 'cargo') : ''}</div>`;
     const quantity = (max: number) => town ? (receive ? 'Buy up to ' : 'Sell up to ') + fmt(max) : fmt(max) + ' available';
     const options = choices.map(({ good: g, max }) => ({
-      value: g, label: GOOD_INFO[g].name + ' · ' + quantity(max), icon: badge(g),
+      value: g, label: GOOD_INFO[g].name, say: GOOD_INFO[g].name + ', ' + quantity(max),
+      note: `<small>${town ? quantity(max) : fmt(max)}</small>`, icon: badge(g),
     }));
     if (town) {
-      if (!options.some(o => o.value === good)) options.push({ value: good, label: GOOD_INFO[good].name + ' · ' + quantity(0), icon: badge(good) });
+      if (!options.some(o => o.value === good)) options.push({ value: good, label: GOOD_INFO[good].name, say: GOOD_INFO[good].name + ', ' + quantity(0), note: `<small>${quantity(0)}</small>`, icon: badge(good) });
       const { body, action, comparison, protect } = this.trade(v, s);
       return { action, body: way + pick('transferGood', 'Goods', options, good) + body + protect + comparison };
     }

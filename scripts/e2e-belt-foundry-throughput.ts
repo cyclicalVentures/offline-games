@@ -63,9 +63,8 @@ try {
       await p.locator('.fab-actual').waitFor();
       assert.match(await p.locator('.fab-actual').innerText(), /No batches finished/i);
       await shot(p, name + '-room-568');
-      await tap(p, 'pick:recipe');
       for (const g of ['motor', 'battery'] as const) {
-        const info = p.locator('.picker [data-value="' + g + '"] .nominal');
+        const info = p.locator('[data-options=recipe] [data-value="' + g + '"] .nominal');
         await info.scrollIntoViewIfNeeded();
         assert.equal(await info.textContent(), nominal(g));
         assert(await info.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
@@ -74,7 +73,7 @@ try {
       const area = await viewport(p, cdp, 956, 440, 62, 0);
       errors.push(...await flaws(p, area));
       await shot(p, name + '-picker-956');
-      await p.locator('.picker [data-value="motor"]').tap();
+      await p.locator('[data-options=recipe] [data-value="motor"]').tap();
       await p.locator('.fab-actual').waitFor();
       await shot(p, name + '-room-956');
       console.log(name, mode, 'ship selector, production, energy, shortage, room, recipes', errors);

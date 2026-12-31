@@ -222,12 +222,6 @@ function store(v: View, id: Endpoint, good: Good, station: number) {
 }
 const free = (s: { stock: Stock; held: Stock }, g: Good) => Math.max(0, (s.stock[g] ?? 0) - (s.held[g] ?? 0));
 
-/** Offer a direct choice without changing the selected depot or commanding a flight. */
-export function nearbyShip(v: View, id: number, ship: OwnShipView) {
-  const other = owned(v).find(o => o.id !== id && ship.near.ships.includes(o.id));
-  return other ? button('nearby:' + other.id, 'Nearby · ' + other.s.name, 'ship', 'nearby-ship') : '';
-}
-
 export const inRangeFirst = (a: { reachable: boolean }, b: { reachable: boolean }) =>
   Number(b.reachable) - Number(a.reachable);
 
@@ -414,14 +408,9 @@ export class Haul {
     const max = this.maximum(v, id);
     const empty = this.receive ? 'No free goods fit aboard.' : 'No free cargo fits at this destination.';
     return (
-      `<div class="haul-grid"><div class="stack">${controls}${this.recent(v, id)}${near || v.practice ? '' : nearbyShip(v, id, ship)}</div>
-        <div class="line haul-way">${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
+      `<div class="haul-grid"><div class="stack">${controls}${this.recent(v, id)}</div>
+        <div class="stack haul-count"><div class="line haul-way">${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
           ${other === 'depot' && !v.practice && !this.receive ? button('bulk:' + at, 'Bulk') : ''}</div>
-        <div class="stack">${options.map(({ good: g, max }) =>
-          `<button class="row ${this.good === g ? 'active' : ''}" data-do="cargoItem:${g}" aria-pressed="${this.good === g}">
-            <span class="line">${label(g)}</span><small>${max} available</small></button>`
-        ).join('') || '<p>' + empty + '</p>'}</div>
-        <div class="stack haul-count">
           ${max ? `<div class="row">${stepper('amount', 'Quantity', this.n, 1, max)}${button('maximum', 'Max')}</div>` : ''}
           <small class="${near ? 'mint' : 'coral'}">${near ? (other === 'depot' ? 'Depot bots in range' : 'In range') : this.receive && max ? 'Ready for pickup · Out of range' : 'Out of range'} · ${cells(BOT_RANGE)} from airlock</small>
           ${max ? `<b>${GOOD_INFO[this.good].name} · ${max} available</b>
@@ -429,6 +418,10 @@ export class Haul {
             <small>${title(v, other, at)} · ${free(b, this.good)} free · ${b.held[this.good] ?? 0} reserved</small>`
             : options.length ? '<small>Choose available cargo.</small>' : ''}
         </div>
+        <div class="stack">${options.map(({ good: g, max }) =>
+          `<button class="row ${this.good === g ? 'active' : ''}" data-do="cargoItem:${g}" aria-pressed="${this.good === g}">
+            <span class="line">${label(g)}</span><small>${max} available</small></button>`
+        ).join('') || '<p>' + empty + '</p>'}</div>
       </div>${transfers(v, false, this.active(v, id)?.id)}`
     );
   }

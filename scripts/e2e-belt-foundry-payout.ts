@@ -6,7 +6,7 @@ import { dealNow } from '../src/games/belt-foundry/core/colony/economy/offers';
 import { indexOf } from '../src/games/belt-foundry/core/bag';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { payoutMatch } from '../tests/belt-foundry/colony/payout-ships';
-import { action, choose, enterAmount, tap } from './belt-foundry-input';
+import { choices, action, choose, enterAmount, tap } from './belt-foundry-input';
 import { phones } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
 import { beginWith } from './belt-foundry-trip';
@@ -35,7 +35,7 @@ try {
     await tap(p, 'resources');
     await tap(p, 'floor:colony');
     const select = async (id: number) => {
-      if (await action(p, 'pick:transferShip').getAttribute('data-value') !== String(id)) await choose(p, 'transferShip', String(id));
+      if (await choices(p, 'transferShip').getAttribute('data-value') !== String(id)) await choose(p, 'transferShip', String(id));
     };
     await select(i ? start.guest : start.host);
     const snap = async (label: string, key = '') => {
@@ -129,8 +129,7 @@ try {
   await host.locator('.turn:visible').waitFor();
   await viewport(host, cdp, 568, 320, 0);
   await host.locator('.turn:visible').waitFor({ state: 'hidden' });
-  await tap(guest, 'pick:transferWith');
-  const destinations = guest.locator('.picker [role=option][data-value^="station:"]');
+  const destinations = guest.locator('[data-options=transferWith] button[data-value^="station:"]');
   const places = await guest.evaluate(() => window.beltTable.view.map.stations.length);
   assert.equal(await destinations.count(), places);
   console.log('Destinations', await destinations.allTextContents());

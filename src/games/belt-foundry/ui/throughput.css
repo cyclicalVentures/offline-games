@@ -34,10 +34,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.bf .rate-scope .pick {
+.bf .rate-scope .choices {
   min-width: 0;
 }
-.bf .rate-scope .pick span {
+.bf .rate-scope .choices span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -140,12 +140,12 @@
 .bf .rate-room > b {
   color: var(--sky);
 }
-.bf .picker .nominal {
+.bf .choices .nominal {
   flex: 0 0 100%;
-  padding-left: 31px;
+  padding-left: 0;
   color: var(--mint);
 }
-.bf .picker .nominal + .setup {
+.bf .choices .nominal + .setup {
   margin-top: 0;
 }
 .bf .fab-actual {

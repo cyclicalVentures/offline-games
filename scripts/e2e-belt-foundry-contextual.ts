@@ -7,7 +7,7 @@ import { launch, shot, site } from './belt-foundry-play';
 import { viewport, flaws } from './belt-foundry-viewport';
 
 const baseline = process.argv.includes('--baseline');
-const flightOnly = !baseline || process.argv.includes('--flight');
+const flightOnly = process.argv.includes('--flight');
 const errors: string[] = [];
 const server = await site('dev');
 
@@ -29,13 +29,19 @@ async function session(p: Page, width: number, height: number, notch: number, mo
   let taps = 0;
   const key = async (k: string, inside = '') => { await tap(p, k, inside); taps++; };
   const choice = async (name: string, value: string) => {
-    await key('pick:' + name);
-    await p.locator('.picker [data-value="' + value + '"]').tap();
-    taps++;
+    if (baseline) {
+      await key('pick:' + name);
+      await p.locator('.picker [data-value="' + value + '"]').tap();
+      taps++;
+    } else {
+      const k = 'option:' + name + ':' + value;
+      await key(k);
+      assert.equal(await action(p, k).getAttribute('aria-pressed'), 'true');
+    }
   };
   const count = (flow: string) => { console.log(tag, flow, taps); taps = 0; };
   try {
-    if (!flightOnly) await record('home');
+    if (baseline && !flightOnly) await record('home');
     await key('solo');
     if (mode === 'colony') await key('mode:colony');
     await key('rivals:0');
@@ -44,7 +50,7 @@ async function session(p: Page, width: number, height: number, notch: number, mo
     await p.locator('canvas[data-surface=map]').waitFor();
     if (mode === 'colony' && await action(p, 'close').isVisible()) await key('close');
     count('home to map');
-    if (!baseline) {
+    if (!baseline && flightOnly) {
       const eye = p.getByRole('button', { name: 'Ranges and sight' });
       assert.equal(await eye.count(), 1);
       assert.equal(await eye.getAttribute('aria-pressed'), 'false');
@@ -88,25 +94,45 @@ async function session(p: Page, width: number, height: number, notch: number, mo
     await key('leaveMarket');
     taps = 0;
     await key('resources', '.hud');
+    if (!baseline) {
+      await record('inventory');
+      assert.equal(await p.locator('.resource-line .split-action:has([data-do="trade:buy:wire"]) button').count(), 3);
+    }
     await key('trade:buy:wire');
     await choice('kind', 'limit');
     count('map to limit buy');
     await record('ticket');
+    if (!baseline) {
+      await choice('buyTo', 'depot');
+      await key('review');
+      assert.ok(await action(p, 'submit').isVisible());
+      await key('edit');
+    }
     await key('market:book');
     await key('leaveMarket');
     await key('transfer', '.orders');
     await record('transfer');
     if (mode === 'colony') {
-      if (await action(p, 'pick:transferGood').isVisible()) {
-        taps = 1;
-        await choice('transferGood', 'wire');
-        count('map to wire transfer');
-      }
+      taps = 1;
+      await choice('transferGood', 'wire');
+      count('map to wire transfer');
       await key('floor:colony');
       await key('offer:wafer:bids');
       await record('colony');
       await key('leaveMarket');
-    } else await key('close');
+    } else {
+      if (!baseline) {
+        await key('cargoItem:wire');
+        assert.equal(await action(p, 'cargoItem:wire').getAttribute('aria-pressed'), 'true');
+        await p.locator('[data-options=peer] button', { hasText: 'Courier' }).tap();
+        assert.equal(await action(p, 'sendTransfer').isEnabled(), true);
+        await record('courier', 'sendTransfer');
+        await key('sendTransfer');
+        await p.locator('.haul-progress, .haul-complete').first().waitFor();
+      }
+      await key('close');
+    }
+    if (!baseline) return;
     await key('build', '.orders');
     await record('builder', 'leaveGrid');
     await key('materials');
@@ -152,6 +178,7 @@ try {
     const browser = await engine.launch();
     try {
       for (const [width, height, notch] of sizes) for (const mode of ['warp', 'colony'] as const) {
+        if (process.argv.includes('--narrow') && width !== 568) continue;
         const p = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
         try { await session(p, width, height, notch, mode); } finally { await p.close(); }
       }

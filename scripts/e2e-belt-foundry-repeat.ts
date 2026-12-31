@@ -64,7 +64,7 @@ try {
     return Object.keys(window.watchBelt.view.ships).find(id => window.watchBelt.view.ships[+id].name === 'Courier');
   });
   await key('transfer');
-  await key('nearby:' + other);
+  await key((baseline ? 'nearby:' : warp ? 'option:peer:' : 'option:transferWith:ship:') + other);
   const amount = page.locator('[name=' + qty + ']:visible').first();
   assert.equal(await amount.inputValue(), '68');
   await enterAmount(page, qty, '5');

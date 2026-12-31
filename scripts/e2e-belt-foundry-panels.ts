@@ -53,7 +53,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     await key('resources');
     await key('floor:market');
   };
-  const recipe = old ? 'select[name=recipe]' : doing('pick:recipe');
+  const recipe = old ? 'select[name=recipe]' : '[data-options=recipe]';
   const tuning = ['.advanced', doing('priority:high'), doing('power')];
   const panels: Panel[] = [
     { name: 'fabricator', open: room('fab1'), see: ['.reason', recipe], order: ['.reason', '.readings', recipe, 'text=/^Loaded$/', 'text=/^Output$/', '.advanced', '[name=limit]', doing('limit'), doing('priority:high'), doing('power')] },
@@ -78,7 +78,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'cargo', open: () => key('cargo'), see: ['text=/stacks/', 'text=/^Steel$/', doing('transfer')], order: ['text=/stacks/', 'text=/^Steel$/', doing('cancelTransfer:1'), doing('module:' + ids.storage), doing('jettison')] },
     { name: 'transfer-far', open: async () => (await near(false), await key('transfer')), see: ['text=/Out of range/', doing('approach'), doing('sendTransfer')] },
     { name: 'transfer-near', open: async () => (await near(true), await key('transfer'), await key('direction:receive')), see: [doing('direction:receive'), doing('sendTransfer')], order: [doing('direction:send'), '[name=amount]', doing('cargoItem:steel'), doing('cancelTransfer:1')] },
-    { name: 'jettison', open: async () => (await key('cargo'), await key('jettison')), see: [old ? 'select' : doing('pick:discardKind'), '[name=discard]', doing('releaseCargo')] },
+    { name: 'jettison', open: async () => (await key('cargo'), await key('jettison')), see: [old ? 'select' : '[data-options=discardKind]', '[name=discard]', doing('releaseCargo')] },
     { name: 'filter', open: async () => (await room('storage')(), await p.locator('.sheet .advanced summary').tap(), await key('filter')), see: [doing('all'), doing('allow:iron'), doing('setFilter')] },
     { name: 'waypoints', open: () => key('route'), see: ['text=/Move/', doing('move'), doing('stop')], order: ['.row', doing('pop'), doing('stance:attack')] },
     { name: 'resources', open: () => key('resources'), see: [doing('resource:iron'), doing('floor:market')], root: '.trading-floor' },

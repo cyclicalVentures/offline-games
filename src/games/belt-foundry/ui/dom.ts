@@ -23,7 +23,7 @@ function patch(old: Node, next: Node) {
     if (old.getAttribute(k) !== next.getAttribute(k)) old.setAttribute(k, next.getAttribute(k)!);
   }
   if (old instanceof HTMLInputElement && next instanceof HTMLInputElement) {
-    if (old !== document.activeElement && old.value !== next.value) old.value = next.value;
+    if (!old.hasAttribute('data-filter') && old !== document.activeElement && old.value !== next.value) old.value = next.value;
     return;
   }
   children(old, next);

@@ -45,7 +45,7 @@ window.addEventListener('message', async function connect(event) {
   };
   try {
     const channels = new Set();
-    let activeRequest, replayTo, autoRoll, autoEnd, legal;
+    let activeRequest, replayTo, autoRoll, autoEnd, legal, rules;
     let boardVersion = 0,
       connectionOnly = false;
     class LocalTabs extends EventTarget {
@@ -62,6 +62,7 @@ window.addEventListener('message', async function connect(event) {
           autoRoll(0);
           autoEnd(0);
         }
+        if (scenario && mode === 'host') data = rules.outgoing(data);
         if (channels.has(this)) port.postMessage({ type: 'send', name: this.name, data });
       }
       close() {
@@ -101,7 +102,10 @@ window.addEventListener('message', async function connect(event) {
       host = pkg.tableHost;
       legal = pkg.legalActions;
       if (scenario) legal.scenarioIdle = scenarioIdle;
-      if (scenario) pkg.installScenario((api) => scenarioTable(api, store, host, scenario, mode));
+      if (scenario) pkg.installScenario((api) => {
+        rules = scenarioStore(api, store, host, scenario, mode);
+        return scenarioTable(api, store, scenario, mode, rules.start);
+      });
     } finally {
       URL.revokeObjectURL(moduleUrl);
     }
@@ -245,6 +249,7 @@ window.addEventListener('message', async function connect(event) {
         .joinOnlineRoom({ roomCode: room, playerName: name, transportKind: 'broadcast' });
       if (!result.valid) throw Error(result.error);
     }
+    rules?.connect();
     if (saved && mode !== 'join') {
       const {
         gameState,

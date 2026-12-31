@@ -1,0 +1,110 @@
+// Adapted from Catan Web's src/store/gameStore.ts (MIT, Dillen Lim).
+// The license is distributed in public/licenses/catan-web.txt. The store's
+// synchronous subscription checkpoints a move before the room publishes it.
+export function installActions(store, manager, reduce, nextSeat) {
+  function execute(id, action, remote) {
+    const current = store.getState();
+    const {gameState, devCardDeckOrder, activeHumanPlayerId, localPlayerId} = current;
+    const result = gameState ? reduce(action, id, gameState, devCardDeckOrder) :
+      {valid: false, error: 'No active game.'};
+    if (!result.valid) {
+      if (!remote) store.setState({error: result.error});
+      return {valid: false, error: result.error};
+    }
+    const shared = current.gameMode === 'hotseat';
+    const next = shared ? nextSeat(result.newState) : localPlayerId;
+    store.setState({
+      gameState: result.newState,
+      devCardDeckOrder: result.newDeck ?? devCardDeckOrder,
+      activeHumanPlayerId: next,
+      awaitingDevicePass: shared && (current.awaitingDevicePass || next !== activeHumanPlayerId),
+      error: remote ? current.error : null,
+    });
+    manager?.broadcastGameState(result.newState);
+    return {valid: true};
+  }
+  // HostRoomManager supplies the client bound to the incoming route.
+  if (manager) manager.callbacks.onGuestAction = (id, action) => execute(id, action, true);
+  store.setState({dispatchAction: (id, action) => execute(id, action, false)});
+}
+
+// The publisher has already filtered each player's hand. Remove the scenario
+// secrets on both admission and subsequent updates before leaving the frame.
+export function scenarioMessage(message, game, watch) {
+  const {payload} = message;
+  const field = payload?.type === 'JOIN_ACCEPTED' ? 'gameState' :
+    payload?.type === 'GAME_STATE' ? 'state' : null;
+  if (!field || !payload[field]) return message;
+  const view = {...payload[field]};
+  delete view.private;
+  if (watch) view.players = view.players.map((p) => {
+    if (p.hiddenResourceCount == null) return p;
+    const owner = game.players.find((q) => q.id === p.id);
+    return {...p, hiddenResourceCount: watch.count(owner)};
+  });
+  return {...message, payload: {...payload, [field]: view}};
+}
+
+function mapSeed() {
+  return crypto.getRandomValues(new Uint32Array(1))[0];
+}
+
+function scenarioStore(api, store, host, scenario, mode) {
+  const local = mode === 'local', onlineHost = mode === 'host';
+  const voyage = scenario.id === 'voyage' ? voyageRules() : null;
+  api.voyage = voyage;
+  const ocean = scenario.id === 'twin-isles' || !!scenario.routes || !!voyage;
+  const watch = scenario.id === 'watch' ? watchRules() : null;
+  api.watch = watch;
+  api.ocean = ocean;
+
+  function start(roster, seed) {
+    if (roster.length < 3 || roster.length > 6 || roster.some((p) => p.isBot)) return;
+    const expansionMode = roster.length > 4 ? '5-6' : 'base';
+    const specs = api.specs(expansionMode);
+    const players = roster.map((person, i) => ({
+      ...api.player(person, i), isHost: local ? i === 0 : person.isHost, shipsBuilt: 0, route: 0, islands: [],
+    }));
+    const stream = { seed: mapSeed() };
+    const order = shuffled(stream, players.map((p) => p.id));
+    const deck = watch || voyage ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
+    const gameMode = local ? 'hotseat' : 'online';
+    const gameState = {
+      ...scenarioMap(players.length, seed, ocean, !!voyage, scenario.routes),
+      scenario: scenario.id, private: stream, players, turnOrder: order, currentPlayerId: order[0],
+      settings: { gameMode, expansionMode, victoryPoints: scenario.target, mapSeed: seed },
+      status: 'initial_placement', initialPlacementRound: 1, initialPlacementIndex: 0, phase: 'initial_settlement',
+      roomCode: local ? 'LOCAL' : host().lobby.roomCode, winnerId: null,
+      bank: Object.fromEntries(goods.map((k) => [k, specs.bankPerResource])),
+      devCardDeckCount: deck.length, freeRoadsRemaining: 0, longestRoadPlayerId: null, longestRoadLength: 0,
+      largestArmyPlayerId: null, largestArmyCount: 0, lastDiceRoll: null, lastDistribution: null,
+      pendingDiscarders: [], pendingTradeOffer: null, log: [],
+      specialBuildPhaseActive: false, specialBuildOrder: [], specialBuildIndex: 0,
+      pirate: null, newShips: [], movedShip: false, gold: [], startVertex: null,
+    };
+    if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    watch?.prepare(gameState);
+    voyage?.prepare(gameState, shuffled);
+    const localPlayerId = local ? players[0].id : store.getState().localPlayerId;
+    store.setState({
+      gameState, gameMode, devCardDeckOrder: deck, isLobby: false, localPlayerId,
+      activeHumanPlayerId: local ? order[0] : localPlayerId, awaitingDevicePass: false, error: null,
+    });
+    if (onlineHost) {
+      host().setStatus('playing');
+      host().broadcastGameState(gameState);
+    }
+  }
+
+  function connect() {
+    // A guest keeps the publisher's dispatchAction, which sends to the host
+    // and never runs the reducer on a private view.
+    if (mode === 'join') return;
+    const reduce = (...args) => scenarioPlay(api, draw, ...args);
+    installActions(store, onlineHost ? host() : null, reduce, actor);
+  }
+  return {
+    start, connect,
+    outgoing: (message) => scenarioMessage(message, store.getState().gameState, watch),
+  };
+}

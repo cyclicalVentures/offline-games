@@ -160,7 +160,7 @@ async function voyageChecks(p: Page, count: number) {
   assert.deepEqual((await record(p, before.id)).state!.gameState!.edges, before.state!.gameState!.edges);
   await tap(p,'Settle island');
   await f.locator('[aria-label^="Outpost "]').first().tap();
-  await f.locator('.sc-seat[aria-current=true]').filter({hasText:/5$/}).waitFor();
+  await f.locator('.sc-seat[aria-current=true][aria-label*=", 5 points,"]').waitFor();
   await tap(p,'End');
 }
 
@@ -225,6 +225,13 @@ async function endChecks(p: Page, ocean: boolean) {
     (store as unknown as { setState(input: object): void }).setState({ gameState });
   });
   await keep.waitFor();
+  // Both modes render the publisher's build buttons and mobile footer.
+  await f.locator('footer.glass-dark button[title^="Road ("]').waitFor();
+  for (const name of ['Settlement','City']) await f.locator('footer button[title^="' + name + ' ("]').waitFor();
+  const end = f.locator('footer button[title="End Turn"]');
+  assert.ok(await end.isVisible());
+  assert.ok(await end.evaluate((node) => node.getBoundingClientRect().right <= innerWidth));
+  if (ocean) await f.locator('footer [aria-label="Ship"]').waitFor();
   const before = await record(p);
   await keep.tap();
   await keep.waitFor({ state: 'hidden' });

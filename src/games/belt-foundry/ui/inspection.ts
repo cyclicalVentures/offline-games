@@ -204,7 +204,7 @@ function factory(m: OwnModuleView, id: number, ship: OwnShipView | undefined, mo
   const duration = g ? batchSeconds(RECIPES[g], tier) : 0;
   const average = !Number.isInteger(duration * TICK_RATE);
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
-  return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k), tier))], g ?? '')}</div>
+  return `<div class="stack"><b>Recipe</b>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k), tier))], g ?? '')}</div>
     ${actual(f.flow)}
     <button class="row" data-do="fabAuto" aria-pressed="${!!f.auto}"><span>${enabled ? 'Automation &amp; ship orders' : 'Use for ship orders'}</span><b>${f.auto ? 'On' : 'Off'}</b></button>
     ${job ? `<button data-do="automation:${job.id}" class="auto-linked">${icon('automation')}<span>${esc(jobTitle(job))}

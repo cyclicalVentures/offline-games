@@ -78,12 +78,17 @@ The table groups the literal action families at their render sites. A family inc
 
 Fresh solo matches with seed 7, zero rivals and touch input. Each flow starts on the live map. Counts exclude scrolling, waits and closing the finished action. The order measurement stops on a limit ticket and does not spend funds. Playwright emulated WebKit at 844 × 390 with 47 px side insets and a 21 px home indicator, WebKit at 568 × 320, and Chromium at 740 × 360 with 24 px side insets and a 21 px bottom inset.
 
-| Task | .57 | HUD change |
-|---|---:|---:|
-| Open Steel detail, both modes | 2 | 1 |
-| Open a wire limit buy, both modes | 4 | 4 |
-| Choose wire in Colony transfer | 3 | 3 |
-| Pause and return | 2 | 2 |
-| Reopen a solo slot and resume | 3 | 3 |
+| Task | .57 | HUD | Direct choices |
+|---|---:|---:|---:|
+| Open Steel detail, both modes | 2 | 1 | 1 |
+| Open a wire limit buy, both modes | 4 | 4 | 3 |
+| Choose wire in Colony transfer | 3 | 3 | 2 |
+| Pause and return | 2 | 2 | — |
+| Reopen a solo slot and resume | 3 | 3 | — |
 
 On .57 the Warp orders strip overflowed by 14 px at 568 × 320 and clipped the route control. The upper end of the menu also duplicated Pause, the victory guide and Alerts. The smaller layout now keeps the bell and uses a square for ship stop and two bars for match pause.
+
+
+Run `scripts/e2e-belt-foundry-contextual.ts` with `--flight` for ship controls, or `--trade` for inventory, order review, colony prices and transfers. The direct choices column uses the same six browser sessions as the baseline. A dash marks a flow outside this check. The comparison ends before submitting a limit order. The follow-up check changes delivery to the depot and opens review. In Warp the test sends Wire to Courier and checks the transfer receipt.
+
+Direct choices replace the shared popup across trading, transfers, recipes, production, freight, pickups and jettison. Groups with over ten choices offer a local name search. Selecting a ship or changing the order type still requires the original explicit action to send cargo or place an order.

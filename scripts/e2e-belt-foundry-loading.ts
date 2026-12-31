@@ -8,7 +8,7 @@ import { endow, limit, quiet } from '../tests/belt-foundry/settled';
 import { Scene } from '../tests/belt-foundry/scene';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { RULES } from '../src/games/belt-foundry/net/authority';
-import { action, choose, tap } from './belt-foundry-input';
+import { choices, action, choose, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 
 const errors: string[] = [];
@@ -51,7 +51,7 @@ try {
       const press = async (key: string) => { await tap(p, key); count++; };
       for (const key of ['resources', 'trade:buy:wire', 'inc:qty']) await press(key);
       if (!before) {
-        assert.equal(await action(p, 'pick:buyTo').getAttribute('data-value'), String(hull.id));
+        assert.equal(await choices(p, 'buyTo').getAttribute('data-value'), String(hull.id));
         assert.match(await action(p, 'submit').innerText(), /Buy & load/i);
       }
       await shot(p, 'buy-' + engine.name() + '-' + mode);
@@ -78,7 +78,7 @@ try {
         await tap(p, 'showOrders');
         for (const id of [2, 3]) {
           await tap(p, 'side:buy');
-          assert.equal(await action(p, 'pick:buyTo').getAttribute('data-value'), String(hull.id));
+          assert.equal(await choices(p, 'buyTo').getAttribute('data-value'), String(hull.id));
           await choose(p, 'buyTo', 'depot');
           assert.match(await action(p, 'submit').innerText(), /Buy to depot/i);
           await tap(p, 'submit');

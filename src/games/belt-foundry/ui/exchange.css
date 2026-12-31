@@ -235,9 +235,9 @@
   align-items: center;
   gap: 10px;
 }
-.bf .trade-options .pick {
-  width: 152px;
-}
+.bf .trade-options { flex: none; }
+.bf .trading .trade-head > .line { min-width: 0; }
+.bf .trading .trade-head h3 { overflow-wrap: anywhere; }
 .bf .trade-options .tabs button {
   padding-inline: 13px;
 }
@@ -317,9 +317,6 @@
 @media (orientation: landscape) and (max-height: 355px) {
   .bf .ticket-body {
     gap: 8px;
-  }
-  .bf .trade-options .pick {
-    width: 138px;
   }
   .bf .trade-options {
     gap: 5px;
@@ -428,9 +425,9 @@
   gap: 5px;
   min-width: 0;
 }
-.bf .buy-to .pick,
-.bf .paid-load .pick,
-.bf .collect-paid .pick {
+.bf .buy-to .choices,
+.bf .paid-load .choices,
+.bf .collect-paid .choices {
   width: 100%;
   min-width: 0;
 }
@@ -552,7 +549,7 @@
   display: block;
 }
 .bf .trade-result button,
-.bf .paid-load .pickup-flight {
+.bf .paid-load .choicesup-flight {
   min-height: 44px;
   padding-inline: 8px;
 }

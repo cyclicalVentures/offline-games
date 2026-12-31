@@ -7,7 +7,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MODULES, type ModuleType } from '../src/games/belt-foundry/shared';
-import { action, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { choices, action, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { freeze, launch, shot, site, solo, unfreeze } from './belt-foundry-play';
 import { fingers } from './belt-foundry-touch';
 import { FREE, OLD } from '../tests/belt-foundry-ui-fabricators';
@@ -224,7 +224,7 @@ try {
       await look(type, 30);
       const at = (await p.evaluate((type) => window.watchBelt.rooms.find((r) => r.type === type), type))!;
       await p.touchscreen.tap(at.x, at.y);
-      await action(p, 'pick:recipe').waitFor();
+      await choices(p, 'recipe').waitFor();
       const panel = await p.locator('.sheet').innerText();
       assert(panel.includes(MODULES[type].name), panel);
       assert.equal(panel.includes('This one still has its old size'), type === 'oldFab3', panel);

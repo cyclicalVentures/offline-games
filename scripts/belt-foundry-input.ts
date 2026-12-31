@@ -39,13 +39,25 @@ export async function enterAmount(p: Page, name: string, value: string) {
   await tap(p, 'acceptDigits');
   assert.equal(await p.locator(`[name="${name}"]:visible`).first().inputValue(), String(Number(value)));
 }
-/** Opens a list (ui/picker.ts) and takes the value, or the one at that place in the list. */
+export const choices = (p: Page, name: string, inside = '') =>
+  p.locator(inside + ' [data-options="' + name + '"]:not([inert] *):visible').first();
+export const selection = (p: Page, name: string, inside = '') =>
+  choices(p, name, inside).locator('[aria-pressed=true],.only-choice').first();
+/** One tap on a visible choice. Archived comparison builds still use a list. */
 export async function choose(p: Page, name: string, value: string | number) {
-  await tap(p, 'pick:' + name);
-  const options = p.locator('.picker [role=option]');
-  await options.first().waitFor();
-  await (typeof value === 'number' ? options.nth(value) : p.locator('.picker [role=option][data-value="' + value + '"]')).tap();
-  await options.first().waitFor({ state: 'hidden' });
+  const group = choices(p, name);
+  if (await action(p, 'pick:' + name).count()) {
+    await tap(p, 'pick:' + name);
+    const list = p.locator('.picker [role=option]');
+    await (typeof value === 'number' ? list.nth(value) : p.locator('.picker [data-value="' + value + '"]')).tap();
+    return;
+  }
+  await group.waitFor();
+  if (await group.locator('.only-choice').count()) {
+    assert.equal(typeof value === 'number' ? 0 : await group.getAttribute('data-value'), value);
+    return;
+  }
+  await (typeof value === 'number' ? group.locator('button').nth(value) : group.locator('button[data-value="' + value + '"]')).tap();
 }
 /** Opens folders of the parts list, outermost first. Those that are open already stay open. */
 export async function reveal(p: Page, ...folders: string[]) {

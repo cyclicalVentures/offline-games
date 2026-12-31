@@ -23,7 +23,7 @@ export class Entry {
 }
 
 /** Draft digits stay local until Confirm. Use the same inert siblings as
- * the picker. A top-layer modal would also block the match and rotation bars. */
+ * the confirmation dialog. A top-layer modal would also block the match and rotation bars. */
 export function numberPad(input: HTMLInputElement, maximum?: () => number) {
   const modal = document.createElement('dialog');
   const title = input.getAttribute('aria-label')!;

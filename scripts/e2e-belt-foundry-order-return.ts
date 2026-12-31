@@ -7,7 +7,7 @@ import type { State } from '../src/games/belt-foundry/core/state';
 import { perform } from '../src/games/belt-foundry/core/orders';
 import { endow } from '../tests/belt-foundry/settled';
 import { loadingShips } from '../tests/belt-foundry/loading-ships';
-import { action, choose, enterAmount, tap } from './belt-foundry-input';
+import { choices, action, choose, enterAmount, tap } from './belt-foundry-input';
 import { phones } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
 import { beginWith, engines } from './belt-foundry-trip';
@@ -42,7 +42,7 @@ try {
       const before = await positions(guest);
       assert(before.some(n => n > 0));
       await buy.tap();
-      assert.equal(await action(guest, 'pick:buyTo').getAttribute('data-value'), String(a.id));
+      assert.equal(await choices(guest, 'buyTo').getAttribute('data-value'), String(a.id));
       await enterAmount(guest, 'qty', '3000');
       assert(await action(guest, 'submit').isDisabled());
       await guest.locator('.ticket-body [role=alert]').waitFor();

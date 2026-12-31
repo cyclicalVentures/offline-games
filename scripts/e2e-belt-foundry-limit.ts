@@ -4,7 +4,7 @@
  * --webkit runs it in WebKit, WIDTH=568, 844 or 956 on one phone. BELT_SHOTS keeps the pictures. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { enterAmount, action, choose, observe, tap } from './belt-foundry-input';
+import { choices, enterAmount, action, choose, observe, tap } from './belt-foundry-input';
 import { freeze, launch, shot, site, solo, unfreeze } from './belt-foundry-play';
 import { looks } from '../src/games/belt-foundry/ui/workshops';
 
@@ -56,7 +56,7 @@ async function room(p: Page, nth: number) {
   await p.evaluate(() => window.watchBelt.lookAt(undefined, 30));
   const at = await p.evaluate((n) => window.watchBelt.rooms.filter((r) => r.type === 'fab1')[n], nth);
   await p.touchscreen.tap(at.x, at.y);
-  await action(p, 'pick:recipe').waitFor();
+  await choices(p, 'recipe').waitFor();
 }
 try {
   for (const [width, height] of [
