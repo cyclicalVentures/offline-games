@@ -109,12 +109,12 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
   const { rows, numbers, terrain } = cities ? cityMainland(stream,big) : big ? largeCoast : smallCoast;
   const [f, p, w] = shuffled(stream, ['forest', 'pasture', 'field']);
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
-  const types = chart || cargo || cities ? chartTerrain
+  const types = chart || cargo || cities || routes?.traders ? chartTerrain
     : { f, p, w, m, b, d: 'desert', g: 'gold' };
-  const mirror = !chart && routes!=='attack' && !cargo && !cities;
+  const mirror = !chart && routes!=='attack' && !cargo && !cities && !routes?.traders;
   const across = mirror && draw(stream, 2) ? -1 : 1;
   const down = mirror && draw(stream, 2) ? -1 : 1;
-  const invert = !chart && !cargo && !cities && draw(stream, 2);
+  const invert = !chart && !cargo && !cities && !routes?.traders && draw(stream, 2);
   const offset = expedition ? 0 : chart ? chart.rows[0].length % 2 : Number(big && !cargo);
   const hexes = [], vertices = [], edges = [];
   const corners = new Map(), links = new Map();
@@ -159,6 +159,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
       return edge;
     });
   };
+  if (routes?.traders) return routes.deal(stream,draw,shuffled,add,hexes,vertices,edges);
   if (expedition) {
     const opening = explorerMap(chart,stream,add,hexes,vertices);
     return {hexes,vertices,edges,...opening};
@@ -225,12 +226,6 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
   if (routes === 'attack') attackMap(stream,big,hexes,edges);
-  if (routes === 'rivers') {
-    riverMap(stream,big,hexes,edges);
-    const offset = perimeter.findIndex((_,k) => ports.every((_,i) =>
-      !perimeter[(k+Math.floor(i*perimeter.length/ports.length))%perimeter.length].crossing));
-    if (offset>0) perimeter.push(...perimeter.splice(0,offset));
-  }
   if (routes === 'wagons') {
     // Move the blank spaces to the center, or two opposite inland sites.
     // Orient the two triangles in opposite directions on the larger board.
@@ -366,42 +361,6 @@ function attackMap(stream,big,hexes,edges) {
     for (const h of group) h.type = pool.pop();
   }
   for (const e of edges) if (e.land.some((i) => hexes[i].castle)) e.castle = true;
-}
-
-// Original river courses on the shared mainland. Each path begins in the
-// mountains. Every crossed edge, including its outlet, is a bridge site.
-function riverMap(stream,big,hexes,edges) {
-  const courses = big ? [[13,8,4,1],[16,21,26],[19,24,27]] : [[8,4,1,2],[10,14,17]];
-  const terrain = big ? 'fdmppbwwbwpbpmbfmfwmwbffpmdpwf' : 'wpdfbwpbmfmwfmbfpdw';
-  const numbers = big ? [10,0,6,12,6,11,2,5,3,9,8,5,3,2,6,9,3,9,8,4,10,4,11,10,12,8,0,5,11,4]
-    : [9,10,0,12,5,8,11,9,6,4,5,3,10,11,3,6,8,0,4];
-  const robber = courses[draw(stream,2)].at(-1);
-  for (const [i,course] of courses.entries()) for (const [j,id] of course.entries()) {
-    const tile = hexes[id];
-    const next = course[j+1];
-    const sides = edges.filter((e) => e.land.includes(id));
-    const out = next==null ? sides.find((e) => e.land.length===1) : sides.find((e) => e.land.includes(next));
-    tile.river = i+1;
-    tile.outlet = out.id;
-    out.crossing = true;
-  }
-  for (const h of hexes) {
-    h.type = chartTerrain[terrain[h.id]];
-    h.hasRobber = h.id===robber;
-    h.numberToken = numbers[h.id] || null;
-    if (!big && h.numberToken===12) h.dual = true;
-  }
-  // Keep the two red numbers apart and vary the resource mix without
-  // changing the total production weight of any resource.
-  for (let n=2;n<=6;n++) {
-    const group = hexes.filter((h) => !h.dual && (h.numberToken===n || h.numberToken===14-n));
-    const discs = shuffled(stream,group.map((h) => h.numberToken));
-    const types = shuffled(stream,group.filter((h) => !h.river).map((h) => h.type));
-    for (const h of group) {
-      h.numberToken = discs.pop();
-      if (!h.river) h.type = types.pop();
-    }
-  }
 }
 
 function fishingCoast(stream,ring,n,hexes,vertices,big) {

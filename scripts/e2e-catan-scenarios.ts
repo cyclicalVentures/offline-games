@@ -100,6 +100,23 @@ async function enterTokens(p:Page,seats:number) {
 const cities = process.argv.includes('--cities');
 const patrolMode = cities ? 'cities-knights' : 'knights';
 const shipping = (mode:string) => scenarios[mode as Scenario]?.family === 'Seafarers';
+// A sorted inventory for exercising the input, not a claim about the printed order.
+const testDiscs = [2,3,4,5,6,8,9,10,11,12].flatMap(n=>Array(n===2||n===12?2:3).fill(n));
+const traderBoard = (mode:string) => 'traderSetup' in (scenarios[mode as Scenario] ?? {});
+async function enterTraderDiscs(p:Page,count:number) {
+  const f = app(p);
+  await f.getByText(/2025 · Variable setup/).first().waitFor();
+  const input = f.getByRole('textbox',{name:'Extension disc numbers'});
+  const start = f.getByRole('button',{name:'Start game',exact:true});
+  if (count<=4) return assert.equal(await input.count(),0);
+  await input.waitFor();
+  assert.ok(await start.isDisabled());
+  await input.fill([7,...testDiscs.slice(1)].join(' '));
+  assert.ok(await start.isDisabled());
+  await input.fill(testDiscs.join(' '));
+  assert.ok(await start.isEnabled());
+  assert.ok(await input.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+}
 async function shared(p: Page, count: number, mode = 'twin-isles', legacy = false) {
   const ocean = shipping(mode);
   const chart = expeditionGame(mode) || ['four-islands','new-shores','fog-islands','through-desert','forgotten-tribe','cloth-trade','new-world','wonders','pirate-islands','fishing','friendly','harbors','merchant-trains','rivers','barbarian-attack','trade-wagons'].includes(mode);
@@ -119,6 +136,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     console.log('New cargo games restricted to 3–4, 5–6 marked pending',p.viewportSize()?.width);
   }
   await tap(p, String(count));
+  if (traderBoard(mode)) await enterTraderDiscs(p,count);
   if (mode==='pirate-lairs' && count<=4) {
     await tap(p,'Shuffle');
     await tap(p,'Printed');
@@ -162,6 +180,20 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
   }
   if (mode === 'new-world' && process.argv.includes('--adjust-world'))
     assert.equal(((await record(p)).state!.gameState!.hexes[0] as {type:string}).type,'desert');
+  if (traderBoard(mode)) {
+    const saved=(await record(p)).state!;
+    const g=saved.gameState! as unknown as {
+      settings:{tradersEdition:number};log:{text:string}[];bank:Record<string,number>;
+      hexes:{numberToken:number|null}[];
+    };
+    assert.equal(g.settings.tradersEdition,2025);
+    assert.ok(g.log.filter(x=>x.text.endsWith(' for first turn')).length>=count);
+    assert.deepEqual(Object.values(g.bank),Array(5).fill(count>4?24:19));
+    assert.equal(saved.devCardDeckOrder.length,count>4?34:25);
+    if (count>4) assert.deepEqual([2,1,0,3,7,12,18,23,27,28,29,26,22,17,11,6,5,4,8,13,19,24,25,21,16,10,9,14,20,15]
+      .map(i=>g.hexes[i].numberToken).filter(Boolean),testDiscs);
+    console.log('Variable setup, opening rolls, bank, deck and printed disc checks',mode,count);
+  }
   await p.screenshot({ path: resolve(files, label + 'board-' + count + '.png') });
   assert.equal(await role(p, 'auto-roll').getAttribute('aria-pressed'), 'true');
   if (chart) {
@@ -2609,6 +2641,8 @@ try {
   } else if (shores) {
     if (!process.argv.includes('--paired'))
       await Promise.all([shared(host,3,shores), shared(guest,limitedSeats(shores)||shores==='land-ho'?4:6,shores)]);
+    if (!process.argv.includes('--paired') && traderBoard(shores))
+      await Promise.all([shared(host,4,shores),shared(guest,5,shores)]);
   } else if (watch || voyage) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     if (voyage) await Promise.all([shared(host, 3, 'voyage'), shared(guest, 6, 'voyage')]);

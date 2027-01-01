@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { scenarioMessage } from '../src/library/scenarios/store.js';
 import { draw, prepareFog, scenarioMap, shuffled } from '../src/library/scenarios/map.js';
+import { traderSetup, readTraderDiscs } from '../src/library/scenarios/traders-setup.js';
 import {
   actor, awardRoutes, byId, canLink, canRaid, canSettle, goods, openShip, routeLength, scenarioIdle, scenarioPlay, score,
   clothEnd, portSites, prepareTribe, prepareWorld, visiblePoints, canClaim, wonders, prepareFleet, navy, atFort, prepareFishing, fishAction, fishPayment, bootTargets, wagonSites, bridgeSites, riverTerms,
@@ -1947,8 +1948,14 @@ it('merges two arriving trains without a branch and stops bidding when the wagon
   expect(apply(g,{type:'END_TURN'}).currentPlayerId).toBe('3');
 });
 
+// A test inventory only. The letter-to-number association comes from the
+// physical set at the table, not from a default sequence in the app.
+const discInventory = '2 2 3 3 3 4 4 4 5 5 5 6 6 6 8 8 8 9 9 9 10 10 10 11 11 11 12 12';
+function traderIsland(mode,count,seed,input=discInventory) {
+  return scenarioMap(count,seed,false,false,traderSetup(mode,count,input));
+}
 function riverGame(count=3,seed=1) {
-  const g = {...table(count),...scenarioMap(count,seed,false,false,'rivers'),scenario:'rivers',goldBuys:0,
+  const g = {...table(count),...traderIsland('rivers',count,seed),scenario:'rivers',goldBuys:0,
     phase:'action',status:'playing'};
   for (const p of g.players) Object.assign(p,{bridgesBuilt:0,coins:0,wealthPoints:-2});
   Object.assign(g.settings,{paired:count>4,victoryPoints:10});
@@ -1958,33 +1965,61 @@ const rates = () => ({wool:2,wood:3,wheat:3,ore:3,brick:3});
 const exchange = (g,a,id=actor(g)) => scenarioPlay({...testBase,rates},draw,a,id,g);
 const purchase = (g,offer,request) => exchange(g,{type:'BANK_TRADE',offer,request});
 
-it.each([3,4,5,6])('Rivers seeds balanced boards with continuous water, playable roads and correct disc pools for %i seats',(count) => {
+it('requires the complete printed 5–6 inventory and never guesses a missing face',()=>{
+  for (const bad of [null,[],undefined,'',discInventory.slice(2),discInventory+' 3',discInventory.replace('2','12'),
+    discInventory.replace('2','7'),discInventory.replace('2','3.0'),discInventory.replace('2','X')]) {
+    expect(readTraderDiscs(bad)).toBeNull();
+    expect(traderSetup('rivers',5,bad).ready).toBe(false);
+  }
+  expect(traderIsland('rivers',6,1,'').hexes.every(h=>h.numberToken===null)).toBe(true);
+  expect(traderSetup('rivers',4).ready).toBe(true);
+  const reversed=discInventory.split(' ').reverse();
+  const g=traderIsland('rivers',6,8,reversed.join(', '));
+  expect([2,0,3,7,12,18,23,27,29,26,22,17,11,6,5,4,8,13,19,24,25,21,16,10,9,14,20,15]
+    .map(i=>g.hexes[i].numberToken)).toEqual(reversed.map(Number));
+});
+
+it.each([3,4,5,6])('Rivers uses the printed courses, mouths, terrain and disc pools for %i seats',(count) => {
   const big=count>4;
+  const variations=new Set();
+  const starts=new Set();
   for (let seed=1;seed<=32;seed++) {
     const g=riverGame(count,seed);
-    expect(g.hexes).toEqual(scenarioMap(count,seed,false,false,'rivers').hexes);
+    expect(g.hexes).toEqual(traderIsland('rivers',count,seed).hexes);
+    variations.add(g.hexes.map(h=>h.type).join());
+    expect(g.hexes.filter(h=>h.river).map(h=>[h.id,h.type])).toEqual(big ?
+      [[1,'desert'],[4,'hill'],[8,'mountain'],[13,'mountain'],[15,'mountain'],[16,'pasture'],[17,'pasture'],
+        [19,'hill'],[24,'pasture'],[28,'desert']] :
+      [[3,'mountain'],[5,'mountain'],[8,'hill'],[10,'hill'],[13,'pasture'],[15,'desert'],[17,'desert']]);
+    expect(['forest','hill','pasture','field','mountain','desert'].map(k=>g.hexes.filter(h=>h.type===k).length))
+      .toEqual(big ? [6,5,6,6,5,2] : [4,3,3,4,3,2]);
+    if (!big) expect(g.hexes.map(h=>h.numberToken)).toEqual([3,6,5,8,9,10,8,10,4,11,3,4,9,5,6,null,12,null,11]);
     const swamps=g.hexes.filter((h) => !h.numberToken);
     expect(swamps).toHaveLength(2);
     expect(swamps.every((h) => h.river && h.type==='desert')).toBe(true);
     expect(swamps.filter((h) => h.hasRobber)).toHaveLength(1);
+    starts.add(swamps.find(h=>h.hasRobber).id);
     expect(g.hexes.filter((h) => h.dual)).toHaveLength(big?0:1);
     const discs=g.hexes.flatMap((h) => h.dual?[2,12]:h.numberToken?[h.numberToken]:[]);
     expect(discs.sort()).toEqual(scenarioMap(count,seed,false).hexes.map((h) => h.numberToken).filter(Boolean).sort());
     const water=g.edges.filter((e) => e.crossing);
     expect(water).toHaveLength(big?10:7);
-    expect(water.every((e) => !e.port && e.land.every((i) => g.hexes[i].river===g.hexes[e.land[0]].river))).toBe(true);
-    expect(water.filter((e) => e.land.length===1)).toHaveLength(big?3:2);
-    for (const v of g.vertices) {
-      expect(v.adjacentEdgeIds.some((i) => !g.edges[i].crossing)).toBe(true);
-      expect(v.adjacentHexIds.filter((i) => [6,8].includes(g.hexes[i].numberToken)).length).toBeLessThan(2);
+    expect(water.filter(e=>e.land.length===2).map(e=>e.land)).toEqual(big ?
+      [[1,4],[4,8],[13,19],[15,16],[16,17],[19,24],[24,28]] : [[3,8],[5,10],[8,13],[10,15],[13,17]]);
+    for (const [id,dx,dy] of big ? [[1,-1,-1],[17,1,-1],[28,-1,1]] : [[15,1,0],[17,-1,1]]) {
+      const tile=g.hexes[id],edge=g.edges[tile.outlet];
+      expect(edge.land).toEqual([id]);
+      const [a,b]=edge.vertexIds.map(i=>g.vertices[i]);
+      expect(Math.sign((a.x+b.x)/2-(tile.q+tile.r/2)*Math.sqrt(3))).toBe(dx);
+      expect(Math.sign((a.y+b.y)/2-tile.r*1.5)).toBe(dy);
     }
-    for (const type of ['forest','mountain','pasture','hill','field']) {
-      const tiles=g.hexes.filter((h) => h.type===type);
-      const avg=tiles.reduce((n,h) => n+(h.dual?2:6-Math.abs(h.numberToken-7)),0)/tiles.length;
-      expect(avg).toBeGreaterThanOrEqual(3);
-      expect(avg).toBeLessThan(3.7);
-    }
+    expect(g.vertices.every(v=>v.adjacentEdgeIds.some(i=>!g.edges[i].crossing))).toBe(true);
+    expect(g.vertices.filter(v=>v.harbor)).toHaveLength(big?22:18);
+    expect(g.edges.filter(e=>e.port).map(e=>e.port).sort()).toEqual(
+      [...goods,...Array(big?5:4).fill('generic'),...big?['wool']:[]].sort());
   }
+  expect(variations.size).toBeGreaterThan(25);
+  expect(starts.size).toBe(2);
 });
 
 it('pays gold on a starting settlement and river road and never allows a road on a crossing',() => {

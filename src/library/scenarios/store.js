@@ -118,13 +118,16 @@ function scenarioStore(api, store, host, scenario, mode) {
   api.layout = api.explorer ? {
     standard:expeditionChart(scenario.expedition,false), extended:expeditionChart(scenario.expedition,true),
     alternate:scenario.expedition==='lairs' ? expeditionChart('lairs',false,true) : null,
-  } : {'cities-knights':'cities',fishing:'fish','merchant-trains':'wagons',rivers:'rivers','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
+  } : {'cities-knights':'cities',fishing:'fish','merchant-trains':'wagons','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
 
-  api.boardFor = (size,mixed) => !api.explorer ? api.layout : size>4 ? api.layout.extended :
+  api.boardFor = (size,mixed,backs) => scenario.traderSetup ? traderSetup(scenario.id,size,backs) :
+    !api.explorer ? api.layout : size>4 ? api.layout.extended :
     mixed && api.layout.alternate ? api.layout.alternate : api.layout.standard;
 
   function start(roster, seed, backs, mixed, boardSetup, choices) {
     if (!canStartScenario(scenario,roster)) return;
+    const layout = api.boardFor(roster.length,mixed,backs);
+    if (layout?.traders && !layout.ready) return;
     const expansionMode = roster.length > 4 ? '5-6' : 'base';
     const specs = api.specs(expansionMode);
     const players = roster.map((person, i) => ({
@@ -136,10 +139,9 @@ function scenarioStore(api, store, host, scenario, mode) {
     const seats = players.map((p) => p.id);
     const log = opening?.log ?? [];
     const order = opening?.order ?? api.explorer?.turnOrder(players,stream,draw) ??
-      (chart ? openingOrder(seats,() => draw(stream,6)+1,log) : shuffled(stream,seats));
+      (chart || layout?.traders ? openingOrder(seats,() => draw(stream,6)+1,log) : shuffled(stream,seats));
     let deck = watch || voyage || api.explorer || api.coast || api.cargo ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
-    const layout = api.boardFor(players.length,mixed);
     const lairs = api.explorer?.readLairs(layout,backs);
     if (api.explorer && !lairs) return;
     if (chart) {
@@ -163,6 +165,7 @@ function scenarioStore(api, store, host, scenario, mode) {
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (layout?.traders) gameState.settings.tradersEdition = 2025;
     api.explorer?.prepare(gameState,shuffled,{...layout,lairs});
     if (chart) gameState.settings.boardSetup = boardSetup;
     if (api.coast || api.cargo) {

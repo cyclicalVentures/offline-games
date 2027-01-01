@@ -106,6 +106,7 @@ export const scenarios = {
   rivers: {
     name: 'Rivers of Catan',
     family: 'Traders & Barbarians',
+    traderSetup: true,
     hint: 'Earn gold on the riverbanks. Build bridges to cross. A sole gold leader gets 1 point. Everyone tied for least loses 2.',
     target: 10,
   },
@@ -277,9 +278,9 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     detail: 'Keep up to seven fish tokens. Pay for one action at a time. A city draws twice. You can pass the old boot to a player with at least your visible points. It raises the target to 11 for its owner. At 5–6 seats use two lakes and paired turns.',
   },
   rivers: {
-    edition: '2025 · Scenario 2 · Adapted map', time: '60–90',
+    edition: '2025 · Scenario 2 · Variable setup', time: '60–90',
     hook: 'Spend gold to finish a build, or keep it to protect your lead. Bridges pay three gold and count toward Longest Route.',
-    detail: 'This adapted board has two rivers and a shared 2/12 tile. At 5–6 seats, play with three rivers, separate numbers and paired turns. Trade gold with players or buy up to two resources per turn at two gold each.',
+    detail: 'Two rivers cross the island. One hex pays on both 2 and 12. With 5–6 players, enter the 28 printed extension discs for three rivers and separate numbers. Buy up to two resources per turn for two gold each.',
   },
   'merchant-trains': {
     edition: '2025 · Scenario 3 · Adapted map', time: '75–120',

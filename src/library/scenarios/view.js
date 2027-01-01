@@ -48,7 +48,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     const [variable,setVariable] = useState(false);
     const choice = explorer && roster.length<=4 && !!api.layout.alternate;
     const mixed = choice && (local ? variable : !!lobby?.settings.variableIsland);
-    const layout = api.boardFor(roster.length,mixed);
+    const layout = useMemo(()=>api.boardFor(roster.length,mixed,backs),[roster.length,mixed,backs]);
     const tokens = explorer && (local || onlineHost) ? layout?.lairCount : 0;
     const values = tokens ? explorer.readLairs(layout,backs) : [];
     const value = local ? seed : lobby?.settings.mapSeed;
@@ -96,7 +96,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
       h('div', { className: 'sc-heading' },
         h('div', null, h('small', null, scenario.family +
-          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo ? ' · 2025 · Variable setup' : trains || coins ? ' · 2025 · Adapted map' : fishing ? ' · 2025 · Seeded coast' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
+          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : trains || coins ? ' · 2025 · Adapted map' : fishing ? ' · 2025 · Seeded coast' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
             scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')),
           h('h1', null, titleFor(roster.length))),
         h('strong', null, scenario.target + ' points', (chart || explorer) && shuffle)),
@@ -151,7 +151,13 @@ function scenarioTable(api, store, scenario, mode, start) {
         h('input',{'aria-label':'Lair numbers',type:'text',autoComplete:'off',spellCheck:false,
           value:backs,onChange:(event) => setBacks(event.target.value),'aria-invalid':!!backs && !values}),
         !!backs && !values && h('small',null,'Use '+tokens+' dice totals from 2 to 12, excluding 7.')),
-      local || onlineHost ? primary('Start game', () => start(roster, value, backs, mixed, boardSetup, choices), !ready || !values) :
+      layout?.needsDiscs && h('label',{className:'sc-tokens'},
+        h('b',null,'5–6 player number discs'),
+        h('small',null,'Arrange the printed discs A through Y, then Za, Zb, Zc. Enter all 28 face values in that order, separated by spaces.'),
+        h('input',{'aria-label':'Extension disc numbers',type:'text',autoComplete:'off',spellCheck:false,maxLength:150,
+          value:backs,onChange:event=>setBacks(event.target.value),'aria-invalid':!!backs && !layout.ready}),
+        !!backs && !layout.ready && h('small',null,'Use two each of 2 and 12, and three each of 3, 4, 5, 6, 8, 9, 10 and 11.')),
+      local || onlineHost ? primary('Start game', () => start(roster, value, backs, mixed, boardSetup, choices), !ready || !values || layout?.ready===false) :
         primary(me?.isReady ? 'Unready' : 'Ready', () => updateOnlineProfile({ isReady: !me.isReady })));
   }
 
@@ -1234,7 +1240,8 @@ function scenarioTable(api, store, scenario, mode, start) {
         rivers && h(Fragment,null,
           h('p',null,'Earn 1 gold for each settlement or road on a river tile, including setup. Only bridges cross the water. Each costs two brick and one wood, earns 3 gold and adds one link to your route. You have three.'),
           h('p',null,'Use Trade to buy a resource for 2 gold up to twice per turn. Trade at your port rate to get gold. Gold is safe from the robber and discards.'),
-          h('p',null,'This map uses original river courses. ' + (g.players.length>4 ? 'Each paired player gets their own two purchases.' : 'The 2/12 tile pays on either roll.'))),
+          h('p',null,(g.settings.tradersEdition ? 'Rivers follow the 2025 setup. ' : 'Saved custom river courses. ') +
+            (g.players.length>4 ? 'Each paired player gets their own two purchases.' : 'The 2/12 tile pays on either roll.'))),
         trains && h(Fragment,null,
           h('p',null,'New settlements and cities earn one wagon per turn. Bid once, clockwise. Spend one wheat or wool per vote. A majority chooses the site. Otherwise each bidder backs one site with all their votes.'),
           h('p',null,'The top site wins. Tied sites give the choice to the highest bidder, then to the active player if bids tie too. Every bid goes to the bank.'),
