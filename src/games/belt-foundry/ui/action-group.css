@@ -22,7 +22,7 @@
   flex: 1 1 auto;
   font-weight: 750;
 }
-.bf .sheet footer > .split-action:has(.plan-freight) { flex: 1 0 auto; }
+.bf .sheet footer > .split-action:has(.plan-freight, [data-do='mine']) { flex: 1 0 auto; }
 .bf .console .split-action > .plan-freight {
   flex: 0 0 auto;
   padding-inline: 10px;

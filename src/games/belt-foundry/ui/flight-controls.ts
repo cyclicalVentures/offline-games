@@ -5,6 +5,21 @@ import { button, esc, icon, tool } from './icons';
 import { splitAction } from './action-group';
 import { words } from './presentation';
 
+/** Mining a rock at once instead of the route, ahead of it, or after it. */
+export function mineControl(s: OwnShipView, wreck: boolean) {
+  const off = !ready(s) || !Object.values(s.modules).some(m => MODULES[m.type].drill);
+  return splitAction(wreck ? 'Mine this wreck' : 'Mine this asteroid',
+    `<button type="button" data-do="mine" class="${wreck ? '' : 'hot'}" aria-label="Mine now" ${off ? 'disabled' : ''}>${icon('mine')}<span>Mine</span></button>`,
+    tool('mine:first', 'Mine first, then the rest of the route', 'first', '', off),
+    tool('mine:last', 'Mine after the rest of the route', 'last', '', off));
+}
+
+export function approachControl(s: OwnShipView, station: number) {
+  return splitAction('Approach the depot',
+    button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)),
+    tool('approach:last', 'Approach after the rest of the route', 'last', '', !ready(s)));
+}
+
 export function flightControls(s: OwnShipView, warning: boolean, relief: string, tick: number) {
   const rooms = Object.values(s.modules);
   const drills = rooms.filter(m => MODULES[m.type].drill);

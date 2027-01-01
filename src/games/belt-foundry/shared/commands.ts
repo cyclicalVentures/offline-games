@@ -27,12 +27,13 @@ export type Stance = (typeof STANCES)[number];
  * with one receipt.
  *
  * `queue: true` adds a waypoint after the current route. `false` replaces it.
+ * `'first'` puts it ahead of the route, which stays in its order behind it.
  */
 export type Command =
   /** Fly there. Null as heading keeps the direction of travel. */
   | { type: 'move'; ship: ShipId; x: number; y: number; heading: number | null; queue: boolean }
   /** Fly up to a rock and stay with it until nothing is left that its drills can reach. */
-  | { type: 'mine'; ship: ShipId; rock: RockId; queue: boolean }
+  | { type: 'mine'; ship: ShipId; rock: RockId; queue: boolean | 'first' }
   /** Fly to a free spot where bots can cross to a station. Null takes the nearest.
    * A purchase pins the trip to a paid pickup and requires an idle route. */
   | { type: 'visitDepot'; ship: ShipId; station: number | null; queue: boolean; purchase?: OrderId }
@@ -257,7 +258,7 @@ function automationPlan(v: unknown) {
 }
 const checks: Checks = {
   move: { ship: id, x: place, y: place, heading: (v) => orNull(v, heading), queue: flag },
-  mine: { ship: id, rock: id, queue: flag },
+  mine: { ship: id, rock: id, queue: (v) => flag(v) || v === 'first' },
   visitDepot: { ship: id, station: (v) => orNull(v, station), queue: flag },
   undoWaypoint: { ship: id },
   stop: { ship: id },

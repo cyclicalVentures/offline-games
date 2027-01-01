@@ -34,7 +34,7 @@ async function played(mode: GameMode, rules: string, regions: (number | null)[])
 const plans = (s: State) => (viewFor(s, 0).ships[s.hulls[0].id] as OwnShipView).automation!.jobs.map(j => j.plan);
 
 it('does not pair with a phone that would refuse a job without a region', () => {
-  expect(RULES).toBe('35.72');
+  expect(RULES).toBe('35.73');
   expect(VERSION.split('.').slice(1, 3).join('.')).toBe(RULES);
   // What 0.22.76 and 0.22.77 say.
   expect(VERSION).not.toBe('41.35.68.dc7d7e5869ec7876');

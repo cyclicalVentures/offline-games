@@ -23,7 +23,7 @@ export const lessons = [
   ],
   [
     'Find ore',
-    'Tap a rock on the map, then Mine here. Resources lists the nearest rocks for each ore. The drill cuts nearby rock and wrecks. Auto collect sends bots through an airlock to fetch loose goods.',
+    'Tap a rock on the map, then Mine. Resources lists the nearest rocks for each ore. The drill cuts nearby rock and wrecks. Auto collect sends bots through an airlock to fetch loose goods.',
   ],
   [
     'Edit Ship',

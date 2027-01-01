@@ -60,6 +60,8 @@ const paths = {
   check: '<path d="m3 13 6 6L21 5" stroke-width="3"/>',
   next: '<path d="m9 5 7 7-7 7"/>',
   back: '<path d="m15 5-7 7 7 7"/>',
+  first: '<path d="M3 13h18M3 20h18" opacity=".6"/><path d="M12 5h9M6 2v6M3 5h6" stroke="#f6c26d" stroke-width="2.6"/>',
+  last: '<path d="M3 4h18M3 11h18" opacity=".6"/><path d="M12 19h9M6 16v6M3 19h6" stroke="#f6c26d" stroke-width="2.6"/>',
   inspect: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v6m-3-3h6"/>',
   play: '<path d="m6 3 15 9-15 9Z" fill="currentColor"/>',
   pause: '<path d="M8 4v16m8-16v16" stroke-width="4"/>',

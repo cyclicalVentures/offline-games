@@ -1,7 +1,7 @@
 import { pairButton } from '../../../lobby/controls';
 import { Automation, automationAction } from './automation';
 import { activeJobs, basicOrders, jobTitle, prioritySteps, unlocked } from './automation-state';
-import { flightControls } from './flight-controls';
+import { approachControl, flightControls, mineControl } from './flight-controls';
 import { splitAction } from './action-group';
 import { FleetAttention } from './fleet-attention';
 import { orderTitle } from './ship-production';
@@ -2172,8 +2172,10 @@ export class Bridge {
         case 'mine':
           if (state.focus?.kind === 'site') {
             const rock = this.site;
-            send({ type: 'mine', ship, rock: state.focus.id, queue: state.queue }, () => {
-              if (rock && !state.queue && ship === this.id) {
+            const queue = arg === 'first' ? arg : arg === 'last';
+            send({ type: 'mine', ship, rock: state.focus.id, queue }, () => {
+              // During an attack only Mine now sends it there.
+              if (rock && (!queue || (queue === 'first' && !s.combat?.attack)) && ship === this.id) {
                 state.follow = false;
                 this.scene.frameWork(s, rock);
               }
@@ -2204,7 +2206,7 @@ export class Bridge {
           }
           break;
         case 'approach':
-          send({ type: 'visitDepot', ship, station: (this.panel === 'transfer' ? this.haul.station : undefined) ?? this.station, queue: state.queue }, done);
+          send({ type: 'visitDepot', ship, station: (this.panel === 'transfer' ? this.haul.station : undefined) ?? this.station, queue: arg === 'last' || state.queue }, done);
           break;
         case 'stance':
           send({ type: 'setStance', ship, stance: arg as Stance });
@@ -2419,7 +2421,6 @@ export class Bridge {
       me = v.corps[v.seat];
     const market = !v.practice ? button('exchange', 'Market', 'trade') : '';
     const stop = button('stop', 'Stop', 'stop', 'danger');
-    const queue = button('queue', 'Queue', 'route', this.state.queue ? 'active' : '');
     const link = session.link.state;
     const result = v.result;
     if (this.panel === 'menu') {
@@ -2665,15 +2666,8 @@ export class Bridge {
           <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
             wreckButton(v, id, focus.id, rock, ready(s)) +
-            button(
-              'mine',
-              'Mine here',
-              'mine',
-              rock.ship ? '' : 'hot',
-              !ready(s) || !Object.values(s.modules).some((m) => MODULES[m.type].drill),
-            ) + (rock.kind === 'asteroid' && unlocked(s.automation) && Object.values(s.modules).some((m) => MODULES[m.type].drill)
-              ? button('automation:mine:' + focus.id, 'Auto mine', 'automation') : '') +
-            (rock.ship && !this.state.queue ? '' : queue),
+            mineControl(s, rock.kind === 'wreck') + (rock.kind === 'asteroid' && unlocked(s.automation) && Object.values(s.modules).some((m) => MODULES[m.type].drill)
+              ? button('automation:mine:' + focus.id, 'Auto mine') : ''),
         };
       }
       case 'depot':
@@ -2685,7 +2679,7 @@ export class Bridge {
             body: `<b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>
         ${directTrip(v, s, station)}
         <p>${population === 1 ? '1 person lives' : population + ' people live'} there. ${healthy} fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>Out of ${esc(short.map((g) => GOOD_INFO[g].name.toLowerCase()).join(', '))}.</p>` : ''}`,
-            foot: button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
+            foot: approachControl(s, station) +
               button('transfer:colony', 'Colony', 'trade', s.near.station === station ? 'go' : ''),
           };
         }
@@ -2696,7 +2690,7 @@ export class Bridge {
         <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} units${many ? ' across all depots' : ''} · ${fmt(d.incoming)} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
-            button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
+            approachControl(s, station) +
             button('transfer:depot', 'Transfer', 'trade', s.near.station === station ? 'go' : ''),
         };
       case 'neutral': {

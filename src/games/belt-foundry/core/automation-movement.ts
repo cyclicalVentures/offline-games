@@ -423,7 +423,11 @@ export function manualMovement(state: State, seat: number, command: Command, pre
       if (!hull?.automation || hull.owner !== seat) return;
       for (const job of hull.automation.jobs) {
         if (job.plan.kind === 'industry' || job.paused) continue;
-        if (job.movement && previous !== hull.route[0]) delete job.movement.leg;
+        if (job.movement && previous !== hull.route[0]) {
+          // An order put ahead of the flight of a job ends that flight too.
+          if (job.movement.leg) hull.route = hull.route.filter(w => w !== previous);
+          delete job.movement.leg;
+        }
         pause(hull, job);
       }
     }

@@ -482,8 +482,15 @@ export function grounded(hull: Hull | undefined): RejectCode | null {
   if (!steerable(hull)) return 'noCommand';
   return planOf(hull).thrusters.some((p) => p.on && sound(p)) ? null : 'noThrust';
 }
-const full = (hull: Hull, queue: boolean) => (queue && hull.route.length >= MAX_ROUTE ? 'routeFull' : null);
-export function head(hull: Hull, point: Waypoint, queue: boolean) {
+const full = (hull: Hull, queue: boolean | 'first') => (queue && hull.route.length >= MAX_ROUTE ? 'routeFull' : null);
+export function head(hull: Hull, point: Waypoint, queue: boolean | 'first') {
+  if (queue === 'first') {
+    // What the pilot had in mind for the stop it now leaves does not hold when it comes back to it.
+    const [left] = hull.route;
+    if (left) for (const key of ['prediction', 'held', 'course', 'dry', 'slide', 'way', 'tight', 'off', 'spot'] as const) delete left[key];
+    hull.route.unshift(point);
+    return;
+  }
   if (!queue) {
     hull.route = [];
     delete hull.rescue;
