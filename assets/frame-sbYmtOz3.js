@@ -109,12 +109,12 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
   const { rows, numbers, terrain } = cities ? cityMainland(stream,big) : big ? largeCoast : smallCoast;
   const [f, p, w] = shuffled(stream, ['forest', 'pasture', 'field']);
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
-  const types = chart || cargo || cities ? chartTerrain
+  const types = chart || cargo || cities || routes?.traders ? chartTerrain
     : { f, p, w, m, b, d: 'desert', g: 'gold' };
-  const mirror = !chart && routes!=='attack' && !cargo && !cities;
+  const mirror = !chart && routes!=='attack' && !cargo && !cities && !routes?.traders;
   const across = mirror && draw(stream, 2) ? -1 : 1;
   const down = mirror && draw(stream, 2) ? -1 : 1;
-  const invert = !chart && !cargo && !cities && draw(stream, 2);
+  const invert = !chart && !cargo && !cities && !routes?.traders && draw(stream, 2);
   const offset = expedition ? 0 : chart ? chart.rows[0].length % 2 : Number(big && !cargo);
   const hexes = [], vertices = [], edges = [];
   const corners = new Map(), links = new Map();
@@ -159,6 +159,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
       return edge;
     });
   };
+  if (routes?.traders) return routes.deal(stream,draw,shuffled,add,hexes,vertices,edges);
   if (expedition) {
     const opening = explorerMap(chart,stream,add,hexes,vertices);
     return {hexes,vertices,edges,...opening};
@@ -225,12 +226,6 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
   if (routes === 'attack') attackMap(stream,big,hexes,edges);
-  if (routes === 'rivers') {
-    riverMap(stream,big,hexes,edges);
-    const offset = perimeter.findIndex((_,k) => ports.every((_,i) =>
-      !perimeter[(k+Math.floor(i*perimeter.length/ports.length))%perimeter.length].crossing));
-    if (offset>0) perimeter.push(...perimeter.splice(0,offset));
-  }
   if (routes === 'wagons') {
     // Move the blank spaces to the center, or two opposite inland sites.
     // Orient the two triangles in opposite directions on the larger board.
@@ -366,42 +361,6 @@ function attackMap(stream,big,hexes,edges) {
     for (const h of group) h.type = pool.pop();
   }
   for (const e of edges) if (e.land.some((i) => hexes[i].castle)) e.castle = true;
-}
-
-// Original river courses on the shared mainland. Each path begins in the
-// mountains. Every crossed edge, including its outlet, is a bridge site.
-function riverMap(stream,big,hexes,edges) {
-  const courses = big ? [[13,8,4,1],[16,21,26],[19,24,27]] : [[8,4,1,2],[10,14,17]];
-  const terrain = big ? 'fdmppbwwbwpbpmbfmfwmwbffpmdpwf' : 'wpdfbwpbmfmwfmbfpdw';
-  const numbers = big ? [10,0,6,12,6,11,2,5,3,9,8,5,3,2,6,9,3,9,8,4,10,4,11,10,12,8,0,5,11,4]
-    : [9,10,0,12,5,8,11,9,6,4,5,3,10,11,3,6,8,0,4];
-  const robber = courses[draw(stream,2)].at(-1);
-  for (const [i,course] of courses.entries()) for (const [j,id] of course.entries()) {
-    const tile = hexes[id];
-    const next = course[j+1];
-    const sides = edges.filter((e) => e.land.includes(id));
-    const out = next==null ? sides.find((e) => e.land.length===1) : sides.find((e) => e.land.includes(next));
-    tile.river = i+1;
-    tile.outlet = out.id;
-    out.crossing = true;
-  }
-  for (const h of hexes) {
-    h.type = chartTerrain[terrain[h.id]];
-    h.hasRobber = h.id===robber;
-    h.numberToken = numbers[h.id] || null;
-    if (!big && h.numberToken===12) h.dual = true;
-  }
-  // Keep the two red numbers apart and vary the resource mix without
-  // changing the total production weight of any resource.
-  for (let n=2;n<=6;n++) {
-    const group = hexes.filter((h) => !h.dual && (h.numberToken===n || h.numberToken===14-n));
-    const discs = shuffled(stream,group.map((h) => h.numberToken));
-    const types = shuffled(stream,group.filter((h) => !h.river).map((h) => h.type));
-    for (const h of group) {
-      h.numberToken = discs.pop();
-      if (!h.river) h.type = types.pop();
-    }
-  }
 }
 
 function fishingCoast(stream,ring,n,hexes,vertices,big) {
@@ -887,6 +846,112 @@ function explorerMap(chart,stream,add,hexes,vertices) {
   return {starts:chart.starts.map(({town,harbor,road,ship,hand}) => ({
     town:vertex(town).id,harbor:vertex(harbor).id,road:edge(road),ship:edge(ship),hand
   }))};
+}
+
+// CN3081 pp. 3, 11 and CN3082 pp. 1, 4. Hexes are indexed by row from
+// the top left. Follow the illustrated inward spiral from the NE corner.
+const islandSpiral = [2,1,0,3,7,12,16,17,18,15,11,6,5,4,8,13,14,10,9];
+const extendedSpiral = [2,1,0,3,7,12,18,23,27,28,29,26,22,17,11,6,5,4,8,13,19,24,25,21,16,10,9,14,20,15];
+const islandDiscs = [5,2,6,3,8,10,9,12,11,4,8,10,9,4,5,6,3,11];
+
+// The extension shows the quantities and the backs, but no key relating
+// the two. Require a full set in printed order. Never infer an ordering.
+export function readTraderDiscs(input) {
+  if (typeof input!=='string' || input.length>150) return null;
+  const fields = input.trim().split(/[\\s,]+/);
+  if (fields.length!==28 || fields.some(n=>!/^([2-689]|1[012])$/.test(n))) return null;
+  const discs = fields.map(Number);
+  for (const face of [2,3,4,5,6,8,9,10,11,12])
+    if (discs.filter(n=>n===face).length!==(face===2 || face===12 ? 2 : 3)) return null;
+  return discs;
+}
+
+// Follow the outside edges clockwise, starting at the NW side of hex 0.
+// Each long piece spans five edges. Keep its piers together when shuffling.
+function traderFrame(big,first,edges,vertices,shuffle) {
+  const coast = edges.filter(e=>e.land.length===1);
+  const rim = [first];
+  while (rim.length<coast.length)
+    rim.push(coast.find(e=>e.vertexIds[0]===rim.at(-1).vertexIds[1]));
+  const dock = (offset,type) => {
+    const edge = rim[offset];
+    edge.port = type;
+    for (const id of edge.vertexIds) vertices[id].harbor = {type};
+  };
+  const slots = big ? [0,5,12,19,24,31] : [0,5,10,15,20,25];
+  const inserts = [10,17,29,36];
+  const pieces = [['generic'],['wood'],['ore'],['generic','brick'],['generic','wheat'],['generic','wool']];
+  let frame,extra;
+  do {
+    frame = shuffle(pieces);
+    extra = big ? shuffle(['generic','wool',null,null]) : [];
+    // A short piece with a pier cannot share a corner with the next port.
+  } while (extra.some((type,i)=>type && frame[slots.indexOf((inserts[i]+2)%rim.length)].length===2));
+  frame.forEach(([a,b],i)=>{
+    const start = slots[i];
+    dock(start+(b ? 0 : 2),a);
+    if (b) dock(start+3,b);
+  });
+  extra.forEach((type,i)=>{ if (type) dock(inserts[i]+1,type); });
+}
+
+// CN3089 pp. 11–12 and CN3090 p. 6. An outlet is a bridge site even at
+// the coast. Sides run clockwise from east, independent of the frame.
+function riverTiles(big,draw) {
+  const courses = big ? [
+    [[13,19,24,28],'mbpd',2],
+    [[8,4,1],'mbd',4],
+    [[15,16,17],'mpp',5],
+  ] : [
+    [[3,8,13,17],'mbpd',2],
+    [[5,10,15],'mbd',0],
+  ];
+  const robber = courses[draw(2)][0].at(-1);
+  const fixed = {};
+  courses.forEach(([path,types,mouth],index)=>{
+    path.forEach((id,i)=>{
+      fixed[id] = {code:types[i],river:index+1,hasRobber:id===robber,next:path[i+1],mouth};
+    });
+  });
+  return {fixed,remaining:big ? 'ffffffwwwwwwpppbbbmm' : 'ffffwwwwppbm'};
+}
+
+// Returns only a setup recipe. The game saves the resulting graph, so
+// resuming a table never reruns setup or asks for any discs.
+export function traderSetup(mode,count,backs) {
+  const big = count>4;
+  const discs = big ? readTraderDiscs(backs) : islandDiscs.filter(n=>n!==2);
+  function deal(stream,random,shuffled,add,hexes,vertices,edges) {
+    const shuffle = values=>shuffled(stream,values);
+    const {fixed,remaining} = riverTiles(big,n=>random(stream,n));
+    const pool = shuffle(remaining);
+    const sides = [];
+    const rows = big ? [3,4,5,6,5,4,3] : [3,4,5,4,3];
+    rows.forEach((width,r)=>{
+      for (let c=0;c<width;c++) {
+        const id = hexes.length, tile = fixed[id];
+        sides.push(add(2*c+1-width,r-Math.floor(rows.length/2),0,tile?.code ?? pool.pop()));
+        hexes[id].hasRobber = !!tile?.hasRobber;
+      }
+    });
+    for (const [key,tile] of Object.entries(fixed)) {
+      const h = hexes[key];
+      const outlet = tile.next==null ? sides[key][tile.mouth] : sides[key].find(e=>e.land.includes(tile.next));
+      outlet.crossing = true;
+      Object.assign(h,{river:tile.river,outlet:outlet.id});
+    }
+    // An incomplete 5–6 preview has no numbers. Creation checks ready.
+    let next = 0;
+    for (const id of big ? extendedSpiral : islandSpiral) {
+      const h = hexes[id];
+      if (!discs || h.type==='desert') continue;
+      h.numberToken = discs[next++];
+      if (!big && h.numberToken===12) h.dual = true;
+    }
+    traderFrame(big,sides[0][4],edges,vertices,shuffle);
+    return {hexes,vertices,edges};
+  }
+  return {traders:mode,needsDiscs:big,ready:!!discs,deal};
 }
 
 // Rules and highlights share these predicates. Actions carry only IDs and choices.
@@ -4468,13 +4533,16 @@ function scenarioStore(api, store, host, scenario, mode) {
   api.layout = api.explorer ? {
     standard:expeditionChart(scenario.expedition,false), extended:expeditionChart(scenario.expedition,true),
     alternate:scenario.expedition==='lairs' ? expeditionChart('lairs',false,true) : null,
-  } : {'cities-knights':'cities',fishing:'fish','merchant-trains':'wagons',rivers:'rivers','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
+  } : {'cities-knights':'cities',fishing:'fish','merchant-trains':'wagons','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
 
-  api.boardFor = (size,mixed) => !api.explorer ? api.layout : size>4 ? api.layout.extended :
+  api.boardFor = (size,mixed,backs) => scenario.traderSetup ? traderSetup(scenario.id,size,backs) :
+    !api.explorer ? api.layout : size>4 ? api.layout.extended :
     mixed && api.layout.alternate ? api.layout.alternate : api.layout.standard;
 
   function start(roster, seed, backs, mixed, boardSetup, choices) {
     if (!canStartScenario(scenario,roster)) return;
+    const layout = api.boardFor(roster.length,mixed,backs);
+    if (layout?.traders && !layout.ready) return;
     const expansionMode = roster.length > 4 ? '5-6' : 'base';
     const specs = api.specs(expansionMode);
     const players = roster.map((person, i) => ({
@@ -4486,10 +4554,9 @@ function scenarioStore(api, store, host, scenario, mode) {
     const seats = players.map((p) => p.id);
     const log = opening?.log ?? [];
     const order = opening?.order ?? api.explorer?.turnOrder(players,stream,draw) ??
-      (chart ? openingOrder(seats,() => draw(stream,6)+1,log) : shuffled(stream,seats));
+      (chart || layout?.traders ? openingOrder(seats,() => draw(stream,6)+1,log) : shuffled(stream,seats));
     let deck = watch || voyage || api.explorer || api.coast || api.cargo ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
-    const layout = api.boardFor(players.length,mixed);
     const lairs = api.explorer?.readLairs(layout,backs);
     if (api.explorer && !lairs) return;
     if (chart) {
@@ -4513,6 +4580,7 @@ function scenarioStore(api, store, host, scenario, mode) {
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
+    if (layout?.traders) gameState.settings.tradersEdition = 2025;
     api.explorer?.prepare(gameState,shuffled,{...layout,lairs});
     if (chart) gameState.settings.boardSetup = boardSetup;
     if (api.coast || api.cargo) {
@@ -4638,7 +4706,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     const [variable,setVariable] = useState(false);
     const choice = explorer && roster.length<=4 && !!api.layout.alternate;
     const mixed = choice && (local ? variable : !!lobby?.settings.variableIsland);
-    const layout = api.boardFor(roster.length,mixed);
+    const layout = useMemo(()=>api.boardFor(roster.length,mixed,backs),[roster.length,mixed,backs]);
     const tokens = explorer && (local || onlineHost) ? layout?.lairCount : 0;
     const values = tokens ? explorer.readLairs(layout,backs) : [];
     const value = local ? seed : lobby?.settings.mapSeed;
@@ -4686,7 +4754,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
       h('div', { className: 'sc-heading' },
         h('div', null, h('small', null, scenario.family +
-          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo ? ' · 2025 · Variable setup' : trains || coins ? ' · 2025 · Adapted map' : fishing ? ' · 2025 · Seeded coast' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
+          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : trains || coins ? ' · 2025 · Adapted map' : fishing ? ' · 2025 · Seeded coast' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
             scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')),
           h('h1', null, titleFor(roster.length))),
         h('strong', null, scenario.target + ' points', (chart || explorer) && shuffle)),
@@ -4741,7 +4809,13 @@ function scenarioTable(api, store, scenario, mode, start) {
         h('input',{'aria-label':'Lair numbers',type:'text',autoComplete:'off',spellCheck:false,
           value:backs,onChange:(event) => setBacks(event.target.value),'aria-invalid':!!backs && !values}),
         !!backs && !values && h('small',null,'Use '+tokens+' dice totals from 2 to 12, excluding 7.')),
-      local || onlineHost ? primary('Start game', () => start(roster, value, backs, mixed, boardSetup, choices), !ready || !values) :
+      layout?.needsDiscs && h('label',{className:'sc-tokens'},
+        h('b',null,'5–6 player number discs'),
+        h('small',null,'Arrange the printed discs A through Y, then Za, Zb, Zc. Enter all 28 face values in that order, separated by spaces.'),
+        h('input',{'aria-label':'Extension disc numbers',type:'text',autoComplete:'off',spellCheck:false,maxLength:150,
+          value:backs,onChange:event=>setBacks(event.target.value),'aria-invalid':!!backs && !layout.ready}),
+        !!backs && !layout.ready && h('small',null,'Use two each of 2 and 12, and three each of 3, 4, 5, 6, 8, 9, 10 and 11.')),
+      local || onlineHost ? primary('Start game', () => start(roster, value, backs, mixed, boardSetup, choices), !ready || !values || layout?.ready===false) :
         primary(me?.isReady ? 'Unready' : 'Ready', () => updateOnlineProfile({ isReady: !me.isReady })));
   }
 
@@ -5824,7 +5898,8 @@ function scenarioTable(api, store, scenario, mode, start) {
         rivers && h(Fragment,null,
           h('p',null,'Earn 1 gold for each settlement or road on a river tile, including setup. Only bridges cross the water. Each costs two brick and one wood, earns 3 gold and adds one link to your route. You have three.'),
           h('p',null,'Use Trade to buy a resource for 2 gold up to twice per turn. Trade at your port rate to get gold. Gold is safe from the robber and discards.'),
-          h('p',null,'This map uses original river courses. ' + (g.players.length>4 ? 'Each paired player gets their own two purchases.' : 'The 2/12 tile pays on either roll.'))),
+          h('p',null,(g.settings.tradersEdition ? 'Rivers follow the 2025 setup. ' : 'Saved custom river courses. ') +
+            (g.players.length>4 ? 'Each paired player gets their own two purchases.' : 'The 2/12 tile pays on either roll.'))),
         trains && h(Fragment,null,
           h('p',null,'New settlements and cities earn one wagon per turn. Bid once, clockwise. Spend one wheat or wool per vote. A majority chooses the site. Otherwise each bidder backs one site with all their votes.'),
           h('p',null,'The top site wins. Tied sites give the choice to the highest bidder, then to the active player if bids tie too. Every bid goes to the bank.'),
