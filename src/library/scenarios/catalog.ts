@@ -131,6 +131,42 @@ export const scenarios = {
     hint: 'The robber avoids players with only 2 visible points. If every move is blocked, use the desert.',
     target: 10,
   },
+  'land-ho': {
+    name: 'Land Ho!',
+    maxPlayers: 4,
+    family: 'Explorers & Pirates',
+    hint: 'Start with a loaded ship. Sail after trading, then land a settler or upgrade a coastal town for 2 points.',
+    target: 8,
+    expedition: 'land',
+  },
+  'pirate-lairs': {
+    name: 'Pirate Lairs',
+    family: 'Explorers & Pirates',
+    hint: 'Bring three crew to a lair to win gold and open the field. Your ships can work with rivals to capture it.',
+    target: 12,
+    expedition: 'lairs',
+  },
+  'fish-catan': {
+    name: 'Fish for Catan',
+    family: 'Explorers & Pirates',
+    hint: 'Capture lairs and roll for fish while sailing. Bring each haul to a gold anchor at the Council.',
+    target: 15,
+    expedition: 'fish',
+  },
+  'spices-catan': {
+    name: 'Spices for Catan',
+    family: 'Explorers & Pirates',
+    hint: 'Leave crew at a farm to gain its perk and a spice sack. Carry fish and spices to the two gold anchors on the Council island.',
+    target: 15,
+    expedition: 'spice',
+  },
+  'explorers-pirates': {
+    name: 'Explorers & Pirates',
+    family: 'Explorers & Pirates',
+    hint: 'Run three missions together. Split your fleet between lairs, fishing and spice farms. Deliver fish and spices at the Council anchors.',
+    target: 17,
+    expedition: 'full',
+  },
   voyage: {
     name: 'Fog Run',
     family: 'Explorers & Pirates',
@@ -139,9 +175,10 @@ export const scenarios = {
   },
 };
 export type Scenario = keyof typeof scenarios;
+export const minimumSeats = (id: Scenario) => 'expedition' in scenarios[id] ? 2 : 3;
 export function sharedRange(id?: Scenario) {
   const scenario = id && scenarios[id];
-  return '3–' + (scenario && 'maxPlayers' in scenario ? scenario.maxPlayers : 6);
+  return (id ? minimumSeats(id) : 3) + '–' + (scenario && 'maxPlayers' in scenario ? scenario.maxPlayers : 6);
 }
 export const isScenario = (key: unknown): key is Scenario =>
   typeof key === 'string' && Object.hasOwn(scenarios, key);
@@ -253,6 +290,31 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 · Variant', time: '60–90',
     hook: 'Enjoy a gentler opening. Time your third point to make the most of your protection from the robber.',
     detail: 'Players with up to 2 visible points keep the robber away from their buildings. Hidden points do not end protection. When every move is blocked, use the desert. New games at 5–6 seats use paired turns.',
+  },
+  'land-ho': {
+    edition: '2025 · Scenario 1', time: '45–75',
+    hook: 'Race into the fog or save wool for a harbor. Landing a settler costs the ship, too.',
+    detail: 'Fixed opening. With two players, both unused colors block building sites and roads. Trade and build first, then sail up to three ships. Discovery stops a ship and pays a resource or gold. Harbors score 2 points each. No robber, pirate or route award.',
+  },
+  'pirate-lairs': {
+    edition: '2025 · Printed tokens', time: '60–90',
+    hook: 'Needs the printed lair numbers. Land crew with rivals and compete for the extra step in each battle.',
+    detail: 'Start with the printed island or shuffle the terrain. The host enters six lair numbers, or eight for the larger shuffled board. Capture a field for gold. On a seven, take the pirate and make passing ships pay tribute.',
+  },
+  'fish-catan': {
+    edition: '2025 · Printed tokens', time: '90–120',
+    hook: 'Needs the printed lair numbers. Send an empty ship for fish or fill it with crew for a raid.',
+    detail: 'Roll once while sailing to stock an open shoal. A haul fills the ship. Deliver at the Council to advance. Pirate lairs score separately. The host enters six lair numbers, or eight for 5–6.',
+  },
+  'spices-catan': {
+    edition: '2025 · Scenario 4', time: '90–120',
+    hook: 'Choose a faster fleet, extra gold or better odds against pirates. Bring spices and fish back to the Council.',
+    detail: 'With two players, place two neutral harbors and settlements during setup. Use one crew per farm. Its perk lasts all game, and each farm offers you one sack. Track fish and spices separately. Get a point for leading each mission. Ties favor the first to get there. Five and six players use paired turns.',
+  },
+  'explorers-pirates': {
+    edition: '2025 · Printed tokens', time: '120–150',
+    hook: 'Needs the printed lair numbers. Race for the lead on three tracks while protecting your supply ships.',
+    detail: 'Fish, spice and pirate missions each give their own lead bonus. A harbor can hold two crew, two sacks, one of each, a settler or a fish haul. The host enters six lair numbers, or eight for 5–6. Larger groups use paired turns.',
   },
   voyage: {
     edition: 'Custom scenario', time: '90–120',

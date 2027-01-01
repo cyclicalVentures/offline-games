@@ -4,7 +4,7 @@ import { pairButton } from '../lobby/controls';
 import { linkStatus } from '../lobby/state';
 import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
-import { guides, scenarios, sharedRange, type Scenario } from './scenarios/catalog';
+import { guides, minimumSeats, scenarios, sharedRange, type Scenario } from './scenarios/catalog';
 import sandbox from './guest-window.js?raw';
 import dice from './dice.js?raw';
 import autoRoll from './auto-roll.js?raw';
@@ -44,7 +44,7 @@ function guide(id?: Scenario) {
   return `<div class="catan-facts"><b>${edition}</b><span>${id ? scenarios[id].target : 10} points</span>
     <span>~${time} min</span></div>
     <p>${escape(hook)}</p>
-    <details><summary>${escape(name)} rules · ${id ? '3–4' : '2–4'} Wi-Fi · ${sharedRange(id)} shared</summary>
+    <details><summary>${escape(name)} rules · ${id ? minimumSeats(id) : 2}–4 Wi-Fi · ${sharedRange(id)} shared</summary>
       <p>${escape(detail)}</p>
       <p>The host picks the rules for everyone. Games save automatically on this phone. Larger groups may play longer.</p>
     </details>`;
@@ -136,7 +136,8 @@ export async function mountExternal(root: HTMLElement) {
     toggle.hidden = !game || game.status === 'finished';
     toggle.setAttribute('aria-pressed', String(automatic));
     const end = root.querySelector<HTMLButtonElement>('[data-role=auto-end]')!;
-    end.hidden = toggle.hidden || ['watch', 'knights', 'voyage', 'trade-wagons'].includes(current.scenario ?? '');
+    end.hidden = toggle.hidden || ['watch', 'knights', 'voyage', 'trade-wagons'].includes(current.scenario ?? '') ||
+      (!!current.scenario && 'expedition' in scenarios[current.scenario]);
     end.setAttribute('aria-pressed', String(ending));
     // Only offer a durable board. A rejoining guest must first apply the
     // private view, confirm its seat and settle any outstanding move.

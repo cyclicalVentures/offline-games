@@ -1,6 +1,6 @@
 import { fnv1a } from '../games/state-hash';
 import { partner } from './packages';
-import { isScenario, type Scenario } from './scenarios/catalog';
+import { isScenario, minimumSeats, type Scenario } from './scenarios/catalog';
 import type { Verified } from '../transport/wifi/identity';
 
 // The adapter in guest-window.js is specific to this verified publisher release.
@@ -101,7 +101,7 @@ export function validateState(t: Table, s: Snapshot) {
   if (
     (g && g.scenario !== t.scenario) ||
     (lobby && lobby.settings?.scenario !== t.scenario) ||
-    (t.scenario && (!isScenario(t.scenario) || (g && (ids.length < 3 || ids.length > 6 ||
+    (t.scenario && (!isScenario(t.scenario) || (g && (ids.length < minimumSeats(t.scenario) || ids.length > (t.scenario === 'land-ho' ? 4 : 6) ||
       people.some((p) => p.isBot) || ('private' in g) !== (t.role !== 'guest')))))
   ) throw Error('This board does not match the saved scenario.');
   if (

@@ -33,8 +33,9 @@ const chartTerrain = { f:'forest', p:'pasture', w:'field', m:'mountain', b:'hill
 export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   const stream = { seed };
   const big = count > 4;
+  const expedition = routes?.expedition;
   const charts = seaCharts[routes];
-  const chart = routes === 'world' ? worldChart(stream,big) : charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
+  const chart = expedition ? routes : routes === 'world' ? worldChart(stream,big) : charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
   const cargo = routes==='cargo';
   const { rows, numbers, terrain } = big ? largeCoast : smallCoast;
   const [f, p, w] = shuffled(stream, ['forest', 'pasture', 'field']);
@@ -45,7 +46,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   const across = mirror && draw(stream, 2) ? -1 : 1;
   const down = mirror && draw(stream, 2) ? -1 : 1;
   const invert = !chart && !cargo && draw(stream, 2);
-  const offset = chart ? chart.rows[0].length % 2 : Number(big && !cargo);
+  const offset = expedition ? 0 : chart ? chart.rows[0].length % 2 : Number(big && !cargo);
   const hexes = [], vertices = [], edges = [];
   const corners = new Map(), links = new Map();
   const add = (x, y, island, code, number) => {
@@ -89,6 +90,10 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
       return edge;
     });
   };
+  if (expedition) {
+    const opening = explorerMap(chart,stream,add,hexes,vertices);
+    return {hexes,vertices,edges,...opening};
+  }
   if (chart) {
     const pirate = dealChart(chart, stream, add, hexes, vertices, edges);
     return { hexes, vertices, edges, pirate };
@@ -688,4 +693,35 @@ function dealChart(chart, stream, add, hexes, vertices, edges) {
     for (const v of e.vertexIds) vertices[v].harbor = { type };
   });
   return chart.pirate ? grid[chart.pirate[0]][chart.pirate[1]].id : null;
+}
+
+// Each printed board supplies the position of every tile, starting
+// harbor, and delivery point. Blind stacks are dealt separately.
+function explorerMap(chart,stream,add,hexes,vertices) {
+  const pool = shuffled(stream,[...chart.pool]);
+  const grid = chart.rows.map((row,i) => [...row].map((code,j) => {
+    if (code===' ') return null;
+    const region = code==='P' ? 'parrot' : code==='G' ? 'goose' : null;
+    const land = !region && code!=='.' && code!=='C';
+    const type = region ? '?' : land ? (code==='*' ? pool.pop() : code) : '.';
+    const n = chart.numbers[i][j];
+    const ring = add(2*j+chart.offsets[i],i,land?0:null,type,Array.isArray(n)?n[0]:n);
+    const h = hexes.at(-1);
+    if (Array.isArray(n)) h.numbers = n;
+    if (region) h.region = region;
+    if (code==='C') h.council = true;
+    if (i===Math.floor(chart.rows.length/2) && j===row.length-1) h.frameSea = true;
+    return ring;
+  }));
+  const vertex = ([r,c,d]) => {
+    const ring = grid[r][c];
+    return vertices[ring[d].vertexIds.find((i) => ring[(d+1)%6].vertexIds.includes(i))];
+  };
+  for (const location of chart.harbors) vertex(location).launchSite = true;
+  for (const location of chart.anchors) vertex(location).anchor = true;
+  if (!chart.starts) return {};
+  const edge = ([r,c,d]) => grid[r][c][d].id;
+  return {starts:chart.starts.map(({town,harbor,road,ship,hand}) => ({
+    town:vertex(town).id,harbor:vertex(harbor).id,road:edge(road),ship:edge(ship),hand
+  }))};
 }

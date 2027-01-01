@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.89', 'Play the five Explorers & Pirates missions.',
+    'Land Ho and Spices support the official two-player setup.',
+    'Enter the numbers from your printed pirate lair tokens to play the missions with lairs.'),
   release('0.22.88', 'Play Traders & Barbarians cargo with 3–4 players.',
     'Use the official 2025 wagon and cargo rules.',
     'Five- and six-player cargo games await deck verification.'),

@@ -70,6 +70,8 @@ export function rollEvent(state) {
       awards.push({ index, player, kind, amount: item.amount });
     }
   const note = ['watch','knights'].includes(state.scenario) && total === 7 && !state.attacks ? 'The robber waits'
+    : state.scenario === 'land-ho' && total === 7 ? 'No robber or pirate'
+    : state.vessels && total === 7 ? 'Move the pirate'
     : state.scenario === 'voyage' && total === 7 ? 'Move the pirate'
     : (state.scenario === 'twin-isles' || state.settings?.routes) && total === 7 ? 'Robber or pirate'
     : state.gold?.length ? 'Choose resources' : undefined;

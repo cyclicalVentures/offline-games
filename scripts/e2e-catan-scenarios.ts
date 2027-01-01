@@ -63,9 +63,11 @@ async function launcher(p: Page) {
     assert.ok(text.includes(guides[id].hook));
     assert.ok(text.includes((classic ? 10 : scenarios[id].target) + ' points'));
     assert.ok(text.includes('~' + guides[id].time + ' min'));
-    assert.ok(text.includes(classic ? '2–4 Wi-Fi' : '3–4 Wi-Fi'));
-    assert.ok(text.includes(id==='trade-wagons'?'3–4 shared':'3–6 shared'));
-    assert.ok((await role(p,'local').innerText()).includes(id==='trade-wagons'?'3–4':'3–6'));
+    const expedition=!classic && expeditionGame(id);
+    assert.ok(text.includes(classic || expedition ? '2–4 Wi-Fi' : '3–4 Wi-Fi'));
+    const range=id==='land-ho'?'2–4':expedition?'2–6':id==='trade-wagons'?'3–4':'3–6';
+    assert.ok(text.includes(range+' shared'));
+    assert.ok((await role(p,'local').innerText()).includes(range));
     assert.equal(await guide.locator('details[open]').count(),0);
     if (id === 'twin-isles') await p.screenshot({path:resolve(files,'guide-' + p.viewportSize()!.width + '.png')});
     await guide.locator('summary').tap();
@@ -78,10 +80,26 @@ async function launcher(p: Page) {
   await guide.locator('summary').tap();
   console.log('Mode details, target, timing, seats and phone width passed',p.viewportSize()?.width);
 }
+const lairGames = ['pirate-lairs','fish-catan','explorers-pirates'];
+const expeditionGame = (mode:string) => mode==='land-ho' || mode==='spices-catan' || lairGames.includes(mode);
+const fishGame = (mode:string) => ['fish-catan','spices-catan','explorers-pirates'].includes(mode);
+async function enterTokens(p:Page,seats:number) {
+  const f=app(p), input=f.locator('[aria-label="Lair numbers"]');
+  const start=f.getByRole('button',{name:'Start game',exact:true});
+  await input.waitFor();
+  assert.equal(await start.isDisabled(),true);
+  await input.fill('7');
+  assert.equal(await input.getAttribute('aria-invalid'),'true');
+  assert.equal(await start.isDisabled(),true);
+  // Synthetic copies of the example reverse. No default game inventory.
+  await input.fill(Array(seats>4?8:6).fill(3).join(' '));
+  assert.equal(await input.getAttribute('aria-invalid'),'false');
+  assert.ok(await input.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+}
 const shipping = (mode:string) => scenarios[mode as Scenario]?.family === 'Seafarers';
 async function shared(p: Page, count: number, mode = 'twin-isles', legacy = false) {
   const ocean = shipping(mode);
-  const chart = ['four-islands','new-shores','fog-islands','through-desert','forgotten-tribe','cloth-trade','new-world','wonders','pirate-islands','fishing','friendly','harbors','merchant-trains','rivers','barbarian-attack','trade-wagons'].includes(mode);
+  const chart = expeditionGame(mode) || ['four-islands','new-shores','fog-islands','through-desert','forgotten-tribe','cloth-trade','new-world','wonders','pirate-islands','fishing','friendly','harbors','merchant-trains','rivers','barbarian-attack','trade-wagons'].includes(mode);
   const label = chart ? (legacy ? 'legacy-' : '') + mode + '-' : '';
   await p.locator('[data-mode="' + mode + '"]').tap();
   if (mode==='trade-wagons') {
@@ -98,11 +116,17 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     console.log('New cargo games restricted to 3–4, 5–6 marked pending',p.viewportSize()?.width);
   }
   await tap(p, String(count));
+  if (mode==='pirate-lairs' && count<=4) {
+    await tap(p,'Shuffle');
+    await tap(p,'Printed');
+  }
+  if (lairGames.includes(mode)) await enterTokens(p,count);
   await p.screenshot({ path: resolve(files, label + 'setup-' + count + '.png') });
   await tap(p, 'Start game');
   const frame = app(p);
   const target = frame.locator('.sc-target').first();
-  await target.waitFor();
+  if (mode==='land-ho') await frame.locator('[data-vessel]').first().waitFor();
+  else await target.waitFor();
   await p.screenshot({ path: resolve(files, label + 'board-' + count + '.png') });
   assert.equal(await role(p, 'auto-roll').getAttribute('aria-pressed'), 'true');
   if (chart) {
@@ -134,7 +158,23 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     await frame.locator('[aria-label^="settlement "]').first().waitFor();
     await p.screenshot({path:resolve(files,label+'ports-'+count+'.png')});
   }
-  const rounds = mode === 'cloth-trade' ? 3 : 2;
+  if (expeditionGame(mode) && mode!=='land-ho') {
+    const placements = count===2 ? 8 : count*2;
+    for (let i=0;i<placements+count*2;i++) {
+      if (count===2 ? [1,2,3,5,6,7,10].includes(i) :
+          i<placements ? i && i!==count : (i-placements)%2===0 && i!==placements) await tap(p,'Show Cards');
+      if (count===2 && [2,3,6,7].includes(i))
+        await frame.getByText(i<4?'Place a neutral harbor':'Place a neutral settlement').waitFor();
+      const label = i<placements?'settlement':i%2?'Launch':'road';
+      await frame.locator('[aria-label^="'+label+' "]').first().tap();
+      if (i===(count===2 ? 2 : placements)) {
+        await exit(p);
+        await role(p,'resume').first().tap();
+      }
+    }
+    await tap(p,'Show Cards');
+  }
+  const rounds = expeditionGame(mode) ? 0 : mode === 'cloth-trade' ? 3 : 2;
   for (let i = 0; i < count * rounds; ++i) {
     if (i % count) await tap(p, 'Show Cards');
     const launch = mode === 'fog-islands' && !i ? launchIntoFog(await record(p)) : null;
@@ -192,6 +232,24 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     else await frame.locator(ocean && mode !== 'cloth-trade' && mode !== 'wonders' ? '[aria-label^="Pirate "]' : '[aria-label^="Robber "]').first().tap();
     if (await frame.locator('[aria-label="Steal from"]').count())
       await frame.locator('[aria-label="Steal from"] button').last().tap();
+  }
+  if (expeditionGame(mode)) {
+    assert.equal(await role(p,'auto-end').isVisible(),false);
+    if ((await record(p)).state!.gameState!.phase==='move_robber')
+      await frame.locator('[aria-label^="Pirate "]').first().tap();
+    assert.equal(await frame.locator('[data-harbor]').count(),count);
+    assert.equal(await frame.locator('[data-vessel]').count(),count);
+    if (count===2) await checkObstacles(p,mode);
+    if (mode==='pirate-lairs' && count<=4) {
+      const hexes=(await record(p)).state!.gameState!.hexes as {type:string;island:number|null}[];
+      assert.deepEqual(hexes.filter(h=>h.island===0).map(h=>h.type),['pasture','forest','field','pasture','hill','mountain',
+        'pasture','mountain','forest','field','pasture','forest','mountain','hill','forest']);
+    }
+    await tap(p,'Trade');
+    assert.ok(await frame.locator('[aria-label="Give gold"]').isVisible());
+    assert.match(await frame.locator('[aria-label="Give wood"]').innerText(),/3:1/);
+    await tap(p,'Done');
+    assert.ok(await frame.locator('footer').evaluate((el) => el.scrollWidth<=el.clientWidth));
   }
   if (mode==='trade-wagons') {
     assert.equal(await role(p,'auto-end').isVisible(),false);
@@ -275,13 +333,26 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
   if (mode === 'watch' || mode === 'knights') await cityChecks(p,mode === 'knights');
   else if (mode === 'voyage') await voyageChecks(p, count);
   else if (count === 3 && mode === 'twin-isles') await endChecks(p, true);
-  else if (mode==='trade-wagons') {
+  else if (expeditionGame(mode)) {
+    await tap(p,'Sail');
+    await frame.locator('[aria-label^="Sail "]').first().waitFor();
+    if (fishGame(mode)) {
+      await tap(p,'Roll fish');
+      await frame.getByText(/Fish [1-6]/).first().waitFor();
+      assert.equal(await frame.locator('[data-anchor]').count(),2);
+    }
+    await exit(p);
+    await role(p,'resume').first().tap();
+    await frame.locator('[aria-label^="Sail "]').first().waitFor();
+    if (fishGame(mode)) assert.equal(await frame.getByRole('button',{name:'Roll fish'}).count(),0);
+    await tap(p,'Finish turn');
+  } else if (mode==='trade-wagons') {
     await tap(p,'Drive');
     await frame.locator('[aria-label^="Travel "]').first().waitFor();
     await tap(p,'Finish turn');
   } else await tap(p, 'End');
   await tap(p, 'Show Cards');
-  if (count > 4 && !legacy && (ocean || ['fishing','friendly','harbors','merchant-trains','rivers','barbarian-attack','trade-wagons'].includes(mode)) && mode !== 'twin-isles') {
+  if (count > 4 && !legacy && (expeditionGame(mode) || ocean || ['fishing','friendly','harbors','merchant-trains','rivers','barbarian-attack','trade-wagons'].includes(mode)) && mode !== 'twin-isles') {
     const saved = await record(p);
     const g = saved.state!.gameState!;
     assert.equal(g.currentPlayerId, g.turnOrder[3]);
@@ -296,7 +367,10 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
       await p.screenshot({path:resolve(files,label+'second-turn.png')});
       assert.equal(await frame.getByRole('button',{name:'Trade',exact:true}).count(),0);
     }
-    if (mode==='trade-wagons') {
+    if (expeditionGame(mode)) {
+      await tap(p,'Sail');
+      await tap(p,'Finish turn');
+    } else if (mode==='trade-wagons') {
       await tap(p,'Drive');
       await tap(p,'Finish turn');
     } else await tap(p,'End');
@@ -1257,6 +1331,46 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
       g.bank.wool--;
       g.bank.wheat--;
     }
+    let testSeed=3;
+    if (['land-ho','pirate-lairs','fish-catan','spices-catan','explorers-pirates'].includes(scenario)) {
+      const state = g as unknown as {
+        private:{zones:Record<string,{tiles:(string|{farm?:string;shoal?:number})[]}>};
+        hexes:{type:string;shoal?:number}[];
+        edges:{id:number;vertexIds:number[];sea:number[];fog?:number[]}[];
+        vertices:{adjacentHexIds:number[];anchor?:boolean}[];
+        vessels:{at:number;playerId:string;load:string[]}[];
+      };
+      // Position the departing ships and reorder only existing tiles.
+      // Subsequent turns preserve the actual positions and cargo.
+      const near = state.vertices.map((v) => v.adjacentHexIds.some((j) => state.hexes[j].type==='fog'));
+      const edge = state.edges.find((e) => e.sea.length===2 && e.vertexIds.some((i) => near[i]))!;
+      const start = state.edges.find((e) => e.sea.length===2 && !e.vertexIds.some((i) => near[i]) &&
+        e.vertexIds.some((i) => edge.vertexIds.includes(i)))!;
+      const s=state.vessels.find((s) => s.playerId===client)!;
+      if (s.load.includes('settler')) {
+        s.at=start.id;
+        if (scenario==='spices-catan' || scenario==='fish-catan') {
+          s.at=state.edges.find((e) => e.sea.length===2 && e.vertexIds.some((i) => state.vertices[i].anchor))!.id;
+          s.load=scenario==='spices-catan'?['crew']:[];
+        } else if (scenario!=='land-ho') {
+          s.load=['crew','crew'];
+          const partner=state.vessels.find(t=>t.playerId!==client && t.playerId!==leader.id)!;
+          partner.at=s.at;
+          partner.load=['crew'];
+        }
+        for (const {tiles} of Object.values(state.private.zones)) {
+          const i=scenario==='land-ho'?tiles.indexOf('hill'):
+            scenario==='spices-catan'?tiles.findIndex(t=>typeof t==='object'&&t.farm==='swift'):
+            scenario==='fish-catan'?tiles.findIndex(t=>typeof t==='object'&&t.shoal):tiles.indexOf('gold');
+          if (i<0) throw Error('Missing discovery');
+          tiles.push(tiles.splice(i,1)[0]);
+        }
+      } else if (scenario==='fish-catan') {
+        // Two production dice, then the actual shoal number as the third die.
+        const n=state.hexes.find(h=>h.shoal)!.shoal!;
+        testSeed=[9,4,3,1,10,7][n-1];
+      }
+    }
     if (scenario==='trade-wagons') {
       const cart = g as unknown as {
         vertices:{id:number;plaza?:string;adjacentEdgeIds:number[]}[];
@@ -1287,7 +1401,7 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
     const patrol = (g as typeof g & {patrol?:number[]}).patrol;
     if (patrol) Object.assign(player,{devCards:['knight'],devCardsBoughtThisTurn:[],devCardPlayedThisTurn:false});
     Object.assign(g,{phase:'action',currentPlayerId:leader.id,pendingDiscarders:[],pirate:patrol?.[4] ?? null,
-      private:{...(g as unknown as {private:object}).private,seed:patrol ? 27 : scenario==='barbarian-attack' ? 14 : scenario==='trade-wagons' ? 61 : 3}});
+      private:{...(g as unknown as {private:object}).private,seed:patrol ? 27 : scenario==='barbarian-attack' ? 14 : scenario==='trade-wagons' ? 61 : testSeed}});
     const patch:{gameState:typeof g;devCardDeckOrder?:string[]} = {gameState:g};
     if (scenario==='barbarian-attack') {
       const cards = [...(store.getState() as unknown as {devCardDeckOrder:string[]}).devCardDeckOrder];
@@ -1297,7 +1411,15 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
     }
     (store as unknown as {setState(input:object):void}).setState(patch);
   },{client,length:budget,kind});
-  if ((await record(host,id)).scenario==='trade-wagons') {
+  const mode = (await record(host,id)).scenario!;
+  if (expeditionGame(mode)) {
+    await tap(host,'Sail');
+    await tap(host,'Finish turn');
+    await app(guest).getByRole('button',{name:'Sail',exact:true}).waitFor();
+    await app(guest).locator('.og-show').waitFor({state:'detached'});
+    return;
+  }
+  if (mode==='trade-wagons') {
     await tap(host,'Drive');
     await tap(host,'Finish turn');
   } else await tap(host,'End');
@@ -1313,6 +1435,181 @@ async function buildPath(host:Page,guest:Page,id:string,client:string,path:numbe
       return !t.pendingAction && t.state.gameState.edges[edge][kind]?.playerId === client;
     },{id,edge,client,kind});
   }
+}
+
+async function checkObstacles(p:Page,mode:string) {
+  const f=app(p);
+  assert.equal(await f.locator('[data-neutral=settlement]').count(),2);
+  assert.equal(await f.locator('[data-neutral=harbor]').count(),2);
+  assert.equal(await f.locator('[data-neutral=road]').count(),mode==='land-ho'?2:0);
+  const g=(await record(p)).state!.gameState!;
+  assert.equal(g.players.length,2);
+  assert.equal(g.turnOrder.length,2);
+  assert.equal((g as unknown as {vessels:object[]}).vessels.length,2);
+  assert.equal((g.vertices as {building?:object}[]).filter(v=>v.building).length,4);
+}
+
+// No injected game state. Let the first player complete a real turn if
+// necessary, then disconnect the guest while that guest is sailing.
+async function pairedDuel(group:Page[],id:string,check:()=>Promise<Table>) {
+  const [host,guest]=group;
+  const {client,scenario:mode}=await record(guest,id);
+  for(const p of group) await checkObstacles(p,mode!);
+  for(const p of [host,guest]) {
+    if (p===host && (await check()).state!.gameState!.currentPlayerId===client) continue;
+    const f=app(p);
+    await p.waitForFunction((id) => {
+      const t=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+      return t.state.gameState.currentPlayerId===t.client && ['action','move_robber'].includes(t.state.gameState.phase);
+    },id);
+    await f.locator('.og-announcement').filter({hasText:/rolled/}).waitFor({state:'attached'});
+    await f.locator('.og-show').waitFor({state:'detached'});
+    if ((await record(p,id)).state!.gameState!.phase==='move_robber')
+      await f.locator('[aria-label^="Pirate "]').first().tap();
+    await tap(p,'Sail');
+    if(p===host) await tap(p,'Finish turn');
+  }
+  const f=app(guest);
+  await f.locator('[aria-label^="Explore "]').first().tap();
+  await f.locator('[data-discovery]').waitFor();
+  const save=await check();
+  assert.equal(save.state!.gameState!.currentPlayerId,client);
+  await interruptPhone(guest,650);
+  await pairedStatus(group);
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  await f.locator('[data-discovery]').waitFor();
+  await checkObstacles(guest,mode!);
+  assert.equal((await record(guest,id)).client,client);
+  assert.equal((await check()).revision,save.revision);
+  await guest.screenshot({path:resolve(files,mode+'-duel-restored.png')});
+  await tap(guest,'Finish turn');
+  await host.waitForFunction(({id,client}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.state.gameState.currentPlayerId!==client,{id,client});
+  console.log(mode,'two phones, neutral blockers, guest discovery, interrupted link, saved rejoin and turn handoff passed');
+}
+
+async function pairedExpedition(group:Page[],id:string,check:()=>Promise<Table>) {
+  const [host,guest] = group, client=(await record(guest,id)).client;
+  const mode=(await record(host,id)).scenario!;
+  const spice=mode==='spices-catan', fish=mode==='fish-catan';
+  const capture=mode==='pirate-lairs'||mode==='explorers-pirates';
+  await buildPath(host,guest,id,client,[],'ship');
+  const f=app(guest);
+  await tap(guest,'Sail');
+  await f.locator('[aria-label^="Explore "]').first().tap();
+  const reveal=capture?/Found lair/:fish?/Found shoal/:spice?/Found spice farm/:/Found hill/;
+  await f.getByText(reveal).waitFor();
+  const save=await check();
+  const g=save.state!.gameState! as unknown as {
+    vessels:{at:number;mp:number;playerId:string;stopped:boolean}[];
+    private:{zones:Record<string,{tiles:string[]}>;lairs?:Record<number,number>;tokens?:number[]};
+    discovery:{index:number};
+  };
+  assert.ok(g.vessels.some((s) => s.playerId===client && s.mp===0 && s.stopped));
+  const hidden=mode==='explorers-pirates'?31:spice?25:mode==='land-ho'?15:21;
+  assert.equal(Object.values(g.private.zones).reduce((n,z) => n+z.tiles.length,0),hidden);
+  if (capture) {
+    assert.equal(g.private.lairs![g.discovery.index],3);
+    assert.equal(g.private.tokens!.length,5);
+  }
+  await interruptPhone(guest,650);
+  await pairedStatus(group);
+  await exit(guest);
+  await host.locator('.lib-bar [role=status]').filter({hasText:'Reconnecting'}).waitFor();
+  await guest.locator('[data-save="'+id+'"] [data-role=resume]').tap();
+  await pairedStatus(group);
+  await f.getByText(reveal).waitFor();
+  assert.equal((await check()).revision,save.revision);
+  await guest.screenshot({path:resolve(files,mode+'-restored.png')});
+  if (capture) {
+    const partner=group[2], index=g.discovery.index, edge=g.vessels.find(s=>s.playerId===client)!.at;
+    const other=(await record(partner,id)).client;
+    for (const [n,p] of [guest,guest,partner].entries()) {
+      if (p===partner) {
+        await tap(guest,'Finish turn');
+        await tap(partner,'Sail');
+        await app(partner).locator('[aria-label="Sail '+edge+'"]').tap();
+      }
+      await tap(p,'Send crew');
+      await host.waitForFunction(({id,index,n})=>{
+        const h=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.state.gameState.hexes[index];
+        return h.crew.length===n+1 && h.numberToken==null;
+      },{id,index,n});
+    }
+    await check();
+    await partner.screenshot({path:resolve(files,mode+'-three-crew.png')});
+    await tap(partner,'Finish turn');
+    await Promise.all(group.map(p=>p.waitForFunction(({id,index,client,other})=>{
+      const t=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+      const g=t.state.gameState,h=g.hexes[index];
+      const marks=g.players.filter((q:{id:string})=>q.id===client||q.id===other)
+        .map((q:{marks:{lairs:number}})=>q.marks.lairs).sort();
+      return !t.pendingAction && h.numberToken===3 && h.crew.length===2 && marks.join(',')==='1,2' &&
+        g.missions.lairs.leader===other && g.captures.length===0;
+    },{id,index,client,other})));
+    const paid=(await check()).state!.gameState! as unknown as {private:{lairs:object};missions:object};
+    assert.deepEqual(paid.private.lairs,{});
+    assert.deepEqual(Object.keys(paid.missions).sort(),mode==='pirate-lairs'?['lairs']:['fish','lairs','spice']);
+    await guest.screenshot({path:resolve(files,mode+'-captured.png')});
+    console.log(mode,'private lair discovery, interrupted rejoin, two contributors, deferred capture, field and hero passed');
+    return;
+  }
+  if (spice || fish) {
+    if (spice) {
+      await tap(guest,'Join village');
+      await tap(guest,'Load spice');
+      await f.getByText(/Sail · 0 MP · spice/).waitFor();
+      await guest.screenshot({path:resolve(files,mode+'-loaded.png')});
+    }
+    await tap(guest,'Finish turn');
+    await host.waitForFunction(({id,client}) =>
+      JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.state.gameState.currentPlayerId!==client,{id,client});
+    await buildPath(host,guest,id,client,[],'ship',0);
+    await tap(guest,'Sail');
+    if (fish) {
+      await tap(guest,'Roll fish');
+      await tap(guest,'Load fish');
+      await f.getByText(/Sail · 4 MP · fish/).waitFor();
+      await guest.screenshot({path:resolve(files,mode+'-loaded.png')});
+    } else await f.getByText(/Sail · 5 MP · spice/).waitFor();
+    const state=(await record(guest,id)).state!.gameState! as unknown as {
+      vertices:{anchor?:boolean}[];edges:{vertexIds:number[]}[];
+    };
+    const move=await f.locator('[aria-label^="Sail "]').evaluateAll((els) =>
+      els.map(el=>Number(el.getAttribute('aria-label')!.slice(5))));
+    const to=move.find(j=>state.edges[j].vertexIds.some(i=>state.vertices[i].anchor));
+    assert.ok(to!=null);
+    await f.locator('[aria-label="Sail '+to+'"]').tap();
+    const delivery=fish?'fish':'spice';
+    await tap(guest,'Deliver '+delivery);
+    await Promise.all(group.map(phone=>phone.waitForFunction(({id,client,delivery}) => {
+      const t=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+      const state=t.state.gameState;
+      return !t.pendingAction && state.missions[delivery].leader===client &&
+        state.players.find((p:{id:string})=>p.id===client).missionPoints===2 &&
+        !state.vessels.find((s:{playerId:string})=>s.playerId===client).load.length;
+    },{id,client,delivery})));
+    await check();
+    await guest.screenshot({path:resolve(files,mode+'-delivered.png')});
+    console.log(delivery,'discovery, rejoin, cargo, sailing, Council delivery and first bonus passed');
+    return;
+  }
+  await tap(guest,'Settle');
+  await f.locator('[aria-label^="settle "]').first().tap();
+  await host.waitForFunction(({id,client}) => {
+    const g=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.state.gameState;
+    return g.players.find((p:{id:string}) => p.id===client).settlementsBuilt===2;
+  },{id,client});
+  await check();
+  for (const p of group) assert.equal(await app(p).locator('[data-vessel]').count(),2);
+  await guest.screenshot({path:resolve(files,'land-ho-landed.png')});
+  await tap(guest,'Finish turn');
+  await host.waitForFunction(({id,client}) =>
+    JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table.state.gameState.currentPlayerId!==client,{id,client});
+  console.log('Host-only expedition stacks, interrupted discovery, saved ship, landing and next player passed');
 }
 
 async function pairedCargo(group:Page[],id:string) {
@@ -1942,6 +2239,11 @@ async function paired(group: Page[], mode = 'twin-isles') {
       await tap(p, 'Ready');
     }
   }
+  if (lairGames.includes(mode)) {
+    if (mode==='pirate-lairs') await tap(host,'Shuffle');
+    await enterTokens(host,group.length);
+    for (const p of guests) assert.equal(await app(p).locator('[aria-label="Lair numbers"]').count(),0);
+  }
   await tap(host, 'Start game');
   await Promise.all(group.map((p) => app(p).locator('.sc-game').waitFor()));
   const { id } = await record(host);
@@ -1950,7 +2252,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
     const g = saved.state!.gameState!;
     assert.equal(g.scenario, mode);
     assert.ok('private' in g);
-    assert.equal(saved.state!.devCardDeckOrder.length > 0, !['watch','knights','voyage'].includes(mode));
+    assert.equal(saved.state!.devCardDeckOrder.length > 0, !expeditionGame(mode) && !['watch','knights','voyage'].includes(mode));
     if (mode === 'voyage') assert.ok((g.private as {chart:object}).chart);
     for (const guest of guests) {
       await guest.waitForFunction(({id, revision}) => {
@@ -1961,6 +2263,7 @@ async function paired(group: Page[], mode = 'twin-isles') {
       assert.deepEqual(t.state!.devCardDeckOrder, []);
       const view = t.state!.gameState!;
       assert.ok(!('private' in view));
+      if (expeditionGame(mode)) assert.deepEqual((view as {vessels?:object}).vessels,(g as {vessels?:object}).vessels);
       for (const k of ['edges', 'vertices', 'hexes', 'phase', 'currentPlayerId', 'log', 'turnOrder'] as const)
         assert.deepEqual(view[k], g[k]);
       for (const player of view.players) {
@@ -2013,7 +2316,8 @@ async function paired(group: Page[], mode = 'twin-isles') {
   let queuedFog = false, checkedFog = false;
   const desert = mode === 'through-desert';
   let pass:number|undefined, crossed = false;
-  for (let i = 0; i < (mode === 'cloth-trade' ? 6 : 4) * group.length; i++) {
+  const extra = group.length===2 && expeditionGame(mode) && mode!=='land-ho' ? 4 : 0;
+  for (let i = 0; i < (mode==='land-ho'?0:mode === 'cloth-trade' ? 6 : 4) * group.length+extra; i++) {
     const seats = await Promise.all(group.map((p) => record(p, id)));
     const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
     const f = app(active);
@@ -2082,15 +2386,16 @@ async function paired(group: Page[], mode = 'twin-isles') {
       await background(guests[0], true);
       await host.locator('.lib-bar [role=status]').filter({ hasText: 'Reconnecting' }).waitFor();
       await background(guests[0], false);
-      await host.locator('.lib-bar [role=status]').filter({ hasText: '2 phones paired' }).waitFor();
+      await pairedStatus(group);
       assert.equal((await check()).revision, saved.revision);
     }
   }
   await Promise.all(group.map((p) =>
     app(p).locator('.og-announcement').filter({ hasText: /rolled/ }).waitFor({ state: 'attached' })));
   saved = await check();
-  assert.ok(Object.keys(saved.receipts ?? {}).length === guests.length);
+  if (mode!=='land-ho') assert.ok(Object.keys(saved.receipts ?? {}).length === guests.length);
   if (mode === 'fog-islands') assert.ok(checkedFog);
+  if (expeditionGame(mode)) return group.length===2 ? pairedDuel(group,id,check) : pairedExpedition(group,id,check);
   if (mode === 'voyage') {
     const seats = await Promise.all(group.map((p) => record(p, id)));
     const active = group[seats.findIndex((t) => t.client === saved.state!.gameState!.currentPlayerId)];
@@ -2184,10 +2489,12 @@ try {
   const watch = knights || process.argv.includes('--watch');
   const voyage = process.argv.includes('--voyage');
   const picker = process.argv.includes('--launcher');
-  const shores = process.argv.includes('--cargo') ? 'trade-wagons' : process.argv.includes('--attack') ? 'barbarian-attack' : process.argv.includes('--rivers') ? 'rivers' : process.argv.includes('--trains') ? 'merchant-trains' : process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
+  const shores = process.argv.includes('--spices') ? 'spices-catan' : process.argv.includes('--land-ho') ? 'land-ho' : process.argv.includes('--cargo') ? 'trade-wagons' : process.argv.includes('--attack') ? 'barbarian-attack' : process.argv.includes('--rivers') ? 'rivers' : process.argv.includes('--trains') ? 'merchant-trains' : process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
     'four-islands' : process.argv.includes('--new-shores') ? 'new-shores' : null;
   const two = process.argv.includes('--classic-pair');
-  const variants = two || shores || picker || watch || voyage || process.argv.includes('--variants');
+  const duels = process.argv.includes('--duels');
+  const runMissions = process.argv.includes('--missions');
+  const variants = runMissions || duels || two || shores || picker || watch || voyage || process.argv.includes('--variants');
   if (!process.argv.includes('--paired') && !variants) {
     await classic(host);
     await shared(host, 3);
@@ -2195,13 +2502,27 @@ try {
   const safari = process.argv.includes('--webkit') ? await webkit.launch() : chrome;
   if (safari !== chrome) browsers.push(safari);
   const guest = await phone(safari, 320, 640);
-  if (two) {
+  if (runMissions) {
+    const selection=lairGames.filter(key=>process.argv.includes('--'+key));
+    if (!selection.length) await Promise.all([launcher(host),launcher(guest)]);
+    for (const [i,key] of (selection.length ? selection : lairGames).entries()) {
+      const first=i?await phone(chrome):host, second=i?await phone(safari,320,640):guest;
+      if (!process.argv.includes('--paired')) await Promise.all([shared(first,3,key),shared(second,6,key)]);
+      if (!process.argv.includes('--shared')) await paired([first,second,await phone(chrome)],key);
+      for(const p of phones.splice(0)) await p.close();
+    }
+  } else if (duels) {
+    await Promise.all([launcher(host),launcher(guest)]);
+    await Promise.all([shared(host,2,'land-ho'),shared(guest,2,'spices-catan')]);
+    await paired([host,guest],'land-ho');
+    await paired([await phone(chrome),await phone(safari,320,640)],'spices-catan');
+  } else if (two) {
     await pairedClassic(host,guest);
   } else if (picker) {
     await Promise.all([launcher(host),launcher(guest)]);
   } else if (shores) {
     if (!process.argv.includes('--paired'))
-      await Promise.all([shared(host,3,shores), shared(guest,shores==='trade-wagons'?4:6,shores)]);
+      await Promise.all([shared(host,3,shores), shared(guest,shores==='trade-wagons'||shores==='land-ho'?4:6,shores)]);
   } else if (watch || voyage) {
     await host.screenshot({ path: resolve(files, 'modes.png') });
     if (voyage) await Promise.all([shared(host, 3, 'voyage'), shared(guest, 6, 'voyage')]);
@@ -2213,7 +2534,7 @@ try {
       await Promise.all([shared(host,5,'harbors',true),shared(guest,6,'friendly',true)]);
     } else await Promise.all([shared(host, 4, 'harbors'), shared(guest, 5, 'friendly')]);
   } else if (!process.argv.includes('--paired')) await shared(guest, 6);
-  if (!two && !picker && !process.argv.includes('--shared'))
+  if (!runMissions && !duels && !two && !picker && !process.argv.includes('--shared'))
     await paired([host, guest, await phone(chrome)], shores ?? (knights ? 'knights' : watch ? 'watch' : voyage ? 'voyage' : 'twin-isles'));
   assert.deepEqual(errors, []);
 } catch (e) {

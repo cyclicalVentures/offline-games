@@ -231,3 +231,15 @@ main[data-chart] .board-zoom-controls { position: static; flex: none; flex-direc
 .sc-market .sc-btn { flex-direction: column; font-size: 13px; padding: 2px; gap: 1px }
 .sc-market .sc-btn + button { color: #fde68a; min-height: 32px }
 .sc-market small { font-size: 10px }
+
+.sc-game footer .sc-plan { flex-direction: column; gap: 2px; line-height: 1.15 }
+.sc-plan .sc-price { gap: 1px }
+.sc-plan .sc-price svg { width: 12px; height: 12px }
+.sc-missions { flex-wrap: wrap }
+.sc-missions:empty { display: none }
+.sc-game footer .sc-missions .sc-btn { flex: 1 0 80px }
+
+.sc-tokens { display: grid; gap: 5px; min-width: 0 }
+.sc-tokens input { width: 100%; min-height: 42px; min-width: 0; padding: 6px 12px; border-radius: 10px;
+  background: #061a30; border: 1px solid #a7d6f255; color: #f1f5f9; font-size: 16px }
+.sc-tokens input[aria-invalid=true] { border-color: #f6ad55 }

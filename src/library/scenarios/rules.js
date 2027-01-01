@@ -17,7 +17,7 @@ export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.
   + (Number.isInteger(p.merchant) ? 1 : 0) + (p.catches?.length ?? 0) + (p.seaPoints ?? 0)
   + Math.floor((p.fabric ?? 0) / 2) + (p.trainPoints ?? 0) + (p.wealthPoints ?? 0)
   + Math.floor((p.prisoners ?? 0)/2) - (p.occupiedPoints ?? 0)
-  + (p.deliveries ?? 0) + Number(p.wagon?.level===5);
+  + (p.missionPoints ?? 0) + (p.deliveries ?? 0) + Number(p.wagon?.level===5);
 export const score = (p) => visiblePoints(p) + (p.finalCardPoints ?? p.devCards.filter((card) => card === 'victory_point').length);
 
 function updatePorts(g) {
@@ -57,7 +57,14 @@ export function newIsland(g, p, v) {
   return !['fog','fleet'].includes(g.settings?.routes) && v.island > 0 && !p.homeIslands?.includes(v.island) && !p.islands.includes(v.island);
 }
 export const conquered = (g,ids) => g.scenario==='barbarian-attack' && ids.some((i) => g.hexes[i].raiders===3);
+function expeditionLocked(g,id,indices) {
+  return indices.some((i) => {
+    const h = g.hexes[i];
+    return (h.type==='gold' && !h.numberToken) || (h.farm && !h.crew.includes(id));
+  });
+}
 export function canSettle(g, id, v) {
+  if (g.vessels && expeditionLocked(g,id,v.adjacentHexIds)) return false;
   if (v.blocked || v.plaza || conquered(g,v.adjacentHexIds)) return false;
   if (v.island === null || v.building || v.knight || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
   if (g.settings?.routes === 'fleet' && v.island !== 0) {
@@ -65,7 +72,10 @@ export function canSettle(g, id, v) {
     return v.id === p.beach && p.line.length >= p.beachDistance;
   }
   if (['tribe','cloth'].includes(g.settings?.routes) && !v.adjacentHexIds.some((i) => g.hexes[i].numberToken)) return false;
-  if (g.scenario === 'voyage' && v.adjacentHexIds.some((i) => g.hexes[i].type === 'fog')) return false;
+  if (g.vessels && g.phase==='initial_settlement' && g.initialPlacementRound===1 &&
+      (!v.launchSite || !v.adjacentEdgeIds.some((i) => g.edges[i].sea.length && g.edges[i].vertexIds.every((j) =>
+        g.vertices[j].adjacentHexIds.every((k) => g.hexes[k].type!=='fog'))))) return false;
+  if ((g.vessels || g.scenario === 'voyage') && v.adjacentHexIds.some((i) => g.hexes[i].type === 'fog')) return false;
   if (g.phase === 'initial_settlement' && (v.wonderSite || v.reserved)) return false;
   if (g.phase === 'initial_settlement' && g.settings?.routes === 'fog') return v.island > 0;
   if (g.phase === 'initial_settlement') return (v.island === 0 || ['archipelago','world'].includes(g.settings?.routes)) &&
@@ -75,6 +85,7 @@ export function canSettle(g, id, v) {
 }
 export function canLink(g, id, edge, kind, removed) {
   if (!edge || edge.blocked || edge.road || edge.ship || conquered(g,edge.land)) return false;
+  if (g.vessels && (kind!=='road' || edge.fog?.length || expeditionLocked(g,id,edge.land))) return false;
   if (kind==='bridge') {
     if (g.scenario!=='rivers' || !edge.crossing || g.phase!=='action' || g.freeRoadsRemaining) return false;
     kind = 'road';
@@ -93,6 +104,7 @@ export function canLink(g, id, edge, kind, removed) {
     edge.vertexIds.some((i) => g.vertices[i].island === 0 && g.vertices[i].building?.playerId === id);
   return edge.vertexIds.some((i) => {
     const v = g.vertices[i];
+    if (g.vessels && v.neutral) return false;
     if (v.building) return v.building.playerId === id;
     if (v.knight && v.knight.playerId !== id) return false;
     return v.adjacentEdgeIds.some((j) => j !== removed && g.edges[j][kind]?.playerId === id);
@@ -158,7 +170,7 @@ export function routeLength(g, id) {
   return best;
 }
 export function awardRoutes(g) {
-  if (g.scenario==='trade-wagons' || ['cloth','fleet'].includes(g.settings?.routes)) return;
+  if (g.vessels || g.scenario==='trade-wagons' || ['cloth','fleet'].includes(g.settings?.routes)) return;
   for (const p of g.players) p.route = routeLength(g, p.id);
   const length = Math.max(...g.players.map((p) => p.route));
   const leaders = g.players.filter((p) => p.route === length && length >= 5);
@@ -785,11 +797,23 @@ function afterPatrol(g,id,base,random) {
   // Gold is chosen from the remaining bank, clockwise from the roller.
   const tiles = g.hexes;
   g.hexes = tiles.filter((h) => h.type !== 'gold');
+  if (g.vessels) g.hexes = g.hexes.map((h) => h.numbers?.includes(a+b) ? {...h,numberToken:a+b} : h);
   if (g.scenario==='barbarian-attack') g.hexes = g.hexes.filter((h) => h.raiders!==3);
   if (g.scenario==='rivers' && a+b===2)
     g.hexes = g.hexes.map((h) => h.dual ? {...h,numberToken:2} : h);
+  const hand = (p) => goods.reduce((n,k) => n+p.resources[k],0);
+  const before = g.vessels && g.players.map(hand);
   base.distribute(a + b, g);
   g.hexes = tiles;
+  if (g.vessels) {
+    g.players.forEach((p,i) => { if (hand(p)===before[i]) ++p.coins; });
+    for (const v of g.vertices) if (v.building) {
+      for (const i of v.adjacentHexIds) if (tiles[i].type==='gold' && tiles[i].numberToken===a+b)
+        byId(g,v.building.playerId).coins+=2;
+    }
+    g.phase = 'action';
+    return;
+  }
   if (g.settings?.routes === 'cloth') produceCloth(g,a+b);
   for (let i = 0; i < g.turnOrder.length; i++) {
     const seat = g.turnOrder[(g.turnOrder.indexOf(id) + i) % g.turnOrder.length];
@@ -881,7 +905,11 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   const setup = state.status === 'initial_placement', phase = state.phase;
   const reply = type === 'ACCEPT_TRADE' || type === 'REJECT_TRADE';
   if ((!setup && state.status !== 'playing') || !byId(state, id)) return reject('No active seat.');
-  if (setup && !(phase === 'place_port' && type === 'PLACE_PORT') && !(phase === 'gold' && type === 'TAKE_GOLD') &&
+  const explorer = state.vessels ? base.explorer : null;
+  if (state.vessels && (!explorer || !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SETTLEMENT','EXPLORE',
+    'ROLL_DICE','DISCARD_CARDS','END_TURN','BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE'].includes(type)))
+    return reject('Choose an expedition action.');
+  if (setup && !(explorer && phase==='initial_ship' && type==='EXPLORE') && !(phase === 'place_port' && type === 'PLACE_PORT') && !(phase === 'gold' && type === 'TAKE_GOLD') &&
       !['PLACE_INITIAL_SETTLEMENT','BUILD_ROAD','BUILD_SHIP'].includes(type))
     return reject('Finish placing the starting pieces.');
   const fleet = state.settings?.routes === 'fleet';
@@ -926,6 +954,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.lastDistribution = null;
   let newDeck = deck;
   switch (type) {
+    case 'EXPLORE':
+      if (!explorer || !(setup ? phase==='initial_ship' && action.kind==='launch' && explorer.setup(g,p,action) :
+          explorer.play(g,p,action,random))) return invalid();
+      break;
     case 'WAGON':
       if (!cargo || !cargo.play(g,p,action,random,hasWon)) return invalid();
       break;
@@ -1084,6 +1116,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     case 'BUILD_SETTLEMENT':
       if ((setup ? phase !== 'initial_settlement' : !build) || setup !== (type === 'PLACE_INITIAL_SETTLEMENT') ||
           !v || !canSettle(g, id, v) || p.settlementsBuilt >= (p.layers ? 4 : 5)) return invalid();
+      if (setup && explorer) {
+        explorer.setup(g,p,action);
+        break;
+      }
       if (setup) {
         g.startVertex = v.id;
         g.phase = 'initial_road';
@@ -1133,6 +1169,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       const kind = type === 'BUILD_SHIP' ? 'ship' : 'road';
       const counter = kind === 'ship' ? 'shipsBuilt' : 'roadsBuilt';
       if ((!build && phase !== 'initial_road' && !(cargo && phase==='roll' && g.freeRoadsRemaining)) || p[counter] >= 15 || !canLink(g, id, e, kind)) return invalid();
+      if (setup && explorer) {
+        explorer.setup(g,p,action);
+        break;
+      }
       if (!setup && g.freeRoadsRemaining) --g.freeRoadsRemaining;
       else if (!setup) {
         if (!canPay(p, costs[kind])) return invalid();
@@ -1217,10 +1257,22 @@ export function scenarioPlay(base, random, action, id, state, deck) {
           if (!cargo.finish(g,p)) break;
         }
       }
-      if (g.scenario==='rivers' || coast || cargo) {
+      if (explorer && type==='END_TURN') {
+        if (phase==='action') {
+          explorer.begin(g,p);
+          break;
+        }
+        if (phase!=='movement') return invalid();
+        explorer.resolve(g,p,random);
+        if (hasWon(g,p)) break;
+        g.goldSales = 0;
+        g.phase = 'action';
+        g.underway = null;
+      }
+      if (g.scenario==='rivers' || coast || cargo || explorer) {
         if (type==='END_TURN') g.goldBuys = 0;
         if (['BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE'].includes(type)) {
-          if (!riverTrade(g,p,action,base.rates)) return invalid();
+          if (!riverTrade(g,p,action,explorer?.rates ?? base.rates)) return invalid();
           break;
         }
       }
@@ -1287,6 +1339,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       }
     }
   }
+  if (explorer && !Object.keys(g.missions).length && g.phase==='move_robber') g.phase = 'action';
   if (coast && (type==='BUILD_SETTLEMENT' || type==='BUILD_CITY')) coast.invade(g,random);
   if (g.scenario==='merchant-trains' && ['BUILD_SETTLEMENT','BUILD_CITY'].includes(type)) {
     trainScore(g);
