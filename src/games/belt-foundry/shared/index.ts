@@ -14,6 +14,7 @@ export * from './receipts';
 export * from './status';
 export * from './report';
 export * from './view';
+export * from './combat';
 export * from './colony';
 export * from './bots';
 export * from './supply';

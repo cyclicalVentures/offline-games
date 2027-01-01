@@ -287,6 +287,7 @@ export interface Hull extends Body {
   route: Waypoint[];
   stance: Stance;
   target: { hull: number; part: number | null } | null;
+  combat?: import('./engagement').Combat;
   /** The last rival that fired at this hull. */
   provoked: { hull: number; tick: Tick } | null;
   /** Bots bring in loose goods. */
@@ -336,6 +337,8 @@ export interface Waypoint {
   target: number | null;
   /** For an attack: the part to aim at. */
   aim?: number;
+  /** A pose for the fight that was on, and no part of a plan. */
+  maneuver?: true;
   /** Set by the match before its first tick and not by a player. A flight job takes over from it. */
   opening?: true;
   /** While something is in the way: since when, and where the ship was then. */

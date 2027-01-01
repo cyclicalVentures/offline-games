@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.90', 'Attack without losing your planned route.',
+    'Move manually during combat, or tap Pursue to chase the target.',
+    'Tap End attack, then Resume to continue the saved route.'),
   release('0.22.89', 'Play the five Explorers & Pirates missions.',
     'Land Ho and Spices support the official two-player setup.',
     'Enter the numbers from your printed pirate lair tokens to play the missions with lairs.'),

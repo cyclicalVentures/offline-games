@@ -32,6 +32,7 @@ import { automationCommand, limitJobs } from './automation';
 import { productionCommand } from './ship-production';
 import { digging } from './industry';
 import { canOrderDrills } from './drill-attack';
+import { combatOrder, isCombatOrder, ordered } from './engagement';
 import { depotSpot, mineSpot } from './flight';
 import { defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { cancelOrder, freeGoods, placeOrder } from './market';
@@ -64,7 +65,7 @@ export function observeRivals(state: State, watch?: Watch) {
 /** Applies one command for one seat, completely or not at all. */
 export function perform(state: State, seat: number, command: Command): Answer {
   const previous = 'ship' in command && typeof command.ship === 'number' ? hullOf(state, command.ship)?.route[0] : undefined;
-  const answer = apply(state, seat, command);
+  const answer = ordered(state, seat, command, (c) => apply(state, seat, c));
   if (answer.ok) {
     manualMovement(state, seat, command, previous);
     if (answer.made?.type === 'transfer' &&
@@ -104,6 +105,7 @@ function apply(state: State, seat: number, command: Command): Answer {
   /** A module that is still planned takes its settings in advance. */
   const plan = (ship: number, id: number) => own(ship)?.ghosts.find((g) => g.id === id);
   if (isColonyOrder(command)) return colonyOrder(state, seat, command);
+  if (isCombatOrder(command)) return combatOrder(state, seat, command);
   switch (command.type) {
     case 'move': {
       const { x, y, heading, queue } = command;

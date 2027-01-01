@@ -145,7 +145,7 @@ function decide(state: State, hull: Hull, job: AutomationJob, held?: ReadonlyMap
   const { plan, movement: m } = job;
   if (job.paused) return wait(m?.pause ?? 'paused');
   if (plan.kind === 'industry') return wait('queued');
-  if (inFight(state, hull)) return wait('threat');
+  if (inFight(state, hull) || hull.combat?.attack) return wait('threat');
   const noRock = () => wait(m?.avoid?.some(a => state.tick < a.until) ? 'route'
     : m?.rock && plan.kind === 'mine' && plan.region !== null ? 'depleted' : 'noOre');
   if (hull.route.length && !m?.leg) {

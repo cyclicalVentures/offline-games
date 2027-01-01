@@ -28,7 +28,7 @@ const approved = new Set([
   'move', 'mine', 'visitDepot', 'undoWaypoint', 'stop', 'rename', 'setPriority', 'setActive',
   'setRecipe', 'queueParts', 'produce', 'productionOrder', 'setFabAuto', 'automate', 'automationJob', 'setSharing', 'setStorage', 'setFirst', 'setCollect', 'transfer',
   'unload', 'pickup', 'routePurchase', 'collectPurchases', 'sellCargo', 'sellHold', 'cancelTransfer', 'jettison', 'refit', 'scrapShip', 'claim', 'cancelRefit',
-  'buildShip', 'expandDepot', 'setStance', 'attack', 'placeOrder', 'cancelOrder', 'board',
+  'buildShip', 'expandDepot', 'setStance', 'attack', 'pursue', 'endAttack', 'resumeRoute', 'placeOrder', 'cancelOrder', 'board',
   'disembark', 'deal', 'rescue', 'extend', 'concede', 'offerDraw',
 ] satisfies Command['type'][]);
 export function displayName(s: unknown): s is string {

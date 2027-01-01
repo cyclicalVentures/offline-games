@@ -32,6 +32,7 @@ import {
 import { notify } from './notices';
 import { GRUDGE, LINGER, TRUCE } from './rules';
 import { drillOrder } from './drill-attack';
+import { attackOrder } from './engagement';
 import { drillArc } from './industry';
 import { manned, piloted, staffed } from './staff';
 import type { Hull, Part, Rock, Shot, State } from './state';
@@ -86,8 +87,8 @@ const inSight = (state: State, hull: Hull, target: number) =>
  * stance lets it fire at. One behind cover only when there is nobody else.
  */
 function pickTarget(state: State, hull: Hull): Hull['target'] {
-  const [order] = hull.route;
-  if (order?.kind === 'attack' && inSight(state, hull, order.target!))
+  const order = attackOrder(hull);
+  if (order && inSight(state, hull, order.target!))
     return { hull: order.target!, part: order.aim! };
   if (hull.stance === 'hold' || atPeace(state, hull)) return null;
   const range = Math.max(...planOf(hull).guns.map((gun) => defOf(gun).weapon!.range));

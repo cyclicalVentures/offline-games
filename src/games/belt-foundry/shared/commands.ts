@@ -111,9 +111,16 @@ export type Command =
   | { type: 'setStance'; ship: ShipId; stance: Stance }
   /**
    * Close to range and fire at one module of a rival ship in sight. The order
-   * ends when the module is gone.
+   * ends when the module is gone. What the ship did before waits for `resumeRoute`.
+   * A `move` during the attack only takes the helm.
    */
   | { type: 'attack'; ship: ShipId; target: ShipId; module: ModuleId }
+  /** Chase the target again after a Move during the attack. */
+  | { type: 'pursue'; ship: ShipId }
+  /** Drops the target. The plan from before the attack stays paused. */
+  | { type: 'endAttack'; ship: ShipId }
+  /** Takes up the plan from before the attack, once that is over. */
+  | { type: 'resumeRoute'; ship: ShipId }
   | {
       type: 'placeOrder';
       /** Ordinary buy tickets pin a ship or explicitly choose depot storage.
@@ -298,6 +305,9 @@ const checks: Checks = {
   expandDepot: { station },
   setStance: { ship: id, stance: oneOf(STANCES) },
   attack: { ship: id, target: id, module: id },
+  pursue: { ship: id },
+  endAttack: { ship: id },
+  resumeRoute: { ship: id },
   placeOrder: {
     kind: oneOf(ORDER_KINDS),
     side: oneOf(['buy', 'sell']),

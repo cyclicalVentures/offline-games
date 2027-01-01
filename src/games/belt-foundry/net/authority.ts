@@ -9,6 +9,7 @@ import { withBatch65 } from '../core/looks';
 import { withEnergy56 } from '../core/needs';
 import { withMarket60 } from '../core/market';
 import { withMiningOnly61 } from '../core/drill-attack';
+import { adoptAttacks, isCombatOrder, withRoutes71 } from '../core/engagement';
 import { withNearest62 } from '../core/ore-path';
 import { withSalvage59 } from '../core/salvage';
 import { withBays58 } from '../core/bay-refit';
@@ -111,6 +112,7 @@ export class Authority {
             // 32.64 replays unchanged. Only a new checkpoint can introduce a scrap order.
             if (rules < 65 && envelope.command.type === 'scrapShip')
               throw Error('The saved match does not add up.');
+            if (rules < 72 && isCombatOrder(envelope.command)) throw Error('The saved match does not add up.');
             const again = authority.apply(envelope);
             // Older closed buys omitted the display-only parcel key. Keep
             // their retry receipt byte for byte, including its absence.
@@ -127,7 +129,8 @@ export class Authority {
       // Up to 28.58 both dismantling and the company transfer cap affect receipts.
       // 29.60 added wreck mining but retained ship-only transfer crews
       // and discarded older prices. Replay both limits before upgrading.
-      const batches = () => rules <= 65 ? withBatch65(state, play) : play();
+      const routes = () => rules <= 71 ? withRoutes71(play) : play();
+      const batches = () => rules <= 65 ? withBatch65(state, routes) : routes();
       const staffing = () => rules <= 63 ? withStaffing63(state, batches) : batches();
       const paths = () => rules <= 62 ? withNearest62(staffing) : staffing();
       // A drill-only Attack was rejected and mixed hulls could only fire their guns.
@@ -151,6 +154,7 @@ export class Authority {
       else production();
     }
     if (replay) upgrade(state);
+    if (rules <= 71) adoptAttacks(state);
     // The last paid angle is visible on a paused save. Convert its signed
     // fraction once, after the old journal, without changing push or energy.
     if (rules <= 43) for (const { parts } of state.hulls) for (const p of parts) {
@@ -350,6 +354,8 @@ export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
   // Only a mining job without a region behaves differently since 35.68, and no journal up to then can hold one.
   if (rules === '33.65' || rules === '34.66' || rules === '35.67' || rules === '35.68') return 0;
+  // An attack replaced the route until then, see `withRoutes71`.
+  if (rules === '35.69') return 0;
   if (!checkpoint || !rules || rules === RULES || rules === '32.64' || rules === '31.63' || rules === '31.62' || rules === '30.62' || rules === '30.61' || rules === '29.60' || rules === '29.59' || rules === '28.58' || rules === '28.57' || rules === '28.56' || rules === '28.55' || rules === '28.54' || rules === '28.53' || rules === '28.52' || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }

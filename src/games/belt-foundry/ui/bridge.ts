@@ -105,6 +105,7 @@ import { productionControls, sharingControl } from './materials';
 import { PickupDraft } from './purchases';
 import { nearbySite, type Kind } from './plan';
 import { resourcesButton, Stores, warpClock } from './stores';
+import { canResume, combatBar, pausedPlan } from './combat-controls';
 import { Shelf } from './shelf';
 import { shipRates } from './throughput';
 import { inventory, recipeOf } from './goods';
@@ -1955,8 +1956,22 @@ export class Bridge {
       // The next Move changes the course again, it does not add to it.
       if (this.moving) state.queue = false;
       done();
-    } else if (key === 'stop') send({ type: 'stop', ship }, done);
-    else if (e && !this.positioning && !v.result) {
+    } else if (key === 'stop') {
+      const stop = () => { if (this.id === ship) send({ type: 'stop', ship }, done); };
+      if (s?.combat?.paused) this.sure({
+        title: 'Stop and discard the paused route?',
+        text: s.combat.attack ? 'Use End attack to keep the paused route.' : 'You will lose the saved stops and paused jobs.',
+        yes: 'Stop and discard', no: 'Keep route',
+      }, stop);
+      else stop();
+    } else if (key === 'endAttack' || key === 'pursue' || key === 'resumeRoute') {
+      const attack = s?.combat?.attack;
+      if (key === 'resumeRoute' ? canResume(s?.combat) :
+        attack && (key === 'endAttack' || (attack.helm === 'manual' && attack.armed))) {
+        this.pointers.cancel();
+        send({ type: key, ship }, () => { if (this.id === ship) done(); });
+      }
+    } else if (e && !this.positioning && !v.result) {
       if (key === 'partInfo') {
         this.info = arg as ModuleType;
         this.panel = 'partInfo';
@@ -2583,6 +2598,8 @@ export class Bridge {
         return {
           title: 'Flight orders',
           body: `
+        ${s.combat?.attack ? combatBar(s.combat, v.tick) : ''}
+        ${pausedPlan(s)}
         ${warned(...(contact ? s.route.slice(1) : s.route))}
         ${s.route.map((w, i) => {
           if (i === 0 && contact) {
@@ -2592,10 +2609,10 @@ export class Bridge {
           const target = w.kind === 'attack' && w.target !== null && v.ships[w.target] ? ' · ' + esc(visibleName(v, w.target)!) : '';
           const time = contact && i === 1 ? 'After mining' : displayTime(w.eta);
           return `<div class="row">${i + 1}. ${words(w.kind)}${target}<small>${cells(distance(s, w))} · ${time}</small></div>`;
-        }).join('') || '<p>No waypoints.</p>'}
+        }).join('') || (s.combat?.paused ? '' : '<p>No waypoints.</p>')}
         ${stances(s)}`,
           foot: splitAction('Plan route', button('queueMove', 'Add stop', 'plus', 'go', !ready(s)),
-            tool('pop', 'Remove last', 'undo', '', !s.route.length)) + stop,
+            tool('pop', 'Remove last', 'undo', '', !s.route.length || s.combat?.attack?.helm === 'pursue')) + stop,
         };
       }
       case 'site': {
@@ -2766,7 +2783,7 @@ export class Bridge {
       <span class="instruction">${esc(rivalsFor(this.view, this.id).problem || 'Tap a room to attack')}</span>
       ${stanceTabs(s)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
-    return flightControls(s, stranded(this.view, this.id), relief || '');
+    return flightControls(s, stranded(this.view, this.id), relief || '', this.view.tick);
   }
   private showWatch() {
     const covered = !!this.floor || (!!this.editor && !this.positioning);

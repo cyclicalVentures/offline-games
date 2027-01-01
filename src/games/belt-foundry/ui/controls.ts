@@ -122,6 +122,9 @@ export function rivalsFor(v: View, id: number) {
 }
 /** The room this ship has orders to attack. */
 export const aimedAt = (s: OwnShipView) => {
+  // A manual course has no attack waypoint. The owner still has a target.
+  const attack = s.combat?.attack;
+  if (attack) return { ship: attack.ship, module: attack.module };
   const w = s.route.find((w) => w.kind === 'attack');
   return w && w.target !== null && w.module !== undefined ? { ship: w.target, module: w.module } : undefined;
 };

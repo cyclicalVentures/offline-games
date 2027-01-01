@@ -268,6 +268,8 @@ export interface OwnShipView extends ShipBase {
   still: boolean;
   stance: Stance;
   target: ShipId | null;
+  /** The attack order, the plan it interrupted and how it ended. Not there without any of them. */
+  combat?: import('./combat').CombatView;
   /** Bots bring in loose goods floating near this ship. */
   collect: boolean;
   privateStock?: true;

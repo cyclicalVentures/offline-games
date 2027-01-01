@@ -71,6 +71,7 @@ export const REASONS = {
   // Fighting
   noWeapon: 'That ship has no weapon.',
   ownShip: 'That is your own ship.',
+  attackOn: 'End the attack first.',
   protected: 'Nobody can fight in a protected zone.',
   truce: 'That company has just lost its last command module. Nobody can fire at it yet.',
 } as const;

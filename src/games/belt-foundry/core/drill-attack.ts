@@ -1,3 +1,4 @@
+import { attackOrder } from './engagement';
 import { planOf, working } from './hull';
 import type { Hull, State } from './state';
 
@@ -15,7 +16,7 @@ export const canOrderDrills = (state: State, hull: Hull) =>
 
 /** An automatic target, a grudge or a queued order is never permission to cut a ship. */
 export function drillOrder(state: State, hull: Hull) {
-  const order = hull.route[0];
-  return order?.kind === 'attack' && order.target !== null && order.aim !== undefined &&
+  const order = attackOrder(hull);
+  return order && order.target !== null && order.aim !== undefined &&
     canOrderDrills(state, hull) ? order : undefined;
 }

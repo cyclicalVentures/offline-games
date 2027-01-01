@@ -23,9 +23,11 @@
 // Contract 38 is reserved. Both seats must agree when a drill can accept Attack.
 // Both seats must understand the explicit scrap order and its refusals.
 // A wheel shows its signed travel to owner and observers.
-export const CONTRACT = 41;
+// Owners see their attack order apart from the paused route, and have three orders for them.
+export const CONTRACT = 42;
 /** Also part of the local empty trip cache key. */
-export const RULES_VERSION = 69;
+// 70 belongs to the split mining order and 71 to production.
+export const RULES_VERSION = 72;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

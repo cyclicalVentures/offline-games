@@ -800,6 +800,13 @@ export class Belt {
     }
     let prev: Point = pose(state.ship);
     if (pilot) {
+      // Draw only this pilot's suspended course. It never changes the
+      // origin or the numbering of the active orders and placement preview.
+      let paused = prev;
+      for (const w of pilot.combat?.paused?.route ?? []) {
+        path(c, cam, paused, w, brass, true);
+        paused = w;
+      }
       pilot.route.forEach((t, i) => {
         if (i === 0 && contact) return;
         ghost(c, cam, pilot, t, prev, false);
@@ -809,6 +816,13 @@ export class Belt {
     // Crossing paths must never paint over a stop number.
     for (const { ship, first } of others) numbers(c, cam, ship, first, false);
     if (pilot) {
+      pilot.combat?.paused?.route.forEach((w, i) => {
+        const p = cam.project(w);
+        if (onScreen(cam, p, 15)) {
+          ring(c, p, 14, brass, ink);
+          print(c, p.x, p.y, 'Ⅱ' + (i + 1), brass, lettering.grid);
+        }
+      });
       numbers(c, cam, pilot, contact ? 1 : 0, true);
       if (state.blueprint) {
         const origin = cam.project(pose(state.ship));

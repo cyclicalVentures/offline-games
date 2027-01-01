@@ -74,6 +74,7 @@ import { colonyView, lifeOf, livingOf } from './colony';
 import { lineAt } from './storing';
 import { opens } from './store';
 import { colonyAt, dealLeft } from './colony/deals';
+import { combatView } from './engagement';
 import { launchSlow, replaying46 } from './worksite';
 import { isStill } from './refit';
 import { Materials, transferPath } from './materials';
@@ -95,7 +96,7 @@ import { health, looksBusy, reachable, statusOf } from './status';
 import { readMeter } from './throughput';
 import { publicVolume } from './volume';
 import { reportOf } from './tally';
-import type { Bot, Corp, Find, Hull, Order, Part, Position, Rock, Spot, State } from './state';
+import type { Bot, Corp, Find, Hull, Order, Part, Position, Rock, Spot, State, Waypoint } from './state';
 
 const LEVELS = 10;
 
@@ -623,6 +624,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   const ghosts = ghostViews(state, hull, claims, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
   const life = lifeOf(state, hull);
+  const combat = combatView(state, hull, (points) => route(hull, points));
   const hatch = portsOf(hull, state).find(p => p.part.type === 'command');
   const wrecks = state.rocks.flatMap((r) => (r.ship && inReach(hull, r, 'bot', state) ? [r.id] : []));
   return {
@@ -631,6 +633,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     ...(hull.courier && { courier: true as const }),
     ...base(hull, 1),
     route: route(hull),
+    ...(combat && { combat }),
     activity: activity(state, hull),
     ...(hull.provoked && state.tick - hull.provoked.tick < ENGAGED && { attackedAt: hull.provoked.tick }),
     handling: handlingNow(hull),
@@ -707,10 +710,10 @@ function activity(state: State, hull: Hull): ShipActivity {
   return digging(hull) && planOf(hull).drills.some((d) => operating(state, d)) ? 'mining' : 'holding';
 }
 
-function route(hull: Hull): WaypointView[] {
+function route(hull: Hull, points: readonly Waypoint[] = hull.route): WaypointView[] {
   const handling = handlingNow(hull);
   let { x, y } = hull;
-  return hull.route.map((point) => {
+  return points.map((point) => {
     const time = flightTime(handling, distance(x, y, point.x, point.y)) ?? 0;
     ({ x, y } = point);
     const view: WaypointView = {

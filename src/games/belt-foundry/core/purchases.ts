@@ -21,7 +21,7 @@ export function pickupFlightProblem(state: State, corp: Corp, hull: Hull, order:
   if (!p || p.ship !== hull.id || p.station !== station || !p.paid || !p.parcels.some(l => l.qty > 0))
     return 'nothingToDo';
   if (stationBy(state, hull) === station) return 'nothingToDo';
-  if (hull.route.length || hull.rescue !== undefined ||
+  if (hull.route.length || hull.combat?.attack || hull.rescue !== undefined ||
       hull.automation?.jobs.some(j => j.plan.kind !== 'industry' && !j.paused)) return 'moving';
   if (!corp.bots.some(b => b.home === hull.id)) return 'noBots';
   const claims = claimsFor(state, corp);

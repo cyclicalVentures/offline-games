@@ -7,6 +7,7 @@ import { runRaiders } from './colony/raiders';
 import { runCombat } from './combat';
 import { runCrew } from './crew';
 import { forsake } from './damage';
+import { runEngagements } from './engagement';
 import { forget } from './events';
 import { runFirms } from './firms';
 import { runFlight } from './flight';
@@ -58,6 +59,7 @@ function advance(state: State, replay35: boolean, replay38: boolean) {
   runWorld(state);
   runFreight(state);
   for (const hull of state.hulls) if (hull.automation) limitJobs(state, hull);
+  runEngagements(state);
   runFlight(state);
   runPhysics(state);
   runSight(state);

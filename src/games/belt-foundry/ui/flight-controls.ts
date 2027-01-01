@@ -1,20 +1,21 @@
 import { MODULES, type OwnShipView } from '../shared';
 import { aimedAt, ready, weapon } from './controls';
+import { canResume, combatBar, resumeRoute } from './combat-controls';
 import { button, esc, icon, tool } from './icons';
 import { splitAction } from './action-group';
 import { words } from './presentation';
 
-export function flightControls(s: OwnShipView, warning: boolean, relief: string) {
+export function flightControls(s: OwnShipView, warning: boolean, relief: string, tick: number) {
   const rooms = Object.values(s.modules);
   const drills = rooms.filter(m => MODULES[m.type].drill);
   const activity = s.activity === 'mining' && drills.length && drills.every(m => m.status.state === 'blocked')
     ? 'Drill paused' : words(s.activity);
   const planned = Object.keys(s.ghosts).length || rooms.filter(m => MODULES[m.type].bots && (m.leaving || m.moveTo)).length;
-  const stop = !s.still || s.launchBlocked || s.route.length;
+  const stop = !s.still || s.launchBlocked || s.route.length || s.combat?.attack;
   const flight = splitAction('Flight',
     relief || button('move', 'Move', 'move', 'go', !ready(s)),
-    tool('route', 'Flight orders', 'next', s.route.length ? 'routed' : ''),
-    button('stop', 'Stop', 'stop', 'danger', !stop));
+    tool('route', 'Flight orders', 'next', s.route.length || s.combat?.paused ? 'routed' : ''),
+    canResume(s.combat) ? resumeRoute() : button('stop', 'Stop', 'stop', 'danger', !stop));
   const cargo = splitAction('Cargo and transfers', button('transfer', 'Transfer', 'trade'),
     tool('cargo', 'Cargo', 'cargo'),
     `<button type="button" data-do="collect" aria-pressed="${s.collect}" title="Auto collect" aria-label="Auto collect">${icon('collect')}</button>`);
@@ -25,5 +26,5 @@ export function flightControls(s: OwnShipView, warning: boolean, relief: string)
       <b>Systems</b><small>${esc(activity)} · ${s.crew.staffed}/${s.crew.posts}</small></button></div>
     ${flight}
     ${weapon(s) ? button('takeAim', 'Attack', 'aim', 'fire' + (aimedAt(s) ? ' active' : ''), s.derelict || s.activity === 'foundation') : ''}
-    ${cargo}${build}`;
+    ${cargo}${build}${combatBar(s.combat, tick)}`;
 }

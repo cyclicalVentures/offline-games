@@ -50,7 +50,9 @@ export const target = (shielded: boolean): readonly Placed[] => [
   ...(shielded ? [at('heavyShield', -2, -4), at('shield', 1, 4)] : []),
 ];
 
-export async function saveBattle({ shielded = false, guns, far = 27, health = 100 }: { shielded?: boolean; guns?: ModuleType[]; far?: number; health?: number } = {}) {
+export async function saveBattle({ shielded = false, guns, far = 27, health = 100, steer = false }: {
+  shielded?: boolean; guns?: ModuleType[]; far?: number; health?: number; steer?: boolean;
+} = {}) {
   for (const design of [armed(guns), target(shielded)]) {
     // Installed rooms of a saved hull retain their legacy 3×2 storage.
     const { issues } = inspect(design.map((room, id) => ({ ...room, id })));
@@ -68,14 +70,14 @@ export async function saveBattle({ shielded = false, guns, far = 27, health = 10
     const [x, y] = [0, 330 * CELL];
     const a = assemble(state, 0, 'Warden', armed(guns), { steel: 200 });
     const b = assemble(state, 1, 'Target', target(shielded), {});
-    Object.assign(a, { x, y, heading: 0, stance: 'attack', collect: false });
+    Object.assign(a, { x, y, heading: 0, stance: steer ? 'hold' : 'attack', collect: false });
     Object.assign(b, { x: x + far * CELL, y, heading: TURN / 2, stance: 'hold', collect: false });
     state.hulls = state.hulls.filter((h) => !old.includes(h));
     for (const corp of state.corps.slice(0, 2)) corp.bots = corp.bots.filter((bot) => bot.home === (corp.seat ? b : a).id);
     state.rocks = state.rocks.filter((r) => Math.hypot(r.x - x, r.y - y) > 90 * CELL);
     // The other side only holds still. Nobody plays it.
     state.corps[1].human = true;
-    for (const hull of [a, b]) for (const part of hull.parts) if (part.type === 'thruster') part.on = false;
+    if (!steer) for (const part of a.parts) if (part.type === 'thruster') part.on = false;
     if (health < 100) for (const part of b.parts) if (part.type !== 'command') part.hp = Math.round((defOf(part).integrity * health) / 100);
     await game.flush(true);
   } finally {
