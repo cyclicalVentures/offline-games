@@ -18,7 +18,7 @@ export function readTraderDiscs(input) {
 
 // Follow the outside edges clockwise, starting at the NW side of hex 0.
 // Each long piece spans five edges. Keep its piers together when shuffling.
-function traderFrame(big,first,edges,vertices,shuffle) {
+function traderFrame(big,first,edges,vertices,shuffle,fishing) {
   const coast = edges.filter(e=>e.land.length===1);
   const rim = [first];
   while (rim.length<coast.length)
@@ -32,17 +32,38 @@ function traderFrame(big,first,edges,vertices,shuffle) {
   const inserts = [10,17,29,36];
   const pieces = [['generic'],['wood'],['ore'],['generic','brick'],['generic','wheat'],['generic','wool']];
   let frame,extra;
-  do {
-    frame = shuffle(pieces);
-    extra = big ? shuffle(['generic','wool',null,null]) : [];
+  if (fishing) {
+    // Match the six (eight with inserts) highlighted notches. Shuffle
+    // within each frame shape so the piers and notches travel together.
+    const twoPorts = big ? [1,4,5] : [0,2,4];
+    const singles = shuffle(pieces.slice(0,3)), doubles = shuffle(pieces.slice(3));
+    frame = slots.map((_,i)=>(twoPorts.includes(i) ? doubles : singles).pop());
+    const piers = shuffle(['generic','wool']);
+    extra = big ? [null,piers[0],null,piers[1]] : [];
+  } else {
     // A short piece with a pier cannot share a corner with the next port.
-  } while (extra.some((type,i)=>type && frame[slots.indexOf((inserts[i]+2)%rim.length)].length===2));
+    do {
+      frame = shuffle(pieces);
+      extra = big ? shuffle(['generic','wool',null,null]) : [];
+    } while (extra.some((type,i)=>type && frame[slots.indexOf((inserts[i]+2)%rim.length)].length===2));
+  }
   frame.forEach(([a,b],i)=>{
     const start = slots[i];
     dock(start+(b ? 0 : 2),a);
     if (b) dock(start+3,b);
   });
   extra.forEach((type,i)=>{ if (type) dock(inserts[i]+1,type); });
+  if (!fishing) return;
+  // Each ground occupies two consecutive edges and pays all three sites.
+  const numbers = shuffle(big ? [4,5,5,6,8,9,9,10] : [4,5,6,8,9,10]);
+  const notches = big ? [3,6,10,15,22,25,29,32] : [1,8,11,18,21,28];
+  return notches.map((i,k)=>{
+    const [outer,joint] = rim[i].vertexIds;
+    const ids = [outer,joint,rim[i+1].vertexIds[1]];
+    const number = numbers[k];
+    for (const id of ids) vertices[id].ground = number;
+    return {ids,number};
+  });
 }
 
 // CN3089 pp. 11–12 and CN3090 p. 6. An outlet is a bridge site even at
@@ -66,14 +87,46 @@ function riverTiles(big,draw) {
   return {fixed,remaining:big ? 'ffffffwwwwwwpppbbbmm' : 'ffffwwwwppbm'};
 }
 
+function mainlandTiles(big,fixed) {
+  return {fixed,remaining:big ? 'ffffffppppppwwwwwwbbbbbmmmmm' : 'ffffppppwwwwbbbmmm'};
+}
+
+// CN3089 p. 9 and CN3090 p. 5. Choose the lakes without replacement
+// before dealing any terrain or discs. No interior position is excluded.
+function fishingTiles(big,shuffle) {
+  const inside = shuffle(big ? [4,5,8,9,10,13,14,15,16,19,20,21,24,25] : [4,5,8,9,10,13,14]);
+  const fixed = {[inside[0]]:{code:'d',lake:[2,3,11,12]}};
+  if (big) fixed[inside[1]] = {code:'d',lake:[4,10]};
+  return mainlandTiles(big,fixed);
+}
+
+// CN3089 pp. 13–14 and CN3090 p. 7. Both printed extension sites face
+// the same way. Start on the radial edges at NW, NE and south.
+function wateringHoles(big) {
+  const ids = big ? [8,21] : [9];
+  return mainlandTiles(big,Object.fromEntries(ids.map(id=>[id,{code:'d',watering:true}])));
+}
+function markWateringHole(h,sides,vertices,edges) {
+  h.watering = true;
+  for (const i of [4,0,2]) {
+    const corner = sides[i].vertexIds.find(v=>sides[(i+5)%6].vertexIds.includes(v));
+    const v = vertices[corner];
+    v.spoke = v.adjacentEdgeIds.find(k=>!edges[k].land.includes(h.id));
+  }
+}
+
 // Returns only a setup recipe. The game saves the resulting graph, so
 // resuming a table never reruns setup or asks for any discs.
 export function traderSetup(mode,count,backs) {
   const big = count>4;
-  const discs = big ? readTraderDiscs(backs) : islandDiscs.filter(n=>n!==2);
+  const rivers = mode==='rivers';
+  const fishing = mode==='fishing';
+  if (!rivers && !fishing && mode!=='merchant-trains') throw new RangeError('Unknown island setup');
+  const discs = big ? readTraderDiscs(backs) : rivers ? islandDiscs.filter(n=>n!==2) : islandDiscs;
   function deal(stream,random,shuffled,add,hexes,vertices,edges) {
     const shuffle = values=>shuffled(stream,values);
-    const {fixed,remaining} = riverTiles(big,n=>random(stream,n));
+    const {fixed,remaining} = rivers ? riverTiles(big,n=>random(stream,n)) :
+      fishing ? fishingTiles(big,shuffle) : wateringHoles(big);
     const pool = shuffle(remaining);
     const sides = [];
     const rows = big ? [3,4,5,6,5,4,3] : [3,4,5,4,3];
@@ -86,6 +139,14 @@ export function traderSetup(mode,count,backs) {
     });
     for (const [key,tile] of Object.entries(fixed)) {
       const h = hexes[key];
+      if (tile.lake) {
+        h.lake = tile.lake;
+        continue;
+      }
+      if (tile.watering) {
+        markWateringHole(h,sides[key],vertices,edges);
+        continue;
+      }
       const outlet = tile.next==null ? sides[key][tile.mouth] : sides[key].find(e=>e.land.includes(tile.next));
       outlet.crossing = true;
       Object.assign(h,{river:tile.river,outlet:outlet.id});
@@ -96,10 +157,10 @@ export function traderSetup(mode,count,backs) {
       const h = hexes[id];
       if (!discs || h.type==='desert') continue;
       h.numberToken = discs[next++];
-      if (!big && h.numberToken===12) h.dual = true;
+      if (rivers && !big && h.numberToken===12) h.dual = true;
     }
-    traderFrame(big,sides[0][4],edges,vertices,shuffle);
-    return {hexes,vertices,edges};
+    const grounds = traderFrame(big,sides[0][4],edges,vertices,shuffle,fishing);
+    return grounds ? {hexes,vertices,edges,grounds} : {hexes,vertices,edges};
   }
   return {traders:mode,needsDiscs:big,ready:!!discs,deal};
 }

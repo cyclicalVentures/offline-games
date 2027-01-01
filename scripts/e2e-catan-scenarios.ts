@@ -400,10 +400,25 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     await frame.getByText(/2 gold buys one card/).waitFor();
     await tap(p,'Done');
   }
-  if (mode === 'merchant-trains') assert.equal(await frame.locator('[data-water]').count(),count>4 ? 2 : 1);
+  if (mode === 'merchant-trains') {
+    const board=(await record(p)).state!.gameState! as unknown as {
+      wagons:number;vertices:{spoke?:number}[];edges:{land:number[]}[];
+    };
+    assert.equal(board.wagons,count>4?33:22);
+    assert.deepEqual(await frame.locator('[data-water]').evaluateAll(nodes=>nodes.map(n=>Number(n.getAttribute('data-water')))),
+      count>4?[8,21]:[9]);
+    assert.deepEqual(board.vertices.flatMap(v=>v.spoke==null?[]:[board.edges[v.spoke].land]),count>4 ?
+      [[3,7],[4,9],[13,14],[15,20],[16,22],[25,26]] : [[4,8],[5,10],[13,14]]);
+  }
   if (mode === 'fishing') {
     assert.equal(await frame.locator('[data-ground]').count(),count>4 ? 8 : 6);
     assert.equal(await frame.locator('[data-lake]').count(),count>4 ? 2 : 1);
+    const g=(await record(p)).state!.gameState! as unknown as {
+      grounds:{ids:number[]}[];vertices:{adjacentHexIds:number[]}[];
+    };
+    assert.deepEqual(g.grounds.map(s=>g.vertices[s.ids[1]].adjacentHexIds),count>4 ?
+      [[1,2],[2,6],[11,17],[22,26],[27,28],[23,27],[12,18],[7,12]] :
+      [[0,1],[6,11],[11,15],[16,17],[12,16],[0,3]]);
     await tap(p,'Fish actions');
     await frame.getByRole('dialog',{name:/Fish ·/}).waitFor();
     await tap(p,'Done');
@@ -1927,6 +1942,14 @@ async function pairedTrains(group:Page[],id:string) {
     assert.equal(g.council,undefined);
   }
   await guest.screenshot({path:resolve(files,'merchant-trains-wagon.png')});
+  // The new roller can still advance the revision after the wagon appears.
+  // Observe that roll on every phone before taking the recovery checkpoint.
+  const next=(await record(rival,id)).client;
+  await Promise.all(group.map(phone=>phone.waitForFunction(({id,next})=>{
+    const t=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+    const g=t.state.gameState;
+    return !t.pendingAction && g.currentPlayerId===next && g.phase!=='roll' && g.lastDiceRoll?.length===2;
+  },{id,next})));
   console.log('Guest city, open bids, saved rival vote, 2–1 wagon placement and next roller passed');
 }
 
@@ -1975,17 +1998,13 @@ async function pairedFishing(group:Page[],id:string) {
   await guest.screenshot({path:resolve(files,'fishing-choice-restored.png')});
   await tap(guest,'Replace token 1');
   await choice.waitFor({state:'detached'});
+  await role(guest,'auto-roll').tap();
+  assert.equal(await role(guest,'auto-roll').getAttribute('aria-pressed'),'false');
   await tap(rival,'End');
   await guest.waitForFunction((id) => {
     const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
-    return t.state.gameState.currentPlayerId===t.client && t.state.gameState.phase!=='roll';
+    return t.state.gameState.currentPlayerId===t.client && t.state.gameState.phase==='roll';
   },id);
-  if (await choice.count()) await tap(guest,'Keep seven');
-  await f.locator('.og-show').waitFor({state:'detached'});
-  if (await f.locator('.robber-targets').count()) {
-    await f.locator('[aria-label^="Robber "]').first().tap();
-    if (await f.locator('[aria-label="Steal from"]').count()) await f.locator('[aria-label="Steal from"] button').last().tap();
-  }
   await tap(guest,'Fish actions');
   await tap(guest,'Give boot to Kay');
   await tap(guest,'Fish actions');
@@ -1999,12 +2018,18 @@ async function pairedFishing(group:Page[],id:string) {
   },{id,client})));
   for (const phone of group) {
     const g = await board(phone);
+    assert.equal((await record(phone,id)).state!.gameState!.phase,'roll');
     assert.equal(g.boot,(await record(host,id)).client);
     assert.equal(g.fishDiscard.slice(1).reduce((n,x) => n+x,0),5);
   }
   assert.deepEqual((await owner(rival)).fish,[]);
   assert.deepEqual((await owner(guest)).fish,(await owner(host)).fish);
-  console.log('Saved out-of-turn fishing choice, private draw, boot pass and fish-paid road synchronized');
+  await role(guest,'auto-roll').tap();
+  await Promise.all(group.map(p=>p.waitForFunction((id)=>{
+    const t = JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
+    return !t.pendingAction && t.state.gameState.phase!=='roll' && t.state.gameState.lastDiceRoll?.length===2;
+  },id)));
+  console.log('Saved out-of-turn fishing choice, private draw, boot pass, fish-paid road and subsequent roll synchronized');
 }
 
 async function pairedFortress(group:Page[],id:string) {

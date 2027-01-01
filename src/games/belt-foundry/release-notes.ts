@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.93', 'Play Merchant Trains and Fishing on Catan with the official variable setup.',
+    'Enter the printed disc sequence for five or six players.'),
   release('0.22.92', 'Play Rivers of Catan with the official river layout and variable terrain.',
     'Enter the printed disc sequence for five or six players.'),
   release('0.22.91', 'Play the official Cities & Knights game separately from Knight Patrol.',

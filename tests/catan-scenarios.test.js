@@ -1601,13 +1601,15 @@ it('defers a seven until all fleet rewards are taken and never pays twice after 
 });
 
 function fishingGame(n=3,seed=78) {
-  const g = {...table(n,seed),...scenarioMap(n,seed,false,false,'fish'),scenario:'fishing',phase:'action',status:'playing'};
+  const g = {...table(n,seed),...traderIsland('fishing',n,seed),scenario:'fishing',phase:'action',status:'playing'};
   g.settings.victoryPoints = 10;
+  g.settings.tradersEdition = 2025;
   prepareFishing(g);
   return g;
 }
 it.each([3,4,5,6])('Fishing on Catan uses inland lakes, three sites per ground and the %i-seat supply',(n) => {
   const big = n>4;
+  expect(traderSetup('fishing',n).ready).toBe(!big);
   for (let seed=0;seed<32;seed++) {
     const g = fishingGame(n,seed);
     expect(g.settings.paired).toBe(big);
@@ -1616,11 +1618,34 @@ it.each([3,4,5,6])('Fishing on Catan uses inland lakes, three sites per ground a
     expect(g.edges.some((e) => e.land.length===1 && g.hexes[e.land[0]].lake)).toBe(false);
     expect(g.edges.filter((e) => e.port)).toHaveLength(big ? 11 : 9);
     expect(g.vertices.filter((v) => v.harbor)).toHaveLength(big ? 22 : 18);
+    expect(g.grounds.map(s=>g.vertices[s.ids[1]].adjacentHexIds)).toEqual(big ?
+      [[1,2],[2,6],[11,17],[22,26],[27,28],[23,27],[12,18],[7,12]] :
+      [[0,1],[6,11],[11,15],[16,17],[12,16],[0,3]]);
+    for (const {ids} of g.grounds) for (let j=0;j<2;j++)
+      expect(g.edges.some(e=>e.land.length===1 && !e.port && e.vertexIds[0]===ids[j] && e.vertexIds[1]===ids[j+1])).toBe(true);
+    const spiral=big ? [2,1,0,3,7,12,18,23,27,28,29,26,22,17,11,6,5,4,8,13,19,24,25,21,16,10,9,14,20,15] :
+      [2,1,0,3,7,12,16,17,18,15,11,6,5,4,8,13,14,10,9];
+    expect(spiral.map(i=>g.hexes[i]).filter(h=>!h.lake).map(h=>h.numberToken)).toEqual(big ?
+      discInventory.split(' ').map(Number) : [5,2,6,3,8,10,9,12,11,4,8,10,9,4,5,6,3,11]);
     expect(g.grounds.map((s) => s.number).sort((a,b) => a-b)).toEqual(big ? [4,5,5,6,8,9,9,10] : [4,5,6,8,9,10]);
     expect(new Set(g.grounds.flatMap((s) => s.ids)).size).toBe(big ? 24 : 18);
     expect(g.grounds.every((s) => s.ids.every((i) => g.vertices[i].ground===s.number))).toBe(true);
     expect([0,1,2,3].map((k) => g.private.bag.filter((t) => t===k).length)).toEqual(big ? [1,15,15,13] : [1,11,10,8]);
   }
+});
+
+it.each([3,6])('lets each lake occupy every printed inland site for %i seats',n=>{
+  const inside=n>4?[4,5,8,9,10,13,14,15,16,19,20,21,24,25]:[4,5,8,9,10,13,14];
+  const seen={2:new Set(),4:new Set()};
+  for (let seed=0;seed<128;seed++) {
+    const g=traderIsland('fishing',n,seed);
+    for (const h of g.hexes.filter(h=>h.lake)) {
+      seen[h.lake[0]].add(h.id);
+      expect(h.numberToken).toBeNull();
+    }
+  }
+  expect(seen[2]).toEqual(new Set(inside));
+  expect(seen[4]).toEqual(new Set(n>4?inside:[]));
 });
 
 it('only pays the second starting fishing settlement and keeps the boot public', () => {
@@ -1694,7 +1719,12 @@ it('checks exact fish payment indices, supports overpay and rejects forged, repe
   expect(attempt(g,{...take,key:'constructor'}).valid).toBe(false);
   expect(attempt(g,{...take,resource:'fish'}).valid).toBe(false);
   expect(attempt({...g,freeRoadsRemaining:1},take).valid).toBe(false);
-  expect(attempt({...g,phase:'roll'},take).valid).toBe(false);
+  const before=apply({...g,phase:'roll'},take);
+  expect(before.phase).toBe('roll');
+  expect(before.players[0].resources.wheat).toBe(1);
+  expect(attempt({...g,phase:'roll',settings:{gameMode:'hotseat'}},take).valid).toBe(false);
+  for (const phase of ['discard','move_robber','fish_choice','initial_road'])
+    expect(attempt({...g,phase,pendingDiscarders:['0'],haul:[{id:'0',count:1}]},take).valid).toBe(false);
   const next = apply(g,take);
   expect(next.players[0].resources.wheat).toBe(1);
   expect(next.players[0].fish).toEqual([2]);
@@ -1793,8 +1823,8 @@ it.each([['friendly',5],['harbors',6]])('resumes %s on the paired seat and keeps
   expect(actor(old)).toBe('1');
 });
 
-function trainGame(n=6) {
-  const g = {...table(n),...scenarioMap(n,99,false,false,'wagons'),scenario:'merchant-trains',
+function trainGame(n=6,seed=99) {
+  const g = {...table(n),...traderIsland('merchant-trains',n,seed),scenario:'merchant-trains',
     phase:'action',status:'playing',wagons:n>4 ? 33 : 22};
   Object.assign(g.settings,{paired:n>4,victoryPoints:12});
   return g;
@@ -1813,17 +1843,44 @@ function bidRound(g,bids) {
 it.each([3,4,5,6])('Merchant Trains has the right %i-seat starts, clean center, connected coast and off-map robber',(n) => {
   const g = trainGame(n);
   const holes = g.hexes.filter((h) => h.watering);
-  expect(holes).toHaveLength(n>4 ? 2 : 1);
+  expect(holes.map(h=>h.id)).toEqual(n>4 ? [8,21] : [9]);
+  expect(holes.every(h=>h.numberToken===null)).toBe(true);
   if (n<5) expect(holes[0].q===0 && holes[0].r===0).toBe(true);
   expect(g.hexes.some((h) => h.hasRobber)).toBe(false);
   expect(g.hexes.filter((h) => h.numberToken)).toHaveLength(n>4 ? 28 : 18);
-  expect(g.edges.some((e) => e.land.filter((i) => [6,8].includes(g.hexes[i].numberToken)).length>1)).toBe(false);
+  expect(g.hexes.some(h=>h.dual)).toBe(false);
+  if (n<=4) expect(g.hexes.map(h=>h.numberToken)).toEqual([6,2,5,3,4,9,10,8,5,null,11,8,10,6,3,4,9,12,11]);
+  else expect([2,1,0,3,7,12,18,23,27,28,29,26,22,17,11,6,5,4,13,19,24,25,16,10,9,14,20,15]
+    .map(i=>g.hexes[i].numberToken)).toEqual(discInventory.split(' ').map(Number));
+  expect(traderSetup('merchant-trains',n).ready).toBe(n<=4);
+  expect(['forest','hill','pasture','field','mountain'].map(k=>g.hexes.filter(h=>h.type===k).length))
+    .toEqual(n>4 ? [6,5,6,6,5] : [4,3,4,4,3]);
+  expect(trainGame(n,7).hexes.map(h=>h.type)).not.toEqual(g.hexes.map(h=>h.type));
   const sites = wagonSites(g);
-  expect(sites).toHaveLength(n>4 ? 6 : 3);
+  expect(sites.map(s=>g.edges[s.edgeId].land)).toEqual(n>4 ?
+    [[3,7],[4,9],[13,14],[15,20],[16,22],[25,26]] : [[4,8],[5,10],[13,14]]);
   for (const {edgeId,from} of sites) {
     expect(g.vertices[from].spoke).toBe(edgeId);
     expect(g.edges[edgeId].land.some((i) => g.hexes[i].watering)).toBe(false);
   }
+});
+
+it.each([5,6])('lets the second of %i players trigger and run an independent wagon vote',n=>{
+  let g=apply(trainGame(n),{type:'END_TURN'});
+  expect(actor(g)).toBe('3');
+  const site=wagonSites(g)[3];
+  g.edges[site.edgeId].road={playerId:'3'};
+  for (const k of goods) resource(g,k,1,'3');
+  g=apply(g,{type:'BUILD_SETTLEMENT',vertexId:site.from});
+  expect(g.wagonPending).toBe(true);
+  g=apply(g,{type:'END_TURN'});
+  expect(g.council.queue).toEqual([...g.turnOrder.slice(3),...g.turnOrder.slice(0,3)]);
+  while (g.phase==='train_bid') g=apply(g,{type:'TRAIN_BID',wool:0,wheat:0});
+  expect(actor(g)).toBe('3');
+  g=apply(JSON.parse(JSON.stringify(g)),{type:'TRAIN_PLACE',edgeId:site.edgeId});
+  expect(g.wagons).toBe(32);
+  expect(actor(g)).toBe('1');
+  expect(g.phase).toBe('roll');
 });
 
 it('queues only one wagon for multiple builds, none during setup, and never auto-ends pending votes', () => {

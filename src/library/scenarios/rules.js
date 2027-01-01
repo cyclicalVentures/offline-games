@@ -745,7 +745,10 @@ export function bootTargets(g,p) {
   return g.boot===p.id ? g.players.filter((q) => q!==p && visiblePoints(q)>=visiblePoints(p)) : [];
 }
 export function fishAction(g,p,key) {
-  if (g.scenario!=='fishing' || g.phase!=='action' || g.pendingTradeOffer || g.freeRoadsRemaining ||
+  // CN3089 p. 10 allows spending on your turn. Keep the original action
+  // window for saved custom games, and never interrupt a pending choice.
+  const beforeRoll = g.settings.tradersEdition===2025 && g.phase==='roll';
+  if (g.scenario!=='fishing' || !(beforeRoll || g.phase==='action') || g.pendingTradeOffer || g.freeRoadsRemaining ||
       g.currentPlayerId!==p.id || !Object.hasOwn(fishPrices,key) ||
       p.fish.reduce((n,x) => n+x,0)<fishPrices[key]) return false;
   if (key==='remove') return g.hexes.some((h) => h.hasRobber);

@@ -226,31 +226,12 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
   if (routes === 'attack') attackMap(stream,big,hexes,edges);
-  if (routes === 'wagons') {
-    // Move the blank spaces to the center, or two opposite inland sites.
-    // Orient the two triangles in opposite directions on the larger board.
-    const holes = big ? [9,21] : [9];
-    const blanks = hexes.filter((h) => h.type==='desert' && !holes.includes(h.id));
-    for (const [i,id] of holes.entries()) {
-      const h = hexes[id];
-      if (h.type!=='desert') Object.assign(blanks.pop(),{type:h.type,numberToken:h.numberToken,hasRobber:false});
-      Object.assign(h,{type:'desert',numberToken:null,hasRobber:false,watering:true});
-      const ring = vertices.filter((v) => v.adjacentHexIds.includes(id));
-      const x = (h.q+h.r/2)*Math.sqrt(3), y = h.r*1.5;
-      ring.sort((a,b) => Math.atan2(a.y-y,a.x-x)-Math.atan2(b.y-y,b.x-x));
-      for (let j=i;j<6;j+=2) {
-        const v = ring[j];
-        v.spoke = v.adjacentEdgeIds.find((k) => !edges[k].land.includes(id));
-      }
-    }
-  }
-  const fishing = routes === 'fish' ? fishingCoast(stream,perimeter,ports.length,hexes,vertices,big) : null;
   ports.forEach((type, i) => {
-    const e = fishing ? fishing.docks[i] : perimeter[Math.floor((i * perimeter.length) / ports.length)];
+    const e = perimeter[Math.floor((i * perimeter.length) / ports.length)];
     for (const v of e.vertexIds) vertices[v].harbor = { type };
     e.port = type;
   });
-  return fishing ? {hexes,vertices,edges,grounds:fishing.grounds} : {hexes,vertices,edges};
+  return {hexes,vertices,edges};
 }
 
 // CN3089 p.21, CN3090 pp.10–11. Row-major hex IDs, sides clockwise from east.
@@ -361,39 +342,6 @@ function attackMap(stream,big,hexes,edges) {
     for (const h of group) h.type = pool.pop();
   }
   for (const e of edges) if (e.land.some((i) => hexes[i].castle)) e.castle = true;
-}
-
-function fishingCoast(stream,ring,n,hexes,vertices,big) {
-  // Move the desert slots inland before filling them with lakes. Swapping
-  // ordinary discs leaves the existing nonadjacent red discs in place.
-  const interior = shuffled(stream,hexes.filter((h) => h.type !== 'desert' && ![6,8].includes(h.numberToken) &&
-    !ring.some((e) => e.land[0] === h.id)));
-  hexes.filter((h) => h.type === 'desert').forEach((h,i) => {
-    const lake = interior.pop();
-    Object.assign(h,{type:lake.type,numberToken:lake.numberToken,hasRobber:false});
-    Object.assign(lake,{type:'desert',numberToken:null,lake:i ? [4,10] : [2,3,11,12]});
-  });
-  // Two coastal sides meeting at an inward bend touch three fishing sites.
-  // Alternate bends around the perimeter and fit ports into the remaining gaps.
-  const bends = ring.map((e,i) => e.land[0] !== ring.at(i-1).land[0] ? i : -1).filter((i) => i>=0);
-  const selected = bends.filter((_,i) => i%2 === 0);
-  const numbers = shuffled(stream,big ? [4,5,5,6,8,9,9,10] : [4,5,6,8,9,10]);
-  const gaps = [];
-  const grounds = selected.map((i,k) => {
-    const a = ring.at(i-1), b = ring[i];
-    const joint = a.vertexIds.find((v) => b.vertexIds.includes(v));
-    const ids = [a.vertexIds.find((v) => v!==joint),joint,b.vertexIds.find((v) => v!==joint)];
-    const number = numbers[k];
-    for (const id of ids) vertices[id].ground = number;
-    const end = selected[k+1] ?? selected[0]+ring.length;
-    const gap = [];
-    for (let j=i+1;j<end-1;j++) gap.push(ring[j%ring.length]);
-    gaps.push(gap);
-    return {ids,number};
-  });
-  const double = shuffled(stream,gaps.filter((a) => a.length>=3)).slice(0,n-gaps.length);
-  const docks = gaps.flatMap((gap) => double.includes(gap) ? [gap[0],gap.at(-1)] : [gap[Math.floor(gap.length/2)]]);
-  return {grounds,docks};
 }
 
 // Random coastlines. Label connected land before dealing numbers so a

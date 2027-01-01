@@ -100,6 +100,7 @@ export const scenarios = {
   fishing: {
     name: 'Fishing on Catan',
     family: 'Traders & Barbarians',
+    traderSetup: true,
     hint: 'Build beside blue fishing grounds or the lake. Spend fish on actions. The old boot means you need 11 points instead of 10.',
     target: 10,
   },
@@ -113,6 +114,7 @@ export const scenarios = {
   'merchant-trains': {
     name: 'Merchant Trains',
     family: 'Traders & Barbarians',
+    traderSetup: true,
     hint: 'Build a settlement or city to trigger a wagon vote. Bid wool and wheat. A building between wagons earns an extra point.',
     target: 12,
   },
@@ -273,9 +275,9 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     detail: 'Start with a city and a settlement. Stationary knights defend together. Lead a successful defense for 1 point or claim a metropolis for 2. Three tracks unlock six progress effects.',
   },
   fishing: {
-    edition: '2025 · Scenario 1', time: '60–90',
+    edition: '2025 · Scenario 1 · Variable setup', time: '60–90',
     hook: 'Save a catch for a free road or card, or spend it now to get the robber out of your way.',
-    detail: 'Keep up to seven fish tokens. Pay for one action at a time. A city draws twice. You can pass the old boot to a player with at least your visible points. It raises the target to 11 for its owner. At 5–6 seats use two lakes and paired turns.',
+    detail: 'Keep up to seven fish tokens. Pay for one action at a time. A city draws twice. Pass the old boot to a player with at least your visible points. Its owner needs 11 points. With 5–6 players, enter the 28 printed extension discs for a board with two lakes and eight grounds.',
   },
   rivers: {
     edition: '2025 · Scenario 2 · Variable setup', time: '60–90',
@@ -283,9 +285,9 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     detail: 'Two rivers cross the island. One hex pays on both 2 and 12. With 5–6 players, enter the 28 printed extension discs for three rivers and separate numbers. Buy up to two resources per turn for two gold each.',
   },
   'merchant-trains': {
-    edition: '2025 · Scenario 3 · Adapted map', time: '75–120',
+    edition: '2025 · Scenario 3 · Variable setup', time: '75–120',
     hook: 'Steer a wagon toward your town or double a road’s length. Pool votes with a neighbor to win a close bid.',
-    detail: 'One vote round follows a turn with new buildings. Each wheat or wool buys one vote. All bids are spent. Start three trains from the center. The adapted 5–6 map has two inland watering holes, six starts and paired turns.',
+    detail: 'One vote round follows a turn with new buildings. Each wheat or wool buys one vote. All bids are spent. Start three trains from the center. With 5–6 players, enter the 28 printed extension discs and start from two watering holes. Each partner can trigger a vote.',
   },
   'barbarian-attack': {
     edition: '2025 · Scenario 4 · Adapted map', time: '90–120',

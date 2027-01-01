@@ -96,7 +96,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
       h('div', { className: 'sc-heading' },
         h('div', null, h('small', null, scenario.family +
-          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : trains || coins ? ' · 2025 · Adapted map' : fishing ? ' · 2025 · Seeded coast' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
+          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : coast ? ' · 2025 · Adapted map' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
             scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')),
           h('h1', null, titleFor(roster.length))),
         h('strong', null, scenario.target + ' points', (chart || explorer) && shuffle)),
@@ -1016,7 +1016,8 @@ function scenarioTable(api, store, scenario, mode, start) {
             primary('Resolve battles',() => send({type:'END_TURN'}),mustMarch)),
           raiding && mine && from!==null && button('Back',() => moveFrom(null)),
           (driving || stopped) && mine && primary(g.extraJourney ? 'Travel again' : 'Finish turn',() => send({type:'END_TURN'})),
-          (!mine || !build || !tool) && !moving && !attacking && phase!=='initial_ship' && !raiding && !g.trip && !marching && !g.coastCard && !g.council && !port && !initial && !free && !raid && !reply &&
+          (!mine || !build || !tool) && !(fishing && (show==='fish' || tool==='fishRoad')) &&
+            !moving && !attacking && phase!=='initial_ship' && !raiding && !g.trip && !marching && !g.coastCard && !g.council && !port && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           arm && phase === 'roll' && button('Arm ship',() => open('arm')),
           mine && !explorer && build && !tool && !free && button(attack ? 'Attack' : cargo ? 'Drive' : special ? 'Pass' : 'End', () =>
@@ -1243,10 +1244,12 @@ function scenarioTable(api, store, scenario, mode, start) {
           h('p',null,(g.settings.tradersEdition ? 'Rivers follow the 2025 setup. ' : 'Saved custom river courses. ') +
             (g.players.length>4 ? 'Each paired player gets their own two purchases.' : 'The 2/12 tile pays on either roll.'))),
         trains && h(Fragment,null,
+          h('p',null,g.settings.tradersEdition ? 'Each watering hole has three starts pointing northwest, northeast and south. The robber enters on a seven or a knight.' : 'Use the starts on this saved custom board.'),
           h('p',null,'New settlements and cities earn one wagon per turn. Bid once, clockwise. Spend one wheat or wool per vote. A majority chooses the site. Otherwise each bidder backs one site with all their votes.'),
           h('p',null,'The top site wins. Tied sites give the choice to the highest bidder, then to the active player if bids tie too. Every bid goes to the bank.'),
-          h('p',null,'Follow the arrows away from a watering hole or extend the front of a train. A road under a wagon counts twice for Longest Route.')),
+          h('p',null,'Extend the front of a train. Trains merge when they meet and cannot branch. A road under a wagon counts twice for Longest Route. A building between wagons earns one extra point.')),
         fishing && h(Fragment,null,
+          h('p',null,g.settings.tradersEdition ? 'Your second settlement draws one token if it touches a lake or fishing ground. You can spend fish before rolling or during your action phase.' : 'This saved board keeps its original fishing sites and action timing.'),
           h('p',null,'Blue edges mark three fishing sites. Lakes pay on every number shown. Draw a token per settlement or two per city. A robber on a lake stops all its numbers.'),
           h('p',null,'Keep up to seven tokens. Fish stay private and cannot be traded or stolen. Spend one payment at a time. Extra fish in that payment are lost.'),
           h('p',null,'Pass the boot to a player with at least your visible points. Only the boot holder needs an extra point to win.')),
