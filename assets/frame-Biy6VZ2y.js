@@ -1013,6 +1013,13 @@ export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.
   + (p.missionPoints ?? 0) + (p.deliveries ?? 0) + Number(p.wagon?.level===5);
 export const score = (p) => visiblePoints(p) + (p.finalCardPoints ?? p.devCards.filter((card) => card === 'victory_point').length);
 
+// CN3081 pp. 6, 9. These 2025 islands use the base development deck.
+// Attack and the cargo campaign each have their own card timing.
+export function traderBaseCards(g) {
+  return g.settings?.tradersEdition===2025 &&
+    ['friendly','harbors','fishing','rivers','merchant-trains'].includes(g.scenario);
+}
+
 function updatePorts(g) {
   let holder = g.players.find((p) => p.strongestPorts);
   for (const p of g.players) p.portPoints = 0;
@@ -2361,7 +2368,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       // CN3081 p.9 and CN3083 p.3. Let the publisher validate the hand
       // and carry out just this card. Keep the outstanding roll across
       // free ships, island discoveries, port choices and checkpoints.
-      if (phase==='roll' && g.settings.routes && g.settings.boardSetup &&
+      if (phase==='roll' && (g.settings.routes && g.settings.boardSetup || traderBaseCards(g)) &&
           ['PLAY_MONOPOLY','PLAY_YEAR_OF_PLENTY','PLAY_ROAD_BUILDING'].includes(type)) {
         g.phase = 'action';
         g.beforeRoll = true;
@@ -5624,7 +5631,7 @@ function scenarioTable(api, store, scenario, mode, start) {
       prompt = clothEnd(g) ? 'Five villages empty · Score at turn end' : prompt + ' · ' + player.fabric + ' cloth';
     const close = () => open(null);
     const props = { state: g, myPlayerId: id };
-    const cardProps = chart && g.settings.boardSetup && phase==='roll' ?
+    const cardProps = phase==='roll' && (chart && g.settings.boardSetup || traderBaseCards(g)) ?
       {...props,state:{...g,phase:'action'}} : props;
     // The publisher's supply counter counts physical pieces. A pillaged
     // site marked for rebuilding doesn't consume a sixth settlement.
@@ -5671,7 +5678,8 @@ function scenarioTable(api, store, scenario, mode, start) {
         h(PlayerStrip,{game:g,active,points,onOpenDrawer:() => open('score')})),
       watch && h('div', { className:'sc-fleet' }, h('b',null,'Fleet ' + g.fleet + '/7'),
         h('span',null,g.event ?? scenario.name), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
-      h('main', { 'data-chart':chart || traders || !!explorer || undefined }, h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
+      h('main', { 'data-chart':chart || traders || !!explorer || undefined, 'data-trader-cards':traderBaseCards(g) || undefined },
+        h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
         onVertexClick: () => h(Fragment, null, pieces(g,id), highlights()) })),
       h('footer', {className:'glass-dark rounded-2xl'},
         h('div', { className: 'sc-row' }, h(api.Hand, props),
@@ -5732,6 +5740,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           raiding && mine && from!==null && button('Back',() => moveFrom(null)),
           (driving || stopped) && mine && primary(g.extraJourney ? 'Travel again' : 'Finish turn',() => send({type:'END_TURN'})),
           (!mine || !build || !tool) && !(fishing && (show==='fish' || tool==='fishRoad')) &&
+            !(card && phase==='roll' && traderBaseCards(g)) &&
             !moving && !attacking && phase!=='initial_ship' && !raiding && !g.trip && !marching && !g.coastCard && !g.council && !port && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           arm && phase === 'roll' && button('Arm ship',() => open('arm')),
@@ -6399,6 +6408,8 @@ function scenarioTable(api, store, scenario, mode, start) {
   box-shadow: inset 0 0 0 1px #ffffff70;
 }
 .sc-game main { flex: 1; min-height: 0 }
+/* Keep zoom controls below the open development card menu on narrow screens. */
+main[data-trader-cards] { isolation: isolate }
 /* The outer coast on these charts is playable, including the bottom-right corner. */
 main[data-chart] > div { flex-direction: column }
 main[data-chart] #catan-board-svg { min-height: 0; min-width: 0 }
