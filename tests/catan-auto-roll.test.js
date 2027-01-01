@@ -145,3 +145,26 @@ it('cancels immediately and submits once per confirmed revision, even with repea
   vi.advanceTimersByTime(2000);
   expect(state.dispatchAction).toHaveBeenCalledTimes(2);
 });
+
+it('waits for Alchemy or a playable Seafarers card while leaving legacy and bought cards alone',()=>{
+  const s=playing();
+  const p=s.gameState.players[1];
+  s.gameState.scenario='cities-knights';
+  p.devCards=['forecast'];
+  expect(rollSeat(s,'join','guest')).toBeUndefined();
+  s.gameState.scenario='new-shores';
+  s.gameState.settings={routes:'shores'};
+  p.devCards=['knight'];
+  expect(rollSeat(s,'join','guest')).toBe('guest');
+  s.gameState.settings.boardSetup='fixed';
+  for (const card of ['knight','road_building','monopoly','year_of_plenty']) {
+    p.devCards=[card];
+    expect(rollSeat(s,'join','guest')).toBeUndefined();
+  }
+  p.devCards=['knight','victory_point'];
+  p.devCardsBoughtThisTurn=[0];
+  expect(rollSeat(s,'join','guest')).toBe('guest');
+  p.devCardsBoughtThisTurn=[];
+  p.devCardPlayedThisTurn=true;
+  expect(rollSeat(s,'join','guest')).toBe('guest');
+});

@@ -43,7 +43,7 @@ it('limits new cargo games at creation while keeping all other scenario limits a
   expect(mode.pending).toContain('5–6 pending');
   for (const [id,scenario] of Object.entries(scenarios)) {
     const min=['land-ho','pirate-lairs','fish-catan','spices-catan','explorers-pirates'].includes(id)?2:3;
-    const max=id==='trade-wagons'||id==='land-ho'?4:6;
+    const max=['trade-wagons','land-ho','new-shores','pirate-islands'].includes(id)?4:6;
     expect(sharedRange(id)).toBe(min+'–'+max);
     for (const n of [1,2,3,4,5,6,7]) {
       const seats=Array.from({length:n},()=>({isBot:false}));

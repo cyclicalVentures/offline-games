@@ -78,12 +78,37 @@ function mapSeed() {
 export function canStartScenario(scenario,roster) {
   return roster.length>=(scenario.expedition ? 2 : 3) && roster.length<=(scenario.maxPlayers ?? 6) && !roster.some(p=>p.isBot);
 }
+
+// The starting stations omit White at three seats and Purple at five.
+function fleetRoster(roster, colors) {
+  const order = [0,1,3,2,4,6];
+  return roster.map((person,i) => ({...person,color:colors[order[i]].hex}));
+}
+
+// Roll for the first seat without shuffling the players around the table.
+// Keep the rolls in the public log and the generator in the host's save.
+export function openingOrder(seats,die,log) {
+  let contenders = seats;
+  while (contenders.length > 1) {
+    const totals = contenders.map((playerId) => {
+      const total = die()+die();
+      log.push({timestamp:Date.now(),playerId,text:'rolled '+total+' for first turn'});
+      return total;
+    });
+    const high = Math.max(...totals);
+    contenders = contenders.filter((_,i) => totals[i]===high);
+  }
+  const first = seats.indexOf(contenders[0]);
+  return seats.slice(first).concat(seats.slice(0,first));
+}
+
 function scenarioStore(api, store, host, scenario, mode) {
   const local = mode === 'local', onlineHost = mode === 'host';
   const voyage = scenario.id === 'voyage' ? voyageRules() : null;
   api.voyage = voyage;
   const ocean = scenario.id === 'twin-isles' || !!scenario.routes || !!voyage;
-  const watch = ['watch','knights'].includes(scenario.id) ? watchRules() : null;
+  const cities = scenario.id === 'cities-knights';
+  const watch = cities || ['watch','knights'].includes(scenario.id) ? watchRules(cities) : null;
   api.watch = watch;
   api.coast = scenario.id==='barbarian-attack' ? coastDefense() : null;
   api.shuffle = shuffled;
@@ -93,12 +118,12 @@ function scenarioStore(api, store, host, scenario, mode) {
   api.layout = api.explorer ? {
     standard:expeditionChart(scenario.expedition,false), extended:expeditionChart(scenario.expedition,true),
     alternate:scenario.expedition==='lairs' ? expeditionChart('lairs',false,true) : null,
-  } : {fishing:'fish','merchant-trains':'wagons',rivers:'rivers','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
+  } : {'cities-knights':'cities',fishing:'fish','merchant-trains':'wagons',rivers:'rivers','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
 
   api.boardFor = (size,mixed) => !api.explorer ? api.layout : size>4 ? api.layout.extended :
     mixed && api.layout.alternate ? api.layout.alternate : api.layout.standard;
 
-  function start(roster, seed, backs, mixed) {
+  function start(roster, seed, backs, mixed, boardSetup, choices) {
     if (!canStartScenario(scenario,roster)) return;
     const expansionMode = roster.length > 4 ? '5-6' : 'base';
     const specs = api.specs(expansionMode);
@@ -107,14 +132,25 @@ function scenarioStore(api, store, host, scenario, mode) {
     }));
     const stream = { seed: mapSeed() };
     const opening = api.cargo?.opening(players,stream,draw);
-    const order = opening?.order ?? api.explorer?.turnOrder(players,stream,draw) ?? shuffled(stream, players.map((p) => p.id));
+    const chart = cities || scenario.routes && scenario.routes !== 'coast';
+    const seats = players.map((p) => p.id);
+    const log = opening?.log ?? [];
+    const order = opening?.order ?? api.explorer?.turnOrder(players,stream,draw) ??
+      (chart ? openingOrder(seats,() => draw(stream,6)+1,log) : shuffled(stream,seats));
     let deck = watch || voyage || api.explorer || api.coast || api.cargo ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const layout = api.boardFor(players.length,mixed);
     const lairs = api.explorer?.readLairs(layout,backs);
     if (api.explorer && !lairs) return;
+    if (chart) {
+      const options = boardOptions(api.layout, players.length);
+      if (!options.length) return;
+      if (!options.includes(boardSetup)) boardSetup = options[0];
+    }
+    const board = scenarioMap(players.length, seed, ocean, !!voyage, layout, boardSetup, choices);
+    if (scenario.routes === 'world' && worldProblem(board,players.length>4)) return;
     const gameState = {
-      pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, layout),
+      pirate:null, ...board,
       scenario: scenario.id, private: stream, players, turnOrder: order, currentPlayerId: order[0],
       settings: { gameMode, expansionMode, victoryPoints: scenario.target, mapSeed: seed },
       status: 'initial_placement', initialPlacementRound: 1, initialPlacementIndex: 0, phase: 'initial_settlement',
@@ -122,12 +158,13 @@ function scenarioStore(api, store, host, scenario, mode) {
       bank: Object.fromEntries(goods.map((k) => [k, specs.bankPerResource])),
       devCardDeckCount: deck.length, freeRoadsRemaining: 0, longestRoadPlayerId: null, longestRoadLength: 0,
       largestArmyPlayerId: null, largestArmyCount: 0, lastDiceRoll: null, lastDistribution: null,
-      pendingDiscarders: [], pendingTradeOffer: null, log: opening?.log ?? [],
+      pendingDiscarders: [], pendingTradeOffer: null, log,
       specialBuildPhaseActive: false, specialBuildOrder: [], specialBuildIndex: 0,
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
     api.explorer?.prepare(gameState,shuffled,{...layout,lairs});
+    if (chart) gameState.settings.boardSetup = boardSetup;
     if (api.coast || api.cargo) {
       deck = (api.coast ?? api.cargo).prepare(gameState,shuffled);
       gameState.settings.paired = players.length>4;
@@ -149,7 +186,7 @@ function scenarioStore(api, store, host, scenario, mode) {
     }
     // Only new games opt in. An older saved variant can still be partway
     // through the publisher's special building phase.
-    if (['knights','harbors','friendly','merchant-trains','rivers'].includes(scenario.id)) gameState.settings.paired = players.length > 4;
+    if (cities || ['knights','harbors','friendly','merchant-trains','rivers'].includes(scenario.id)) gameState.settings.paired = players.length > 4;
     watch?.prepare(gameState, shuffled);
     voyage?.prepare(gameState, shuffled);
     const localPlayerId = local ? players[0].id : store.getState().localPlayerId;

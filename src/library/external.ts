@@ -63,10 +63,15 @@ function savedGames() {
    ${list
      .map(({ id, table: t }) => {
        const num = '#' + escape(id.slice(0, 8));
+       const game = t?.state?.gameState;
+       const setup = (game as {settings?:{boardSetup?:string}} | undefined)?.settings?.boardSetup;
+       const custom = t?.scenario && ['knights','watch','twin-isles','far-shores'].includes(t.scenario);
+       const legacy = game && t?.scenario && scenarios[t.scenario].family === 'Seafarers' &&
+         (!setup || (game.players.length > 4 && ['new-shores','pirate-islands'].includes(t.scenario)));
        return `<article data-save="${escape(id)}">${
          t
            ? `<b>${escape(t.title || 'Catan')} · ${num}</b>
-       <p>${t.scenario ? scenarios[t.scenario].name + ' · ' : ''}${t.role === 'local' ? 'Shared phone' : t.role === 'host' ? 'Host' : 'Guest'}${t.name ? ' · ' + escape(t.name) : ''} · ${t.state?.gameState ? escape(t.state!.gameState.phase.replaceAll('_', ' ')) : t.state ? 'Lobby' : 'Seat pending'}</p>
+       <p>${custom ? 'Custom · ' : legacy ? 'Legacy · ' : ''}${t.scenario ? scenarios[t.scenario].name + ' · ' : ''}${t.role === 'local' ? 'Shared phone' : t.role === 'host' ? 'Host' : 'Guest'}${t.name ? ' · ' + escape(t.name) : ''} · ${t.state?.gameState ? escape(t.state!.gameState.phase.replaceAll('_', ' ')) : t.state ? 'Lobby' : 'Seat pending'}</p>
        <small>${
          t.state
            ? escape(
@@ -136,7 +141,7 @@ export async function mountExternal(root: HTMLElement) {
     toggle.hidden = !game || game.status === 'finished';
     toggle.setAttribute('aria-pressed', String(automatic));
     const end = root.querySelector<HTMLButtonElement>('[data-role=auto-end]')!;
-    end.hidden = toggle.hidden || ['watch', 'knights', 'voyage', 'trade-wagons'].includes(current.scenario ?? '') ||
+    end.hidden = toggle.hidden || ['watch', 'knights', 'cities-knights', 'voyage', 'trade-wagons'].includes(current.scenario ?? '') ||
       (!!current.scenario && 'expedition' in scenarios[current.scenario]);
     end.setAttribute('aria-pressed', String(ending));
     // Only offer a durable board. A rejoining guest must first apply the

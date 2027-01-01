@@ -13,9 +13,11 @@ export const scenarios = {
     routes: 'coast',
   },
   'new-shores': {
+    maxPlayers: 4,
+    pending: '5–6 pending verification of the disc order. Existing games can still resume.',
     name: 'New Shores',
     family: 'Seafarers',
-    hint: 'Start on the mainland. Your first settlement on each smaller island earns 2 extra points, even if a rival got there first.',
+    hint: 'Start on the mainland. Your first settlement on each smaller island earns 2 extra points.',
     target: 14,
     routes: 'shores',
   },
@@ -55,6 +57,8 @@ export const scenarios = {
     routes: 'cloth',
   },
   'pirate-islands': {
+    maxPlayers: 4,
+    pending: '5–6 pending verification of the deck. Existing games can still resume.',
     name: 'Pirate Islands',
     family: 'Seafarers',
     hint: 'Recapture your fortress and reach 10 points. Follow your color through the beachhead. Knights arm your ships against the fleet.',
@@ -75,10 +79,16 @@ export const scenarios = {
     target: 12,
     routes: 'world',
   },
+  'cities-knights': {
+    name: 'Cities & Knights',
+    family: 'Cities & Knights',
+    hint: 'Start with a settlement and a city. Improve your cities, play progress cards and defend the island against the barbarians.',
+    target: 13,
+  },
   knights: {
     name: 'Knight Patrol',
     family: 'Cities & Knights',
-    hint: 'Train knights to defend cities, displace rivals or chase the robber. Improve cities to draw progress cards.',
+    hint: 'Custom scenario with mobile knights, a balanced map and its original card names.',
     target: 13,
   },
   watch: {
@@ -204,12 +214,12 @@ export const guides: Record<Scenario | 'classic', Guide> = {
   'new-shores': {
     edition: '2025 · Scenario 1', time: '75–120',
     hook: 'Sail from the mainland to reach gold. A short crossing can earn you 2 extra points before a rival blocks the way.',
-    detail: 'Heading for New Shores uses a shuffled mainland. Your first settlement on each small island earns the bonus. Gold lets you choose a resource. At 5–6 seats the outer islands are fixed and turns are paired.',
+    detail: 'Choose a fixed or variable board for 3–4 players. Your first settlement on each small island earns the bonus. Gold lets you choose a resource. The 5–6 player disc order is unconfirmed.',
   },
   'four-islands': {
     edition: '2025 · Scenario 2', time: '75–120',
     hook: 'Spread your starts across two islands for more routes, or stay on one to leave an extra island worth 2 bonus points.',
-    detail: 'Your starting islands are home. Your first settlement on each other island earns the bonus, even if another player lives there. Shuffled terrain for 3–4. At 5–6 seats play Six Islands with fixed terrain and paired turns.',
+    detail: 'Your starting islands are home. Your first settlement on each other island earns the bonus, even if another player lives there. Choose fixed or variable terrain for 3–4. At 5–6 seats play Six Islands with fixed terrain and paired turns.',
   },
   'fog-islands': {
     edition: '2025 · Scenario 3', time: '75–120',
@@ -224,27 +234,32 @@ export const guides: Record<Scenario | 'classic', Guide> = {
   'forgotten-tribe': {
     edition: '2025 · Scenario 5', time: '75–120',
     hook: 'Race for a hidden card or bring a port home for better trades. Move an open ship to collect another reward.',
-    detail: 'The Forgotten Tribe uses fixed terrain. Ships claim each marked edge once. New cards wait a turn, but hidden points count immediately. Place ports beside your coastal settlements with a gap between ports. Five or six seats use paired turns.',
+    detail: 'At 3–4 seats, the mainland can vary. Ships claim each marked edge once. New cards wait a turn, but hidden points count immediately. Place ports beside your coastal settlements with a gap between ports. Five or six seats use paired turns.',
   },
   'cloth-trade': {
     edition: '2025 · Scenario 6', time: '90–120',
     hook: 'Connect to villages to earn cloth and unlock the pirate. Each village has just five cloth to give.',
-    detail: 'Only your third start pays resources. Cloth pairs score instead of Longest Route. At five empty villages, finish the turn and compare points, then cloth. Fixed terrain with eight villages, or twelve and paired turns at 5–6 seats.',
+    detail: 'Only your third start pays resources. Cloth pairs score instead of Longest Route. At five empty villages, finish the turn and compare points, then cloth. Choose fixed or variable terrain. At 5–6 seats use the fixed board with twelve villages and paired turns.',
   },
   'pirate-islands': {
-    edition: '2025 · Scenario 7 · Fixed launch', time: '90–120',
+    edition: '2025 · Scenario 7', time: '90–120',
     hook: 'Win three battles at your fortress and reach 10 points. Build warships before the fleet reaches your coast.',
-    detail: 'Fixed-launch adaptation. Extend the starting ship along a shortest path. Extra routes stay on the mainland coast. The lower die moves the fleet before production. No route or army awards. Point cards become knights from four seats up. Five or six use paired turns.',
+    detail: 'Launch from a coastal building. Take a shortest route through your beachhead to your fortress. The lower die moves the fleet before production. No route or army awards. The 5–6 player deck is unconfirmed.',
   },
   wonders: {
     edition: '2025 · Scenario 8', time: '75–120',
     hook: 'Finish a wonder to win outright, or get 10 points with a clear lead in wonder levels. Claim a site before a rival does.',
-    detail: 'Five wonders compete for space. Each level costs five resources. Settle small islands for 1 extra point each. The robber stays in play without a pirate. Fixed terrain. Five or six players add two wonders and use paired turns.',
+    detail: 'Five wonders compete for space. Each level costs five resources. Settle small islands for 1 extra point each. The robber stays in play without a pirate. Choose fixed or variable terrain at 3–4 seats. Five or six players add two wonders and use paired turns.',
   },
   'new-world': {
     edition: '2025 · Scenario 9', time: '75–120',
     hook: 'Shape the trade routes before anyone settles. Place a port where you hope to land or where a rival can’t reach it.',
-    detail: 'Shuffle for a new coastline with at least three islands. Leave a gap of one edge between ports. Each island beyond your starting homes offers 1 extra point. At 5–6 seats the larger map adds gold and deserts, with paired turns.',
+    detail: 'Shuffle the map, then adjust the islands by agreement. Leave a gap of one edge between ports. Each island beyond your starting homes offers 1 extra point. At 5–6 seats the larger map adds gold and deserts, with paired turns.',
+  },
+  'cities-knights': {
+    edition: '2025', time: '90–120',
+    hook: 'Will you use the grain to activate your knights or save it for another city?',
+    detail: 'Build a settlement first, then a city in reverse order. A city produces commodities for science, trade and politics. A lone top defender earns a point. Tied leaders choose progress decks. Use the variable board for 3–4 players or the fixed board for 5–6. Five or six players use paired turns.',
   },
   knights: {
     edition: 'Custom scenario', time: '90–120',

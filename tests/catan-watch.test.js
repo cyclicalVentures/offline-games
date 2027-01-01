@@ -1058,3 +1058,76 @@ it('allows only the Science III owner to skip a blank roll, keeps stock intact a
   expect(move(paid,skip).phase).toBe('action');
   expect(roll(g,3,4,0).gold).toEqual([]);
 });
+
+function citiesTable(n=3) {
+  const g=table(n);
+  Object.assign(g,scenarioMap(n,24,false,false,'cities',n>4?'fixed':'variable'),{scenario:'cities-knights'});
+  g.settings.paired=n>4;
+  watchRules(true).prepare(g,shuffled);
+  return g;
+}
+it.each([3,4,5,6])('keeps all 54 progress cards in separate 2025 stacks at %i seats', (n) => {
+  const g=citiesTable(n), rules=watchRules(true);
+  expect(g.progressStock).toEqual({paper:18,cloth:18,coin:18});
+  for (const [key,pile] of Object.entries(g.private.piles)) {
+    expect(g.bank[key]).toBe(n>4 ? 18 : 12);
+    for (const card of new Set(pile)) expect(pile.filter((k) => k===card)).toHaveLength(rules.cardInfo(card)[2]);
+  }
+  expect(rules.cardInfo('forecast')[0]).toBe('Alchemy');
+  expect(watch.cardInfo('forecast')[0]).toBe('Set dice');
+  expect(rules.cardInfo('defection')[0]).toBe('Treason');
+  expect(g.hexes.some((h) => h.hasRobber)).toBe(false);
+});
+it.each([['paper','press',3],['coin','charter',5]])('ends on a winning %s draw before further draws or discards',(key,card,face) => {
+  const g=citiesTable(5);
+  g.players[0].defenses=12;
+  for(const p of g.players) p.levels[key]=3;
+  grant(g,'wool',9);
+  const deck=g.private.piles[key];
+  deck.push(...deck.splice(deck.indexOf(card),1));
+  const end=roll(g,3,4,face);
+  expect(end).toMatchObject({status:'finished',winnerId:'0',progressStock:{[key]:17}});
+  expect(end.players.every((p) => !p.devCards.length)).toBe(true);
+  expect(end.pendingDiscarders ?? []).toEqual([]);
+});
+it('resolves tied rewards clockwise after losing the last city and stops at a public winning VP',()=>{
+  const g=citiesTable();
+  g.fleet=6;
+  g.attacks=1;
+  g.currentPlayerId='2';
+  g.players[2].defenses=12;
+  const deck=g.private.piles.paper;
+  deck.push(...deck.splice(deck.indexOf('press'),1));
+  const held=roll(g,3,4,0);
+  expect(held.raidChoices.map((c) => c.id)).toEqual(['2','0','1']);
+  const end=move(JSON.parse(JSON.stringify(held)),command('reward',{key:'paper'}));
+  expect(end).toMatchObject({status:'finished',winnerId:'2',progressStock:{paper:17}});
+  expect(end.raidChoices).toBeUndefined();
+  expect(actor(end)).toBe('2');
+});
+it('ends a successful solo defense before seven and only wins on the scoring player’s turn',()=>{
+  const g=citiesTable(6);
+  city(g,2);
+  g.players[0].defenses=10;
+  g.vertices[3].knight={playerId:'0',rank:1,active:true};
+  g.fleet=6;
+  grant(g,'wheat',8);
+  const win=roll(g,3,4,0);
+  expect(win).toMatchObject({winnerId:'0',status:'finished'});
+  expect(win.pendingDiscarders ?? []).toEqual([]);
+  g.currentPlayerId='3';
+  const wait=roll(g,2,4,0);
+  expect(wait.status).toBe('playing');
+  expect(move(wait,{type:'END_TURN'})).toMatchObject({pairLead:'3',winnerId:'0',status:'finished'});
+});
+it('retains an active Treason knight and forbids wasting a knowingly unproductive Mining card',()=>{
+  const g=council(['defection']);
+  g.scenario='cities-knights';
+  deal(g,['quarry']);
+  expect(tryMove(g,card('quarry')).valid).toBe(false);
+  const pending=move(g,card('defection',{targetId:'1'}));
+  const ready=move(pending,command('surrender',{vertexId:2}));
+  const next=move(ready,command('enlist',{rank:1,vertexId:2}));
+  expect(next.vertices[2].knight).toEqual({playerId:'0',rank:1,active:true});
+  expect(watch.targets(next,next.players[0],'march').some((v) => v.id===2)).toBe(true);
+});

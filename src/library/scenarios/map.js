@@ -30,22 +30,91 @@ export function shuffled(stream, values) {
 const chartTerrain = { f:'forest', p:'pasture', w:'field', m:'mountain', b:'hill', d:'desert',
   g:'gold', '.':'sea', '?':'fog' };
 
-export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
+// CN3081 p.11 shows both sides of the small spiral. CN3082 p.2
+// supplies the complete large fixed board. Only those deals are offered.
+function cityMainland(stream,big) {
+  if (big) return {rows:largeCoast.rows,terrain:'bpd'+'bwmb'+'fmfwp'+'dpwmpw'+'fmpbf'+'fwfw'+'bpm',
+    numbers:[10,6,0, 6,2,9,11, 3,11,5,10,4, 0,5,4,6,3,8, 12,10,2,4,11, 8,3,9,5, 9,12,8]};
+  const spiral = [2,1,0,3,7,12,16,17,18,15,11,6, 5,4,8,13,14,10, 9];
+  const discs = [5,2,6,3,8,10,9,12,11,4,8,10,9,4,5,6,3,11];
+  const terrain = shuffled(stream,smallCoast.terrain);
+  const numbers = [];
+  let letter = 0;
+  for (const i of spiral) numbers[i] = terrain[i] === 'd' ? 0 : discs[letter++];
+  return {rows:smallCoast.rows,terrain,numbers};
+}
+
+function cityFrame(stream,big,vertices,coast) {
+  // Walk clockwise from the north-west edge. The two ports printed on
+  // one frame piece travel together, including when adding the inserts.
+  const high = Math.min(...vertices.map((v) => v.y));
+  const start = vertices.filter((v) => v.y === high).sort((a,b) => a.x-b.x)[0];
+  let v = start.id;
+  const ring = [];
+  for (let i=0;i<coast.length;i++) {
+    const edge = coast.find((e) => e.vertexIds[0] === v);
+    ring.push(edge);
+    v = edge.vertexIds[1];
+  }
+  const port = (index,type) => {
+    const edge = ring[(index+ring.length-1)%ring.length];
+    edge.port = type;
+    for (const j of edge.vertexIds) vertices[j].harbor = {type};
+  };
+  const sides = ['wool','generic','brick','wood','wheat','ore'];
+  const double = (type) => ['wool','brick','wheat'].includes(type);
+  const order = big ? sides : shuffled(stream,sides);
+  const extra = [null,'wool','generic',null];
+  let pos = 0;
+  for (const [i,type] of order.entries()) {
+    if (double(type)) {
+      port(pos,'generic');
+      port(pos+3,type);
+    } else port(pos+2,type);
+    pos += 5;
+    if (big && i%3 !== 0) {
+      const small = extra.shift();
+      if (small) port(pos+1,small);
+      pos += 2;
+    }
+  }
+}
+
+// The lobby and the host use the same choices. In scenarios 2 and 3,
+// shuffling the terrain does not oblige the players to shuffle the ports.
+export function boardOptions(routes, count) {
+  if (count > 4 && ['shores','fleet'].includes(routes)) return [];
+  if (routes === 'cities') return count > 4 ? ['fixed'] : ['variable'];
+  if (routes === 'world') return ['variable'];
+  if (count > 4) return ['fixed'];
+  if (routes === 'archipelago' || routes === 'fog') return ['fixed','variable','printedPorts'];
+  if (['shores','desert','cloth','tribe','wonders'].includes(routes)) return ['fixed','variable'];
+  return ['fixed'];
+}
+
+export function scenarioMap(count, seed, ocean = true, voyage = false, routes, setup, options = {}) {
   const stream = { seed };
   const big = count > 4;
   const expedition = routes?.expedition;
   const charts = seaCharts[routes];
-  const chart = expedition ? routes : routes === 'world' ? worldChart(stream,big) : charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
+  let chart = expedition ? routes : routes === 'world' ? worldChart(stream,big,options.tiles) : charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
+  if (chart?.preset) {
+    if (setup === 'fixed') chart = {...chart,...chart.preset};
+    else if (setup === 'printedPorts') chart = {...chart,portTypes:chart.preset.portTypes};
+  }
+  if (!big && setup === 'variable' && ['cloth','tribe','wonders'].includes(routes))
+    chart = {...chart,shuffleMain:routes};
+  const cities = routes === 'cities';
   const cargo = routes==='cargo';
-  const { rows, numbers, terrain } = big ? largeCoast : smallCoast;
+  const { rows, numbers, terrain } = cities ? cityMainland(stream,big) : big ? largeCoast : smallCoast;
   const [f, p, w] = shuffled(stream, ['forest', 'pasture', 'field']);
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
-  const types = chart || cargo ? chartTerrain
+  const types = chart || cargo || cities ? chartTerrain
     : { f, p, w, m, b, d: 'desert', g: 'gold' };
-  const mirror = !chart && routes!=='attack' && !cargo;
+  const mirror = !chart && routes!=='attack' && !cargo && !cities;
   const across = mirror && draw(stream, 2) ? -1 : 1;
   const down = mirror && draw(stream, 2) ? -1 : 1;
-  const invert = !chart && !cargo && draw(stream, 2);
+  const invert = !chart && !cargo && !cities && draw(stream, 2);
   const offset = expedition ? 0 : chart ? chart.rows[0].length % 2 : Number(big && !cargo);
   const hexes = [], vertices = [], edges = [];
   const corners = new Map(), links = new Map();
@@ -96,6 +165,9 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   }
   if (chart) {
     const pirate = dealChart(chart, stream, add, hexes, vertices, edges);
+    const starts = robberStarts(routes, count, setup, hexes);
+    if (starts.some((h) => h.id === options.robber))
+      for (const h of hexes) h.hasRobber = h.id === options.robber;
     return { hexes, vertices, edges, pirate };
   }
   if (cargo) return cargoMap(stream,big,add,hexes,vertices,edges);
@@ -105,6 +177,11 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     for (let x = 1 - width; x < width; x += 2)
       add(x, i - radius, 0, terrain[tile], numbers[tile++]);
   });
+  if (cities) {
+    for (const h of hexes) h.hasRobber = false;
+    cityFrame(stream,big,vertices,edges.filter((e) => e.land.length === 1));
+    return {hexes,vertices,edges};
+  }
   if (routes === 'coast') {
     // Two pairs of islands. The empty central column makes a passage through
     // each pair. Alternate their resources so both sides have access to gold.
@@ -362,31 +439,46 @@ function fishingCoast(stream,ring,n,hexes,vertices,big) {
 
 // Random coastlines. Label connected land before dealing numbers so a
 // home island means the same thing at every corner of its shore.
-function worldChart(stream,big) {
+function worldChart(stream,big,tiles) {
   const widths = big ? [8,9,10,9,10,9,8] : [5,6,7,6,7,6,5];
   const terrain = big ? 'bfmpw'.repeat(7)+'ggggddd' : 'bbbbfffffmmmmpppppwwwww';
   const counts = big ? [2,3,4,5,5,5,5,4,4,2] : [1,3,3,3,2,2,3,3,2,1];
   const numbers = [2,3,4,5,6,8,9,10,11,12].flatMap((n,i) => Array(counts[i]).fill(n));
   if (big) numbers.push(0,0,0);
   const sites = widths.flatMap((w,r) => Array.from({length:w},(_,c) => ({x:2*c+1-w,r})));
-  // Exercise the optional terrain adjustment at setup. Even a player
-  // opening on two different islands should have somewhere to explore.
-  let n;
-  do {
-    n = 0;
-    for (const a of sites) a.land = null;
-    const land = new Set(shuffled(stream,sites).slice(0,terrain.length));
-    function fill(a) {
-      land.delete(a);
-      a.land = n;
-      for (const b of land) if (Math.abs(a.r-b.r) <= 1 && Math.abs(a.r-b.r)+Math.abs(a.x-b.x) === 2) fill(b);
-    }
-    for (const a of land) { ++n; fill(a); }
-  } while (n < 3);
+  // Keep the first deal. Changing the island count is a table choice.
+  let n = 0;
+  const custom = Array.isArray(tiles) && tiles.length === sites.length &&
+    tiles.every((t) => typeof t === 'string' && /^(?:[.d]|[bfmpwg](?:[2-689]|10|11|12))$/.test(t));
+  const land = new Set(custom ? sites.filter((_,i) => tiles[i] !== '.') :
+    shuffled(stream,sites).slice(0,terrain.length));
+  function fill(a) {
+    land.delete(a);
+    a.land = n;
+    for (const b of land) if (Math.abs(a.r-b.r) <= 1 && Math.abs(a.r-b.r)+Math.abs(a.x-b.x) === 2) fill(b);
+  }
+  for (const a of land) { ++n; fill(a); }
   return {
     rows:widths.map((w,r) => sites.filter((a) => a.r === r).map((a) => a.land ?? '.')),
+    fixed:custom ? tiles.filter((t) => t !== '.').join(' ') : undefined,
     ports:[], portTypes:[], offBoard:true, islands:{terrain,numbers,protectGold:true},
   };
+}
+
+export function worldTiles(hexes) {
+  const codes = Object.fromEntries(Object.entries(chartTerrain).map(([key,type]) => [type,key]));
+  return hexes.map((h) => codes[h.type]+(h.numberToken ?? ''));
+}
+
+export function worldProblem(board,big) {
+  const red = (h) => h.numberToken === 6 || h.numberToken === 8;
+  if (board.hexes.some((h) => h.type === 'gold' && red(h))) return 'Move the red number off gold.';
+  if (board.edges.some((e) => e.land.length === 2 && e.land.every((i) => red(board.hexes[i]))))
+    return 'Separate the red numbers.';
+  // Each coastal ring fits one port per pair of vertices. Its length
+  // is even because the hexagonal lattice is bipartite.
+  if (board.edges.filter((e) => e.land.length === 1).length < (big ? 22 : 20))
+    return 'Leave enough coastline for the ports.';
 }
 
 // Each row records water (.), fog (?), mainland (0), a desert belt (d)
@@ -450,12 +542,22 @@ const seaCharts = {
   shores: {
     3: {
       rows: ['11..','...22','.00.2.','000.2','0000..','000.3','00.3'],
+      preset: {
+        fixedMain:'w4 p6 p2 m5 f10 b8 p10 p9 f8 w11 m3 b11 w6 f5',
+        fixed:'b12 g5 p4 m9 w3 g4 m8 b10',
+        portTypes:['wheat','generic','ore','generic','brick','wood','generic','wool'],
+      },
       ports: [[2,1,3],[2,2,0],[4,0,4],[4,0,2],[6,0,3],[6,1,2],[6,1,0],[4,3,5]],
       main: { terrain:'bbfffmmppppwww', numbers:[2,3,4,5,5,6,6,8,8,9,10,10,11,11] },
       islands: { terrain:'bbggmmpw', numbers:[3,4,4,5,8,9,10,12] },
     },
     4: {
       rows: ['11.2.','....22','.000.2.','0000.2','00000..','0000.3','000.3'],
+      preset: {
+        fixedMain:'p5 f6 m4 w12 b11 w3 p9 b6 f10 d w11 f5 m3 p4 b9 p8 w8 f2 m10',
+        fixed:'m8 p11 g4 b5 m2 f9 g10 b3 w6',
+        portTypes:['generic','ore','generic','wool','brick','generic','wood','generic','wheat'],
+      },
       ports: [[2,1,3],[2,3,4],[3,3,5],[4,0,4],[4,0,2],[6,0,3],[6,1,2],[6,2,0],[4,4,1]],
       main: smallCoast,
       islands: { terrain:'bbfggmmpw', numbers:[2,3,4,5,6,8,9,10,11] },
@@ -470,11 +572,19 @@ const seaCharts = {
   archipelago: {
     3: {
       rows: ['..22','11.22','11.22.','.....','333.44','33.44','3...'],
+      preset: {
+        fixed:'w4 p3 m4 f9 w9 b5 p6 m10 f8 b11 w11 m8 f3 b10 b6 f5 p9 m2 w5 p12',
+        portTypes:['generic','ore','generic','brick','wood','generic','wool','generic','wheat'],
+      },
       ports: [[2,0,4],[1,1,1],[1,4,5],[2,4,2],[4,0,5],[4,0,2],[5,1,1],[5,3,4],[4,5,1]],
       islands: { terrain:'bbbbffffmmmmppppwwww', numbers:[2,3,3,4,4,5,5,5,6,6,8,8,9,9,9,10,10,11,11,12] },
     },
     4: {
       rows: ['1.22','1.222','11.22.','..2..','33..44','333.4','33.4'],
+      preset: {
+        fixed:'p8 f9 f11 b10 m3 w12 p5 w5 f3 b5 m10 f6 b4 p9 f9 p11 w6 m4 b2 m8 p10 w11 w4',
+        portTypes:['wheat','generic','generic','wood','brick','wool','generic','ore','generic'],
+      },
       ports: [[1,0,3],[2,0,1],[3,2,4],[1,4,1],[4,0,2],[6,0,3],[5,1,5],[4,4,5],[4,5,1]],
       islands: { terrain:'bbbbfffffmmmmpppppwwwww', numbers:[2,3,3,4,4,4,5,5,5,6,6,8,8,9,9,9,10,10,10,11,11,11,12] },
     },
@@ -488,12 +598,20 @@ const seaCharts = {
   fog: {
     3: {
       rows: ['??.11','???.11','...?.11','22.?.1','.22.?..','.22.??','.2.??'],
+      preset: {
+        fixed:'b6 f11 f5 w3 p8 p9 f6 p5 m4 b11 f9 m8 w10 p12',
+        portTypes:['generic','wool','wheat','generic','ore','wood','brick','generic'],
+      },
       ports: [[0,3,5],[0,4,0],[2,6,5],[3,5,0],[3,0,2],[4,1,2],[5,2,1],[6,1,3]],
       islands: { terrain:'bbffffmmppppww', numbers:[3,4,5,5,6,6,8,8,9,9,10,11,11,12] },
       hidden: { terrain:'..ggbbfpwwmm', numbers:[3,3,4,5,6,8,9,10,11,12] },
     },
     4: {
       rows: ['?.111','??.111','..?..11','2.??.1','22.??.1','22.??.','22.??'],
+      preset: {
+        fixed:'b4 w10 m3 p9 f6 b12 p10 m8 m3 w11 w6 f4 f5 b9 p8 p2 f5',
+        portTypes:['wool','wheat','generic','brick','generic','wood','ore','generic','generic'],
+      },
       ports: [[0,2,5],[0,3,5],[0,4,0],[2,6,5],[4,6,5],[3,0,3],[4,0,2],[6,0,3],[6,0,1]],
       islands: { terrain:'bbbffffmmmppppwww', numbers:[2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,12] },
       hidden: { terrain:'..ggbbfpwwmm', numbers:[3,4,5,6,8,9,10,11,11,12] },
@@ -509,18 +627,29 @@ const seaCharts = {
   desert: {
     3: {
       rows: ['1d.2','1d0.2','1d00..','.00.3','0000..','000.4','00.4'],
+      preset: {
+        fixedMain:'f4 b5 p6 m3 f10 f11 b6 w2 b9 m10 w9 f8 p8 p4',
+        fixed:'g4 m8 f3 p12 w6 g5 w9 m5',
+        portTypes:['wood','wheat','generic','generic','wool','ore','brick','generic'],
+      },
       ports: [[1,2,5],[4,1,4],[4,3,5],[4,3,1],[4,0,2],[6,0,3],[6,0,1],[6,1,0]],
       main: { terrain:'bbbffffmmpppww', numbers:[2,3,4,4,5,6,6,8,8,9,9,10,10,11] },
       islands: { terrain:'fggmmpww', numbers:[3,4,5,5,6,8,9,12], protectGold:true },
     },
     4: {
       rows: ['1d0.2','1d00.2','1d000.2','.000..','0000.33','000...','.0.44'],
+      preset: {
+        fixedMain:'f5 b3 p6 m8 w10 f4 f10 b11 p9 b12 b6 w5 f8 p3 p11 m4 f9',
+        fixed:'g10 m9 m11 w4 w8 b2 g5 p3 m6 w12',
+        portTypes:['brick','generic','generic','wool','generic','wheat','ore','wood','generic'],
+      },
       ports: [[0,2,0],[2,4,5],[2,4,1],[3,1,3],[4,3,1],[5,0,3],[5,0,1],[6,1,0],[6,1,2]],
       main: { terrain:'bbbbfffffmmppppww', numbers:[3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12] },
       islands: { terrain:'bggmmmpwww', numbers:[2,3,4,5,6,8,9,10,11,12], protectGold:true },
     },
     5: {
       rows: ['111.2222','11ddddd..','...0000..3','0000000..','0000000..4','00.....44','0.55.6.4'],
+      pirate:[6,6],
       ports: [[2,6,0],[3,0,4],[3,2,4],[3,6,1],[4,0,4],[4,2,1],[4,4,2],[4,6,2],[5,0,3],[5,1,1],[6,0,2]],
       fixedMain: 'w2 f8 p9 f10 m4 f5 w10 b5 p10 f4 b8 p12 w3 b12 m6 b11 m3 w9 b9 m11 p6',
       fixed: 'g4 m6 b11 f12 w5 m3 b6 f5 p2 g10 m8 p11 f3 p8 w2 g4 w9',
@@ -576,6 +705,30 @@ export function prepareFog(g) {
   };
 }
 
+export function robberStarts(routes, count, setup, hexes) {
+  if (routes === 'cloth' && count < 5 && setup === 'variable') return hexes.filter((h) => h.numberToken === 12);
+  if (['tribe','wonders'].includes(routes) || routes === 'desert' && count > 4)
+    return hexes.filter((h) => h.type === 'desert');
+  return [];
+}
+
+// CN3083 pp. 13, 15 and 18. Draw only from the printed mainland.
+// The desert wall, offshore islands, village numbers and rewards stay put.
+function varyMainland(chart, main, stream) {
+  const sites = main.filter((s) => s.code !== 'd');
+  const terrain = shuffled(stream,sites.map((s) => s.code));
+  const numbers = shuffled(stream,sites.map((s) => s.number));
+  const tribe = chart.shuffleMain === 'tribe';
+  const restricted = tribe ? [5,11,17] : chart.shuffleMain === 'wonders' ? [6,12] : [];
+  const high = tribe ? [5,6,8,9] : [6,8];
+  for (const site of sites) site.code = terrain.pop();
+  for (const index of restricted) {
+    const i = numbers.findIndex((n) => !high.includes(n));
+    main[index].number = numbers.splice(i,1)[0];
+  }
+  for (const site of sites) if (!restricted.includes(main.indexOf(site))) site.number = numbers.pop();
+}
+
 function dealChart(chart, stream, add, hexes, vertices, edges) {
   const main = [], islands = [];
   const grid = chart.rows.map((row, r) => [...row].map((mark, col) => {
@@ -604,8 +757,14 @@ function dealChart(chart, stream, add, hexes, vertices, edges) {
       }
       return false;
     }
-    if (!choose(0)) throw Error('No valid red disc placement');
-    for (const site of sites) site.number = (selected.has(site) ? hot : rest).pop();
+    if (chart.hidden || (protect && !pool.protectGold)) {
+      // Only scenarios 1 and 4 require red separation here. Four Islands
+      // protects forest and pasture production, Fog Islands has no filter.
+      for (const site of sites) site.number = tokens.pop();
+    } else {
+      if (!choose(0)) throw Error('No valid red disc placement');
+      for (const site of sites) site.number = (selected.has(site) ? hot : rest).pop();
+    }
     const restricted = (k) => pool.protectGold ? k === 'g' : protect && (k === 'f' || k === 'p');
     const terrain = shuffled(stream,pool.terrain).filter((k) => k !== 'd');
     const preferred = terrain.filter(restricted);
@@ -625,8 +784,10 @@ function dealChart(chart, stream, add, hexes, vertices, edges) {
   }
   if (chart.fixedMain) fixed(main,chart.fixedMain);
   else if (main.length) deal(main,chart.main,false);
-  if (chart.fixed) fixed(islands,chart.fixed);
-  else deal(islands,chart.islands,!chart.main && !chart.hidden);
+  if (chart.shuffleMain) varyMainland(chart,main,stream);
+  if (chart.fixed != null) {
+    if (islands.length) fixed(islands,chart.fixed);
+  } else deal(islands,chart.islands,!chart.main && !chart.hidden);
   for (const row of grid) for (const site of row) {
     site.id = hexes.length;
     site.sides = add(site.x, site.r-3, site.island, site.code, site.number);
@@ -642,6 +803,8 @@ function dealChart(chart, stream, add, hexes, vertices, edges) {
   const belt = hexes.filter((h) => h.island === -1);
   if (chart.offBoard) {
     for (const h of hexes) h.hasRobber = false;
+  } else if (chart.shuffleMain === 'cloth') {
+    hexes.find((h) => h.numberToken === 12).hasRobber = true;
   } else if (chart.robber) {
     const id = grid[chart.robber[0]][chart.robber[1]].id;
     for (const h of hexes) h.hasRobber = h.id === id;

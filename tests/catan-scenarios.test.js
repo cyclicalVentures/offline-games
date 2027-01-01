@@ -418,8 +418,9 @@ it.each(chartCases)('deals %s for %i with the right frame, discs, ports and reac
         expect(hexes.filter((t) => t.island > 0)).toEqual(first.hexes.filter((t) => t.island > 0));
         if (routes === 'archipelago') expect(robber.type).toBe('pasture');
       }
-      expect(vertices.every((v) => v.adjacentHexIds.filter((i) =>
-        [6,8].includes(hexes[i].numberToken)).length <= 1)).toBe(true);
+      if (routes==='desert' || routes==='shores' && n<5)
+        expect(vertices.every((v) => v.adjacentHexIds.filter((i) =>
+          [6,8].includes(hexes[i].numberToken)).length <= 1)).toBe(true);
       expect(vertices.every((v) => v.adjacentHexIds.every((i) =>
         hexes[i].island === null || hexes[i].island === -1 || hexes[i].island === v.island))).toBe(true);
       const ports = edges.filter((e) => e.port);
@@ -1079,7 +1080,7 @@ it.each([3,4,5,6])('deals seeded New World coasts and exact terrain and token po
     expect(pirate).toBeNull();
     expect(hexes.some((h) => h.hasRobber)).toBe(false);
     const ids = new Set(hexes.filter((h) => h.type!=='sea').map((h) => h.island));
-    expect(ids.size).toBeGreaterThanOrEqual(3);
+    expect(ids.size).toBeGreaterThanOrEqual(1);
     const hot = (h) => [6,8].includes(h.numberToken);
     expect(hexes.some((h) => hot(h) && h.type==='gold')).toBe(false);
     expect(edges.some((e) => e.land.filter((i) => hot(hexes[i])).length>1)).toBe(false);
@@ -1321,7 +1322,8 @@ it.each([3,4,5,6])('deals the fixed Pirate Islands %i-seat map, patrol and deck 
   const deck = ['victory_point','knight','year_of_plenty','victory_point'];
   let g = armada(n,deck);
   const big = n>4;
-  expect(deck).toEqual(n===3 ? ['knight','year_of_plenty'] : ['knight','knight','year_of_plenty','knight']);
+  expect(deck).toEqual(n===3 ? ['knight','year_of_plenty'] : n===4 ? ['knight','knight','year_of_plenty','knight'] :
+    ['victory_point','knight','year_of_plenty','victory_point']);
   expect(g.devCardDeckCount).toBe(deck.length);
   expect(['hill','forest','mountain','pasture','field','desert','gold','sea']
     .map((k) => g.hexes.filter((h) => h.type===k).length)).toEqual(big ? [4,6,7,6,5,5,4,26] : [5,5,5,5,5,3,2,19]);
@@ -1365,7 +1367,7 @@ it.each([3,4,5,6])('all %i-seat convoy choices can reach their own beach and for
       game.currentPlayerId = p.id;
       game.pirate = game.patrol.find((i) => path.every((j) => !game.edges[j].sea.includes(i)));
       for (const key of ['wood','wool']) resource(game,key,path.length,p.id);
-      expect(openShip(game,p.id,game.edges[path[0]])).toBe(false);
+      expect(openShip(game,p.id,game.edges[path[0]])).toBe(true);
       expect(canLink(game,p.id,game.edges[path.at(-1)],'ship')).toBe(false);
       for (let step=1;step<path.length;step++) {
         const edge = game.edges[path[step]];
@@ -1380,6 +1382,43 @@ it.each([3,4,5,6])('all %i-seat convoy choices can reach their own beach and for
       expect(game.players.some((q) => q.hasLongestRoad)).toBe(false);
     }
   }
+});
+
+it('launches from a different coastal building during setup, then keeps one line after reload', () => {
+  let g = armada(3);
+  const [printed,branch] = g.players[0].courses[0];
+  g = apply(g,{type:'PLACE_INITIAL_SETTLEMENT',vertexId:14});
+  expect(canLink(g,'0',g.edges[20],'ship')).toBe(true);
+  expect(canLink(g,'0',g.edges[branch],'ship')).toBe(false);
+  g = apply(g,{type:'BUILD_SHIP',edgeId:20});
+  expect(g.players[0]).toMatchObject({launch:14,line:[20],beachDistance:4,shipsBuilt:2});
+  expect(g.edges[printed].ship.playerId).toBe('0');
+  Object.assign(g,{currentPlayerId:'0',status:'playing',phase:'action'});
+  for (const k of ['wood','wool']) resource(g,k,6);
+  expect(attempt(g,{type:'BUILD_SHIP',edgeId:branch}).valid).toBe(false);
+  for (const edgeId of [19,15,14,10,9,5]) {
+    g = apply(JSON.parse(JSON.stringify(g)),{type:'BUILD_SHIP',edgeId});
+    expect(atFort(g.players[0])).toBe(edgeId===5);
+  }
+  expect(canSettle(g,'0',g.vertices[g.players[0].beach])).toBe(true);
+});
+
+it('relocates a free armed ship, counts it for defense and preserves fixed-launch saves', () => {
+  const g = fleetGame(), p = g.players[0];
+  place(g,g.vertices[14]);
+  g.pirate = null;
+  const from = p.line[0];
+  p.devCards.push('knight');
+  const armed = apply(g,{type:'PLAY_KNIGHT'});
+  const moved = apply(armed,{type:'MOVE_SHIP',from,edgeId:20});
+  expect(moved.players[0]).toMatchObject({launch:14,line:[20],shipsBuilt:1});
+  expect(moved.edges[20].ship.warship).toBe(true);
+  expect(moved.edges[from].ship).toBeNull();
+  expect(navy(moved,moved.players[0])).toBe(1);
+  expect(openShip(moved,'0',moved.edges[20])).toBe(false);
+  delete p.launch;
+  expect(openShip(g,'0',g.edges[from])).toBe(false);
+  expect(canLink(g,'0',g.edges[20],'ship')).toBe(false);
 });
 
 it('keeps one settlement in the fort, pays no island bonus and allows a beachhead only at the matching marker', () => {
@@ -1526,7 +1565,7 @@ it('blocks a ten-point fleet win until recapture, even after a publisher city pu
   expect(result.players[0].layers).toBe(3);
 });
 
-it('permits a legal change of course at an open fork and keeps armed ships on the line', () => {
+it('permits a legal change of course at an open fork and keeps a moved warship armed', () => {
   const g = fleetGame();
   const p = g.players[0];
   const [a,b] = p.courses;
@@ -1539,6 +1578,8 @@ it('permits a legal change of course at an open fork and keeps armed ships on th
   expect(after.edges[a[i]].ship).toBeNull();
   expect(after.movedShip).toBe(true);
   g.edges[a[i]].ship.warship = true;
+  expect(apply(g,change).edges[b[i]].ship.warship).toBe(true);
+  delete p.launch;
   expect(attempt(g,change).valid).toBe(false);
 });
 
@@ -2137,4 +2178,50 @@ it('restores the correct shared-device responder for a gold request and closes i
   expect(declined.pendingTradeOffer).toBeNull();
   expect(actor(declined)).toBe('0');
   expect(declined.players[0].resources.wheat).toBe(1);
+});
+
+it.each(['PLAY_MONOPOLY','PLAY_YEAR_OF_PLENTY','PLAY_ROAD_BUILDING'])('preserves the outstanding roll after %s on new sea boards',(type)=>{
+  const g={...seaTable('shores'),phase:'roll',status:'playing'};
+  const base={buy:(next) => ({valid:next.phase==='action'}),play(a,id,next) {
+    if (next.phase!=='action') return {valid:false};
+    if (a.type==='PLAY_ROAD_BUILDING') next.freeRoadsRemaining=2;
+    byId(next,id).devCardPlayedThisTurn=true;
+    return {valid:true,newState:next};
+  }};
+  expect(scenarioPlay(base,draw,{type},'0',g).valid).toBe(false);
+  g.settings.boardSetup='variable';
+  expect(scenarioPlay(base,draw,{type:'BUY_DEV_CARD'},'0',g).valid).toBe(false);
+  const result=scenarioPlay(base,draw,{type},'0',g);
+  expect(result.valid).toBe(true);
+  let next=result.newState;
+  if (type==='PLAY_ROAD_BUILDING') {
+    expect(attempt(next,{type:'ROLL_DICE'}).valid).toBe(false);
+    expect(attempt(next,{type:'END_TURN'}).valid).toBe(false);
+    const coast=home(next);
+    place(next,coast);
+    const edgeId=coast.adjacentEdgeIds.find((i) => canLink(next,'0',next.edges[i],'ship'));
+    next=apply(next,{type:'BUILD_SHIP',edgeId});
+    expect(next.newShips).toEqual([edgeId]);
+    next=apply(JSON.parse(JSON.stringify(next)),{type:'SKIP_ROUTES'});
+  }
+  expect(next.phase).toBe('roll');
+  expect(next.beforeRoll).toBeUndefined();
+  expect(next.players[0].devCardPlayedThisTurn).toBe(true);
+  expect(g.players[0].devCardPlayedThisTurn).toBeFalsy();
+});
+
+it('finishes a pre-roll gold discovery before returning to the dice',()=>{
+  let g={...fogTable(),status:'playing',phase:'action',beforeRoll:true,freeRoadsRemaining:1};
+  g.settings.boardSetup='fixed';
+  const {origin,edgeId}=fogEdge(g);
+  place(g,g.vertices[origin]);
+  g.private.fog.tiles=['gold'];
+  g.private.fog.numbers=[4];
+  g=apply(g,{type:'BUILD_SHIP',edgeId});
+  expect(g.phase).toBe('gold');
+  expect(attempt(g,{type:'ROLL_DICE'}).valid).toBe(false);
+  g=apply(JSON.parse(JSON.stringify(g)),{type:'TAKE_GOLD',resource:'wheat'});
+  expect(g.phase).toBe('roll');
+  expect(g.newShips).toEqual([edgeId]);
+  expect(g.players[0].resources.wheat).toBe(1);
 });

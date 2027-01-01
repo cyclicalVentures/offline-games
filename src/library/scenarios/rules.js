@@ -33,7 +33,8 @@ function updatePorts(g) {
   for (const p of g.players) p.strongestPorts = holder === p;
 }
 
-const defenseGame = (g) => g.scenario === 'watch' || g.scenario === 'knights';
+const mobileKnights = (g) => g.scenario === 'knights' || g.scenario === 'cities-knights';
+const defenseGame = (g) => g.scenario === 'watch' || mobileKnights(g);
 
 export function actor(g) {
   if (g.council) return g.council.queue[0];
@@ -91,11 +92,10 @@ export function canLink(g, id, edge, kind, removed) {
     kind = 'road';
   } else if (edge.crossing) return false;
   if (kind === 'road' ? !edge.land.length : (!edge.sea.length && !edge.frame) || edge.sea.includes(g.pirate)) return false;
-  if (g.settings?.routes === 'fleet' && !edge.land.some((i) => g.hexes[i].island === 0)) {
-    if (kind !== 'ship' || g.phase === 'initial_road') return false;
+  if (g.settings?.routes === 'fleet' && !mainCoast(g,edge)) {
+    if (kind !== 'ship') return false;
     const p = byId(g,id);
-    const line = p.line.at(-1) === removed ? p.line.slice(0,-1) : p.line;
-    return p.courses.some((path) => path[line.length] === edge.id && line.every((j,i) => path[i] === j));
+    return !!fleetRoute(g,p,edge,removed);
   }
   if (g.scenario === 'voyage' && kind === 'road' && edge.land.every((i) => g.hexes[i].type === 'fog')) return false;
   if (g.phase === 'initial_road') return edge.vertexIds.includes(g.startVertex) &&
@@ -116,8 +116,8 @@ export function openShip(g, id, edge) {
       g.newShips.includes(edge.id) || edge.sea.includes(g.pirate)) return false;
   if (g.settings?.routes === 'fleet') {
     const p = byId(g,id);
-    if (p.line.includes(edge.id) && (edge.ship.warship || edge.id === p.line[0] ||
-        p.line.at(-1) !== edge.id || !p.layers)) return false;
+    if (p.line.includes(edge.id) && (p.line.at(-1) !== edge.id || !p.layers ||
+        p.launch == null && (edge.ship.warship || edge.id === p.line[0]))) return false;
   }
   // An opponent can cut the scoring trail without opening a physical end.
   // Follow our ships through such a junction even when routeLength stops there.
@@ -385,13 +385,15 @@ function finishCloth(g) {
 }
 // Search the two sea legs independently. Preserve all equally short choices,
 // then require a move to extend a single prefix, even after a lost battle.
-function fleetLeg(g,start,goal,stations) {
+const mainCoast = (g,e) => e.land.some((i) => g.hexes[i].island === 0);
+function fleetLeg(g,start,goal,stations,owner) {
   const paths = new Map([[start,[[]]]]);
   for (const [i,prefixes] of paths) {
     if (i === goal) return prefixes;
     for (const j of g.vertices[i].adjacentEdgeIds) {
       const e = g.edges[j];
-      if ((!e.sea.length && !e.frame) || e.land.some((k) => g.hexes[k].island === 0)) continue;
+      if (!e.sea.length && !e.frame) continue;
+      if (owner == null ? mainCoast(g,e) : e.road || e.ship && e.ship.playerId !== owner) continue;
       const to = e.vertexIds.find((k) => k !== i);
       if (to !== goal && stations.has(to)) continue;
       if (!paths.has(to)) paths.set(to,[]);
@@ -400,11 +402,44 @@ function fleetLeg(g,start,goal,stations) {
         for (const path of prefixes) next.push([...path,j]);
     }
   }
-  throw Error('Unreachable fleet destination');
+  return [];
+}
+
+// CN3083 pp. 16–17. A coastal route can remain on the mainland while
+// a different building launches the western line. Once it leaves shore,
+// only its next edge is legal. Old saves have no launch vertex.
+function fleetRoute(g,p,edge,removed) {
+  const line = p.line.at(-1) === removed && removed != null ? p.line.slice(0,-1) : p.line;
+  const initial = g.phase === 'initial_road';
+  if (!initial && p.courses.some((path) => path[line.length] === edge.id && line.every((j,i) => path[i] === j)))
+    return {line:[...line,edge.id]};
+  if (p.launch == null || !p.layers || mainCoast(g,edge) || line.some((i) => !mainCoast(g,g.edges[i]))) return;
+  if (!edge.vertexIds.some((i) => {
+    const v = g.vertices[i];
+    return v.island === 0 && (v.building?.playerId === p.id || v.adjacentEdgeIds.some((j) =>
+      j!==edge.id && j!==removed && g.edges[j].ship?.playerId === p.id));
+  })) return;
+  const reserved = new Set(g.players.flatMap((q) => [q.beach,q.fort]));
+  for (const v of g.vertices) if (v.building) reserved.add(v.id);
+  const last = fleetLeg(g,p.beach,p.fort,reserved);
+  for (const v of g.vertices) {
+    if (v.island !== 0 || v.building?.playerId !== p.id || initial && g.startVertex !== v.id) continue;
+    const first = fleetLeg(g,v.id,p.beach,reserved,p.id);
+    for (const path of first) {
+      const index = path.indexOf(edge.id);
+      if (index < 0 || initial && index !== 0) continue;
+      const prefix = path.slice(0,index);
+      if (prefix.some((i) => i === removed || g.edges[i].ship?.playerId !== p.id || !mainCoast(g,g.edges[i]))) continue;
+      const courses = first.filter((a) => a[index]===edge.id && prefix.every((j,i) => a[i]===j))
+        .flatMap((a) => last.map((b) => [...a,...b])).filter((a) => new Set(a).size === a.length);
+      if (courses.length) return {launch:v.id,line:[...prefix,edge.id],courses,beachDistance:path.length};
+    }
+  }
 }
 export function prepareFleet(g,deck) {
   const stations = g.vertices.filter((v) => v.station);
-  const reserved = new Set(stations.flatMap((v) => [v.id,v.station.beach,v.station.fort]));
+  const reserved = new Set(stations.filter((v) => g.players[v.station.index])
+    .flatMap((v) => [v.id,v.station.beach,v.station.fort]));
   for (const v of stations) {
     const {index,ship,beach,fort} = v.station;
     const p = g.players[index];
@@ -413,7 +448,7 @@ export function prepareFleet(g,deck) {
     const first = fleetLeg(g,start,beach,reserved);
     const last = fleetLeg(g,beach,fort,reserved);
     const courses = first.flatMap((a) => last.map((b) => [ship,...a,...b]));
-    Object.assign(p,{beach,fort,courses,line:[ship],beachDistance:first[0].length+1,layers:3,
+    Object.assign(p,{beach,fort,courses,line:[ship],launch:v.id,beachDistance:first[0].length+1,layers:3,
       settlementsBuilt:1,shipsBuilt:1});
     v.building = {type:'settlement',playerId:p.id};
     g.edges[ship].ship = {playerId:p.id};
@@ -421,15 +456,17 @@ export function prepareFleet(g,deck) {
   g.patrol = g.hexes.filter((h) => h.patrol != null).sort((a,b) => a.patrol-b.patrol).map((h) => h.id);
   for (let i=deck.length-1;i>=0;i--) if (deck[i] === 'victory_point') {
     if (g.players.length === 3) deck.splice(i,1);
-    else deck[i] = 'knight';
+    else if (g.players.length === 4) deck[i] = 'knight';
   }
   g.devCardDeckCount = deck.length;
 }
-export const navy = (g,p) => p.line.filter((i) => g.edges[i].ship.warship).length;
+export const navy = (g,p) => g.edges.filter((e) => e.ship?.playerId === p.id && e.ship.warship).length;
+export const assault = (g,p) => p.line.filter((i) => g.edges[i].ship.warship).length;
 export const atFort = (p) => p.layers > 0 && p.line.length === p.courses[0].length;
 function deployShip(g,p,edge) {
-  if (g.settings?.routes === 'fleet' && p.courses.some((path) => path[p.line.length] === edge.id))
-    p.line.push(edge.id);
+  if (g.settings?.routes !== 'fleet') return;
+  const route = fleetRoute(g,p,edge);
+  if (route) Object.assign(p,route);
 }
 function randomCard(g,p,random) {
   const hand = goods.flatMap((k) => Array(p.resources[k]).fill(k));
@@ -463,7 +500,7 @@ function sailPatrol(g,id,strength,random) {
 }
 function battle(g,p,random) {
   const strength = random(g.private,6)+1;
-  const margin = navy(g,p)-strength;
+  const margin = assault(g,p)-strength;
   let result;
   if (margin > 0) {
     --p.layers;
@@ -774,7 +811,7 @@ function roll(g, id, base, random, chosen) {
   const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
-  if (defenseGame(g)) return base.watch.event(g,a,b,random);
+  if (defenseGame(g)) return base.watch.event(g,a,b,random,hasWon);
   if (g.settings?.routes === 'fleet' && g.pirate !== null) {
     sailPatrol(g,id,Math.min(a,b),random);
     if (g.defenders.length && goods.some((k) => g.bank[k])) {
@@ -1070,7 +1107,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (action.kind === 'land') awardRoutes(g);
       break;
     case 'WATCH':
-      if (!defenseGame(g) || !base.watch.play(g,p,action,random,visiblePoints,canLink)) return invalid();
+      if (!defenseGame(g) || !base.watch.play(g,p,action,random,visiblePoints,canLink,hasWon)) return invalid();
       if (action.kind === 'progress' && action.key === 'forecast') roll(g,id,base,random,action.dice);
       if (['recruit','march','retreat','surrender','enlist'].includes(action.kind) ||
           (action.kind === 'progress' && ['reroute','oust'].includes(action.key))) awardRoutes(g);
@@ -1080,7 +1117,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       roll(g, id, base, random);
       break;
     case 'PASS_SCIENCE':
-      if (g.scenario !== 'knights' || phase !== 'gold' || p.levels.paper < 3) return invalid();
+      if (!mobileKnights(g) || phase !== 'gold' || p.levels.paper < 3) return invalid();
       g.gold.shift();
       record(g,id,'passed on Science');
       goldPhase(g);
@@ -1200,8 +1237,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       if (!Number.isInteger(from) || !openShip(g, id, g.edges[from]) || !canLink(g, id, e, 'ship', from))
         return invalid();
       if (fleet && p.line.at(-1) === from) p.line.pop();
+      e.ship = fleet ? g.edges[from].ship : { playerId: id };
       g.edges[from].ship = null;
-      e.ship = { playerId: id };
       deployShip(g,p,e);
       g.movedShip = true;
       record(g, id, 'moved a ship');
@@ -1276,11 +1313,11 @@ export function scenarioPlay(base, random, action, id, state, deck) {
           break;
         }
       }
-      if (g.scenario === 'knights' && (type === 'BANK_TRADE' || type === 'OFFER_TRADE')) {
+      if (mobileKnights(g) && (type === 'BANK_TRADE' || type === 'OFFER_TRADE')) {
         if (!base.watch.trade(g,p,action,base.rates)) return invalid();
         break;
       }
-      if (type === 'END_TURN' && g.scenario === 'knights' && p.devCards.length > 4 &&
+      if (type === 'END_TURN' && mobileKnights(g) && p.devCards.length > 4 &&
           (phase !== 'action' || !base.watch.trim(g,p,action.indices))) return reject('Choose progress cards to return.');
       if (type === 'END_TURN' && defenseGame(g)) {
         delete p.freight;
@@ -1314,7 +1351,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         break;
       }
       if (defenseGame(g) && type === 'DISCARD_CARDS') return invalid();
-      if (type === 'BUILD_CITY' && g.scenario === 'knights') {
+      if (type === 'BUILD_CITY' && mobileKnights(g)) {
         if (!base.watch.upgradeSites(g,p).includes(v)) return reject('Choose a marked settlement first.');
         delete v.rebuild;
       }
@@ -1325,6 +1362,14 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       // Suppress the publisher's point-only check for this call, including city upgrades.
       const conditional = cargo || coast || g.scenario==='rivers' || g.scenario==='fishing' || fleet || g.settings?.routes === 'wonders';
       if (conditional) g.settings.victoryPoints = Number.MAX_SAFE_INTEGER;
+      // CN3081 p.9 and CN3083 p.3. Let the publisher validate the hand
+      // and carry out just this card. Keep the outstanding roll across
+      // free ships, island discoveries, port choices and checkpoints.
+      if (phase==='roll' && g.settings.routes && g.settings.boardSetup &&
+          ['PLAY_MONOPOLY','PLAY_YEAR_OF_PLENTY','PLAY_ROAD_BUILDING'].includes(type)) {
+        g.phase = 'action';
+        g.beforeRoll = true;
+      }
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
       if (!result.valid) return result;
       g = result.newState;
@@ -1340,6 +1385,10 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     }
   }
   if (explorer && !Object.keys(g.missions).length && g.phase==='move_robber') g.phase = 'action';
+  if (g.beforeRoll && !g.freeRoadsRemaining && g.phase === 'action') {
+    delete g.beforeRoll;
+    g.phase = 'roll';
+  }
   if (coast && (type==='BUILD_SETTLEMENT' || type==='BUILD_CITY')) coast.invade(g,random);
   if (g.scenario==='merchant-trains' && ['BUILD_SETTLEMENT','BUILD_CITY'].includes(type)) {
     trainScore(g);

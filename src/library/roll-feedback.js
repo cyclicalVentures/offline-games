@@ -69,7 +69,7 @@ export function rollEvent(state) {
       if (index < 0 || hexes[index].numberToken !== total || hexes[index].hasRobber) continue;
       awards.push({ index, player, kind, amount: item.amount });
     }
-  const note = ['watch','knights'].includes(state.scenario) && total === 7 && !state.attacks ? 'The robber waits'
+  const note = ['watch','knights','cities-knights'].includes(state.scenario) && total === 7 && !state.attacks ? 'The robber waits'
     : state.scenario === 'land-ho' && total === 7 ? 'No robber or pirate'
     : state.vessels && total === 7 ? 'Move the pirate'
     : state.scenario === 'voyage' && total === 7 ? 'Move the pirate'

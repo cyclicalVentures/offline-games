@@ -15,21 +15,37 @@ for (const path of ['site', 'site/downloads', 'site/downloads/android']) {
   if (stat && !stat.isDirectory()) throw Error('Expected a staging directory at ' + path);
 }
 if (existsSync('site/.git')) throw Error('Use a separate site staging directory');
-const target = join('site', app.path);
-const channel = process.argv[2] ?? (existsSync(target) ? 'site' : '../pages');
-function verified(path) {
+// Keep older signed launchers' versioned links working on a fresh Pages build.
+const installers = [
+  app,
+  {
+    path: 'downloads/android/OfflineGames-1.0.0-2.apk',
+    bytes: 6675708,
+    sha256: '031b8fc99d799eb1d00b7c551163b14502779b3acb4a2d148e705109f043fd05',
+  },
+];
+function verified(path, pin) {
   const file = lstatSync(path, { throwIfNoEntry: false });
-  if (!file?.isFile() || file.size !== app.bytes) throw Error('Missing or wrong-sized APK at ' + path);
+  if (!file?.isFile() || file.size !== pin.bytes) throw Error('Missing or wrong-sized APK at ' + path);
   const bytes = readFileSync(path);
-  if (createHash('sha256').update(bytes).digest('hex') !== app.sha256) throw Error('Wrong APK hash at ' + path);
+  if (createHash('sha256').update(bytes).digest('hex') !== pin.sha256) throw Error('Wrong APK hash at ' + path);
   return bytes;
 }
-// Verify before syncing so a missing installer cannot silently remove the published link target.
-const bytes = verified(join(channel, app.path));
-if (existsSync(target)) verified(target);
-mkdirSync(dirname(target), { recursive: true });
-if (!existsSync(target)) writeFileSync(target, bytes, { flag: 'wx' });
+// Require every pinned file before changing site/, even on an incremental release.
+const copies = installers.map(pin => {
+  const target = join('site', pin.path);
+  const channel = process.argv[2] ?? (existsSync(target) ? 'site' : '../pages');
+  const bytes = verified(join(channel, pin.path), pin);
+  if (existsSync(target)) verified(target, pin);
+  return { target, bytes, pin };
+});
+for (const { target, bytes } of copies) {
+  mkdirSync(dirname(target), { recursive: true });
+  if (!existsSync(target)) writeFileSync(target, bytes, { flag: 'wx' });
+}
 execFileSync('rsync', ['-a', '--delete', '--exclude=/downloads/', '--exclude=/.nojekyll', 'dist/', 'site/'], { stdio: 'inherit' });
 if (!existsSync('site/.nojekyll')) writeFileSync('site/.nojekyll', '', { flag: 'wx' });
-verified(target);
-console.log('Pages ready with', app.path, app.bytes, app.sha256);
+for (const { target, pin } of copies) {
+  verified(target, pin);
+  console.log('Pages ready with', pin.path, pin.bytes, pin.sha256);
+}
