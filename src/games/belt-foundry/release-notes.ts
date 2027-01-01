@@ -5,7 +5,7 @@ const release = (version: string, ...changes: string[]): Release => ({ version, 
 export const releases: readonly Release[] = [
   release('0.22.91', 'Play the official Cities & Knights game separately from Knight Patrol.',
     'Use verified Seafarers starting layouts and play eligible cards before you roll.',
-    'Download Android app 1.0.1 from Games.'),
+    'Download the repaired Android app from Games.'),
   release('0.22.90', 'Attack without losing your planned route.',
     'Move manually during combat, or tap Pursue to chase the target.',
     'Tap End attack, then Resume to continue the saved route.'),
