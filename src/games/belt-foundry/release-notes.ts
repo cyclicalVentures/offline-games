@@ -3,8 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
-  release('0.22.94', 'Play Barbarian Attack with the official coastal and inland layouts.',
-    'Play Harbors and Friendly Robber with the variable mainland setup. Enter the printed discs for five or six players.'),
+  release('0.22.94', 'Play Barbarian Attack with the official board setup.',
+    'Play Harbors and Friendly Robber with variable terrain.',
+    'Enter the printed discs for five or six players.'),
   release('0.22.93', 'Play Merchant Trains and Fishing on Catan with the official variable setup.',
     'Enter the printed disc sequence for five or six players.'),
   release('0.22.92', 'Play Rivers of Catan with the official river layout and variable terrain.',
