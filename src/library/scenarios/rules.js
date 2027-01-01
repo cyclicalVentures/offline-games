@@ -20,6 +20,13 @@ export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.
   + (p.missionPoints ?? 0) + (p.deliveries ?? 0) + Number(p.wagon?.level===5);
 export const score = (p) => visiblePoints(p) + (p.finalCardPoints ?? p.devCards.filter((card) => card === 'victory_point').length);
 
+// CN3081 pp. 6, 9. These 2025 islands use the base development deck.
+// Attack and the cargo campaign each have their own card timing.
+export function traderBaseCards(g) {
+  return g.settings?.tradersEdition===2025 &&
+    ['friendly','harbors','fishing','rivers','merchant-trains'].includes(g.scenario);
+}
+
 function updatePorts(g) {
   let holder = g.players.find((p) => p.strongestPorts);
   for (const p of g.players) p.portPoints = 0;
@@ -1368,7 +1375,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       // CN3081 p.9 and CN3083 p.3. Let the publisher validate the hand
       // and carry out just this card. Keep the outstanding roll across
       // free ships, island discoveries, port choices and checkpoints.
-      if (phase==='roll' && g.settings.routes && g.settings.boardSetup &&
+      if (phase==='roll' && (g.settings.routes && g.settings.boardSetup || traderBaseCards(g)) &&
           ['PLAY_MONOPOLY','PLAY_YEAR_OF_PLENTY','PLAY_ROAD_BUILDING'].includes(type)) {
         g.phase = 'action';
         g.beforeRoll = true;

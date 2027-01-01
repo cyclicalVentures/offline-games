@@ -3,6 +3,8 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.98', 'Play eligible development cards before rolling the dice in five Traders and Barbarians scenarios.',
+    'The game keeps the roll pending until the card is played.'),
   release('0.22.97', 'Queue missing parts for the full ship.',
     'Eligible fabricators make construction parts together.',
     'Pause or remove the job from Automation.'),

@@ -94,6 +94,8 @@
   box-shadow: inset 0 0 0 1px #ffffff70;
 }
 .sc-game main { flex: 1; min-height: 0 }
+/* Keep zoom controls below the open development card menu on narrow screens. */
+main[data-trader-cards] { isolation: isolate }
 /* The outer coast on these charts is playable, including the bottom-right corner. */
 main[data-chart] > div { flex-direction: column }
 main[data-chart] #catan-board-svg { min-height: 0; min-width: 0 }

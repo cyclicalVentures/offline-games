@@ -163,6 +163,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
   await tap(p, 'Start game');
   const frame = app(p);
   const target = frame.locator('.sc-target').first();
+  const earlyCard=process.argv.includes('--before-roll') && traderBoard(mode) && mode!=='barbarian-attack';
   if (mode==='land-ho') await frame.locator('[data-vessel]').first().waitFor();
   else await target.waitFor();
   if (mode==='cities-knights') {
@@ -215,6 +216,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
   }
   await p.screenshot({ path: resolve(files, label + 'board-' + count + '.png') });
   assert.equal(await role(p, 'auto-roll').getAttribute('aria-pressed'), 'true');
+  if (earlyCard) await role(p,'auto-roll').tap();
   if (chart) {
     const original = p.viewportSize()!;
     for (const dimensions of [original,{width:original.height,height:original.width}]) {
@@ -301,7 +303,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     }
   }
   if (rounds === 3) await tap(p,'Show Cards');
-  if (process.argv.includes('--before-roll') && mode==='new-shores') {
+  if (earlyCard || process.argv.includes('--before-roll') && mode==='new-shores') {
     await p.frames().find((fr) => fr.parentFrame()===p.mainFrame())!.evaluate(async () => {
       const store=await window.testStore;
       const gameState=structuredClone(store.getState().gameState);
@@ -320,10 +322,14 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     await exit(p);
     await p.locator('[data-save="'+saved.id+'"] [data-role=resume]').tap();
     await frame.getByText('Free routes · 1 left').waitFor();
-    await tap(p,'Ship');
-    await frame.locator('[aria-label^="ship "]').first().tap();
+    if (earlyCard) await frame.locator('[aria-label^="road "]').first().tap();
+    else {
+      await tap(p,'Ship');
+      await frame.locator('[aria-label^="ship "]').first().tap();
+    }
     assert.equal((await record(p)).state!.gameState!.phase,'roll');
-    console.log('Pre-roll road, save, ship and outstanding roll passed',count);
+    if (earlyCard) await role(p,'auto-roll').tap();
+    console.log('Pre-roll card, first route, save, second route and outstanding roll passed',mode,count);
   }
   await frame.locator('button[data-auto-roll]').waitFor();
   if (mode === 'new-world' && count > 4) {

@@ -920,7 +920,7 @@ function scenarioTable(api, store, scenario, mode, start) {
       prompt = clothEnd(g) ? 'Five villages empty · Score at turn end' : prompt + ' · ' + player.fabric + ' cloth';
     const close = () => open(null);
     const props = { state: g, myPlayerId: id };
-    const cardProps = chart && g.settings.boardSetup && phase==='roll' ?
+    const cardProps = phase==='roll' && (chart && g.settings.boardSetup || traderBaseCards(g)) ?
       {...props,state:{...g,phase:'action'}} : props;
     // The publisher's supply counter counts physical pieces. A pillaged
     // site marked for rebuilding doesn't consume a sixth settlement.
@@ -967,7 +967,8 @@ function scenarioTable(api, store, scenario, mode, start) {
         h(PlayerStrip,{game:g,active,points,onOpenDrawer:() => open('score')})),
       watch && h('div', { className:'sc-fleet' }, h('b',null,'Fleet ' + g.fleet + '/7'),
         h('span',null,g.event ?? scenario.name), h('b',null,'Guard ' + watch.force(g) + '/' + watch.threat(g))),
-      h('main', { 'data-chart':chart || traders || !!explorer || undefined }, h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
+      h('main', { 'data-chart':chart || traders || !!explorer || undefined, 'data-trader-cards':traderBaseCards(g) || undefined },
+        h(api.Board, { gameState: g, myPlayerId: id, knightMode: tool === 'knight',
         onVertexClick: () => h(Fragment, null, pieces(g,id), highlights()) })),
       h('footer', {className:'glass-dark rounded-2xl'},
         h('div', { className: 'sc-row' }, h(api.Hand, props),
@@ -1028,6 +1029,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           raiding && mine && from!==null && button('Back',() => moveFrom(null)),
           (driving || stopped) && mine && primary(g.extraJourney ? 'Travel again' : 'Finish turn',() => send({type:'END_TURN'})),
           (!mine || !build || !tool) && !(fishing && (show==='fish' || tool==='fishRoad')) &&
+            !(card && phase==='roll' && traderBaseCards(g)) &&
             !moving && !attacking && phase!=='initial_ship' && !raiding && !g.trip && !marching && !g.coastCard && !g.council && !port && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           arm && phase === 'roll' && button('Arm ship',() => open('arm')),

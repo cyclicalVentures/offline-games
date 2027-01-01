@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { draw, scenarioMap } from '../src/library/scenarios/map.js';
 import { traderSetup } from '../src/library/scenarios/traders-setup.js';
-import { canRaid, goods, score, scenarioPlay, victims } from '../src/library/scenarios/rules.js';
+import { canRaid, goods, score, scenarioPlay, traderBaseCards, victims } from '../src/library/scenarios/rules.js';
 
 // An inventory for testing transcription only. It is not a face/back key.
 const inventory = [2,3,4,5,6,8,9,10,11,12].flatMap(n=>Array(n===2||n===12?2:3).fill(n));
@@ -54,6 +54,46 @@ it.each([3,4,5,6])('has a connected land graph and spaced ports for %i seats', (
   expect(g.edges.every((e) => !e.sea.length && e.land.length)).toBe(true);
   expect(g.vertices.filter((v) => v.harbor)).toHaveLength(n > 4 ? 22 : 18);
   expect(g.hexes.every((t) => t.island === 0)).toBe(true);
+});
+
+it.each(['friendly','harbors','rivers','fishing','merchant-trains'])('keeps the roll outstanding for base cards in %s',mode=>{
+  const base={
+    buy:g=>({valid:g.phase==='action'}),
+    play:(a,id,g)=>{
+      if(g.phase!=='action' || g.players[0].devCardPlayedThisTurn) return {valid:false};
+      g.players[0].devCardPlayedThisTurn=true;
+      if(a.type==='PLAY_ROAD_BUILDING') g.freeRoadsRemaining=2;
+      return {valid:true,newState:g};
+    },
+  };
+  const play=(g,type,id='0')=>scenarioPlay(base,draw,{type},id,g,[]);
+  for (const count of [3,6]) {
+    const g={...table(mode,count),phase:'roll'};
+    expect(play(g,'PLAY_MONOPOLY').valid).toBe(false);
+    g.settings.tradersEdition=2025;
+    expect(play(g,'BUY_DEV_CARD').valid).toBe(false);
+    expect(play(g,'PLAY_YEAR_OF_PLENTY','1').valid).toBe(false);
+    for(const type of ['PLAY_MONOPOLY','PLAY_YEAR_OF_PLENTY','PLAY_ROAD_BUILDING']) {
+      let next=play(g,type).newState;
+      if(type==='PLAY_ROAD_BUILDING') {
+        expect(next.freeRoadsRemaining).toBe(2);
+        expect(play(next,'ROLL_DICE').valid).toBe(false);
+        expect(play(next,'END_TURN').valid).toBe(false);
+        next=play(JSON.parse(JSON.stringify(next)),'SKIP_ROUTES').newState;
+      }
+      expect(next.phase).toBe('roll');
+      expect(next.beforeRoll).toBeUndefined();
+      expect(next.players[0].devCardPlayedThisTurn).toBe(true);
+      expect(play(next,'PLAY_MONOPOLY').valid).toBe(false);
+      expect(next.settings.victoryPoints).toBe(g.settings.victoryPoints);
+    }
+  }
+});
+
+it('keeps the timing of special decks and older custom games',()=>{
+  for (const scenario of ['trade-wagons','barbarian-attack','cities-knights','new-shores'])
+    expect(traderBaseCards({scenario,settings:{tradersEdition:2025}})).toBe(false);
+  expect(traderBaseCards(table('fishing'))).toBe(false);
 });
 
 it('counts port buildings on settlement and upgrade, retains ties and transfers on a strict lead', () => {
