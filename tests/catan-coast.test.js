@@ -1,5 +1,6 @@
 import {it,expect} from 'vitest';
 import {draw,shuffled,scenarioMap} from '../src/library/scenarios/map.js';
+import {traderSetup} from '../src/library/scenarios/traders-setup.js';
 import {coastDefense} from '../src/library/scenarios/coast.js';
 import {canLink,canSettle,goods,scenarioIdle,scenarioPlay,score} from '../src/library/scenarios/rules.js';
 import {scenarioMessage} from '../src/library/scenarios/store.js';
@@ -23,8 +24,8 @@ const base={
 };
 function table(n=3,seed=15) {
   const turnOrder=[...'abcdef'].slice(0,n);
-  const g={...scenarioMap(n,seed,false,false,'attack'),bank:hand(19),log:[],private:{seed},
-    status:'playing',phase:'action',scenario:'barbarian-attack',settings:{victoryPoints:12,gameMode:'online',paired:n>4},
+  const g={...scenarioMap(n,seed,false,false,traderSetup('barbarian-attack',n)),bank:hand(19),log:[],private:{seed},
+    status:'playing',phase:'action',scenario:'barbarian-attack',settings:{tradersEdition:2025,victoryPoints:12,gameMode:'online',paired:n>4},
     turnOrder,currentPlayerId:'a',pirate:null,gold:[],newShips:[],initialPlacementRound:1,initialPlacementIndex:0,
     players:turnOrder.map((id) => ({id,resources:hand(0),devCards:[],devCardsBoughtThisTurn:[],islands:[],
       settlementsBuilt:0,citiesBuilt:0,shipsBuilt:0,roadsBuilt:0}))};
@@ -52,15 +53,24 @@ function drawCard(g,deck,key) {
 
 it.each([3,4,5,6])('defends both rings and matches the %i-seat tile, token and development pools',(n)=>{
   const big=n>4;
+  expect(traderSetup('barbarian-attack',n)).toMatchObject({ready:true,needsDiscs:false});
   for (let seed=0;seed<32;seed++) {
     const {g,deck}=table(n,seed);
     const rim=g.hexes.filter((h)=>h.coastOrder).sort((x,y)=>x.coastOrder-y.coastOrder);
-    expect(rim[0].numberToken).toBe(big?5:4);
+    expect(rim.map(h=>h.numberToken)).toEqual(big ?
+      [5,4,12,9,3,8,9,10,11,5,2,6] : [4,12,9,3,8,10,11,5,2,6]);
+    expect(g.hexes.map(h=>h.numberToken)).toEqual(big ?
+      [12,9,3,4,5,10,8,5,11,6,3,null,null,8,10,4,6,null,null,3,8,11,9,6,4,9,10,2,5,11] :
+      [3,8,null,9,4,5,10,12,6,10,8,11,4,9,3,5,null,6,2]);
     expect(rim.map((h)=>h.numberToken).sort((a,b)=>a-b)).toEqual(big?[2,3,4,5,5,6,8,9,9,10,11,12]:[2,3,4,5,6,8,9,10,11,12]);
     const types=(hs)=>hs.map(h=>({hill:'b',field:'w',mountain:'m',forest:'f',pasture:'p'})[h.type]).sort().join('');
     expect(types(rim)).toBe(big?'bbbfffmmppww':'bbffmpppww');
     expect(types(g.hexes.filter(h=>h.numberToken&&!h.coastOrder))).toBe(big?'bbffmmmpppwwww':'bfmmpww');
-    expect(g.hexes.filter(h=>h.castle)).toHaveLength(big?2:1);
+    expect(g.hexes.filter(h=>h.castle).map(h=>h.id)).toEqual(big?[12,17]:[16]);
+    expect(g.hexes.filter(h=>!h.castle&&h.type==='desert').map(h=>h.id)).toEqual(big?[11,18]:[2]);
+    expect(g.edges.filter(e=>e.port)).toHaveLength(big?11:9);
+    expect(g.edges.filter(e=>e.port==='wool')).toHaveLength(big?2:1);
+    expect(g.vertices.filter(v=>v.harbor)).toHaveLength(big?22:18);
     expect(g.edges.filter(e=>e.castle)).toHaveLength(big?12:6);
     expect(g.hexes.filter(h=>h.hasRobber)).toHaveLength(0);
     expect(rim.filter(h=>h.raiders).map(h=>h.numberToken).sort((a,b)=>a-b)).toEqual([2,12]);
@@ -70,6 +80,15 @@ it.each([3,4,5,6])('defends both rings and matches the %i-seat tile, token and d
     expect(['castle','deploy','capture','divert'].map(k=>deck.filter(c=>c===k).length)).toEqual([14,4,4,4]);
     expect(table(n,seed).g).toEqual(g);
   }
+});
+
+it.each([3,6])('shuffles all five terrain types across both pools independently of pips at %i seats',n=>{
+  const sites = table(n).g.hexes.map(()=>new Set());
+  for(let seed=0;seed<128;seed++) {
+    const {g}=table(n,seed);
+    for(const h of g.hexes) sites[h.id].add(h.type);
+  }
+  for(const h of table(n).g.hexes) expect(sites[h.id].size).toBe(h.numberToken?5:1);
 });
 
 it.each([3,4,5,6])('completes the %i-seat snake with one card per adjacent resource, no opening raid',(n)=>{
@@ -294,6 +313,19 @@ it.each([1,2,3,4,5,6])('removes knights in exactly one of three directions for a
   const fallen=edges.filter(e=>!e.guard);
   expect(fallen).toHaveLength(2);
   expect(fallen.every(e=>coast.axis(g,e)===Math.min(die,7-die))).toBe(true);
+  for (const e of fallen) {
+    const [a,b] = e.vertexIds.map(i=>g.vertices[i]);
+    expect(Math.sign((a.x-b.x)*(a.y-b.y))||0).toBe([-1,1,0,0,1,-1][die-1]);
+  }
+});
+
+it.each([3,6])('keeps the old loss orientation for unmarked saved games with %i players',n=>{
+  const {g}=table(n);
+  delete g.settings.tradersEdition;
+  for (const e of g.edges) {
+    const [a,b] = e.vertexIds.map(i=>g.vertices[i]);
+    expect(coast.axis(g,e)).toBe(a.x===b.x?1:(a.x-b.x)*(a.y-b.y)>0?2:3);
+  }
 });
 
 it('requires a strict win and awards a spare prisoner to the stronger contingent',()=>{
@@ -321,7 +353,7 @@ it('rerolls tied groups, compensates players missing a prisoner and shares extra
 
 it('removes defeated knights before the next clockwise battle and leaves surviving defenders in place',()=>{
   const {g,tile}=conflict(1,'');
-  const next=shore(g,9);
+  const next=shore(g,12);
   next.raiders=1;
   const shared=ring(g,tile).find(e=>e.land.includes(next.id));
   const direction=coast.axis(g,shared);

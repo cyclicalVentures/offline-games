@@ -121,6 +121,7 @@ export const scenarios = {
   'barbarian-attack': {
     name: 'Barbarian Attack',
     family: 'Traders & Barbarians',
+    traderSetup: true,
     hint: 'Start with a settlement and a city. New buildings bring raiders. Buy cards to deploy knights. Two prisoners earn one point.',
     target: 12,
   },
@@ -135,12 +136,14 @@ export const scenarios = {
   harbors: {
     name: 'Harbors',
     family: 'Traders & Barbarians',
+    traderSetup: true,
     hint: 'Port settlements count 1, port cities 2. Reach 3 first for a 2-point bonus. A higher total takes it.',
     target: 11,
   },
   friendly: {
     name: 'Friendly Robber',
     family: 'Traders & Barbarians',
+    traderSetup: true,
     hint: 'The robber avoids players with only 2 visible points. If every move is blocked, use the desert.',
     target: 10,
   },
@@ -290,9 +293,9 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     detail: 'One vote round follows a turn with new buildings. Each wheat or wool buys one vote. All bids are spent. Start three trains from the center. With 5–6 players, enter the 28 printed extension discs and start from two watering holes. Each partner can trigger a vote.',
   },
   'barbarian-attack': {
-    edition: '2025 · Scenario 4 · Adapted map', time: '90–120',
+    edition: '2025 · Scenario 4 · Variable setup', time: '90–120',
     hook: 'Hold the coast with a rival, then compete for prisoners. Save wheat to move a knight two extra edges.',
-    detail: 'Three raiders shut down a tile. Outnumber them at turn end to free it. Knight losses pay gold. The board uses original number positions. At 5–6 seats, two castles guard the coast and rolls of 5 and 9 each threaten two tiles.',
+    detail: 'Shuffle coastal and inland terrain separately. The castles, deserts and numbers stay in place. Three raiders shut down a tile. Outnumber them at turn end to free it. With 5–6 players, rolls of 5 and 9 each threaten two tiles.',
   },
   'trade-wagons': {
     edition: '2025 · Scenario 5 · 5–6 pending', time: '90–120',
@@ -300,14 +303,14 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     detail: 'Move after building. Your wagon has 4–7 movement points. Spend one wheat for two more once per turn. Level 5 adds a point. ' + scenarios['trade-wagons'].pending,
   },
   harbors: {
-    edition: '2025 · Variant', time: '60–90',
+    edition: '2025 · Variant · Variable setup', time: '60–90',
     hook: 'Compete for the coast. A port city can swing the lead and give you better trades.',
-    detail: 'A settlement on a port counts once and a city counts twice. Reach three first for 2 points. A rival must pass your total to take the bonus. New games at 5–6 seats use paired turns.',
+    detail: 'A settlement on a port counts once and a city counts twice. Reach three first for 2 points. A rival must pass your total to take the bonus. With 5–6 players, enter all 28 printed extension discs and use paired turns.',
   },
   friendly: {
-    edition: '2025 · Variant', time: '60–90',
+    edition: '2025 · Variant · Variable setup', time: '60–90',
     hook: 'Enjoy a gentler opening. Time your third point to make the most of your protection from the robber.',
-    detail: 'Players with up to 2 visible points keep the robber away from their buildings. Hidden points do not end protection. When every move is blocked, use the desert. New games at 5–6 seats use paired turns.',
+    detail: 'Players with up to 2 visible points keep the robber away from their buildings. When every move is blocked, use a desert. With 5–6 players, enter all 28 printed extension discs and use paired turns.',
   },
   'land-ho': {
     edition: '2025 · Scenario 1', time: '45–75',

@@ -191,7 +191,13 @@ export function coastDefense() {
   }
   function axis(g,e) {
     const [a,b] = e.vertexIds.map((k) => g.vertices[k]);
-    return a.x===b.x ? 1 : (a.x-b.x)*(a.y-b.y)>0 ? 2 : 3;
+    // CN3089 p. 18. The castle's NW/SE sides lose on 1 or 6,
+    // NE/SW on 2 or 5, and vertical sides on 3 or 4. Old boards
+    // used a different castle orientation and keep their loss axes.
+    const printed = g.settings?.tradersEdition===2025;
+    if (a.x===b.x) return printed ? 3 : 1;
+    if ((a.x-b.x)*(a.y-b.y)>0) return 2;
+    return printed ? 1 : 3;
   }
   function resolve(g,random) {
     const freed = [];

@@ -1,16 +1,52 @@
 import { expect, it } from 'vitest';
 import { draw, scenarioMap } from '../src/library/scenarios/map.js';
+import { traderSetup } from '../src/library/scenarios/traders-setup.js';
 import { canRaid, goods, score, scenarioPlay, victims } from '../src/library/scenarios/rules.js';
+
+// An inventory for testing transcription only. It is not a face/back key.
+const inventory = [2,3,4,5,6,8,9,10,11,12].flatMap(n=>Array(n===2||n===12?2:3).fill(n));
+const island = (mode,n,seed,robber)=>scenarioMap(n,seed,false,false,
+  traderSetup(mode,n,inventory.join(' ')),undefined,{robber});
 
 function table(scenario, count = 3) {
   const players = Array.from({length:count}, (_, i) => ({
     id:String(i), devCards:[], devCardsBoughtThisTurn:[], roadsBuilt:0, settlementsBuilt:2,
     citiesBuilt:0, islands:[], resources:Object.fromEntries(goods.map((r) => [r, 3])),
   }));
-  return { ...scenarioMap(count, 83, false), scenario, players, turnOrder:players.map((p) => p.id),
+  return { ...island(scenario,count,83), scenario, players, turnOrder:players.map((p) => p.id),
     status:'playing', phase:'action', currentPlayerId:'0', settings:{victoryPoints:11, gameMode:'online'},
     pirate:null, private:{seed:8}, log:[], bank:Object.fromEntries(goods.map((r) => [r, 8])) };
 }
+
+it.each(['friendly','harbors'])('deals the full variable mainland and skips every desert for %s',mode=>{
+  for(const n of [3,4,5,6]) {
+    const big=n>4;
+    const route=big ? [2,1,0,3,7,12,18,23,27,28,29,26,22,17,11,6,5,4,8,13,19,24,25,21,16,10,9,14,20,15] :
+      [2,1,0,3,7,12,16,17,18,15,11,6,5,4,8,13,14,10,9];
+    expect(traderSetup(mode,n).ready).toBe(!big);
+    expect(traderSetup(mode,n,'7').ready).toBe(!big);
+    const positions=new Set();
+    for(let seed=0;seed<32;seed++) {
+      const g=island(mode,n,seed);
+      const deserts=g.hexes.filter(h=>h.type==='desert');
+      expect(g.hexes.filter(h=>h.hasRobber)).toEqual([deserts[0]]);
+      expect(deserts.every(h=>h.numberToken===null)).toBe(true);
+      expect(['forest','hill','pasture','field','mountain','desert'].map(t=>g.hexes.filter(h=>h.type===t).length))
+        .toEqual(big?[6,5,6,6,5,2]:[4,3,4,4,3,1]);
+      expect(route.map(i=>g.hexes[i].numberToken).filter(Boolean)).toEqual(big ?
+        inventory : [5,2,6,3,8,10,9,12,11,4,8,10,9,4,5,6,3,11]);
+      expect(g.edges.filter(e=>e.port==='wool')).toHaveLength(big?2:1);
+      if (big) {
+        const other=island(mode,n,seed,deserts[1].id);
+        expect(other.hexes.filter(h=>h.hasRobber).map(h=>h.id)).toEqual([deserts[1].id]);
+        expect(other.edges).toEqual(g.edges);
+        expect(island(mode,n,seed,g.hexes.find(h=>h.numberToken).id)).toEqual(g);
+      }
+      positions.add(g.hexes.map(h=>h.type).join());
+    }
+    expect(positions.size).toBe(32);
+  }
+});
 
 it.each([3,4,5,6])('has a connected land graph and spaced ports for %i seats', (n) => {
   const g = table('harbors', n);

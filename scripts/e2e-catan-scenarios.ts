@@ -103,12 +103,12 @@ const shipping = (mode:string) => scenarios[mode as Scenario]?.family === 'Seafa
 // A sorted inventory for exercising the input, not a claim about the printed order.
 const testDiscs = [2,3,4,5,6,8,9,10,11,12].flatMap(n=>Array(n===2||n===12?2:3).fill(n));
 const traderBoard = (mode:string) => 'traderSetup' in (scenarios[mode as Scenario] ?? {});
-async function enterTraderDiscs(p:Page,count:number) {
+async function enterTraderDiscs(p:Page,count:number,mode:string) {
   const f = app(p);
   await f.getByText(/2025 · Variable setup/).first().waitFor();
   const input = f.getByRole('textbox',{name:'Extension disc numbers'});
   const start = f.getByRole('button',{name:'Start game',exact:true});
-  if (count<=4) return assert.equal(await input.count(),0);
+  if (count<=4 || mode==='barbarian-attack') return assert.equal(await input.count(),0);
   await input.waitFor();
   assert.ok(await start.isDisabled());
   await input.fill([7,...testDiscs.slice(1)].join(' '));
@@ -116,6 +116,11 @@ async function enterTraderDiscs(p:Page,count:number) {
   await input.fill(testDiscs.join(' '));
   assert.ok(await start.isEnabled());
   assert.ok(await input.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+  if (mode==='friendly' || mode==='harbors') {
+    const second=f.locator('.sc-row').filter({hasText:'Robber on desert'}).getByRole('button',{name:'2',exact:true});
+    await second.tap();
+    assert.equal(await second.getAttribute('aria-pressed'),'true');
+  }
 }
 async function shared(p: Page, count: number, mode = 'twin-isles', legacy = false) {
   const ocean = shipping(mode);
@@ -136,7 +141,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     console.log('New cargo games restricted to 3–4, 5–6 marked pending',p.viewportSize()?.width);
   }
   await tap(p, String(count));
-  if (traderBoard(mode)) await enterTraderDiscs(p,count);
+  if (traderBoard(mode)) await enterTraderDiscs(p,count,mode);
   if (mode==='pirate-lairs' && count<=4) {
     await tap(p,'Shuffle');
     await tap(p,'Printed');
@@ -184,14 +189,28 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
     const saved=(await record(p)).state!;
     const g=saved.gameState! as unknown as {
       settings:{tradersEdition:number};log:{text:string}[];bank:Record<string,number>;
-      hexes:{numberToken:number|null}[];
+      hexes:{numberToken:number|null;type:string;hasRobber:boolean}[];
     };
     assert.equal(g.settings.tradersEdition,2025);
     assert.ok(g.log.filter(x=>x.text.endsWith(' for first turn')).length>=count);
     assert.deepEqual(Object.values(g.bank),Array(5).fill(count>4?24:19));
-    assert.equal(saved.devCardDeckOrder.length,count>4?34:25);
-    if (count>4) assert.deepEqual([2,1,0,3,7,12,18,23,27,28,29,26,22,17,11,6,5,4,8,13,19,24,25,21,16,10,9,14,20,15]
+    assert.equal(saved.devCardDeckOrder.length,mode==='barbarian-attack'?26:count>4?34:25);
+    if (mode==='barbarian-attack') {
+      assert.deepEqual(g.hexes.map(h=>h.numberToken),count>4 ?
+        [12,9,3,4,5,10,8,5,11,6,3,null,null,8,10,4,6,null,null,3,8,11,9,6,4,9,10,2,5,11] :
+        [3,8,null,9,4,5,10,12,6,10,8,11,4,9,3,5,null,6,2]);
+      const castles=frame.locator('[data-castle]');
+      assert.deepEqual(await castles.evaluateAll(nodes=>nodes.map(n=>Number(n.getAttribute('data-castle')))),count>4?[12,17]:[16]);
+      for(const castle of await castles.all())
+        assert.deepEqual(await castle.locator('[data-loss-die]').allTextContents(),['3','6','5','4','1','2']);
+    } else if (count>4) assert.deepEqual([2,1,0,3,7,12,18,23,27,28,29,26,22,17,11,6,5,4,8,13,19,24,25,21,16,10,9,14,20,15]
       .map(i=>g.hexes[i].numberToken).filter(Boolean),testDiscs);
+    if (mode==='friendly' || mode==='harbors') {
+      const deserts=g.hexes.filter(h=>h.type==='desert');
+      assert.equal(deserts.length,count>4?2:1);
+      assert.deepEqual(g.hexes.filter(h=>h.hasRobber),[deserts.at(-1)]);
+      assert.ok(deserts.every(h=>h.numberToken===null));
+    }
     console.log('Variable setup, opening rolls, bank, deck and printed disc checks',mode,count);
   }
   await p.screenshot({ path: resolve(files, label + 'board-' + count + '.png') });
@@ -273,6 +292,7 @@ async function shared(p: Page, count: number, mode = 'twin-isles', legacy = fals
           const store = await window.testStore;
           const board = structuredClone(store.getState().gameState) as unknown as {settings:{paired?:boolean}};
           delete board.settings.paired;
+          Reflect.deleteProperty(board.settings,'tradersEdition');
           (store as unknown as {setState(input:object):void}).setState({gameState:board});
         });
       }
@@ -1846,11 +1866,12 @@ async function pairedAttack(group:Page[],id:string) {
   for (const p of group) await p.waitForFunction(({id,client,tile}) => {
     const t=JSON.parse(localStorage.getItem('offline-games.catan.v1.'+id)!).table;
     const g=t.state.gameState;
-    return !t.pendingAction && g.currentPlayerId!==client && !g.hexes[tile].raiders && g.reserve===31 &&
+    return !t.pendingAction && g.currentPlayerId!==client && g.phase!=='roll' && g.lastDiceRoll?.length===2 &&
+      !g.hexes[tile].raiders && g.reserve===31 &&
       g.players.find((q:{id:string}) => q.id===client).prisoners===1 && g.devCardDeckCount===24;
   },{id,client,tile:four.id});
   assert.equal((await record(host,id)).state!.devCardDeckOrder.length,24);
-  console.log('Guest city, three landings, private deck, interruption mid-card, two knights, liberation and prisoner passed');
+  console.log('Guest city, three landings, private deck, interruption mid-card, two knights, liberation, prisoner and next roll passed');
 }
 
 async function pairedRivers(group:Page[],id:string) {
@@ -2632,7 +2653,8 @@ try {
   const watch = knights || process.argv.includes('--watch');
   const voyage = process.argv.includes('--voyage');
   const picker = process.argv.includes('--launcher');
-  const shores = process.argv.includes('--spices') ? 'spices-catan' : process.argv.includes('--land-ho') ? 'land-ho' : process.argv.includes('--cargo') ? 'trade-wagons' : process.argv.includes('--attack') ? 'barbarian-attack' : process.argv.includes('--rivers') ? 'rivers' : process.argv.includes('--trains') ? 'merchant-trains' : process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
+  const shores = process.argv.includes('--friendly') ? 'friendly' : process.argv.includes('--harbors') ? 'harbors' :
+    process.argv.includes('--spices') ? 'spices-catan' : process.argv.includes('--land-ho') ? 'land-ho' : process.argv.includes('--cargo') ? 'trade-wagons' : process.argv.includes('--attack') ? 'barbarian-attack' : process.argv.includes('--rivers') ? 'rivers' : process.argv.includes('--trains') ? 'merchant-trains' : process.argv.includes('--fishing') ? 'fishing' : process.argv.includes('--fleet') ? 'pirate-islands' : process.argv.includes('--wonders') ? 'wonders' : process.argv.includes('--world') ? 'new-world' : process.argv.includes('--cloth') ? 'cloth-trade' : process.argv.includes('--tribe') ? 'forgotten-tribe' : process.argv.includes('--desert') ? 'through-desert' : process.argv.includes('--fog') ? 'fog-islands' : process.argv.includes('--shores') ? 'far-shores' : process.argv.includes('--islands') ?
     'four-islands' : process.argv.includes('--new-shores') ? 'new-shores' : null;
   const two = process.argv.includes('--classic-pair');
   const duels = process.argv.includes('--duels');

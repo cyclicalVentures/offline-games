@@ -70,14 +70,15 @@ function scenarioTable(api, store, scenario, mode, start) {
     const problem = world && worldProblem(preview,roster.length > 4);
     const ready = options.length > 0 && !problem && canStartScenario(scenario,roster) && (local || roster.every((p) => p.isConnected && p.isReady));
     const fixed = boardSetup === 'fixed';
-    const starts = robberStarts(api.layout,roster.length,boardSetup,preview.hexes);
+    const starts = layout?.chooseDesert ? preview.hexes.filter(h=>h.type==='desert') :
+      robberStarts(api.layout,roster.length,boardSetup,preview.hexes);
     const shuffle = (local || onlineHost) && !layout?.starts && !(cities && fixed) &&
       !(chart && fixed && (fog || archipelago && roster.length<5 ||
         scenario.routes==='shores' || desert && roster.length<5 || tribe && roster.length>4)) &&
       button(mixed?'Printed':'Shuffle', () => {
         if (local) {
           if (choice) setVariable(!mixed);
-          if (chart) setOptions({});
+          if (chart || layout?.chooseDesert) setOptions({});
           setSeed(mapSeed());
         } else updateOnlineSettings({mapSeed:mapSeed(),...(chart ? {boardChoices:{}} : {}),...(choice ? {variableIsland:!mixed} : {})});
       }, {className:'sc-btn sc-shuffle'});
@@ -96,7 +97,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
       h('div', { className: 'sc-heading' },
         h('div', null, h('small', null, scenario.family +
-          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : coast ? ' · 2025 · Adapted map' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
+          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
             scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')),
           h('h1', null, titleFor(roster.length))),
         h('strong', null, scenario.target + ' points', (chart || explorer) && shuffle)),
@@ -107,7 +108,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           {key,disabled:!local && !onlineHost,'aria-pressed':key === 'fixed' ? fixed : !fixed}))),
       chart && !fixed && options.includes('printedPorts') && button(boardSetup === 'printedPorts' ? 'Ports as shown' : 'Random ports',
         () => changeSetup(boardSetup === 'printedPorts' ? 'variable' : 'printedPorts'),{disabled:!local && !onlineHost}),
-      starts.length > 1 && h('div',{className:'sc-row'},cloth ? 'Robber on 12' : 'Robber',
+      starts.length > 1 && h('div',{className:'sc-row'},cloth ? 'Robber on 12' : layout?.chooseDesert ? 'Robber on desert' : 'Robber',
         ...starts.map((site,i) => button(String(i+1),() => changeChoices({...choices,robber:site.id}),
           {key:site.id,disabled:!local && !onlineHost,'aria-pressed':site.hasRobber}))),
       (scenario.routes || patrol || traders || explorer) && roster.length > 4 && h('small',null,explorer ?
@@ -317,10 +318,20 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (coast) return h('g',{pointerEvents:'none'},
       g.hexes.filter((t) => t.castle || t.raiders).map((t) => {
         const {x,y} = center(t);
-        if (t.castle) return h('g',{key:t.id,transform:'translate('+x+' '+y+')','data-castle':t.id},
-          h('path',{d:'M-31 22V-22H-20V-12H-10V-27H10V-12H20V-22H31V22H8V9a8 8 0 0 0-16 0v13Z',
-            fill:'#e0cfbb',stroke:'#332731',strokeWidth:5,strokeLinejoin:'round'}),
-          h('path',{d:'M0 -25v-17l22 6-22 4',stroke:'#7a2e27',fill:'#df5940',strokeWidth:3}));
+        if (t.castle) {
+          const printed = g.status==='lobby' || g.settings?.tradersEdition===2025;
+          return h('g',{key:t.id,transform:'translate('+x+' '+y+')','data-castle':t.id},
+            h('g',{transform:printed ? 'scale(.6)' : undefined},
+              h('path',{d:'M-31 22V-22H-20V-12H-10V-27H10V-12H20V-22H31V22H8V9a8 8 0 0 0-16 0v13Z',
+                fill:'#e0cfbb',stroke:'#332731',strokeWidth:5,strokeLinejoin:'round'}),
+              h('path',{d:'M0 -25v-17l22 6-22 4',stroke:'#7a2e27',fill:'#df5940',strokeWidth:3})),
+            printed && [3,6,5,4,1,2].map((die,i)=>{
+              const a = i*Math.PI/3, cx = 34*Math.cos(a), cy = 34*Math.sin(a);
+              return h('g',{key:die,'data-loss-die':die},
+                h('circle',{cx,cy,r:10,fill:['','#64297a','#14503d','#693913'][Math.min(die,7-die)]}),
+                h('text',{x:cx,y:cy+5,textAnchor:'middle',fontSize:15,fontWeight:900,fill:'#fff'},die));
+            }));
+        }
         return h('g',{key:t.id,transform:'translate('+x+' '+y+')','data-raiders':t.raiders,role:'img',
           'aria-label':t.raiders+' raiders · '+t.numberToken},
           t.raiders===3 && h('circle',{r:size*.73,fill:'#350a1299',stroke:'#ff5c48',strokeWidth:4}),
@@ -1237,7 +1248,10 @@ function scenarioTable(api, store, scenario, mode, start) {
           h('p',null,'Three raiders block production and new builds on that tile. Buildings surrounded by conquered land lose their points and port until freed. A seven lets you take one card after discards.'),
           h('p',null,'Development cards resolve immediately. Place a knight, capture a raider or redirect two raiders for 2 gold. Trade 2 gold for a resource up to twice per turn.'),
           h('p',null,'Tap End to march. Leave the castle this turn. Move each knight up to three edges, or five for 1 wheat. Outnumber the raiders to take prisoners.'),
-          h('p',null,'Battles run clockwise from the '+(g.settings.paired ? '5' : '4')+' beside the southwest castle. Each victory risks knights on two parallel sides. A loss pays 3 gold.')),
+          h('p',null,g.settings.tradersEdition===2025 ?
+            'Check clockwise from the '+(g.players.length>4 ? '5 above the west castle.' : '4 above the castle.')+
+            ' After a victory, the die picks a castle side. Knights on parallel edges of the freed tile return for 3 gold each.' :
+            'This saved board keeps its custom castles. Check clockwise from the southwest castle. A roll of 1 or 6 removes knights on vertical sides. Each loss pays 3 gold.')),
         rivers && h(Fragment,null,
           h('p',null,'Earn 1 gold for each settlement or road on a river tile, including setup. Only bridges cross the water. Each costs two brick and one wood, earns 3 gold and adds one link to your route. You have three.'),
           h('p',null,'Use Trade to buy a resource for 2 gold up to twice per turn. Trade at your port rate to get gold. Gold is safe from the robber and discards.'),

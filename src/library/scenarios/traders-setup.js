@@ -91,6 +91,14 @@ function mainlandTiles(big,fixed) {
   return {fixed,remaining:big ? 'ffffffppppppwwwwwwbbbbbmmmmm' : 'ffffppppwwwwbbbmmm'};
 }
 
+// Both standalone variants in CN3089 p. 4 retain the entire base
+// island, including the deserts. Use CN3081 p. 11 and CN3082 p. 4.
+function variantTiles(big) {
+  const tiles = mainlandTiles(big,{});
+  tiles.remaining += big ? 'dd' : 'd';
+  return tiles;
+}
+
 // CN3089 p. 9 and CN3090 p. 5. Choose the lakes without replacement
 // before dealing any terrain or discs. No interior position is excluded.
 function fishingTiles(big,shuffle) {
@@ -115,18 +123,60 @@ function markWateringHole(h,sides,vertices,edges) {
   }
 }
 
+// CN3089 pp. 15, 18 and CN3090 pp. 8–9. Both setup diagrams give the
+// faces directly. The extension's attack example illustrates a roll,
+// while the setup diagram fixes the two castles on the central row.
+function attackDeal(big) {
+  const rows = big ? [
+    [12,9,3], [4,5,10,8], [5,11,6,3,'d'], ['c',8,10,4,6,'c'],
+    ['d',3,8,11,9], [6,4,9,10], [2,5,11],
+  ] : [
+    [3,8,'d'], [9,4,5,10], [12,6,10,8,11], [4,9,3,5], ['c',6,2],
+  ];
+  // Numbered coasts only, clockwise from the 4 or the western 5.
+  const coast = big ? [7,3,0,1,2,6,22,26,29,28,27,23] : [12,7,3,0,1,6,11,15,18,17];
+  return (stream,random,shuffled,add,hexes,vertices,edges) => {
+    const shuffle = values=>shuffled(stream,values);
+    const outer = shuffle(big ? 'bbbfffppwwmm' : 'bbffpppwwm');
+    const inner = shuffle(big ? 'bbffpppwwwwmmm' : 'bfpwwmm');
+    let first;
+    rows.forEach((row,r)=>row.forEach((face,c)=>{
+      const id = hexes.length;
+      const order = coast.indexOf(id)+1;
+      const number = typeof face==='number' ? face : null;
+      const terrain = number ? (order ? outer : inner).pop() : 'd';
+      const sides = add(2*c+1-row.length,r-Math.floor(rows.length/2),0,terrain,number);
+      if (!id) first = sides[4];
+      const tile = hexes[id];
+      tile.hasRobber = false;
+      if (face==='c') {
+        tile.castle = true;
+        for (const side of sides) side.castle = true;
+      } else if (order) {
+        tile.coastOrder = order;
+        tile.raiders = Number(number===2 || number===12);
+      }
+    }));
+    traderFrame(big,first,edges,vertices,shuffle,false);
+    return {hexes,vertices,edges};
+  };
+}
+
 // Returns only a setup recipe. The game saves the resulting graph, so
 // resuming a table never reruns setup or asks for any discs.
 export function traderSetup(mode,count,backs) {
   const big = count>4;
+  if (mode==='barbarian-attack')
+    return {traders:mode,needsDiscs:false,ready:true,deal:attackDeal(big)};
   const rivers = mode==='rivers';
   const fishing = mode==='fishing';
-  if (!rivers && !fishing && mode!=='merchant-trains') throw new RangeError('Unknown island setup');
+  const variant = mode==='friendly' || mode==='harbors';
+  if (!rivers && !fishing && !variant && mode!=='merchant-trains') throw new RangeError('Unknown island setup');
   const discs = big ? readTraderDiscs(backs) : rivers ? islandDiscs.filter(n=>n!==2) : islandDiscs;
-  function deal(stream,random,shuffled,add,hexes,vertices,edges) {
+  function deal(stream,random,shuffled,add,hexes,vertices,edges,options) {
     const shuffle = values=>shuffled(stream,values);
     const {fixed,remaining} = rivers ? riverTiles(big,n=>random(stream,n)) :
-      fishing ? fishingTiles(big,shuffle) : wateringHoles(big);
+      fishing ? fishingTiles(big,shuffle) : variant ? variantTiles(big) : wateringHoles(big);
     const pool = shuffle(remaining);
     const sides = [];
     const rows = big ? [3,4,5,6,5,4,3] : [3,4,5,4,3];
@@ -137,6 +187,11 @@ export function traderSetup(mode,count,backs) {
         hexes[id].hasRobber = !!tile?.hasRobber;
       }
     });
+    if (variant) {
+      const deserts = hexes.filter(h=>h.type==='desert');
+      const start = deserts.find(h=>h.id===options?.robber) ?? deserts[0];
+      start.hasRobber = true;
+    }
     for (const [key,tile] of Object.entries(fixed)) {
       const h = hexes[key];
       if (tile.lake) {
@@ -162,5 +217,5 @@ export function traderSetup(mode,count,backs) {
     const grounds = traderFrame(big,sides[0][4],edges,vertices,shuffle,fishing);
     return grounds ? {hexes,vertices,edges,grounds} : {hexes,vertices,edges};
   }
-  return {traders:mode,needsDiscs:big,ready:!!discs,deal};
+  return {traders:mode,needsDiscs:big,chooseDesert:variant && big,ready:!!discs,deal};
 }
