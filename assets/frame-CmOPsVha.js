@@ -111,7 +111,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
   const types = chart || cargo || cities || routes?.traders ? chartTerrain
     : { f, p, w, m, b, d: 'desert', g: 'gold' };
-  const mirror = !chart && routes!=='attack' && !cargo && !cities && !routes?.traders;
+  const mirror = !chart && !cargo && !cities && !routes?.traders;
   const across = mirror && draw(stream, 2) ? -1 : 1;
   const down = mirror && draw(stream, 2) ? -1 : 1;
   const invert = !chart && !cargo && !cities && !routes?.traders && draw(stream, 2);
@@ -159,7 +159,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
       return edge;
     });
   };
-  if (routes?.traders) return routes.deal(stream,draw,shuffled,add,hexes,vertices,edges);
+  if (routes?.traders) return routes.deal(stream,draw,shuffled,add,hexes,vertices,edges,options);
   if (expedition) {
     const opening = explorerMap(chart,stream,add,hexes,vertices);
     return {hexes,vertices,edges,...opening};
@@ -225,7 +225,6 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
     const prev = perimeter[perimeter.length - 1];
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
-  if (routes === 'attack') attackMap(stream,big,hexes,edges);
   ports.forEach((type, i) => {
     const e = perimeter[Math.floor((i * perimeter.length) / ports.length)];
     for (const v of e.vertexIds) vertices[v].harbor = { type };
@@ -316,32 +315,6 @@ function cargoMap(stream,big,add,hexes,vertices,edges) {
     vertices.push(node);
   }
   return {hexes,vertices,edges};
-}
-
-// The order is clockwise from the southwest castle. The two rings have
-// separate resource pools, so shuffle only within a ring and pip group.
-function attackMap(stream,big,hexes,edges) {
-  const rim = big ? [27,23,18,12,7,3,0,1,2,6,11,17,22,26,29,28] : [16,12,7,3,0,1,2,6,11,15,18,17];
-  const terrain = big ? 'dwcmwfwbppbfpbmwpfbmwmpbwfmcfd' : 'pfdwpwbpwbmfmfmpcwb';
-  const discs = big ? [0,3,0,8,10,6,5,10,3,9,11,9,4,8,5,6,11,2,9,3,4,10,6,5,4,8,11,0,12,0]
-    : [6,10,0,2,4,6,5,9,8,9,10,8,4,3,5,12,0,11,3];
-  for (const h of hexes) {
-    h.hasRobber = false;
-    h.numberToken = discs[h.id] || null;
-    h.type = chartTerrain[terrain[h.id]] ?? 'desert';
-    if (terrain[h.id]==='c') h.castle = true;
-    if (rim.includes(h.id) && h.numberToken) {
-      h.coastOrder = rim.indexOf(h.id);
-      h.raiders = Number(h.numberToken===2 || h.numberToken===12);
-    }
-  }
-  for (const coast of [true,false]) for (let pips=1;pips<=5;pips++) {
-    const group = hexes.filter((h) => h.numberToken && !!h.coastOrder===coast &&
-      6-Math.abs(h.numberToken-7)===pips);
-    const pool = shuffled(stream,group.map((h) => h.type));
-    for (const h of group) h.type = pool.pop();
-  }
-  for (const e of edges) if (e.land.some((i) => hexes[i].castle)) e.castle = true;
 }
 
 // Random coastlines. Label connected land before dealing numbers so a
@@ -889,6 +862,14 @@ function mainlandTiles(big,fixed) {
   return {fixed,remaining:big ? 'ffffffppppppwwwwwwbbbbbmmmmm' : 'ffffppppwwwwbbbmmm'};
 }
 
+// Both standalone variants in CN3089 p. 4 retain the entire base
+// island, including the deserts. Use CN3081 p. 11 and CN3082 p. 4.
+function variantTiles(big) {
+  const tiles = mainlandTiles(big,{});
+  tiles.remaining += big ? 'dd' : 'd';
+  return tiles;
+}
+
 // CN3089 p. 9 and CN3090 p. 5. Choose the lakes without replacement
 // before dealing any terrain or discs. No interior position is excluded.
 function fishingTiles(big,shuffle) {
@@ -913,18 +894,60 @@ function markWateringHole(h,sides,vertices,edges) {
   }
 }
 
+// CN3089 pp. 15, 18 and CN3090 pp. 8–9. Both setup diagrams give the
+// faces directly. The extension's attack example illustrates a roll,
+// while the setup diagram fixes the two castles on the central row.
+function attackDeal(big) {
+  const rows = big ? [
+    [12,9,3], [4,5,10,8], [5,11,6,3,'d'], ['c',8,10,4,6,'c'],
+    ['d',3,8,11,9], [6,4,9,10], [2,5,11],
+  ] : [
+    [3,8,'d'], [9,4,5,10], [12,6,10,8,11], [4,9,3,5], ['c',6,2],
+  ];
+  // Numbered coasts only, clockwise from the 4 or the western 5.
+  const coast = big ? [7,3,0,1,2,6,22,26,29,28,27,23] : [12,7,3,0,1,6,11,15,18,17];
+  return (stream,random,shuffled,add,hexes,vertices,edges) => {
+    const shuffle = values=>shuffled(stream,values);
+    const outer = shuffle(big ? 'bbbfffppwwmm' : 'bbffpppwwm');
+    const inner = shuffle(big ? 'bbffpppwwwwmmm' : 'bfpwwmm');
+    let first;
+    rows.forEach((row,r)=>row.forEach((face,c)=>{
+      const id = hexes.length;
+      const order = coast.indexOf(id)+1;
+      const number = typeof face==='number' ? face : null;
+      const terrain = number ? (order ? outer : inner).pop() : 'd';
+      const sides = add(2*c+1-row.length,r-Math.floor(rows.length/2),0,terrain,number);
+      if (!id) first = sides[4];
+      const tile = hexes[id];
+      tile.hasRobber = false;
+      if (face==='c') {
+        tile.castle = true;
+        for (const side of sides) side.castle = true;
+      } else if (order) {
+        tile.coastOrder = order;
+        tile.raiders = Number(number===2 || number===12);
+      }
+    }));
+    traderFrame(big,first,edges,vertices,shuffle,false);
+    return {hexes,vertices,edges};
+  };
+}
+
 // Returns only a setup recipe. The game saves the resulting graph, so
 // resuming a table never reruns setup or asks for any discs.
 export function traderSetup(mode,count,backs) {
   const big = count>4;
+  if (mode==='barbarian-attack')
+    return {traders:mode,needsDiscs:false,ready:true,deal:attackDeal(big)};
   const rivers = mode==='rivers';
   const fishing = mode==='fishing';
-  if (!rivers && !fishing && mode!=='merchant-trains') throw new RangeError('Unknown island setup');
+  const variant = mode==='friendly' || mode==='harbors';
+  if (!rivers && !fishing && !variant && mode!=='merchant-trains') throw new RangeError('Unknown island setup');
   const discs = big ? readTraderDiscs(backs) : rivers ? islandDiscs.filter(n=>n!==2) : islandDiscs;
-  function deal(stream,random,shuffled,add,hexes,vertices,edges) {
+  function deal(stream,random,shuffled,add,hexes,vertices,edges,options) {
     const shuffle = values=>shuffled(stream,values);
     const {fixed,remaining} = rivers ? riverTiles(big,n=>random(stream,n)) :
-      fishing ? fishingTiles(big,shuffle) : wateringHoles(big);
+      fishing ? fishingTiles(big,shuffle) : variant ? variantTiles(big) : wateringHoles(big);
     const pool = shuffle(remaining);
     const sides = [];
     const rows = big ? [3,4,5,6,5,4,3] : [3,4,5,4,3];
@@ -935,6 +958,11 @@ export function traderSetup(mode,count,backs) {
         hexes[id].hasRobber = !!tile?.hasRobber;
       }
     });
+    if (variant) {
+      const deserts = hexes.filter(h=>h.type==='desert');
+      const start = deserts.find(h=>h.id===options?.robber) ?? deserts[0];
+      start.hasRobber = true;
+    }
     for (const [key,tile] of Object.entries(fixed)) {
       const h = hexes[key];
       if (tile.lake) {
@@ -960,7 +988,7 @@ export function traderSetup(mode,count,backs) {
     const grounds = traderFrame(big,sides[0][4],edges,vertices,shuffle,fishing);
     return grounds ? {hexes,vertices,edges,grounds} : {hexes,vertices,edges};
   }
-  return {traders:mode,needsDiscs:big,ready:!!discs,deal};
+  return {traders:mode,needsDiscs:big,chooseDesert:variant && big,ready:!!discs,deal};
 }
 
 // Rules and highlights share these predicates. Actions carry only IDs and choices.
@@ -3495,7 +3523,13 @@ export function coastDefense() {
   }
   function axis(g,e) {
     const [a,b] = e.vertexIds.map((k) => g.vertices[k]);
-    return a.x===b.x ? 1 : (a.x-b.x)*(a.y-b.y)>0 ? 2 : 3;
+    // CN3089 p. 18. The castle's NW/SE sides lose on 1 or 6,
+    // NE/SW on 2 or 5, and vertical sides on 3 or 4. Old boards
+    // used a different castle orientation and keep their loss axes.
+    const printed = g.settings?.tradersEdition===2025;
+    if (a.x===b.x) return printed ? 3 : 1;
+    if ((a.x-b.x)*(a.y-b.y)>0) return 2;
+    return printed ? 1 : 3;
   }
   function resolve(g,random) {
     const freed = [];
@@ -4545,7 +4579,7 @@ function scenarioStore(api, store, host, scenario, mode) {
   api.layout = api.explorer ? {
     standard:expeditionChart(scenario.expedition,false), extended:expeditionChart(scenario.expedition,true),
     alternate:scenario.expedition==='lairs' ? expeditionChart('lairs',false,true) : null,
-  } : {'cities-knights':'cities','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
+  } : {'cities-knights':'cities','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
 
   api.boardFor = (size,mixed,backs) => scenario.traderSetup ? traderSetup(scenario.id,size,backs) :
     !api.explorer ? api.layout : size>4 ? api.layout.extended :
@@ -4740,14 +4774,15 @@ function scenarioTable(api, store, scenario, mode, start) {
     const problem = world && worldProblem(preview,roster.length > 4);
     const ready = options.length > 0 && !problem && canStartScenario(scenario,roster) && (local || roster.every((p) => p.isConnected && p.isReady));
     const fixed = boardSetup === 'fixed';
-    const starts = robberStarts(api.layout,roster.length,boardSetup,preview.hexes);
+    const starts = layout?.chooseDesert ? preview.hexes.filter(h=>h.type==='desert') :
+      robberStarts(api.layout,roster.length,boardSetup,preview.hexes);
     const shuffle = (local || onlineHost) && !layout?.starts && !(cities && fixed) &&
       !(chart && fixed && (fog || archipelago && roster.length<5 ||
         scenario.routes==='shores' || desert && roster.length<5 || tribe && roster.length>4)) &&
       button(mixed?'Printed':'Shuffle', () => {
         if (local) {
           if (choice) setVariable(!mixed);
-          if (chart) setOptions({});
+          if (chart || layout?.chooseDesert) setOptions({});
           setSeed(mapSeed());
         } else updateOnlineSettings({mapSeed:mapSeed(),...(chart ? {boardChoices:{}} : {}),...(choice ? {variableIsland:!mixed} : {})});
       }, {className:'sc-btn sc-shuffle'});
@@ -4766,7 +4801,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
       h('div', { className: 'sc-heading' },
         h('div', null, h('small', null, scenario.family +
-          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : coast ? ' · 2025 · Adapted map' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
+          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
             scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')),
           h('h1', null, titleFor(roster.length))),
         h('strong', null, scenario.target + ' points', (chart || explorer) && shuffle)),
@@ -4777,7 +4812,7 @@ function scenarioTable(api, store, scenario, mode, start) {
           {key,disabled:!local && !onlineHost,'aria-pressed':key === 'fixed' ? fixed : !fixed}))),
       chart && !fixed && options.includes('printedPorts') && button(boardSetup === 'printedPorts' ? 'Ports as shown' : 'Random ports',
         () => changeSetup(boardSetup === 'printedPorts' ? 'variable' : 'printedPorts'),{disabled:!local && !onlineHost}),
-      starts.length > 1 && h('div',{className:'sc-row'},cloth ? 'Robber on 12' : 'Robber',
+      starts.length > 1 && h('div',{className:'sc-row'},cloth ? 'Robber on 12' : layout?.chooseDesert ? 'Robber on desert' : 'Robber',
         ...starts.map((site,i) => button(String(i+1),() => changeChoices({...choices,robber:site.id}),
           {key:site.id,disabled:!local && !onlineHost,'aria-pressed':site.hasRobber}))),
       (scenario.routes || patrol || traders || explorer) && roster.length > 4 && h('small',null,explorer ?
@@ -4987,10 +5022,20 @@ function scenarioTable(api, store, scenario, mode, start) {
     if (coast) return h('g',{pointerEvents:'none'},
       g.hexes.filter((t) => t.castle || t.raiders).map((t) => {
         const {x,y} = center(t);
-        if (t.castle) return h('g',{key:t.id,transform:'translate('+x+' '+y+')','data-castle':t.id},
-          h('path',{d:'M-31 22V-22H-20V-12H-10V-27H10V-12H20V-22H31V22H8V9a8 8 0 0 0-16 0v13Z',
-            fill:'#e0cfbb',stroke:'#332731',strokeWidth:5,strokeLinejoin:'round'}),
-          h('path',{d:'M0 -25v-17l22 6-22 4',stroke:'#7a2e27',fill:'#df5940',strokeWidth:3}));
+        if (t.castle) {
+          const printed = g.status==='lobby' || g.settings?.tradersEdition===2025;
+          return h('g',{key:t.id,transform:'translate('+x+' '+y+')','data-castle':t.id},
+            h('g',{transform:printed ? 'scale(.6)' : undefined},
+              h('path',{d:'M-31 22V-22H-20V-12H-10V-27H10V-12H20V-22H31V22H8V9a8 8 0 0 0-16 0v13Z',
+                fill:'#e0cfbb',stroke:'#332731',strokeWidth:5,strokeLinejoin:'round'}),
+              h('path',{d:'M0 -25v-17l22 6-22 4',stroke:'#7a2e27',fill:'#df5940',strokeWidth:3})),
+            printed && [3,6,5,4,1,2].map((die,i)=>{
+              const a = i*Math.PI/3, cx = 34*Math.cos(a), cy = 34*Math.sin(a);
+              return h('g',{key:die,'data-loss-die':die},
+                h('circle',{cx,cy,r:10,fill:['','#64297a','#14503d','#693913'][Math.min(die,7-die)]}),
+                h('text',{x:cx,y:cy+5,textAnchor:'middle',fontSize:15,fontWeight:900,fill:'#fff'},die));
+            }));
+        }
         return h('g',{key:t.id,transform:'translate('+x+' '+y+')','data-raiders':t.raiders,role:'img',
           'aria-label':t.raiders+' raiders · '+t.numberToken},
           t.raiders===3 && h('circle',{r:size*.73,fill:'#350a1299',stroke:'#ff5c48',strokeWidth:4}),
@@ -5907,7 +5952,10 @@ function scenarioTable(api, store, scenario, mode, start) {
           h('p',null,'Three raiders block production and new builds on that tile. Buildings surrounded by conquered land lose their points and port until freed. A seven lets you take one card after discards.'),
           h('p',null,'Development cards resolve immediately. Place a knight, capture a raider or redirect two raiders for 2 gold. Trade 2 gold for a resource up to twice per turn.'),
           h('p',null,'Tap End to march. Leave the castle this turn. Move each knight up to three edges, or five for 1 wheat. Outnumber the raiders to take prisoners.'),
-          h('p',null,'Battles run clockwise from the '+(g.settings.paired ? '5' : '4')+' beside the southwest castle. Each victory risks knights on two parallel sides. A loss pays 3 gold.')),
+          h('p',null,g.settings.tradersEdition===2025 ?
+            'Check clockwise from the '+(g.players.length>4 ? '5 above the west castle.' : '4 above the castle.')+
+            ' After a victory, the die picks a castle side. Knights on parallel edges of the freed tile return for 3 gold each.' :
+            'This saved board keeps its custom castles. Check clockwise from the southwest castle. A roll of 1 or 6 removes knights on vertical sides. Each loss pays 3 gold.')),
         rivers && h(Fragment,null,
           h('p',null,'Earn 1 gold for each settlement or road on a river tile, including setup. Only bridges cross the water. Each costs two brick and one wood, earns 3 gold and adds one link to your route. You have three.'),
           h('p',null,'Use Trade to buy a resource for 2 gold up to twice per turn. Trade at your port rate to get gold. Gold is safe from the robber and discards.'),
