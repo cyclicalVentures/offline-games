@@ -115,6 +115,32 @@ The host immediately resolves each [card](https://www.catan.com/sites/default/fi
 
 Run `--attack` for three and six shared seats, then a host and two guests. The browser fixture arranges supplies, the next roll and two cards in the existing deck. The guest upgrades a city, reopens a saved knight choice after a channel interruption, places two knights, moves both off the castle and takes a prisoner. The three screens agree on the freed coast and deck count.
 
+## Traders & Barbarians cargo campaign
+
+**Traders & Barbarians** (`trade-wagons`) uses the [2025 setup](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=21) and the [base variable setup](https://www.catan.com/sites/default/files/2025-03/CN3081%20CATAN%E2%80%93The%20Game%20Rulebook%20secure%20%281%29.pdf#page=11). The highest opening roll starts, with tied leaders rolling again. Place a settlement and road, then a city and road in reverse order. The city receives one resource per productive neighbor and starts with your wagon. Everyone begins with five gold. Largest Army is available. The game ends at 13 points on your turn.
+
+Three and four seats use a quarry in the northeast, a western castle and a southeastern glassworks. The terrain is shuffled. Each frame piece stays intact when shuffled among the matching one-port or two-port slots in the diagram. Discs spiral counterclockwise from a free corner, skipping the three trading sites and omitting 2 and 12. Reroll both of those production totals.
+
+**New games support 3–4 players.** The [25-card deck](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=20) contains 16 Knights and three each of Road Building, Swift Journey and Victory Point. New 5–6 games are pending verification. The [extension](https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf#page=10) gives a total of 12 additional development cards. Neither it nor the [publisher’s component list](https://catanshop.com/catan-traders-barbarians-5-6-player-expansion-6th-edition) identifies how many of each type to use. Both the lobby and the host block new 5–6 games. The game never generates a replacement deck when resuming.
+
+Existing 5–6 games keep their saved map, deck, turn order and cargo stacks. The [2025 extension layout](https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf#page=11) has 37 hexes. The northwest quarry and southeast glassworks have four paths each. The five other plazas have six. Both 2 and 12 produce. The [second player](https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf#page=4) can use the bank and move a wagon. Like sites share a stack.
+
+The [wagon board](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=22) determines all four upgrades. Each requires one wool and one ore plus the indicated wood. Level five also earns one point.
+
+| Level | Wood to reach level | Movement | Successful die | Gold per delivery |
+| --- | --- | --- | --- | --- |
+| 1 | — | 4 | — | 1 |
+| 2 | 1 | 5 | 6 | 2 |
+| 3 | 1 | 6 | 5–6 | 3 |
+| 4 | 2 | 7 | 4–6 | 4 |
+| 5 | 2 | 7 | 3–6 | 5 |
+
+Choose **Drive** after building. The [movement rules](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf#page=23) allow stopping after a drive-off. Moving a raider this way costs no movement, transfers no resources and leaves the next step to the player. This follows the 2025 rulebook where it differs from the [FAQ](https://www.catan.com/faq/traders-barbarians). A crossing costs two movement points, reduced to one along a road. Pay the owner one gold on a rival road. Add two points of movement cost for a raider. The once-per-turn wheat limit follows page 23 over the shorthand on the player aid. Swift Journey grants a second move with a fresh movement allowance. Each individual raider can be challenged once across both moves.
+
+At a plaza, movement stops. A matching load may be kept or exchanged for one point and the listed gold. An empty wagon takes one new load if available and the game is still in progress. The host stores the deck and all three stacks privately. The saved board and pending actions stay in place on resume. Tables predating `settings.cargoEdition` retain their previous automatic crossing and card timing.
+
+Run `scripts/e2e-catan-scenarios.ts <pinned-directory> --cargo --recover --layout` with the existing TypeScript runner. It exercises the pending 5–6 notice and disabled buttons, shared setup for three and four players, then a host and two guests. The linked fixture supplies an upgrade hand, a previous pickup, a guarded toll road and deterministic dice. The guest moves the raider, pays the toll separately, reopens a pending delivery and confirms it once. All three screens must agree on the balances, replacement load and next roll before the final reconnect.
+
 ## City Watch
 
 **City Watch** is an original 13-point defense scenario based on [Cities & Knights](https://www.catan.com/cities-knights) and the [rules index](https://www.catan.com/understand-catan/game-rules). It uses the mainland and the same 3–6 shared or 3–4 Wi-Fi seats as the other custom games. Start with a settlement and a city. The Watch panel shows commodities, three five-level improvements, defensive strength and progress cards. The deck order for the three tracks stays in the host's private random state. Guests see other players' hand sizes.

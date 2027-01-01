@@ -4,7 +4,7 @@ import { pairButton } from '../lobby/controls';
 import { linkStatus } from '../lobby/state';
 import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
-import { guides, scenarios, type Scenario } from './scenarios/catalog';
+import { guides, scenarios, sharedRange, type Scenario } from './scenarios/catalog';
 import sandbox from './guest-window.js?raw';
 import dice from './dice.js?raw';
 import autoRoll from './auto-roll.js?raw';
@@ -44,7 +44,7 @@ function guide(id?: Scenario) {
   return `<div class="catan-facts"><b>${edition}</b><span>${id ? scenarios[id].target : 10} points</span>
     <span>~${time} min</span></div>
     <p>${escape(hook)}</p>
-    <details><summary>${escape(name)} rules · ${id ? '3–4' : '2–4'} Wi-Fi · 3–6 shared</summary>
+    <details><summary>${escape(name)} rules · ${id ? '3–4' : '2–4'} Wi-Fi · ${sharedRange(id)} shared</summary>
       <p>${escape(detail)}</p>
       <p>The host picks the rules for everyone. Games save automatically on this phone. Larger groups may play longer.</p>
     </details>`;
@@ -136,7 +136,7 @@ export async function mountExternal(root: HTMLElement) {
     toggle.hidden = !game || game.status === 'finished';
     toggle.setAttribute('aria-pressed', String(automatic));
     const end = root.querySelector<HTMLButtonElement>('[data-role=auto-end]')!;
-    end.hidden = toggle.hidden || ['watch', 'knights', 'voyage'].includes(current.scenario ?? '');
+    end.hidden = toggle.hidden || ['watch', 'knights', 'voyage', 'trade-wagons'].includes(current.scenario ?? '');
     end.setAttribute('aria-pressed', String(ending));
     // Only offer a durable board. A rejoining guest must first apply the
     // private view, confirm its seat and settle any outstanding move.
@@ -447,6 +447,7 @@ export async function mountExternal(root: HTMLElement) {
         for (const option of root.querySelectorAll('[data-role=mode]'))
           option.setAttribute('aria-pressed', String(option === b));
         root.querySelector('[data-scenario-hint]')!.innerHTML = guide(selected);
+        root.querySelector('[data-role=local]')!.textContent = 'Pass one phone · ' + sharedRange(selected) + ' players';
       } else if (role === 'install') {
         b.disabled = true;
         status('Downloading from the publisher…');

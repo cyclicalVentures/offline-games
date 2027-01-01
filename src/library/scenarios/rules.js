@@ -16,7 +16,8 @@ export const visiblePoints = (p) => p.settlementsBuilt + 2 * p.citiesBuilt + (p.
   + (p.defenses ?? 0) + 2 * (p.metropolises ?? 0) + (p.progressPoints ?? 0)
   + (Number.isInteger(p.merchant) ? 1 : 0) + (p.catches?.length ?? 0) + (p.seaPoints ?? 0)
   + Math.floor((p.fabric ?? 0) / 2) + (p.trainPoints ?? 0) + (p.wealthPoints ?? 0)
-  + Math.floor((p.prisoners ?? 0)/2) - (p.occupiedPoints ?? 0);
+  + Math.floor((p.prisoners ?? 0)/2) - (p.occupiedPoints ?? 0)
+  + (p.deliveries ?? 0) + Number(p.wagon?.level===5);
 export const score = (p) => visiblePoints(p) + (p.finalCardPoints ?? p.devCards.filter((card) => card === 'victory_point').length);
 
 function updatePorts(g) {
@@ -57,7 +58,7 @@ export function newIsland(g, p, v) {
 }
 export const conquered = (g,ids) => g.scenario==='barbarian-attack' && ids.some((i) => g.hexes[i].raiders===3);
 export function canSettle(g, id, v) {
-  if (conquered(g,v.adjacentHexIds)) return false;
+  if (v.blocked || v.plaza || conquered(g,v.adjacentHexIds)) return false;
   if (v.island === null || v.building || v.knight || v.adjacentVertexIds.some((i) => g.vertices[i].building)) return false;
   if (g.settings?.routes === 'fleet' && v.island !== 0) {
     const p = byId(g,id);
@@ -73,7 +74,7 @@ export function canSettle(g, id, v) {
     (g.scenario !== 'voyage' && g.edges[i].ship?.playerId === id));
 }
 export function canLink(g, id, edge, kind, removed) {
-  if (!edge || edge.road || edge.ship || conquered(g,edge.land)) return false;
+  if (!edge || edge.blocked || edge.road || edge.ship || conquered(g,edge.land)) return false;
   if (kind==='bridge') {
     if (g.scenario!=='rivers' || !edge.crossing || g.phase!=='action' || g.freeRoadsRemaining) return false;
     kind = 'road';
@@ -157,7 +158,7 @@ export function routeLength(g, id) {
   return best;
 }
 export function awardRoutes(g) {
-  if (['cloth','fleet'].includes(g.settings?.routes)) return;
+  if (g.scenario==='trade-wagons' || ['cloth','fleet'].includes(g.settings?.routes)) return;
   for (const p of g.players) p.route = routeLength(g, p.id);
   const length = Math.max(...g.players.map((p) => p.route));
   const leaders = g.players.filter((p) => p.route === length && length >= 5);
@@ -757,6 +758,7 @@ function spendFish(g,p,action,deck,random) {
 }
 
 function roll(g, id, base, random, chosen) {
+  if (g.scenario==='trade-wagons') chosen = base.cargo.production(g,random);
   const [a,b] = chosen ?? [random(g.private, 6) + 1, random(g.private, 6) + 1];
   g.lastDiceRoll = [a, b];
   record(g, id, 'rolled a ' + (a + b));
@@ -884,6 +886,14 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     return reject('Finish placing the starting pieces.');
   const fleet = state.settings?.routes === 'fleet';
   const coast = state.scenario==='barbarian-attack' ? base.coast : null;
+  const cargo = state.scenario==='trade-wagons' ? base.cargo : null;
+  if (cargo) {
+    if (type.startsWith('PLAY_')) return reject('Choose a wagon scenario card.');
+    if (phase.startsWith('wagon_') || phase==='move_robber') {
+      const done = type==='END_TURN' && ['wagon_move','wagon_stop'].includes(phase);
+      if (!done && type!=='WAGON') return reject('Finish the wagon decision first.');
+    }
+  }
   if (phase==='coast_card' && type!=='COAST_PICK') return reject('Finish playing the card first.');
   if (phase==='march_guards' && !['MARCH_GUARD','END_TURN'].includes(type)) return reject('Finish moving knights first.');
   if (state.council && !['TRAIN_BID','TRAIN_VOTE','TRAIN_PLACE'].includes(type)) return reject('Resolve the wagon first.');
@@ -916,6 +926,9 @@ export function scenarioPlay(base, random, action, id, state, deck) {
   g.lastDistribution = null;
   let newDeck = deck;
   switch (type) {
+    case 'WAGON':
+      if (!cargo || !cargo.play(g,p,action,random,hasWon)) return invalid();
+      break;
     case 'COAST_PICK':
       if (!coast || phase!=='coast_card' || !coast.choose(g,p,action.target)) return invalid();
       break;
@@ -1086,7 +1099,8 @@ export function scenarioPlay(base, random, action, id, state, deck) {
         if (!canPay(p, costs.settlement)) return invalid();
         pay(g, p, costs.settlement);
       }
-      if (setup && (coast || defenseGame(g)) && g.initialPlacementRound === 2) {
+      if (setup && (cargo || coast || defenseGame(g)) && g.initialPlacementRound === 2) {
+        if (cargo) p.wagon.at = v.id;
         ++p.citiesBuilt;
         v.building = { playerId: id, type: 'city' };
         record(g, id, 'founded a city');
@@ -1118,7 +1132,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
     case 'BUILD_ROAD': {
       const kind = type === 'BUILD_SHIP' ? 'ship' : 'road';
       const counter = kind === 'ship' ? 'shipsBuilt' : 'roadsBuilt';
-      if ((!build && phase !== 'initial_road') || p[counter] >= 15 || !canLink(g, id, e, kind)) return invalid();
+      if ((!build && phase !== 'initial_road' && !(cargo && phase==='roll' && g.freeRoadsRemaining)) || p[counter] >= 15 || !canLink(g, id, e, kind)) return invalid();
       if (!setup && g.freeRoadsRemaining) --g.freeRoadsRemaining;
       else if (!setup) {
         if (!canPay(p, costs[kind])) return invalid();
@@ -1187,7 +1201,23 @@ export function scenarioPlay(base, random, action, id, state, deck) {
           if (hasWon(g,p)) break;
         }
       }
-      if (g.scenario==='rivers' || coast) {
+      if (cargo) {
+        if (type==='BUY_DEV_CARD') {
+          if (phase!=='action' || !deck?.length || !canPay(p,costs.card)) return invalid();
+          pay(g,p,costs.card);
+          newDeck = [...deck];
+          p.devCardsBoughtThisTurn.push(p.devCards.length);
+          p.devCards.push(newDeck.pop());
+          g.devCardDeckCount = newDeck.length;
+          record(g,id,'bought a development card');
+          break;
+        }
+        if (type==='END_TURN') {
+          if (!['action','wagon_move','wagon_stop'].includes(phase)) return invalid();
+          if (!cargo.finish(g,p)) break;
+        }
+      }
+      if (g.scenario==='rivers' || coast || cargo) {
         if (type==='END_TURN') g.goldBuys = 0;
         if (['BANK_TRADE','OFFER_TRADE','ACCEPT_TRADE','REJECT_TRADE','CANCEL_TRADE'].includes(type)) {
           if (!riverTrade(g,p,action,base.rates)) return invalid();
@@ -1241,7 +1271,7 @@ export function scenarioPlay(base, random, action, id, state, deck) {
       // Existing phase checks, development deck, trades, discard and special building order.
       // Only our reducer can decide a scenario with a second victory condition.
       // Suppress the publisher's point-only check for this call, including city upgrades.
-      const conditional = coast || g.scenario==='rivers' || g.scenario==='fishing' || fleet || g.settings?.routes === 'wonders';
+      const conditional = cargo || coast || g.scenario==='rivers' || g.scenario==='fishing' || fleet || g.settings?.routes === 'wonders';
       if (conditional) g.settings.victoryPoints = Number.MAX_SAFE_INTEGER;
       const result = type === 'BUY_DEV_CARD' ? base.buy(g, deck, id, action) : base.play(action, id, g);
       if (!result.valid) return result;

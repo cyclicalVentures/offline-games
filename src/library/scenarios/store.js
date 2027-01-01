@@ -74,6 +74,10 @@ function mapSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
+// Apply new-table limits only at creation. Saved tables restore their own roster and deck.
+export function canStartScenario(scenario,roster) {
+  return roster.length>=3 && roster.length<=(scenario.maxPlayers ?? 6) && !roster.some(p=>p.isBot);
+}
 function scenarioStore(api, store, host, scenario, mode) {
   const local = mode === 'local', onlineHost = mode === 'host';
   const voyage = scenario.id === 'voyage' ? voyageRules() : null;
@@ -83,19 +87,21 @@ function scenarioStore(api, store, host, scenario, mode) {
   api.watch = watch;
   api.coast = scenario.id==='barbarian-attack' ? coastDefense() : null;
   api.shuffle = shuffled;
+  api.cargo = scenario.id==='trade-wagons' ? cargoRules() : null;
   api.ocean = ocean;
-  api.layout = {fishing:'fish','merchant-trains':'wagons',rivers:'rivers','barbarian-attack':'attack'}[scenario.id] ?? scenario.routes;
+  api.layout = {fishing:'fish','merchant-trains':'wagons',rivers:'rivers','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
 
   function start(roster, seed) {
-    if (roster.length < 3 || roster.length > 6 || roster.some((p) => p.isBot)) return;
+    if (!canStartScenario(scenario,roster)) return;
     const expansionMode = roster.length > 4 ? '5-6' : 'base';
     const specs = api.specs(expansionMode);
     const players = roster.map((person, i) => ({
       ...api.player(person, i), isHost: local ? i === 0 : person.isHost, shipsBuilt: 0, route: 0, islands: [],
     }));
     const stream = { seed: mapSeed() };
-    const order = shuffled(stream, players.map((p) => p.id));
-    let deck = watch || voyage || api.coast ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
+    const opening = api.cargo?.opening(players,stream,draw);
+    const order = opening?.order ?? shuffled(stream, players.map((p) => p.id));
+    let deck = watch || voyage || api.coast || api.cargo ? [] : shuffled(stream, Object.entries(specs.devCards).flatMap(([card, n]) => Array(n).fill(card)));
     const gameMode = local ? 'hotseat' : 'online';
     const gameState = {
       pirate:null, ...scenarioMap(players.length, seed, ocean, !!voyage, api.layout),
@@ -106,13 +112,13 @@ function scenarioStore(api, store, host, scenario, mode) {
       bank: Object.fromEntries(goods.map((k) => [k, specs.bankPerResource])),
       devCardDeckCount: deck.length, freeRoadsRemaining: 0, longestRoadPlayerId: null, longestRoadLength: 0,
       largestArmyPlayerId: null, largestArmyCount: 0, lastDiceRoll: null, lastDistribution: null,
-      pendingDiscarders: [], pendingTradeOffer: null, log: [],
+      pendingDiscarders: [], pendingTradeOffer: null, log: opening?.log ?? [],
       specialBuildPhaseActive: false, specialBuildOrder: [], specialBuildIndex: 0,
       newShips: [], movedShip: false, gold: [], startVertex: null,
     };
     if (scenario.routes) Object.assign(gameState.settings, {routes:scenario.routes, paired:players.length > 4});
-    if (api.coast) {
-      deck = api.coast.prepare(gameState,shuffled);
+    if (api.coast || api.cargo) {
+      deck = (api.coast ?? api.cargo).prepare(gameState,shuffled);
       gameState.settings.paired = players.length>4;
     }
     if (scenario.id === 'rivers') {

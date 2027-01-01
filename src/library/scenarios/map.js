@@ -35,16 +35,17 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
   const big = count > 4;
   const charts = seaCharts[routes];
   const chart = routes === 'world' ? worldChart(stream,big) : charts?.[big ? 5 : Math.max(3, count)] ?? charts?.[3];
+  const cargo = routes==='cargo';
   const { rows, numbers, terrain } = big ? largeCoast : smallCoast;
   const [f, p, w] = shuffled(stream, ['forest', 'pasture', 'field']);
   const [m, b] = shuffled(stream, ['mountain', 'hill']);
-  const types = chart ? chartTerrain
+  const types = chart || cargo ? chartTerrain
     : { f, p, w, m, b, d: 'desert', g: 'gold' };
-  const mirror = !chart && routes!=='attack';
+  const mirror = !chart && routes!=='attack' && !cargo;
   const across = mirror && draw(stream, 2) ? -1 : 1;
   const down = mirror && draw(stream, 2) ? -1 : 1;
-  const invert = !chart && draw(stream, 2);
-  const offset = chart ? chart.rows[0].length % 2 : Number(big);
+  const invert = !chart && !cargo && draw(stream, 2);
+  const offset = chart ? chart.rows[0].length % 2 : Number(big && !cargo);
   const hexes = [], vertices = [], edges = [];
   const corners = new Map(), links = new Map();
   const add = (x, y, island, code, number) => {
@@ -92,6 +93,7 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     const pirate = dealChart(chart, stream, add, hexes, vertices, edges);
     return { hexes, vertices, edges, pirate };
   }
+  if (cargo) return cargoMap(stream,big,add,hexes,vertices,edges);
   const radius = Math.floor(rows.length / 2);
   let tile = 0;
   rows.forEach((width, i) => {
@@ -172,6 +174,90 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes) {
     e.port = type;
   });
   return fishing ? {hexes,vertices,edges,grounds:fishing.grounds} : {hexes,vertices,edges};
+}
+
+// CN3089 p.21, CN3090 pp.10–11. Row-major hex IDs, sides clockwise from east.
+// Only numbered sites receive random terrain. The extension fixes every disc.
+function cargoMap(stream,big,add,hexes,vertices,edges) {
+  const rows = big ? [
+    ['q',6,10,'g'],
+    [4,'d',3,12,8],
+    [3,5,10,5,9,11],
+    ['g',8,12,'c',2,6,'q'],
+    [11,9,4,9,5,3],
+    [6,2,11,'d',4],
+    ['q',10,8,'g'],
+  ] : [
+    [0,0,'q'],
+    [0,0,0,0],
+    ['c',0,0,0,0],
+    [0,0,0,0],
+    [0,0,'g'],
+  ];
+  const terrain = shuffled(stream,big ? 'ffffffppppppwwwwwwmmmmmbbbbb' : 'ffffpppwwwmmmbbb');
+  const plazas = {q:'quarry',g:'glassworks',c:'castle'};
+  const sides = [];
+  rows.forEach((row,r) => row.forEach((site,c) => {
+    const id = hexes.length, land = typeof site==='number';
+    sides.push(add(2*c+1-row.length,r-Math.floor(rows.length/2),0,land ? terrain.pop() : 'd',land && site));
+    hexes[id].hasRobber = false;
+    if (plazas[site]) hexes[id].plaza = plazas[site];
+  }));
+
+  function port(id,side,type) {
+    const e = sides[id][side];
+    e.port = type;
+    for (const j of e.vertexIds) vertices[j].harbor = {type};
+  }
+  if (big) {
+    // Two ports abut X-marked edges. Their connected ends remain usable.
+    for (const [id,side,type] of [
+      [0,3,'generic'],[1,4,'ore'],[3,5,'generic'],[8,0,'wool'],[27,0,'generic'],
+      [36,0,'wool'],[35,1,'wood'],[33,2,'generic'],[28,3,'brick'],[15,3,'generic'],[4,3,'wheat'],
+    ]) port(id,side,type);
+  } else {
+    // CN3081 p.11. Work inward counterclockwise from a free corner, omitting B and H.
+    const start = draw(stream,3);
+    const spiral = [];
+    for (const ring of [[0,3,12,16,17,15,11,6,1],[4,8,13,14,10,5],[9]]) {
+      const offset = Math.floor(ring.length*start/3);
+      spiral.push(...ring.slice(offset),...ring.slice(0,offset));
+    }
+    [5,6,3,8,10,9,11,4,8,10,9,4,5,6,3,11].forEach((n,i) => hexes[spiral[i]].numberToken = n);
+    // Shuffle the one-port and two-port frame pieces in their p.21 slots.
+    // Swapping these groups would put a port between two isolated corners.
+    const single = shuffled(stream,['wood','ore','generic']);
+    const double = shuffled(stream,['brick','wheat','wool']);
+    for (const [id,side] of [[6,5],[17,1],[3,3]]) port(id,side,single.pop());
+    for (const [id,side] of [[0,4],[11,0],[16,2]]) port(id,side,'generic');
+    for (const [id,side] of [[1,5],[15,1],[12,3]]) port(id,side,double.pop());
+  }
+
+  const raiders = big ? [[2,1],[16,2],[31,0]] : [[1,1],[8,2],[14,0]];
+  raiders.forEach(([id,side],i) => sides[id][side].bandit = i+1);
+  // Only the two original tiles in the extension have blocked sides. The
+  // four other coastal plazas retain all six paths, including at the shore.
+  const limited = big ? [0,36] : [2,7,18];
+  for (const h of hexes.filter((h) => h.plaza)) {
+    const node = {id:vertices.length,island:null,plaza:h.plaza,x:(h.q+h.r/2)*Math.sqrt(3),y:h.r*1.5,
+      adjacentEdgeIds:[],adjacentVertexIds:[],adjacentHexIds:[h.id],building:null,harbor:null};
+    h.center = node.id;
+    if (limited.includes(h.id)) for (const e of sides[h.id]) if (e.land.length===1) e.blocked = true;
+    for (const v of vertices.filter((v) => v.adjacentHexIds.includes(h.id))) {
+      if (limited.includes(h.id) && v.adjacentHexIds.length===1) {
+        v.blocked = true;
+        continue;
+      }
+      const link = {id:edges.length,vertexIds:[node.id,v.id],land:[h.id],sea:[],road:null,ship:null,spokePath:true};
+      node.adjacentEdgeIds.push(link.id);
+      node.adjacentVertexIds.push(v.id);
+      v.adjacentEdgeIds.push(link.id);
+      v.adjacentVertexIds.push(node.id);
+      edges.push(link);
+    }
+    vertices.push(node);
+  }
+  return {hexes,vertices,edges};
 }
 
 // The order is clockwise from the southwest castle. The two rings have

@@ -111,6 +111,14 @@ export const scenarios = {
     hint: 'Start with a settlement and a city. New buildings bring raiders. Buy cards to deploy knights. Two prisoners earn one point.',
     target: 12,
   },
+  'trade-wagons': {
+    name: 'Traders & Barbarians',
+    family: 'Traders & Barbarians',
+    maxPlayers: 4,
+    pending: '5–6 pending verification of the extra development cards. Existing games can still resume.',
+    hint: 'Start a wagon at your city. Pick up a load at a plaza and deliver it for gold and a point. Roads save movement but rivals charge tolls.',
+    target: 13,
+  },
   harbors: {
     name: 'Harbors',
     family: 'Traders & Barbarians',
@@ -131,6 +139,10 @@ export const scenarios = {
   },
 };
 export type Scenario = keyof typeof scenarios;
+export function sharedRange(id?: Scenario) {
+  const scenario = id && scenarios[id];
+  return '3–' + (scenario && 'maxPlayers' in scenario ? scenario.maxPlayers : 6);
+}
 export const isScenario = (key: unknown): key is Scenario =>
   typeof key === 'string' && Object.hasOwn(scenarios, key);
 
@@ -226,6 +238,11 @@ export const guides: Record<Scenario | 'classic', Guide> = {
     edition: '2025 · Scenario 4 · Adapted map', time: '90–120',
     hook: 'Hold the coast with a rival, then compete for prisoners. Save wheat to move a knight two extra edges.',
     detail: 'Three raiders shut down a tile. Outnumber them at turn end to free it. Knight losses pay gold. The board uses original number positions. At 5–6 seats, two castles guard the coast and rolls of 5 and 9 each threaten two tiles.',
+  },
+  'trade-wagons': {
+    edition: '2025 · Scenario 5 · 5–6 pending', time: '90–120',
+    hook: 'Build a toll road into the castle, or upgrade your wagon to earn more on every delivery.',
+    detail: 'Move after building. Your wagon has 4–7 movement points. Spend one wheat for two more once per turn. Level 5 adds a point. ' + scenarios['trade-wagons'].pending,
   },
   harbors: {
     edition: '2025 · Variant', time: '60–90',
