@@ -257,6 +257,16 @@ export interface AutomationJob {
   movement?: import('./automation-movement').MovementState;
 }
 
+/** One for the whole committed plan of a ship, so asking for it again changes nothing. It owns no goods and
+ * keeps no amounts: what is left to make is worked out from the plan, the stores and the claims each time. */
+export interface ConstructionJob {
+  /** Batches finished for it. */
+  made: number;
+  paused?: true;
+  /** Machines that got a recipe by hand since it was asked for. It leaves those alone. */
+  without?: number[];
+}
+
 export interface ProductionOrder {
   job?: number;
   id: number;
@@ -297,6 +307,8 @@ export interface Hull extends Body {
   /** Production belongs to the original hull when a ship breaks apart. */
   production?: { next: number; orders: ProductionOrder[] };
   automation?: { next: number; jobs: AutomationJob[] };
+  /** Makes what the committed rooms of this ship lack. */
+  construction?: ConstructionJob;
   /** When it last touched something solid. */
   touched: Tick | null;
   /** True until everything it needs to work is there. */
@@ -421,10 +433,12 @@ export interface Part {
 export interface Fab {
   /** An idle machine is available by default. Borrow a manual one only by explicit choice. */
   auto?: boolean;
+  /** What a job has it make for now, and the manual recipe that comes back afterwards. Order `BUILD` is the
+   * construction job of that ship, which can be another one beside it. */
   work?: { ship: number; order: number; manual: number | null; limit: number | null; paused?: true };
   /** Rebuilding the same room starts a fresh observation window. */
   installed?: Tick;
-  /** One temporary job. The normal recipe resumes when the site is supplied. */
+  /** Only in matches saved before rules 74, until `adoptQueues` has turned it into `work`. */
   queue?: {
     site: number;
     manual: number | null;

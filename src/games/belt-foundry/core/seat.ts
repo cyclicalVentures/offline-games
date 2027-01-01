@@ -79,7 +79,7 @@ import { launchSlow, replaying46 } from './worksite';
 import { isStill } from './refit';
 import { Materials, transferPath } from './materials';
 import { replaying52, staffedDepot } from './transfer-history';
-import { productionView } from './production';
+import { building } from './build-jobs';
 import { automationView, corePowered } from './automation';
 import { rotorOf } from './rotor';
 import { opted, orderViews } from './ship-production';
@@ -124,8 +124,7 @@ export function viewFor(state: State, seat: number): View {
     if (work) ship.production = work.rows;
     const automation = automationView(state, hull, work?.rows, orders?.held, work?.remaining);
     if (automation) ship.automation = automation;
-    const plan = productionView(state, hull, materials);
-    if (plan) ship.materials = plan;
+    Object.assign(ship, orders?.builds.get(hull));
     ships[hull.id] = ship;
   }
   const me = account(state, corp, claims, saved);
@@ -782,19 +781,20 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims, flow?: 
   if (part.fab) {
     const { good, limit, left, set, until, work } = part.fab;
     const job = work && hull.production?.orders.find(o => o.id === work.order)?.job;
+    // Screens show what a construction job borrows as they always did.
+    const queue = part.fab.queue ?? (work && building(part) ? { ...work, site: work.ship } : undefined);
     const batch = BATCHES[good ?? -1] ?? null;
     const duration = batch ? batchTicks(batch, def.fab!.tier) : 0;
     const cycle = cycleTicks(duration, part.fab.half);
     view.fab = {
       auto: opted(part),
-      ...(part.fab.work && { work: {
-        order: part.fab.work.order, limit: part.fab.work.limit, ...(job !== undefined && { job }),
-        manual: part.fab.work.manual === null ? null : GOODS[part.fab.work.manual] as FabGood,
+      ...(work && !building(part) && { work: {
+        order: work.order, limit: work.limit, ...(job !== undefined && { job }),
+        manual: work.manual === null ? null : GOODS[work.manual] as FabGood,
       } }),
-      ...(part.fab.queue && { queue: {
-        site: part.fab.queue.site, paused: !!part.fab.queue.paused,
-        manual: part.fab.queue.manual === null ? null : GOODS[part.fab.queue.manual] as FabGood,
-        limit: part.fab.queue.limit,
+      ...(queue && { queue: {
+        site: queue.site, paused: !!queue.paused, limit: queue.limit,
+        manual: queue.manual === null ? null : GOODS[queue.manual] as FabGood,
       } }),
       good: good === null ? null : (GOODS[good] as FabGood),
       set: set === null ? null : (GOODS[set] as FabGood),

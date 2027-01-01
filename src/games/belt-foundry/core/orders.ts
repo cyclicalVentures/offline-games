@@ -27,7 +27,9 @@ import { claimsFor, freeAboard, freeIn, neighbours, queued, sources, stationBy }
 import { pickup, releaseSale, unload } from './delivery';
 import { collectPurchases, pickupFlightProblem, routePurchase, stopTransfer } from './purchases';
 import { takeFrom } from './crew';
-import { cancelProduction, queueParts, setProduct } from './production';
+import { queueParts, setProduct } from './production';
+import { building, buildCommand, cancelBuild, keepOut } from './build-jobs';
+import { replaying68 } from './worksite';
 import { automationCommand, limitJobs } from './automation';
 import { productionCommand } from './ship-production';
 import { digging } from './industry';
@@ -209,8 +211,11 @@ function apply(state: State, seat: number, command: Command): Answer {
       }
       if (part?.fab) {
         // A manual change always wins, including a limit on the active recipe.
+        // It also keeps the machine from the construction jobs that are under way.
         delete part.fab.queue;
-        if (part.fab.work && good === null) part.fab.auto = false;
+        const built = building(part);
+        if (built || good !== null) keepOut(state, corp, part, true);
+        if (part.fab.work && !built && good === null) part.fab.auto = false;
         else if (part.fab.auto) delete part.fab.auto;
         delete part.fab.work;
         setProduct(state, corp, part, good, command.limit);
@@ -240,7 +245,7 @@ function apply(state: State, seat: number, command: Command): Answer {
     case 'queueParts': {
       const site = own(command.ship);
       if (!site) return no('noShip');
-      const problem = queueParts(state, site, command);
+      const problem = replaying68() ? queueParts(state, site, command) : buildCommand(state, site, command);
       return problem ? no(problem) : done;
     }
     case 'setStorage': {
@@ -356,7 +361,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       const whole = state.hulls.some((h) => h.owner === seat && complete(h));
       const answer = refit(state, hull, command.modules);
       if (!answer.ok) return answer;
-      cancelProduction(state, hull);
+      cancelBuild(state, hull);
       if (able && !state.hulls.some((h) => h.owner === seat && steerable(h))) corp.exposed = true;
       if (whole && !state.hulls.some((h) => h.owner === seat && complete(h))) corp.stripped = true;
       return { ok: true, made: { type: 'refit', built: answer.built, ghosts: answer.ghosts } };
@@ -365,7 +370,7 @@ function apply(state: State, seat: number, command: Command): Answer {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
       if (!cancelRefit(state, hull)) return no('nothingToDo');
-      cancelProduction(state, hull);
+      cancelBuild(state, hull);
       return done;
     }
     case 'buildShip': {

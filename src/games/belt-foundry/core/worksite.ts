@@ -15,6 +15,20 @@ export function withProduction48<T>(play: () => T): T {
   }
 }
 
+// Before rules 74 a construction queue borrowed one fabricator for each ship
+// and stopped every other order aboard. See `production.ts`.
+let borrowed = false;
+export const replaying68 = () => borrowed;
+export function withProduction68<T>(play: () => T): T {
+  const before = borrowed;
+  borrowed = true;
+  try {
+    return play();
+  } finally {
+    borrowed = before;
+  }
+}
+
 // Old journals finish with per-crew construction and batch allocation.
 let oldBuilds = false;
 export const replaying47 = () => oldBuilds;

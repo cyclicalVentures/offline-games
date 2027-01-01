@@ -49,8 +49,9 @@ export type Command =
    * ingredients back.
    */
   | { type: 'setRecipe'; ship: ShipId; module: ModuleId; good: FabGood | null; limit: number | null }
-  /** Only the host computes the bill, from committed construction on ship. */
-  | { type: 'queueParts'; ship: ShipId; module: ModuleId; action: 'start' | 'pause' | 'resume' | 'cancel' }
+  /** The construction job of a ship. Only the host computes the bill and picks the machines. Earlier screens
+   * and hosts name a fabricator, which decides nothing any more. */
+  | { type: 'queueParts'; ship: ShipId; module?: ModuleId; action: 'start' | 'pause' | 'resume' | 'cancel' }
   /** Make additional units, or keep a stock level on this ship. */
   | { type: 'produce'; ship: ShipId; good: FabGood; kind: 'make' | 'maintain'; qty: number }
   | { type: 'productionOrder'; ship: ShipId; order: number; action: 'pause' | 'resume' | 'cancel' }
@@ -240,7 +241,7 @@ const load = (v: unknown) => record(v) && Object.keys(v).length === 2 && id(v.sh
 
 type Checks = {
   [T in CommandType]: {
-    [K in Exclude<keyof Extract<Command, { type: T }>, 'type' | (T extends 'placeOrder' ? 'destination' : T extends 'visitDepot' ? 'purchase' : never)>]: (v: unknown) => boolean;
+    [K in Exclude<keyof Extract<Command, { type: T }>, 'type' | (T extends 'placeOrder' ? 'destination' : T extends 'visitDepot' ? 'purchase' : T extends 'queueParts' ? 'module' : never)>]: (v: unknown) => boolean;
   };
 };
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
@@ -265,7 +266,7 @@ const checks: Checks = {
   rename: { ship: id, name },
   setPriority: { ship: id, module: id, priority: oneOf(PRIORITIES) },
   setActive: { ship: id, module: id, on: flag },
-  queueParts: { ship: id, module: id, action: oneOf(['start', 'pause', 'resume', 'cancel']) },
+  queueParts: { ship: id, action: oneOf(['start', 'pause', 'resume', 'cancel']) },
   produce: { ship: id, good: oneOf(FABRICATED), kind: oneOf(['make', 'maintain']), qty: v => whole(v, 1, MAX_QTY) },
   productionOrder: { ship: id, order: id, action: oneOf(['pause', 'resume', 'cancel']) },
   automate: { ship: id, plan: automationPlan },
@@ -339,6 +340,7 @@ export function parseCommand(value: unknown): Command | null {
   const fields = Object.entries(checks[value.type as CommandType]) as [string, (v: unknown) => boolean][];
   if (value.type === 'automationJob' && value.action === 'quantity')
     fields.push(['qty', n => whole(n, 1, MAX_QTY)]);
+  if (value.type === 'queueParts' && Object.hasOwn(value, 'module')) fields.push(['module', id]);
   if (value.type === 'visitDepot' && Object.hasOwn(value, 'purchase')) {
     if (value.queue !== false || value.station === null) return null;
     fields.push(['purchase', n => whole(n, 1, 1_000_000_000)]);

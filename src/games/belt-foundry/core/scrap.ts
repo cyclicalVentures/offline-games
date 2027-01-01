@@ -1,5 +1,6 @@
 import { isProtected, type RejectCode } from '../shared';
 import { complete } from './adrift';
+import { cancelBuild } from './build-jobs';
 import { takenApart } from './changeover';
 import { reroute } from './crew';
 import { bringBack } from './depot-crew';
@@ -8,7 +9,6 @@ import { releaseSale } from './delivery';
 import { record } from './events';
 import { hullsOf, partCentre, planOf, sound } from './hull';
 import { adrift, halt, worldOf } from './moves';
-import { cancelProduction } from './production';
 import { stopTransfer } from './purchases';
 import { cancelRefit, isStill, takeApart } from './refit';
 import { spill } from './rocks';
@@ -45,7 +45,7 @@ export function scrapShip(state: State, hull: Hull): RejectCode | null {
     p.ship = null;
     if (p.open || p.delivered < p.paid) p.lost = true;
   }
-  cancelProduction(state, hull);
+  cancelBuild(state, hull);
   cancelRefit(state, hull);
 
   // A visiting crew keeps its load. Save its real position before the

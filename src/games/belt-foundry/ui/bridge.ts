@@ -102,7 +102,7 @@ import { bayAdvice, siteBill } from './parts';
 import { shortageActions, supplyOptions } from './shortages';
 import './shortages.css';
 import { repeatRoute } from './repeat-route';
-import { productionControls, sharingControl } from './materials';
+import { constructionJob, productionControls, sharingControl } from './materials';
 import { PickupDraft } from './purchases';
 import { nearbySite, type Kind } from './plan';
 import { resourcesButton, Stores, warpClock } from './stores';
@@ -1749,6 +1749,10 @@ export class Bridge {
       } else this.closeAutomation();
       return;
     }
+    if (key === 'construction' && constructionJob(s)) {
+      this.panel = 'construction';
+      return;
+    }
     if (!unlocked(s.automation)) return;
     if (key === 'autoRoom') {
       if (s.modules[+arg]) {
@@ -1969,6 +1973,20 @@ export class Bridge {
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
       if (key === 'alerts') this.alerts.open(v);
+    } else if (key === 'partsQueue' && s && !this.busy && !v.result) {
+      const job = constructionJob(s);
+      if (arg === 'start' && !job && this.panel === 'construction' && units(s.materials?.batches ?? {}))
+        send({ type: 'queueParts', ship, action: arg });
+      else if (job && ((arg === 'pause' && !job.paused) || (arg === 'resume' && job.paused)))
+        send({ type: 'queueParts', ship, action: arg });
+      else if (job && arg === 'cancel') {
+        const cancel = () => {
+          if (this.id === ship && this.ship && constructionJob(this.ship) && !this.busy)
+            send({ type: 'queueParts', ship, action: 'cancel' });
+        };
+        if (this.panel === 'construction') cancel();
+        else this.sure({ title: 'Stop making parts?', yes: 'Remove job', no: 'Keep job' }, cancel);
+      }
     } else if (key === 'automation' && s && !e && !v.result) {
       this.openAutomation(new Automation(v, ship, arg, v.rocks[+n]?.ores));
     } else if (this.floor === 'automation' && !this.panel) this.manage(key, arg, n);
@@ -2307,10 +2325,6 @@ export class Bridge {
         case 'shareMaterials':
           send({ type: 'setSharing', ship, on: !!s.privateStock });
           break;
-        case 'partsQueue':
-          if (s.materials?.machine?.module === +n && (arg === 'start' || arg === 'pause' || arg === 'resume' || arg === 'cancel'))
-            send({ type: 'queueParts', ship, module: +n, action: arg });
-          break;
         case 'cancelRefit':
           this.sure(
             {
@@ -2553,7 +2567,7 @@ export class Bridge {
           wide: true,
           body: `
         ${this.airlock.panel(v, id)}
-        ${productionControls(v, s)}${shortageActions(v, id, 'build')}
+        ${productionControls(s, this.busy)}${shortageActions(v, id, 'build')}
         ${bayAdvice(s)}
         ${siteBill(v, id, s)}
         ${Object.entries(s.ghosts)

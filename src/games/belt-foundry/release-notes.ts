@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.97', 'Queue missing parts for the full ship.',
+    'Eligible fabricators make construction parts together.',
+    'Pause or remove the job from Automation.'),
   release('0.22.96', 'Select Mine to replace the mining route.',
     'Use the two icons to add a rock first or last.',
     'All ship routes remain visible on the map.'),

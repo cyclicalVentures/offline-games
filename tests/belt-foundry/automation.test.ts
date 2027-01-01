@@ -243,7 +243,7 @@ it('allows construction to take a Core-disabled machine without waiting for the 
   ok({ type: 'refit', ship, modules: [...old, { ...at('radar', 1, 1), id: null }] });
   ok({ type: 'queueParts', ship, module: p.id, action: 'start' });
   power(false);
-  until(() => !h.ghosts.length && !p.fab!.queue);
+  until(() => !h.ghosts.length && !h.construction);
   expect(h.production!.orders[0].made).toBe(0);
   power(true);
   until(() => cargoOf(h)[g('coolant')] === 6);

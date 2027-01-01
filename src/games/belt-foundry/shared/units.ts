@@ -26,8 +26,8 @@
 // Owners see their attack order apart from the paused route, and have three orders for them.
 export const CONTRACT = 42;
 /** Also part of the local empty trip cache key. */
-// 71 belongs to production. 70 was the split mining order before 72 and was never released.
-export const RULES_VERSION = 73;
+// 73 added mining insert-first; 74 unifies construction and production.
+export const RULES_VERSION = 74;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

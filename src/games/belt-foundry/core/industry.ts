@@ -4,7 +4,8 @@ import { looseWreck, replaying59 } from './salvage';
 import { firstOnLine } from './cover';
 import { drillOrder } from './drill-attack';
 import { orePath, replaying62 } from './ore-path';
-import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
+import { building } from './build-jobs';
+import { cargoOf, defOf, hullOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
 import { cut, goodIn, nearestCell, rockCell, rockOf } from './rocks';
@@ -117,6 +118,8 @@ function runFab(state: State, hull: Hull, part: Part) {
     if (order?.good === batch.good) order.made += made;
   }
   if (fab.queue && !fab.queue.waiting) fab.queue.made++;
+  const job = building(part) && hullOf(state, fab.work!.ship)?.construction;
+  if (job) job.made++;
   part.output![batch.good] += made;
   fab.recent[fab.recent.length - 1] += made;
   // A cancelled batch returns its inputs. Record both sides only at completion.

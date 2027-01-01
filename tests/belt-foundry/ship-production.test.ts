@@ -153,10 +153,12 @@ it('prioritizes committed construction after finishing the active lot and resume
   const old = ship.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot }));
   ok({ type: 'refit', ship: ship.id, modules: [...old, { ...at('radar', 1, 1), id: null }] });
   ok({ type: 'queueParts', ship: ship.id, module: part.id, action: 'start' });
-  expect(fab.queue?.waiting).toBe(true);
+  // The job is there and the machine still works on its general order.
+  expect(ship.construction).toEqual({ made: 0 });
+  expect(fab).toMatchObject({ good: g('coolant'), left: expect.any(Number), work: { ship: ship.id, order: 1 } });
   until(() => fab.good === g('wire'));
   expect(view()[0]).toMatchObject({ status: 'building', made: 6 });
-  until(() => !ship.ghosts.length && !fab.queue && cargoOf(ship)[g('coolant')] === 12);
+  until(() => !ship.ghosts.length && !ship.construction && cargoOf(ship)[g('coolant')] === 12);
   expect(state.ledger.produced[g('coolant')]).toBe(12);
   expect(fab.good).toBeNull();
 });

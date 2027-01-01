@@ -242,8 +242,8 @@ it.each(['warp', 'colony'] as const)('restores an in-flight .57 journal and a cu
   for (let i = 0; i < 10; i++) host.tick();
   await host.flush();
   const old = await Authority.restore(store, match);
-  // Gameplay hashes from signed a28bd18e at tick 80.
-  expect(hashOf(old.state)).toBe(mode === 'warp' ? '57aae9295c56ecbf' : '39a2c2b57e4722f5');
+  // Gameplay hashes from signed a28bd18e at tick 80, when saves had shape 35.
+  expect(hashOf({ ...old.state, schema: 35 })).toBe(mode === 'warp' ? '57aae9295c56ecbf' : '39a2c2b57e4722f5');
   expect(JSON.stringify(old.state)).toEqual(JSON.stringify(s));
   const before = view(host);
   await host.flush(true);

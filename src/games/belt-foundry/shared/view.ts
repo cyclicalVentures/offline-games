@@ -249,6 +249,20 @@ export interface ProductionView {
     'tier' | 'manual' | 'off' | 'route' | 'power' | 'crew' | 'storage' | 'inputs';
 }
 
+/** The one job that makes what the committed rooms of a ship lack. It is there until they stand or it is cancelled. */
+export interface ConstructionJobView {
+  /** Batches finished for it. */
+  made: number;
+  paused: boolean;
+  status: ProductionView['status'];
+  /** At work for it now, also aboard other own ships beside this one. */
+  machines: { ship: ShipId; module: ModuleId }[];
+  /** Batches that are left to make. */
+  batches: Stock;
+  /** What it lacks and no fabricator can make. It never buys or mines any. */
+  missing: Stock;
+}
+
 export interface OwnShipView extends ShipBase {
   /** A reachable emergency bot hatch. No passengers. */
   emergency?: { module: ModuleId; ready: Tick };
@@ -287,6 +301,7 @@ export interface OwnShipView extends ShipBase {
     machine?: { ship: ShipId; module: ModuleId; tier: Tier };
     queue?: { made: number; paused: boolean; waiting: boolean };
   };
+  construction?: ConstructionJobView;
   /** What its bots can reach through an airlock right now. */
   /** `station` is the number of the one that its bots can cross to. */
   near: { ships: ShipId[]; station: number | null; wrecks?: RockId[] };

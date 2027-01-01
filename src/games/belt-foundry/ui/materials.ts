@@ -1,34 +1,39 @@
-import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, units, type OwnShipView, type View } from '../shared';
-import { button, esc } from './icons';
+import { GOODS, GOOD_INFO, units, type ConstructionJobView, type OwnShipView } from '../shared';
+import { splitAction } from './action-group';
+import { button } from './icons';
+import { contents } from './presentation';
+import { reasons } from './ship-production';
 
-/** Only a host-supplied bill for a committed plan can show the queue action.
- * Draft prices and market tickets stay in the existing parts sheet. */
-export function productionControls(v: View, ship: OwnShipView) {
+export const constructionJob = (s: OwnShipView) => s.construction?.status === 'done' ? undefined : s.construction;
+
+export function constructionStatus(job: ConstructionJobView) {
+  if (job.paused) return 'Paused';
+  if (job.status === 'stocked') return units(job.batches) ? 'Stock limit reached' : 'Parts ready';
+  return reasons[job.status];
+}
+
+export function constructionProgress(job: ConstructionJobView) {
+  const n = job.machines.length;
+  return `${n} fab${n === 1 ? '' : 's'} · ${job.made} made · ${units(job.batches)} left`;
+}
+
+/** The host owns one job for the committed plan. Its assigned fabs can change
+ * between projections, including while a pause or cancel is in flight. */
+export function productionControls(ship: OwnShipView, busy: boolean) {
   const plan = ship.materials;
   if (!plan) return '';
-  const { machine, queue } = plan;
-  const helper = machine && v.ships[machine.ship];
-  const part = machine && helper?.own && helper.modules[machine.module];
-  const fab = part && part.fab;
-  const jobs = units(plan.batches);
-  const needs = GOODS.filter((g) => plan.needed[g]);
-  const collecting = needs.some((g) => plan.incoming[g]);
-  const state = queue?.paused ? 'Paused' : queue?.waiting ? 'Finishing current batch' :
-    queue && fab && fab.limit !== null && fab.have >= fab.limit ? 'Stock limit reached' :
-    queue && part && !part.on ? 'Fabricator off' :
-    queue && fab && fab.changing ? 'Setting up' : queue && fab && fab.batch ? 'Making parts' :
-    collecting ? 'Collecting' : queue ? 'Queued' : 'Parts and ingredients';
-  const status = queue ? `${queue.made} batch${queue.made === 1 ? '' : 'es'} finished` : jobs ? `${jobs} batch${jobs === 1 ? '' : 'es'} needed` : '';
-  const recipe = fab && fab.good ? GOOD_INFO[fab.good].name : '';
-  const info = machine && part && helper ? `${MODULES[part.type].name} · ${esc(helper.name)}${recipe ? ' · ' + recipe : ''}` : '';
-  const tier = Math.max(0, ...FABRICATED.filter((g) => plan.batches[g]).map((g) => RECIPES[g].tier));
-  const later = machine && tier > machine.tier ? `<small>This queue makes the lower-tier parts. A Fabricator ${tier === 3 ? 'III' : 'II'} is needed to finish.</small>` : '';
-  const action = (key: string, title: string, style = '') => button('partsQueue:' + key + ':' + machine!.module, title, undefined, style);
-  const options = queue
-    ? `<small>${info}</small><div class="actions">${queue.paused ? action('resume', 'Resume queue', 'go') : action('pause', 'Pause queue')}${action('cancel', 'Cancel queue', 'danger')}</div>`
-    : jobs && machine
-      ? `<small>${info}</small>${action('start', 'Queue missing parts', 'go')}<small>Uses this fabricator only. Its recipe and limit resume afterward. No purchases.</small>`
-      : jobs ? '<small>No suitable fabricator in range. Check tier, power and access.</small>' : '';
+  const job = constructionJob(ship);
+  const batches = units(plan.batches);
+  const needs = GOODS.filter(g => plan.needed[g]);
+  const state = job ? constructionStatus(job) : needs.some(g => plan.incoming[g]) ? 'Collecting' : 'Parts and ingredients';
+  const status = job ? constructionProgress(job) : batches ? batches + (batches === 1 ? ' batch needed' : ' batches needed') : '';
+  const options = job
+    ? splitAction('Construction job',
+        job.paused ? button('partsQueue:resume', 'Resume', 'play', 'go', busy) : button('partsQueue:pause', 'Pause', 'pause', '', busy),
+        button('partsQueue:cancel', 'Cancel job', 'clear', 'danger', busy)) +
+      (units(job.missing) ? `<small class="gold">Needs ${contents(job.missing)}</small>` : '')
+    : batches ? button('partsQueue:start', 'Queue missing parts', 'build', 'go', busy) +
+      '<small>All eligible fabs finish the current batch, then prioritize construction. Manual work resumes afterward. No purchases.</small>' : '';
   const rows = needs.map((g) => {
     const near = plan.nearby[g];
     const n = plan.batches[g];
@@ -39,7 +44,7 @@ export function productionControls(v: View, ship: OwnShipView) {
       ${near ? '<small>' + near + ' available on nearby ships</small>' : ''}</div>`;
   }).join('');
   return `<div class="stack build-queue" data-key="build-queue">
-    <div class="row"><b>${state}</b><small>${status}</small></div>${options}${later}
+    <div class="row"><b>${state}</b><small>${status}</small></div>${options}
     <details data-key="parts-balance"><summary>Materials · ${needs.length} goods</summary>
     <small>Includes ingredients for the remaining batches. Missing shows what still needs to be made or brought into range.</small>${rows}</details></div>`;
 }

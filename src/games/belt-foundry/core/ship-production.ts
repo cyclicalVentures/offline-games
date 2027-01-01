@@ -1,22 +1,21 @@
 import { GOODS, canFabricate, type Command, type FabGood, type ProductionView, type RejectCode, type Stock } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, pour, toStock, total, type Bag } from './bag';
-import { buildAllocations } from './build-order';
+import { BuildPlanner, building, buildViews, changeCost, cutOff, keepOut, planBuilds, staged, takeTurns, tidyBuilds, type Tasks } from './build-jobs';
 import { chooseJobs, dispatchJob } from './automation';
-import { replaying47, replaying48 } from './worksite';
-import type { Place } from './building';
-import { claimsFor, freeIn, sources, stationBy, storeFrom, type Claims } from './claims';
+import { replaying47, replaying48, replaying68 } from './worksite';
+import { claimsFor, freeIn, storeFrom, type Claims } from './claims';
 import { construction } from './construction';
-import { defOf, hullOf, partOf, planOf, working } from './hull';
+import { defOf, partOf, planOf, working } from './hull';
 import { hasInputs, haveOf, underLimit } from './industry';
-import { atExchange, batchShort, linkedShips, Materials } from './materials';
+import { Ledger } from './ledger';
+import { batchShort, Materials } from './materials';
 import { releaseWork, setProduct } from './production';
 import { BATCHES_KEPT } from './rules';
 import { crewOf, operating } from './staff';
 import type { AutomationJob, Corp, Hull, Part, ProductionOrder, State } from './state';
-import { energySupply, linked, reachable } from './status';
+import { energySupply, reachable } from './status';
 
 type Instruction = Extract<Command, { type: 'produce' | 'productionOrder' | 'setFabAuto' }>;
-type Assignment = { order: ProductionOrder; good: number };
 type Reason = ProductionView['status'];
 type OwnerOrders = { rows: ProductionView[]; remaining?: Map<number, Stock> };
 const tier = (p: Part) => defOf(p).fab!.tier;
@@ -33,6 +32,7 @@ export function productionCommand(state: State, corp: Corp, hull: Hull, c: Instr
     if (!part.fab) return 'wrongModule';
     if (!c.on) releaseWork(state, corp, part);
     part.fab.auto = c.on;
+    if (c.on) keepOut(state, corp, part, false);
     return null;
   }
   if (c.type === 'produce') {
@@ -67,60 +67,26 @@ export function productionCommand(state: State, corp: Corp, hull: Hull, c: Instr
   return null;
 }
 
-/** A short-lived debit per physical origin, shared by every order of the seat.
- * Construction, repair, committed transfers and carriers have already taken
- * their shares. Only real bot jobs can move material from these places. */
-function supplies(materials: Materials, spent: Map<Place, Bag>) {
-  const { state, claims } = materials;
-  const { pool, places } = construction(materials);
-  const allocation = buildAllocations(materials);
-  return (hull: Hull, eligible: Part[]) => {
-    const locations = places(hull).map(place => {
-      const cap = pool(hull, [place]);
-      const used = spent.get(place) ?? bag();
-      spent.set(place, used);
-      const source = typeof place === 'number' ? hullOf(state, place) : null;
-      if (source) {
-        const accessible = bag();
-        for (const p of sources(source)) {
-          if (p.leaving || !eligible.some(t => source === hull ? p === t || linked(hull, p, t) : linkedShips(source, hull, p, t, replaying47() ? undefined : state))) continue;
-          for (let g = 0; g < KINDS; g++) accessible[g] += allocation ? allocation.remaining(p, g) : freeIn(claims, p, g);
-        }
-        for (let g = 0; g < KINDS; g++) cap[g] = Math.min(cap[g], accessible[g]);
-      } else {
-        const station = stationBy(state, hull);
-        if (station === null || !eligible.some(p => atExchange(state, hull, station, p))) cap.fill(0);
-      }
-      return { cap, used };
-    });
-    function take(g: number, n: number) {
-      let left = n;
-      for (const { cap, used } of locations) {
-        const use = Math.min(left, Math.max(0, cap[g] - used[g]));
-        used[g] += use;
-        left -= use;
-        if (!left) break;
-      }
-      return n - left;
+/** What the orders of one hull may still take. Construction has already taken its share from the same ledger. */
+function supplies(ledger: Ledger, hull: Hull, eligible: Part[]) {
+  const { state, claims } = ledger.materials;
+  const shelves = ledger.shelves(hull, eligible);
+  const take = (g: number, n: number) => ledger.take(shelves, g, n);
+  // Leave the next batch of an unrelated manual recipe to its own bots.
+  for (const p of planOf(hull).fabs) {
+    if (opted(p) || building(p) || !working(p) || !underLimit(state, hull, p)) continue;
+    for (let g = 0; g < KINDS; g++) {
+      const n = batchShort(p, claims, g);
+      if (n) take(g, n);
     }
-    // Leave the next batch of an unrelated manual recipe to its own bots.
-    for (const p of planOf(hull).fabs) {
-      if (opted(p) || !working(p) || !underLimit(state, hull, p)) continue;
-      for (let g = 0; g < KINDS; g++) {
-        const n = batchShort(p, claims, g);
-        if (n) take(g, n);
-      }
-    }
-    // Only a runnable plan may tie up a shared ingredient. Restore its
-    // tentative debits if no batch can use any of them.
-    const save = () => {
-      const before = locations.map(({ used }) => used.slice());
-      return () => locations.forEach(({ used }, i) => {
-        for (let g = 0; g < KINDS; g++) used[g] = before[i][g];
-      });
-    };
-    return Object.assign(take, { save });
+  }
+  // Only a runnable plan may tie up a shared ingredient. Restore its
+  // tentative debits if no batch can use any of them.
+  const save = () => {
+    const mark = ledger.mark();
+    return () => ledger.undo(mark);
   };
+  return Object.assign(take, { save });
 }
 
 function assigned(p: Part, o: ProductionOrder) {
@@ -132,14 +98,6 @@ function assigned(p: Part, o: ProductionOrder) {
 function loading(p: Part, o: ProductionOrder) {
   const f = p.fab!;
   return !f.left && (assigned(p, o) || (!f.work && f.auto && f.good === o.good));
-}
-
-/** An ingredient in an input bin or promised to this room is no longer in
- * the common pool. Do not count it for any other room. */
-function staged(p: Part, claims: Claims, good: number, g: number) {
-  const f = p.fab!;
-  if (f.good !== good || f.gives || f.left) return 0;
-  return Math.min(BATCHES[good]!.inputs[g], p.input![g] + (claims.into.get(p.id)?.[g] ?? 0));
 }
 
 function forecast(
@@ -180,55 +138,31 @@ function forecast(
 }
 
 function schedule(
-  hull: Hull, order: ProductionOrder, plan: ReturnType<typeof forecast>, eligible: Part[], claims: Claims,
-  assignments: Map<Part, Assignment>,
+  hull: Hull, order: ProductionOrder, plan: ReturnType<typeof forecast>, eligible: Part[], claims: Claims, tasks: Tasks,
 ) {
   const left = plan.batches.slice();
   const { available } = plan;
   const reserve = (part: Part, good: number) => {
     const batch = BATCHES[good]!;
-    if (tier(part) < batch.tier || total(part.output!) + batch.output > BATCHES_KEPT * batch.output) return false;
+    if (tasks.has(part) || tier(part) < batch.tier || total(part.output!) + batch.output > BATCHES_KEPT * batch.output) return false;
     const cost = batch.inputs.map((n, g) => n && n - (loading(part, order) ? staged(part, claims, good, g) : 0));
     if (cost.some((n, g) => n > available[g])) return false;
     pour(available, cost, -1);
-    assignments.set(part, { order, good });
+    tasks.set(part, { ship: hull.id, order: order.id, good, limit: null });
     left[good]--;
     return true;
   };
   // Keep a paid setup or a delivery in progress. A part can hold one job.
   for (const part of eligible) {
     const f = part.fab!;
-    if (!assignments.has(part) && loading(part, order) && left[f.good!]) reserve(part, f.good!);
+    if (loading(part, order) && left[f.good!]) reserve(part, f.good!);
   }
   // Pre-rank each free room once per recipe. Give each runnable stage a
   // turn before repeating a stage, bounded by rooms even at 100,000 units.
-  const idle = eligible.filter(p => !p.fab!.left && !assignments.has(p) && (!p.fab!.work || assigned(p, order)))
-    .map(p => {
-      const supply = p.energy ? 'ready' : energySupply(hull, p, claims);
-      return { p, blocked: supply === 'noRoute' || supply === 'none' };
-    });
+  const idle = eligible.filter(p => !p.fab!.left && !tasks.has(p) && (!p.fab!.work || assigned(p, order)));
   if (!idle.length) return;
-  const stages = [];
-  for (let g = KINDS - 1; g >= 0; g--) {
-    if (!left[g]) continue;
-    const slots = idle.filter(({ p }) => tier(p) >= BATCHES[g]!.tier).map(({ p, blocked }) => {
-      const change = p.fab!.set === g ? 0 : p.fab!.set === null || tier(p) === 1 ? 1 : 2;
-      return { p, cost: (blocked ? 100 : 0) + change * 10 + tier(p) };
-    }).sort((a, b) => b.cost - a.cost || b.p.id - a.p.id);
-    if (slots.length) stages.push({ g, slots });
-  }
-  let more = true;
-  while (more) {
-    more = false;
-    for (const { g, slots } of stages) {
-      while (left[g] && slots.length) {
-        const { p } = slots.pop()!;
-        if (assignments.has(p) || !reserve(p, g)) continue;
-        more = true;
-        break;
-      }
-    }
-  }
+  const blocked = new Map(idle.map(p => [p, cutOff(hull, p, claims) ? 100 : 0]));
+  takeTurns(left, idle, (p, g) => blocked.get(p)! + changeCost(p, g), reserve);
 }
 
 function reason({ state, claims }: Materials, hull: Hull, order: ProductionOrder, parts: Part[], eligible: Part[],
@@ -269,9 +203,15 @@ function reason({ state, claims }: Materials, hull: Hull, order: ProductionOrder
  * No cached quantities survive an order, a lost room or a save boundary. */
 function plan(materials: Materials, views?: Map<Hull, OwnerOrders>) {
   const { state, claims } = materials;
-  const assignments = new Map<Part, Assignment>();
-  const held = new Map<Place, Bag>();
-  const takeFrom = supplies(materials, held);
+  const assignments: Tasks = new Map();
+  const ledger = new Ledger(materials);
+  const { held } = ledger;
+  const alone = replaying68();
+  const planner = new BuildPlanner(materials, ledger, assignments);
+  const sites = alone ? undefined : planBuilds(planner);
+  // Machines that work for a site now, or do next.
+  const taken = new Set(assignments.keys());
+  const builds = (p: Part) => taken.has(p) || building(p);
   const flights = new Map<Hull, AutomationJob>();
   const choose = (hull: Hull, industry: (o: ProductionOrder, allowed: boolean) => boolean) => {
     const flight = chooseJobs(state, hull, !views, held, industry);
@@ -285,25 +225,23 @@ function plan(materials: Materials, views?: Map<Hull, OwnerOrders>) {
     }
     const { fabs, stores } = planOf(hull);
     const crew = crewOf(state, hull).length;
-    const busy = fabs.some(p => p.fab!.queue) || state.hulls.some(h =>
-      h.owner === hull.owner && planOf(h).fabs.some(p => p.fab!.queue?.site === hull.id));
-    const eligible = fabs.filter(p => opted(p) && working(p) && !p.leaving && !p.fab!.queue && reachable(hull, p));
+    // Before rules 74 one borrowed machine held up every order of the ship.
+    const halted = alone && (fabs.some(p => p.fab!.queue) || state.hulls.some(h =>
+      h.owner === hull.owner && planOf(h).fabs.some(p => p.fab!.queue?.site === hull.id)));
+    const usable = fabs.filter(p => opted(p) && working(p) && !p.leaving && !p.fab!.queue && reachable(hull, p));
+    const eligible = usable.filter(p => !builds(p));
     const legacy = replaying48();
     const ready = hull.automation ? eligible.filter(p => {
       if (p.energy) return true;
       const supply = energySupply(hull, p, claims);
       return supply === 'coming' || supply === 'waiting';
     }) : eligible;
-    const take = takeFrom(hull, eligible);
-    const future = bag();
-    for (const p of stores) {
+    const take = supplies(ledger, hull, eligible);
+    const future = ledger.future(hull);
+    const inTransit = hull.automation && bag();
+    if (inTransit) for (const p of stores) {
       const coming = claims.into.get(p.id);
-      if (coming) pour(future, coming);
-    }
-    const inTransit = hull.automation && future.slice();
-    for (const p of fabs) {
-      const f = p.fab!;
-      if (f.left && !f.work?.paused && !f.queue?.paused) future[f.good!] += f.yields ?? BATCHES[f.good!]!.output;
+      if (coming) pour(inTransit, coming);
     }
     const list: ProductionView[] = [];
     const remaining = views && hull.automation ? new Map<number, Stock>() : undefined;
@@ -317,6 +255,8 @@ function plan(materials: Materials, views?: Map<Hull, OwnerOrders>) {
       const paid = active.some(p => p.fab!.left && working(p) && !p.leaving &&
         (job === undefined || p.energy || ready.includes(p)));
       const batch = BATCHES[good]!;
+      const able = usable.filter(p => tier(p) >= batch.tier);
+      const busy = halted || (able.length > 0 && able.every(builds));
       const canPlan = !busy && !order.paused && goal && crew && machines.some(p => tier(p) >= batch.tier);
       const restore = canPlan && !replaying47() ? take.save() : undefined;
       const pending = restore && future.slice();
@@ -389,19 +329,22 @@ function plan(materials: Materials, views?: Map<Hull, OwnerOrders>) {
     }
     if (views) views.set(hull, { rows: list.sort((a, b) => a.id - b.id), remaining });
   }
+  // Looking at a ship never sends it anywhere.
   for (const [hull, flight] of flights) dispatchJob(state, hull, flight, held);
-  return { assignments, held };
+  return { assignments, held, planner, sites };
 }
 
 export function orderViews(materials: Materials) {
-  if (!materials.state.hulls.some(h => h.owner === materials.corp.seat && h.production?.orders.length)) return;
+  const { state, corp } = materials;
+  if (!state.hulls.some(h => h.owner === corp.seat && (h.production?.orders.length || h.ghosts.length))) return;
   const views = new Map<Hull, OwnerOrders>();
-  const { held } = plan(materials, views);
-  return { views, held };
+  const { held, planner, sites } = plan(materials, views);
+  return { views, held, builds: buildViews(planner, sites) };
 }
 
 export function runShipOrders(state: State) {
   const active = new Set<Corp>();
+  if (!replaying68()) for (const corp of state.corps) if (tidyBuilds(state, corp)) active.add(corp);
   for (const hull of state.hulls) {
     const corp = state.corps[hull.owner];
     // A stocked Maintain needs no bill until something leaves this ship.
@@ -410,36 +353,45 @@ export function runShipOrders(state: State) {
         (o.kind === 'make' ? !done(o) : haveOf(state, hull, o.good) < o.qty))) active.add(corp);
     for (const part of planOf(hull).fabs) {
       const f = part.fab!, job = f.work;
-      if (!job) continue;
+      if (!job || building(part)) continue;
       const order = hull.production?.orders.find(o => o.id === job.order);
       if (job.ship !== hull.id || !order || done(order) || part.leaving) releaseWork(state, corp, part);
       else if (!f.left || order.job !== undefined) active.add(corp);
     }
   }
-  for (const corp of active) {
-    const { assignments: tasks } = plan(new Materials(state, corp, claimsFor(state, corp)));
-    for (const hull of state.hulls) {
-      if (hull.owner !== corp.seat) continue;
-      for (const part of planOf(hull).fabs) {
-        const fab = part.fab!;
-        if (fab.work && fab.left && hull.automation) {
-          const work = fab.work;
-          const job = hull.automation.jobs.find(j => j.order === work.order);
-          if (job) {
-            if (job.active) delete work.paused;
-            else if (fab.queue) releaseWork(state, corp, part);
-            else work.paused = true;
-          }
+  // In seat order, whatever made a company active.
+  for (const corp of replaying68() ? active : state.corps.filter(c => active.has(c))) assignWork(state, corp);
+}
+
+/** One look at everything a company makes. Construction chooses its machines first, then the orders of each ship. */
+export function assignWork(state: State, corp: Corp) {
+  const { assignments: tasks } = plan(new Materials(state, corp, claimsFor(state, corp)));
+  for (const hull of state.hulls) {
+    if (hull.owner !== corp.seat) continue;
+    for (const part of planOf(hull).fabs) {
+      const fab = part.fab!;
+      if (fab.work && fab.left && hull.automation) {
+        const work = fab.work;
+        const job = hull.automation.jobs.find(j => j.order === work.order);
+        if (job) {
+          if (job.active) delete work.paused;
+          else if (fab.queue) releaseWork(state, corp, part);
+          else work.paused = true;
         }
-        if (fab.left || fab.queue) continue;
-        const task = tasks.get(part);
-        if (!task) {
-          if (fab.work) releaseWork(state, corp, part);
-          continue;
-        }
-        fab.work ??= { ship: hull.id, order: task.order.id, manual: fab.good, limit: fab.limit };
-        setProduct(state, corp, part, task.good, null);
       }
+      const task = tasks.get(part);
+      // Only a batch that its own order has stopped makes room for construction before it is finished.
+      if (fab.queue || (fab.left && !(task && fab.work?.paused))) continue;
+      if (!task) {
+        if (fab.work) releaseWork(state, corp, part);
+        continue;
+      }
+      const { ship, order, good, limit } = task;
+      if (fab.work?.ship !== ship || fab.work.order !== order) {
+        const own = fab.work ?? fab;
+        fab.work = { ship, order, manual: fab.work ? fab.work.manual : fab.good, limit: own.limit };
+      }
+      setProduct(state, corp, part, good, limit);
     }
   }
 }

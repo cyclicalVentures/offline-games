@@ -181,12 +181,13 @@ describe.each(['warp', 'colony'] as const)('the %s host', mode => {
     expect(again.names()).toEqual(['mine' + again.one, 'mine' + again.two]);
   }, 60_000);
 
-  it('keeps the route through a save, also one from 35.69 or 35.72 that goes on under these rules', async () => {
-    for (const rules of ['35.69', '35.72', RULES]) {
+  it('keeps the route through a save, also from 35.69, 35.72 or 35.73 that goes on under these rules', async () => {
+    for (const rules of ['35.69', '35.72', '35.73', RULES]) {
       const s = start(mode);
       run(s, 50);
       const checkpoint = { rules, state: JSON.stringify(s), after: 0, seats: [{ last: 0, receipts: [] }], tick: s.tick };
-      const places: Place[] = rules === RULES ? [true, 'first'] : [true, true];
+      const insertFirst = rules === RULES || rules === '35.73';
+      const places: Place[] = insertFirst ? [true, 'first'] : [true, true];
       const journal = places.map((queue, i) => {
         const command: Command = { type: 'mine', ship: s.hulls[0].id, rock: i + 2, queue }, seq = i + 1, id = 'c' + seq, { tick } = s;
         const receipt = { id, seq, tick, ...perform(s, 0, command) };
@@ -201,7 +202,7 @@ describe.each(['warp', 'colony'] as const)('the %s host', mode => {
         slot: { match: s.match, title: '', mode: 'solo', phase: 'playing', devices: [], names: ['One'], updated: 0, tick: s.tick } });
       const { state } = await Authority.restore(store, s.match);
       expect(hashOf(state)).toBe(hashOf(s));
-      expect(route(state)).toEqual(rules === RULES ? ['mine3', 'mine1', 'mine2'] : ['mine1', 'mine2', 'mine3']);
+      expect(route(state)).toEqual(insertFirst ? ['mine3', 'mine1', 'mine2'] : ['mine1', 'mine2', 'mine3']);
     }
   }, 60_000);
 });

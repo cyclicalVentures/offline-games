@@ -1,8 +1,8 @@
 import {
   type AutomationJobView as Job, type AutomationStatus, type OwnModuleView, type OwnShipView,
-  GOOD_INFO, MODULES, reasonsOf,
+  GOOD_INFO, MODULES, reasonsOf, shipJobs,
 } from '../shared';
-import { openOrder, reasons } from './ship-production';
+import { reasons } from './ship-production';
 
 const message: Record<AutomationStatus, string> = {
   ...reasons,
@@ -18,10 +18,11 @@ const message: Record<AutomationStatus, string> = {
 export const isFree = (a: OwnShipView['automation']) => !!a && !a.cores && a.slots > 0;
 export const unlocked = (a: OwnShipView['automation']) => !!a && (a.cores > 0 || a.slots > 0);
 
-// The host still owns completed rows. Recompute from each projection, including
-// reconnects. A stocked Maintain job can start again without another command.
-export const activeJobs = (s: OwnShipView) => (s.automation?.jobs ?? []).filter(j =>
-  !(j.plan.kind === 'industry' && j.plan.target === 'make' && j.status === 'done'));
+// Read the same ordered, deduplicated list after each host projection or reconnect.
+export const openJobs = (s: OwnShipView) => shipJobs(s).filter(row => row.job.status !== 'done');
+export const activeJobs = (s: OwnShipView) => openJobs(s).flatMap(row => row.kind === 'automation' ? [row.job] : []);
+export const basicOrders = (s: OwnShipView) => openJobs(s).flatMap(row => row.kind === 'order' ? [row.job] : []);
+export const jobCount = (s: OwnShipView) => openJobs(s).length;
 
 // A priority command on this host moves one raw slot. Cross any hidden
 // completed jobs on the way to the next visible neighbour.
@@ -31,10 +32,6 @@ export function prioritySteps(s: OwnShipView, id: number, direction: 'up' | 'dow
   const other = visible[at + (direction === 'up' ? -1 : 1)];
   return at < 0 || !other ? 0 : Math.abs(all.indexOf(visible[at]) - all.indexOf(other));
 }
-
-// Orders linked to an automation job already have a row and a command owner.
-export const basicOrders = (s: OwnShipView) => (s.production ?? []).filter(o => o.job === undefined && openOrder(o));
-export const jobCount = (s: OwnShipView) => activeJobs(s).length + basicOrders(s).length;
 
 export const jobStatus = (job: Job) =>
   job.status === 'manualRoute' && !job.paused ? 'Waiting for the manual route' :

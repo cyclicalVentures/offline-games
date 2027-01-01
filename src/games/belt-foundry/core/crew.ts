@@ -38,7 +38,7 @@ import { takeOver } from './claiming';
 import { inLine, liftAt, lineSpot, queueUp } from './storing';
 import { awayFrom, colonyAt, dealDone, dealLeft, tellDeal } from './colony/deals';
 import { dealRoom, handOver, pickUp } from './colony/economy/deals';
-import { replaying46 } from './worksite';
+import { replaying46, replaying68 } from './worksite';
 import { replaying34, replaying42 } from './state';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
@@ -792,7 +792,10 @@ function match(
     if (held && need.task === 'store' && 'part' in from && 'part' in need.to &&
         from.hull === home.id && need.to.hull === home.id && !legacyReservations.has(state)) {
       const part = partOf(home, from.part), store = partOf(home, need.to.part);
-      if (part?.fab && part.fab.good !== null && !hasSpace(part) && store?.store) {
+      // Before rules 74 a full tray without a recipe kept its goods, and no job could give that machine one.
+      const blocked = part?.fab && (replaying68() ? part.fab.good !== null && !hasSpace(part) :
+        part.fab.good === null || !!home.construction || !hasSpace(part));
+      if (part && blocked && store?.store) {
         // takeFrom moves finished goods first. Keep holds on any leftover
         // ingredients. freeAt already subtracts earlier carriers on this pass.
         const output = part.output![need.good];

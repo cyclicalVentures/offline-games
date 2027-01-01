@@ -28,6 +28,7 @@ import type { State } from './state';
 import { runTraders } from './traders';
 import { advanceMeter } from './throughput';
 import { ageVolumes } from './volume';
+import { replaying68 } from './worksite';
 import { runWorld } from './world';
 
 /** Moves the whole match on by one tick. */
@@ -65,7 +66,7 @@ function advance(state: State, replay35: boolean, replay38: boolean) {
   runSight(state);
   runCombat(state);
   runQuasar(state);
-  if (!replaying34(state)) runProduction(state);
+  if (replaying68() && !replaying34(state)) runProduction(state);
   runShipOrders(state);
   runIndustry(state);
   runCrew(state);

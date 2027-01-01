@@ -4,11 +4,12 @@ import {
   type Command, type FabGood, type Good, type OwnShipView, type RawGood, type View,
 } from '../shared';
 import { shortageActions } from './shortages';
+import { constructionStatus, constructionProgress } from './materials';
 import { splitAction } from './action-group';
 import { orderLabel, orderTitle } from './ship-production';
 import { badge } from './atlas';
 import { forecast, more, readings } from './automation-estimate';
-import { activeJobs, assigned, basicOrders, chipFor, jobCount, isFree, jobChip, jobStatus, jobTitle, progress, unlocked } from './automation-state';
+import { activeJobs, assigned, basicOrders, chipFor, jobCount, openJobs, isFree, jobChip, jobStatus, jobTitle, progress, unlocked } from './automation-state';
 import { button, esc, fmt, icon, tool } from './icons';
 import { recipesIn, fabFor } from './goods';
 import { pick, type Option } from './picker';
@@ -56,11 +57,12 @@ export function automationAction(s: OwnShipView) {
     ${locked ? '<i class="auto-lock"></i>' : isFree(a) && !count ? '' : `<i class="${!a!.slots || (isFree(a) && !a!.used) ? 'waiting' : 'automated'}"></i>`}</button>`;
 }
 
-function jobRow(prefix: 'auto' | 'autoWork', id: number, title: string, primary: string, paused: boolean, busy: boolean) {
+function jobRow(prefix: 'auto' | 'autoWork' | 'partsQueue', id: number | undefined, title: string, primary: string, paused: boolean, busy: boolean) {
+  const suffix = id === undefined ? '' : ':' + id;
   const toggle = paused ? 'resume' : 'pause';
   return splitAction(title, primary,
-    tool(prefix + ':' + toggle + ':' + id, (paused ? 'Resume ' : 'Pause ') + title, paused ? 'play' : 'pause', paused ? 'mint' : '', busy),
-    tool(prefix + ':cancel:' + id, 'Cancel ' + title, 'clear', 'coral', busy));
+    tool(prefix + ':' + toggle + suffix, (paused ? 'Resume ' : 'Pause ') + title, paused ? 'play' : 'pause', paused ? 'mint' : '', busy),
+    tool(prefix + ':cancel' + suffix, 'Cancel ' + title, 'clear', 'coral', busy));
 }
 
 /** The queue is owned by the host. Only the unfinished form and the selected row live here. */
@@ -107,7 +109,7 @@ export class Automation {
     } else if (start && jobs.some(j => j.id === +start)) {
       this.selected = +start;
       this.page = 'job';
-    } else if (!jobs.length && !basicOrders(s).length) this.page = 'add';
+    } else if (!jobCount(s)) this.page = 'add';
   }
 
   input(name: string, n: number) {
@@ -355,8 +357,9 @@ export class Automation {
   }
 
   html(v: View, s: OwnShipView, busy: boolean) {
-    const a = s.automation, jobs = activeJobs(s), orders = basicOrders(s);
-    const count = jobs.length + orders.length;
+    const a = s.automation, entries = openJobs(s);
+    const jobs = entries.flatMap(row => row.kind === 'automation' ? [row.job] : []);
+    const count = entries.length;
     if (this.addingAfter) {
       const added = a?.jobs.find(j => !this.addingAfter!.has(j.id));
       if (added) {
@@ -383,7 +386,16 @@ export class Automation {
         <small class="auto-progress">${progress(j)}</small>${icon('next')}</button>`;
       return jobRow('auto', j.id, title, primary, j.paused, busy);
     };
-    const basic = orders.map(o => {
+    const list = entries.map(entry => {
+      if (entry.kind === 'automation') return row(entry.job, jobs.indexOf(entry.job));
+      if (entry.kind === 'build') {
+        const job = entry.job;
+        const primary = `<button type="button" data-do="construction" data-key="build-job">
+          ${icon('build')}<span class="auto-label"><b>Construction</b><small>${constructionStatus(job)}</small></span>
+          <small class="auto-progress">${constructionProgress(job)}</small>${icon('next')}</button>`;
+        return jobRow('partsQueue', undefined, 'construction', primary, job.paused, busy);
+      }
+      const o = entry.job;
       const title = orderTitle(o);
       const primary = `<button type="button" data-do="resource:${o.good}" data-key="order-row-${o.id}">
         ${badge(o.good)}<span class="auto-label"><b>${esc(title)}</b><small>${esc(orderLabel(o))}</small></span>${icon('next')}</button>`;
@@ -403,7 +415,7 @@ export class Automation {
         ${page === 'add' && !locked ? '' : `<div class="auto-list scroll">
           ${page === 'list' ? error : ''}
           ${jobs.filter(j => j.paused).length > 1 ? button('auto:resumeAll', 'Resume all', 'play', 'go', busy) : ''}
-          ${count ? jobs.map(row).join('') + basic : '<h3>No jobs yet</h3>'}
+          ${count ? list : '<h3>No jobs yet</h3>'}
           ${locked || !count ? '' : `<small>${free ? 'One flight at a time.' : 'Running jobs keep their slots. Ready jobs start in order. One flight at a time.'}</small>`}
           ${!locked && full ? '<small class="gold">Queue full. Remove a job to add another.</small>' : ''}
         </div>`}

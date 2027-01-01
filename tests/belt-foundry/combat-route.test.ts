@@ -428,7 +428,8 @@ describe.each(MODES)('a fight that 0.22.85 saved in %s', (mode) => {
     const old = plain.hulls.find((h) => h.id === ship)!;
     old.route.push(...old.combat!.paused!.route);
     delete old.combat;
-    expect(hashOf(plain)).toBe(hash);
+    // Saves had shape 35 then.
+    expect(hashOf({ ...plain, schema: 35 })).toBe(hash);
     // It goes on under today's rules, and is saved so.
     for (let i = 0; i < 40; i++) authority.tick();
     await authority.flush(true);

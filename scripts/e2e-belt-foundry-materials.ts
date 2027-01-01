@@ -17,7 +17,8 @@ try {
     const state = newMatch({ match: 'yard', seed: 3, mode, players: [{ name: 'Builder', human: true }] });
     const hull = state.hulls.find((h) => h.owner === 0)!;
     const old = hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot }));
-    const hall = Array.from({ length: 7 }, (_, i) => ({ id: null, type: 'corridor', x: -5 + i, y: -3, rot: 0 } as const));
+    // The starter already has a corridor at (-5, -3).
+    const hall = Array.from({ length: 6 }, (_, i) => ({ id: null, type: 'corridor', x: -4 + i, y: -3, rot: 0 } as const));
     const rooms = [{ id: null, type: 'fab1', x: -4, y: -5, rot: 0 }, { id: null, type: 'fab2', x: -1, y: -5, rot: 0 }] as const;
     const applied = perform(state, 0, { type: 'refit', ship: hull.id, modules: [...old, ...hall, ...rooms] });
     assert(applied.ok, JSON.stringify(applied));
@@ -49,12 +50,13 @@ try {
       await tap(p, 'shareMaterials');
       await p.locator('[data-do=shareMaterials][aria-pressed=true]').waitFor();
       await tap(p, 'construction');
-      const key = (s: string) => 'partsQueue:' + s + ':' + fab;
+      const key = (s: string) => 'partsQueue:' + s;
       await action(p, key('start')).waitFor();
       await shot(p, 'materials-' + mode);
       await tap(p, key('start'));
       await tap(p, key('pause'));
       await action(p, key('resume')).waitFor();
+      await shot(p, 'paused-' + mode);
       const plan = p.locator('.build-queue');
       await plan.locator('summary').tap();
       const balance = plan.locator('.part-balance').first();
@@ -63,13 +65,49 @@ try {
       assert(await plan.evaluate((el) => el.scrollWidth <= el.clientWidth));
       await shot(p, 'balance-' + mode);
       await tap(p, key('resume'));
+      await action(p, key('pause')).waitFor();
+      await tap(p, 'close');
+      await tap(p, 'automation');
+      const row = p.locator('.auto-list [data-key=build-job]');
+      await row.waitFor();
+      assert.equal(await row.count(), 1);
+      assert.match(await row.innerText(), /Construction.*made.*left/s);
+      const group = p.locator('.auto-list .split-action[aria-label=construction]');
+      const targets = await group.locator('button').evaluateAll(buttons => buttons.map(b => {
+        const { x, y, width, height } = b.getBoundingClientRect();
+        return { key: b.getAttribute('data-do'), width, height, hit: b.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+      }));
+      assert.deepEqual(targets.map(t => t.key), ['construction', key('pause'), key('cancel')]);
+      assert(targets.every(t => t.width >= 44 && t.height >= 44 && t.hit), JSON.stringify(targets));
+      await shot(p, 'jobs-' + mode);
+      await tap(p, key('pause'), '.auto-list');
+      await action(p, key('resume'), '.auto-list').waitFor();
+      await tap(p, 'construction', '.auto-list');
+      await action(p, key('resume'), '.build-queue').waitFor();
+      await tap(p, 'close');
+      await tap(p, key('resume'), '.auto-list');
+      await action(p, key('pause'), '.auto-list').waitFor();
+      await tap(p, key('cancel'), '.auto-list');
+      await tap(p, 'no', '.ask');
+      await row.waitFor();
+      await tap(p, key('cancel'), '.auto-list');
+      await tap(p, 'yes', '.ask');
+      await row.waitFor({ state: 'detached' });
+      await p.locator('.auto-nav', { hasText: 'Jobs 0' }).waitFor();
+      await tap(p, 'leaveMarket');
+      await tap(p, 'systems');
+      await tap(p, 'construction');
+      await tap(p, key('start'));
       await tap(p, key('cancel'));
       await action(p, key('start')).waitFor();
+      const orders = await p.evaluate(() => window.beltTable.applied.filter(a => a.type === 'queueParts').map(a => ({ ...a.command, ok: a.ok })));
+      assert.deepEqual(orders, ['start', 'pause', 'resume', 'pause', 'resume', 'cancel', 'start', 'cancel']
+        .map(action => ({ type: 'queueParts', ship: hull.id, action, ok: true })));
       const now = JSON.parse(await p.evaluate(() => window.beltTable.real().state)) as State;
       assert.equal(now.hulls.find((h) => h.id === hull.id)!.parts.find((m) => m.id === fab)!.fab!.good, null);
       assert.deepEqual([...problems(now), ...tallyProblems(now)], []);
       assert.deepEqual(errors, []);
-      console.log(engine.name(), mode, width, height, 'passed');
+      console.log(engine.name(), mode, width, height, 'passed', targets, orders);
     } finally {
       await browser.close();
     }

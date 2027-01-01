@@ -1,5 +1,5 @@
-import type { Command, OwnShipView, RejectCode } from '../shared';
-import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
+import type { Command, RejectCode } from '../shared';
+import { BATCHES, KINDS, bag, pour, total, type Bag } from './bag';
 import { choose } from './changeover';
 import { construction } from './construction';
 import { claimsFor, stationBy, wanting } from './claims';
@@ -201,21 +201,6 @@ function proposal(state: State, site: Hull, materials: Materials) {
   return { plan, machine };
 }
 
-/** No stored inventory totals. Every look uses real claims and the still
- * outstanding bill. Only one fabricator is borrowed per site. */
-export function productionView(state: State, site: Hull, materials: Materials): OwnShipView['materials'] {
-  if (!committed(site)) return;
-  const { plan, machine } = proposal(state, site, materials);
-  const { needed, aboard, nearby, depot, incoming, missing, batches } = plan;
-  const q = machine?.part.fab!.queue;
-  return {
-    needed: toStock(needed), aboard: toStock(aboard), nearby: toStock(nearby), depot: toStock(depot),
-    incoming: toStock(incoming), missing: toStock(missing), batches: toStock(batches),
-    ...(machine && { machine: { ship: machine.hull.id, module: machine.part.id, tier: tier(machine.part) } }),
-    ...(q && { queue: { made: q.made, paused: !!q.paused, waiting: !!q.waiting } }),
-  };
-}
-
 function advance(state: State, machine: Machine, site: Hull, plan: Forecast) {
   const { part } = machine;
   const fab = part.fab!, q = fab.queue!, corp = state.corps[site.owner];
@@ -230,6 +215,8 @@ function advance(state: State, machine: Machine, site: Hull, plan: Forecast) {
   setProduct(state, corp, part, next, q.manual === next ? q.limit : null);
 }
 
+/** The construction queue before rules 74, kept for its journals only: one fabricator for each site, beside the
+ * normal scheduler. `build-jobs.ts` took its place. */
 export function queueParts(state: State, site: Hull, command: Extract<Command, { type: 'queueParts' }>): RejectCode | null {
   const corp = state.corps[site.owner];
   const { action, module } = command;

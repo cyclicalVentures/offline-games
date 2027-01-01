@@ -34,8 +34,11 @@ function setup(stock: Stock = {}, donorStock: Stock = {}) {
     scene.ok({ type: 'setRecipe', ship: ship.id, module: part.id, good, limit });
   const job = (action: 'start' | 'pause' | 'cancel' | 'resume' = 'start') =>
     scene.ok({ type: 'queueParts', ship: ship.id, module: part.id, action });
+  // The idle fabricator of the donor takes part by default. Some tests are about one machine only.
+  const alone = () =>
+    scene.ok({ type: 'setFabAuto', ship: donor.id, module: scene.part(donor, 'fab2').id, on: false });
   const shared = () => state.corps[0].bots.filter((b) => b.job?.shared);
-  return { scene, ship, donor, part, make, state, job, shared };
+  return { scene, ship, donor, part, make, state, job, alone, shared };
 }
 function replay(state: State, ticks: number) {
   const copy = JSON.parse(JSON.stringify(state)) as State;
@@ -224,22 +227,26 @@ describe('committed fabrication', () => {
   });
 
   it('does not interrupt a manual batch and restores a limit even after destruction', () => {
-    const { scene, state, ship, make, job, part } = setup({ ice: 4, copper: 8 });
+    const { scene, state, ship, make, job, part, alone } = setup({ ice: 4, copper: 8 });
+    alone();
     make('coolant', 6);
     scene.until(() => part.fab!.left);
     expect(scene.add(ship, at('radar', 1, 1))).toMatchObject({ ok: true });
     job();
-    expect(part.fab!.queue?.waiting).toBe(true);
+    expect(part.fab!.work).toBeUndefined();
+    expect(scene.own(ship)).toMatchObject({ materials: { queue: { waiting: true } }, construction: { machines: [] } });
     scene.until(() => part.fab!.good === g('wire'));
     expect(state.ledger.produced[g('coolant')]).toBe(6);
     hurt(state, ship, part, 999, ship);
     expect(ship.ghosts.find((m) => m.id === part.id)?.fab).toMatchObject({ good: g('coolant'), limit: 6 });
     scene.run(20);
-    expect(scene.own(ship).materials?.queue).toBeUndefined();
+    // Without a machine the job waits where its owner can see it.
+    expect(scene.own(ship).construction).toMatchObject({ status: 'manual', machines: [] });
   });
 
   it('honours the manual stock target and never restarts an old plan after a new refit', () => {
-    const { scene, ship, make, job, part, state } = setup({ steel: 6, wire: 4, copper: 8, control: 4 });
+    const { scene, ship, make, job, part, state, alone } = setup({ steel: 6, wire: 4, copper: 8, control: 4 });
+    alone();
     make('wire', 4);
     expect(scene.add(ship, at('radar', 1, 1))).toMatchObject({ ok: true });
     job();
@@ -247,7 +254,8 @@ describe('committed fabrication', () => {
     expect(state.ledger.produced[g('wire')]).toBe(0);
     expect(scene.stock(ship, 'copper')).toBe(8);
     expect(scene.add(ship, at('radar', 2, 1))).toMatchObject({ ok: true });
-    expect(part.fab!.queue).toBeUndefined();
+    expect(ship.construction).toBeUndefined();
+    expect(part.fab!.work).toBeUndefined();
     expect(part.fab).toMatchObject({ good: g('wire'), limit: 4 });
   });
 
@@ -260,7 +268,7 @@ describe('committed fabrication', () => {
     expect(part.fab!.until).toBe(state.tick + 100);
     scene.until(() => part.fab!.left);
     replay(state, 220);
-    scene.until(() => !ship.ghosts.length && !part.fab!.queue, 3000);
+    scene.until(() => !ship.ghosts.length && !ship.construction && !part.fab!.work, 3000);
     expect(scene.part(ship, 'radar')).toBeDefined();
     expect(part.fab).toMatchObject({ good: g('coolant'), limit: 12 });
     expect(state.ledger.produced[g('wire')]).toBe(16);
@@ -268,7 +276,8 @@ describe('committed fabrication', () => {
   });
 
   it('rejects a draft, pauses a batch, resumes it, and gives priority to a manual rewrite or cancellation', () => {
-    const { scene, state, ship, make, job, part } = setup({ copper: 8 });
+    const { scene, state, ship, make, job, part, alone } = setup({ copper: 8 });
+    alone();
     const command = { type: 'queueParts', ship: ship.id, module: part.id, action: 'start' } as const;
     expect(parseCommand(command)).toEqual(command);
     expect(parseCommand({ ...command, goods: { steel: 100 } })).toBeNull();
@@ -286,15 +295,17 @@ describe('committed fabrication', () => {
     scene.until(() => part.fab!.left < left);
     job('cancel');
     expect(part.fab).toMatchObject({ good: g('coolant'), limit: 12 });
-    expect(part.fab!.queue).toBeUndefined();
+    expect(ship.construction).toBeUndefined();
+    expect(part.fab!.work).toBeUndefined();
     job();
     make('steel', 11);
     scene.run(5);
-    expect(part.fab!.queue).toBeUndefined();
+    expect(part.fab!.work).toBeUndefined();
     job();
     scene.ok({ type: 'cancelRefit', ship: ship.id });
     expect(part.fab).toMatchObject({ good: g('steel'), limit: 11 });
-    expect(part.fab!.queue).toBeUndefined();
+    expect(ship.construction).toBeUndefined();
+    expect(part.fab!.work).toBeUndefined();
     expect(problems(state)).toEqual([]);
   });
 });

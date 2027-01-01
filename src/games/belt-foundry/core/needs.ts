@@ -1,3 +1,4 @@
+import { building } from './build-jobs';
 import { buildAllocations } from './build-order';
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
 import { BATCHES, BINS, KINDS, SHELF, STEEL, indexOf, bag, total, type Bag } from './bag';
@@ -31,7 +32,7 @@ import { rockOf } from './rocks';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
 import { braced, crewOf, inFight } from './staff';
 import { accepts } from './store';
-import { together } from './worksite';
+import { replaying68, together } from './worksite';
 import { waitsFor } from './construction';
 import { replaying34, replaying42 } from './state';
 import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
@@ -89,7 +90,8 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
   const asking = fabs
     .filter((p) => p.fab!.good !== null && working(p) && !p.fab!.queue?.paused && !p.fab!.work?.paused &&
       (p.fab!.queue || p.fab!.work ? !p.fab!.left && underLimit(state, hull, p) : p.fab!.left || underLimit(state, hull, p)))
-    .sort((a, b) => ORDER[a.priority] - ORDER[b.priority] || (a.fab!.left ? 1 : 0) - (b.fab!.left ? 1 : 0) || a.id - b.id);
+    .sort((a, b) => Number(building(b)) - Number(building(a)) || ORDER[a.priority] - ORDER[b.priority] ||
+      (a.fab!.left ? 1 : 0) - (b.fab!.left ? 1 : 0) || a.id - b.id);
   for (const part of fabs) {
     if (!part.fab!.gives) continue;
     // It goes on giving as long as a bot is on its way to fetch some.
@@ -99,7 +101,7 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
   const takers = asking.filter((p) => !p.fab!.gives);
   let pool = freeAboard(hull, claims);
   let { reserve, serves } = planned(state, hull, pool, held);
-  const free = (part: Part, g: number) => Math.max(0, pool[g] - (serves[part.fab!.good!] ? 0 : reserve[g]));
+  const free = (part: Part, g: number) => Math.max(0, pool[g] - (serves[part.fab!.good!] || building(part) ? 0 : reserve[g]));
   const share = new Map<Part, Bag>();
   const short: Part[] = [];
   const need = (part: Part, g: number, batches = 1) => Math.max(0, batchOf(part).inputs[g] * batches - loaded(part, g));
@@ -153,6 +155,14 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   const held = saved.get(hull.id);
   const shares = shareOut(state, hull, claims, held);
   const pool = freeAboard(hull, claims);
+  // What rooms have been promised here. Bots do not hand it to a machine, so one that is only short of that has to
+  // ask a ship beside this one. Before rules 74 it waited for good.
+  const promised = bag();
+  const rooms = replaying68() ? undefined : buildAllocations(materials);
+  if (rooms) for (const p of sources(hull)) {
+    const from = at(hull, p);
+    for (let g = 0; g < KINDS; g++) promised[g] += rooms.held(from, g);
+  }
   const near = still ? neighbours(state, hull) : [];
   const station = still ? stationBy(state, hull) : null;
   /** Parts aboard with some of a good free to take. */
@@ -299,7 +309,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
       if (!batch.inputs[g]) continue;
       const loaded = part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
       const want = share[g];
-      if (collect) borrow(part, g, batchShort(part, claims, g), want, 590);
+      if (collect) borrow(part, g, batchShort(part, claims, g), Math.min(want, Math.max(0, pool[g] - promised[g])), 590);
       // Half a load is only worth the walk when the next batch needs it.
       if (want <= 0 || (loaded >= batch.inputs[g] && want < Math.min(CARRY, batch.inputs[g]))) continue;
       const from = aboard(g, part);

@@ -2,6 +2,7 @@ import { Recorder } from '../debug/record';
 import { noteFailure } from '../debug/store';
 import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { OLDER, SCHEMA, upgrade } from '../core/match';
+import { adoptQueues } from '../core/build-jobs';
 import { openOlder } from '../core/older';
 import { withTransfers49, withTransferCrews52, withTransfers58, withShipCrews60 } from '../core/transfer-history';
 import { withCrew53, withStaffing63 } from '../core/crew';
@@ -19,7 +20,7 @@ import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { MODULES, withEngines40, withFlight39, withSteering43 } from '../shared';
 import { replayStep35, replayStep38, replayStep39, step } from '../core/step';
-import { withBuild47, withProduction48, withRefit46 } from '../core/worksite';
+import { withBuild47, withProduction48, withProduction68, withRefit46 } from '../core/worksite';
 import { withPorts44, withPorts45 } from '../core/ports';
 import { withApproach50, withDocking53, withPose54, withPose55 } from '../core/flight';
 import { withPirates51 } from '../core/colony/raiders';
@@ -130,7 +131,9 @@ export class Authority {
       // 29.60 added wreck mining but retained ship-only transfer crews
       // and discarded older prices. Replay both limits before upgrading.
       const routes = () => rules <= 71 ? withRoutes71(play) : play();
-      const batches = () => rules <= 65 ? withBatch65(state, routes) : routes();
+      // Before rules 74 a construction queue borrowed one fabricator beside the normal scheduler.
+      const queues = () => rules < 74 ? withProduction68(routes) : routes();
+      const batches = () => rules <= 65 ? withBatch65(state, queues) : queues();
       const staffing = () => rules <= 63 ? withStaffing63(state, batches) : batches();
       const paths = () => rules <= 62 ? withNearest62(staffing) : staffing();
       // A drill-only Attack was rejected and mixed hulls could only fire their guns.
@@ -155,6 +158,7 @@ export class Authority {
     }
     if (replay) upgrade(state);
     if (rules <= 71) adoptAttacks(state);
+    if (rules < 74) adoptQueues(state);
     // The last paid angle is visible on a paused save. Convert its signed
     // fraction once, after the old journal, without changing push or energy.
     if (rules <= 43) for (const { parts } of state.hulls) for (const p of parts) {
@@ -356,8 +360,9 @@ export function goesBack({ checkpoint, journal }: Saved): number {
   if (rules === '33.65' || rules === '34.66' || rules === '35.67' || rules === '35.68') return 0;
   // An attack replaced the route until then, see `withRoutes71`.
   if (rules === '35.69') return 0;
-  // Only a mining stop that is put first is new since then, and no journal up to then can hold one.
-  if (rules === '35.72') return 0;
+  // Mining insert-first was added in 35.73. Both journals replay before
+  // the old borrowed-fabricator queue is adopted as a construction job.
+  if (rules === '35.72' || rules === '35.73') return 0;
   if (!checkpoint || !rules || rules === RULES || rules === '32.64' || rules === '31.63' || rules === '31.62' || rules === '30.62' || rules === '30.61' || rules === '29.60' || rules === '29.59' || rules === '28.58' || rules === '28.57' || rules === '28.56' || rules === '28.55' || rules === '28.54' || rules === '28.53' || rules === '28.52' || rules === '27.51' || rules === '26.50' || rules === '26.49' || rules === '25.48' || rules === '24.47' || rules === '23.46' || rules === '22.46' || rules === '22.45' || rules === '21.44' || rules === '21.43' || rules === '21.42' || previousEngines(rules) || rules === '19.39' || previousRivals(rules) || previousPlanner(rules) || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
