@@ -148,6 +148,9 @@ const observe = {
   get goal() {
     return game.state.goal;
   },
+  get queue() {
+    return game.state.queue;
+  },
   get camera() {
     return game.scene.cam.center;
   },

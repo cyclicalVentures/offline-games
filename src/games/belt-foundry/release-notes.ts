@@ -3,6 +3,9 @@ export type Release = { version: string; changes: readonly string[] };
 const release = (version: string, ...changes: string[]): Release => ({ version, changes });
 
 export const releases: readonly Release[] = [
+  release('0.22.95', 'Hold or drag ship controls to see quick actions.',
+    'Double-tap a visible ship to follow it.',
+    'Select Follow or Attack directly from the target panel.'),
   release('0.22.94', 'Play Barbarian Attack with the official board setup.',
     'Play Harbors and Friendly Robber with variable terrain.',
     'Enter the printed discs for five or six players.'),

@@ -1,0 +1,39 @@
+/* The library sets touch-action on #table buttons. Only these drag origins
+   need to keep the gesture when the finger leaves the button. */
+:is(#table .bf, .bf) .console :is(.orders, .sheet footer) .split-action > :is([data-do=move], [data-do=transfer], [data-do=mine], [data-do=approach]),
+:is(#table .bf, .bf) .console .orders [data-do=build] {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  transform: none;
+}
+.bf .sheet footer > .split-action:has([data-do=followContact]) { flex: 1; }
+.bf .sheet footer .split-action > [data-do=attack] { padding-inline: 12px; }
+.bf .shortcut-wheel {
+  position: absolute;
+  z-index: 18;
+  inset: calc(var(--upper) + 46px) var(--rightPad) var(--bottomPad) var(--leftPad);
+  pointer-events: none;
+}
+.bf .shortcut-wheel span {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: var(--flight-corner);
+  border: 1px solid #89b5cf;
+  background: linear-gradient(#2e536e, #152e45);
+  color: #f4fbff;
+  box-shadow: 0 3px 0 #030d1b, 0 6px 16px #0009;
+  font-size: 13px;
+  font-weight: 750;
+}
+.bf .shortcut-wheel .bf-icon { width: 20px; height: 20px; }
+.bf .shortcut-wheel .selected {
+  background: var(--mint);
+  color: #04202c;
+  --trade: currentColor;
+  border-color: white;
+  box-shadow: 0 0 0 3px #092534, 0 0 18px #61f4d799;
+}

@@ -62,6 +62,7 @@ import { skinFor } from './hull-skin';
 import { badge, stockKinds } from './atlas';
 import { holdRow, paint } from './dom';
 import { bindSurface, heading, distance, type Point, type Pointers } from './gestures';
+import { bindShortcuts } from './shortcuts';
 import { Belt, type SceneState, type Picked } from './belt';
 import { factoryInfo, freighterInfo, onTheWay, tripsOf } from './freight';
 import { factoriesOf } from './neutral';
@@ -354,6 +355,32 @@ export class Bridge {
         this.render();
       },
     );
+    bindShortcuts(this.query('.console'), surface, signal, {
+      context: () => {
+        const { focus } = this.state;
+        if (this.editor || this.floor || this.pointing || session.pause || this.view.result || this.view.practice ||
+          !this.ship || (focus?.kind === 'site' && !this.site)) return;
+        return JSON.stringify([this.id, this.panel, focus, this.site?.sighting, this.state.queue, this.collapsed]);
+      },
+      hull: () => {
+        if (touched?.kind !== 'ship' || !this.pointers.active) return;
+        const hit = touched;
+        const { id, module } = hit;
+        const seen = sighting;
+        return {
+          id,
+          visible: () => {
+            const ship = session.view!.ships[id];
+            return !!ship && ship.sighting === seen &&
+              (module === undefined || !!ship.modules[module] || (ship.own && !!ship.ghosts[module]));
+          },
+          inspect: () => { this.pick(hit); this.render(); },
+          follow: () => { this.followHull(id); this.render(); },
+        };
+      },
+      cancelMap: () => this.pointers.cancel(),
+      run: key => this.run(key),
+    });
     const observer = new ResizeObserver(() => {
       // A finger that was down when the phone turned did not mean this place.
       this.pointers.cancel();
@@ -881,6 +908,12 @@ export class Bridge {
   }
   private approach(id: number) {
     this.scene.close(this.state, id);
+  }
+  private followHull(id: number) {
+    if (!this.view.ships[id]) return;
+    this.pick({ kind: 'ship', id });
+    this.panel = '';
+    this.approach(id);
   }
   private sheathe() {
     if (this.state.aiming) this.scene.inspect(this.state);
@@ -2093,6 +2126,9 @@ export class Bridge {
         case 'takeAim':
           this.takeAim(s);
           break;
+        case 'followContact':
+          if (this.contact?.visible(v, ship)) this.followHull(this.contact.target);
+          break;
         case 'queue':
           state.queue = !state.queue;
           break;
@@ -2677,7 +2713,9 @@ export class Bridge {
           return {
             title: 'Target module',
             body: warned(v.ships[this.contact.target]) + this.contact.body(v, r.problem),
-            foot: button('attack', 'Attack', 'shield', 'danger', !r.order),
+            foot: splitAction('Contact',
+              button('followContact', 'Follow', 'ship', '', !this.contact.visible(v, id)),
+              button('attack', 'Attack', 'aim', 'danger', !r.order)),
           };
         }
     }
