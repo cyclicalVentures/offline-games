@@ -226,31 +226,12 @@ export function scenarioMap(count, seed, ocean = true, voyage = false, routes, s
     perimeter.push(coast.find((e) => !perimeter.includes(e) && e.vertexIds.some((v) => prev.vertexIds.includes(v))));
   }
   if (routes === 'attack') attackMap(stream,big,hexes,edges);
-  if (routes === 'wagons') {
-    // Move the blank spaces to the center, or two opposite inland sites.
-    // Orient the two triangles in opposite directions on the larger board.
-    const holes = big ? [9,21] : [9];
-    const blanks = hexes.filter((h) => h.type==='desert' && !holes.includes(h.id));
-    for (const [i,id] of holes.entries()) {
-      const h = hexes[id];
-      if (h.type!=='desert') Object.assign(blanks.pop(),{type:h.type,numberToken:h.numberToken,hasRobber:false});
-      Object.assign(h,{type:'desert',numberToken:null,hasRobber:false,watering:true});
-      const ring = vertices.filter((v) => v.adjacentHexIds.includes(id));
-      const x = (h.q+h.r/2)*Math.sqrt(3), y = h.r*1.5;
-      ring.sort((a,b) => Math.atan2(a.y-y,a.x-x)-Math.atan2(b.y-y,b.x-x));
-      for (let j=i;j<6;j+=2) {
-        const v = ring[j];
-        v.spoke = v.adjacentEdgeIds.find((k) => !edges[k].land.includes(id));
-      }
-    }
-  }
-  const fishing = routes === 'fish' ? fishingCoast(stream,perimeter,ports.length,hexes,vertices,big) : null;
   ports.forEach((type, i) => {
-    const e = fishing ? fishing.docks[i] : perimeter[Math.floor((i * perimeter.length) / ports.length)];
+    const e = perimeter[Math.floor((i * perimeter.length) / ports.length)];
     for (const v of e.vertexIds) vertices[v].harbor = { type };
     e.port = type;
   });
-  return fishing ? {hexes,vertices,edges,grounds:fishing.grounds} : {hexes,vertices,edges};
+  return {hexes,vertices,edges};
 }
 
 // CN3089 p.21, CN3090 pp.10–11. Row-major hex IDs, sides clockwise from east.
@@ -361,39 +342,6 @@ function attackMap(stream,big,hexes,edges) {
     for (const h of group) h.type = pool.pop();
   }
   for (const e of edges) if (e.land.some((i) => hexes[i].castle)) e.castle = true;
-}
-
-function fishingCoast(stream,ring,n,hexes,vertices,big) {
-  // Move the desert slots inland before filling them with lakes. Swapping
-  // ordinary discs leaves the existing nonadjacent red discs in place.
-  const interior = shuffled(stream,hexes.filter((h) => h.type !== 'desert' && ![6,8].includes(h.numberToken) &&
-    !ring.some((e) => e.land[0] === h.id)));
-  hexes.filter((h) => h.type === 'desert').forEach((h,i) => {
-    const lake = interior.pop();
-    Object.assign(h,{type:lake.type,numberToken:lake.numberToken,hasRobber:false});
-    Object.assign(lake,{type:'desert',numberToken:null,lake:i ? [4,10] : [2,3,11,12]});
-  });
-  // Two coastal sides meeting at an inward bend touch three fishing sites.
-  // Alternate bends around the perimeter and fit ports into the remaining gaps.
-  const bends = ring.map((e,i) => e.land[0] !== ring.at(i-1).land[0] ? i : -1).filter((i) => i>=0);
-  const selected = bends.filter((_,i) => i%2 === 0);
-  const numbers = shuffled(stream,big ? [4,5,5,6,8,9,9,10] : [4,5,6,8,9,10]);
-  const gaps = [];
-  const grounds = selected.map((i,k) => {
-    const a = ring.at(i-1), b = ring[i];
-    const joint = a.vertexIds.find((v) => b.vertexIds.includes(v));
-    const ids = [a.vertexIds.find((v) => v!==joint),joint,b.vertexIds.find((v) => v!==joint)];
-    const number = numbers[k];
-    for (const id of ids) vertices[id].ground = number;
-    const end = selected[k+1] ?? selected[0]+ring.length;
-    const gap = [];
-    for (let j=i+1;j<end-1;j++) gap.push(ring[j%ring.length]);
-    gaps.push(gap);
-    return {ids,number};
-  });
-  const double = shuffled(stream,gaps.filter((a) => a.length>=3)).slice(0,n-gaps.length);
-  const docks = gaps.flatMap((gap) => double.includes(gap) ? [gap[0],gap.at(-1)] : [gap[Math.floor(gap.length/2)]]);
-  return {grounds,docks};
 }
 
 // Random coastlines. Label connected land before dealing numbers so a
@@ -868,7 +816,7 @@ export function readTraderDiscs(input) {
 
 // Follow the outside edges clockwise, starting at the NW side of hex 0.
 // Each long piece spans five edges. Keep its piers together when shuffling.
-function traderFrame(big,first,edges,vertices,shuffle) {
+function traderFrame(big,first,edges,vertices,shuffle,fishing) {
   const coast = edges.filter(e=>e.land.length===1);
   const rim = [first];
   while (rim.length<coast.length)
@@ -882,17 +830,38 @@ function traderFrame(big,first,edges,vertices,shuffle) {
   const inserts = [10,17,29,36];
   const pieces = [['generic'],['wood'],['ore'],['generic','brick'],['generic','wheat'],['generic','wool']];
   let frame,extra;
-  do {
-    frame = shuffle(pieces);
-    extra = big ? shuffle(['generic','wool',null,null]) : [];
+  if (fishing) {
+    // Match the six (eight with inserts) highlighted notches. Shuffle
+    // within each frame shape so the piers and notches travel together.
+    const twoPorts = big ? [1,4,5] : [0,2,4];
+    const singles = shuffle(pieces.slice(0,3)), doubles = shuffle(pieces.slice(3));
+    frame = slots.map((_,i)=>(twoPorts.includes(i) ? doubles : singles).pop());
+    const piers = shuffle(['generic','wool']);
+    extra = big ? [null,piers[0],null,piers[1]] : [];
+  } else {
     // A short piece with a pier cannot share a corner with the next port.
-  } while (extra.some((type,i)=>type && frame[slots.indexOf((inserts[i]+2)%rim.length)].length===2));
+    do {
+      frame = shuffle(pieces);
+      extra = big ? shuffle(['generic','wool',null,null]) : [];
+    } while (extra.some((type,i)=>type && frame[slots.indexOf((inserts[i]+2)%rim.length)].length===2));
+  }
   frame.forEach(([a,b],i)=>{
     const start = slots[i];
     dock(start+(b ? 0 : 2),a);
     if (b) dock(start+3,b);
   });
   extra.forEach((type,i)=>{ if (type) dock(inserts[i]+1,type); });
+  if (!fishing) return;
+  // Each ground occupies two consecutive edges and pays all three sites.
+  const numbers = shuffle(big ? [4,5,5,6,8,9,9,10] : [4,5,6,8,9,10]);
+  const notches = big ? [3,6,10,15,22,25,29,32] : [1,8,11,18,21,28];
+  return notches.map((i,k)=>{
+    const [outer,joint] = rim[i].vertexIds;
+    const ids = [outer,joint,rim[i+1].vertexIds[1]];
+    const number = numbers[k];
+    for (const id of ids) vertices[id].ground = number;
+    return {ids,number};
+  });
 }
 
 // CN3089 pp. 11–12 and CN3090 p. 6. An outlet is a bridge site even at
@@ -916,14 +885,46 @@ function riverTiles(big,draw) {
   return {fixed,remaining:big ? 'ffffffwwwwwwpppbbbmm' : 'ffffwwwwppbm'};
 }
 
+function mainlandTiles(big,fixed) {
+  return {fixed,remaining:big ? 'ffffffppppppwwwwwwbbbbbmmmmm' : 'ffffppppwwwwbbbmmm'};
+}
+
+// CN3089 p. 9 and CN3090 p. 5. Choose the lakes without replacement
+// before dealing any terrain or discs. No interior position is excluded.
+function fishingTiles(big,shuffle) {
+  const inside = shuffle(big ? [4,5,8,9,10,13,14,15,16,19,20,21,24,25] : [4,5,8,9,10,13,14]);
+  const fixed = {[inside[0]]:{code:'d',lake:[2,3,11,12]}};
+  if (big) fixed[inside[1]] = {code:'d',lake:[4,10]};
+  return mainlandTiles(big,fixed);
+}
+
+// CN3089 pp. 13–14 and CN3090 p. 7. Both printed extension sites face
+// the same way. Start on the radial edges at NW, NE and south.
+function wateringHoles(big) {
+  const ids = big ? [8,21] : [9];
+  return mainlandTiles(big,Object.fromEntries(ids.map(id=>[id,{code:'d',watering:true}])));
+}
+function markWateringHole(h,sides,vertices,edges) {
+  h.watering = true;
+  for (const i of [4,0,2]) {
+    const corner = sides[i].vertexIds.find(v=>sides[(i+5)%6].vertexIds.includes(v));
+    const v = vertices[corner];
+    v.spoke = v.adjacentEdgeIds.find(k=>!edges[k].land.includes(h.id));
+  }
+}
+
 // Returns only a setup recipe. The game saves the resulting graph, so
 // resuming a table never reruns setup or asks for any discs.
 export function traderSetup(mode,count,backs) {
   const big = count>4;
-  const discs = big ? readTraderDiscs(backs) : islandDiscs.filter(n=>n!==2);
+  const rivers = mode==='rivers';
+  const fishing = mode==='fishing';
+  if (!rivers && !fishing && mode!=='merchant-trains') throw new RangeError('Unknown island setup');
+  const discs = big ? readTraderDiscs(backs) : rivers ? islandDiscs.filter(n=>n!==2) : islandDiscs;
   function deal(stream,random,shuffled,add,hexes,vertices,edges) {
     const shuffle = values=>shuffled(stream,values);
-    const {fixed,remaining} = riverTiles(big,n=>random(stream,n));
+    const {fixed,remaining} = rivers ? riverTiles(big,n=>random(stream,n)) :
+      fishing ? fishingTiles(big,shuffle) : wateringHoles(big);
     const pool = shuffle(remaining);
     const sides = [];
     const rows = big ? [3,4,5,6,5,4,3] : [3,4,5,4,3];
@@ -936,6 +937,14 @@ export function traderSetup(mode,count,backs) {
     });
     for (const [key,tile] of Object.entries(fixed)) {
       const h = hexes[key];
+      if (tile.lake) {
+        h.lake = tile.lake;
+        continue;
+      }
+      if (tile.watering) {
+        markWateringHole(h,sides[key],vertices,edges);
+        continue;
+      }
       const outlet = tile.next==null ? sides[key][tile.mouth] : sides[key].find(e=>e.land.includes(tile.next));
       outlet.crossing = true;
       Object.assign(h,{river:tile.river,outlet:outlet.id});
@@ -946,10 +955,10 @@ export function traderSetup(mode,count,backs) {
       const h = hexes[id];
       if (!discs || h.type==='desert') continue;
       h.numberToken = discs[next++];
-      if (!big && h.numberToken===12) h.dual = true;
+      if (rivers && !big && h.numberToken===12) h.dual = true;
     }
-    traderFrame(big,sides[0][4],edges,vertices,shuffle);
-    return {hexes,vertices,edges};
+    const grounds = traderFrame(big,sides[0][4],edges,vertices,shuffle,fishing);
+    return grounds ? {hexes,vertices,edges,grounds} : {hexes,vertices,edges};
   }
   return {traders:mode,needsDiscs:big,ready:!!discs,deal};
 }
@@ -1701,7 +1710,10 @@ export function bootTargets(g,p) {
   return g.boot===p.id ? g.players.filter((q) => q!==p && visiblePoints(q)>=visiblePoints(p)) : [];
 }
 export function fishAction(g,p,key) {
-  if (g.scenario!=='fishing' || g.phase!=='action' || g.pendingTradeOffer || g.freeRoadsRemaining ||
+  // CN3089 p. 10 allows spending on your turn. Keep the original action
+  // window for saved custom games, and never interrupt a pending choice.
+  const beforeRoll = g.settings.tradersEdition===2025 && g.phase==='roll';
+  if (g.scenario!=='fishing' || !(beforeRoll || g.phase==='action') || g.pendingTradeOffer || g.freeRoadsRemaining ||
       g.currentPlayerId!==p.id || !Object.hasOwn(fishPrices,key) ||
       p.fish.reduce((n,x) => n+x,0)<fishPrices[key]) return false;
   if (key==='remove') return g.hexes.some((h) => h.hasRobber);
@@ -4533,7 +4545,7 @@ function scenarioStore(api, store, host, scenario, mode) {
   api.layout = api.explorer ? {
     standard:expeditionChart(scenario.expedition,false), extended:expeditionChart(scenario.expedition,true),
     alternate:scenario.expedition==='lairs' ? expeditionChart('lairs',false,true) : null,
-  } : {'cities-knights':'cities',fishing:'fish','merchant-trains':'wagons','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
+  } : {'cities-knights':'cities','barbarian-attack':'attack','trade-wagons':'cargo'}[scenario.id] ?? scenario.routes;
 
   api.boardFor = (size,mixed,backs) => scenario.traderSetup ? traderSetup(scenario.id,size,backs) :
     !api.explorer ? api.layout : size>4 ? api.layout.extended :
@@ -4754,7 +4766,7 @@ function scenarioTable(api, store, scenario, mode, start) {
     return h('div', { className: 'sc-lobby glass-dark rounded-2xl' },
       h('div', { className: 'sc-heading' },
         h('div', null, h('small', null, scenario.family +
-          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : trains || coins ? ' · 2025 · Adapted map' : fishing ? ' · 2025 · Seeded coast' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
+          (explorer ? layout.lairCount ? ' · 2025 · Printed tokens' : ' · 2025' : cargo || layout?.traders ? ' · 2025 · Variable setup' : coast ? ' · 2025 · Adapted map' : chart || cities ? ' · 2025 · ' + (fixed ? 'Fixed terrain' : 'Variable setup') :
             scenario.routes ? ' · 2025 · Custom map' : ocean || watch ? ' · Custom' : ' · Variant')),
           h('h1', null, titleFor(roster.length))),
         h('strong', null, scenario.target + ' points', (chart || explorer) && shuffle)),
@@ -5674,7 +5686,8 @@ function scenarioTable(api, store, scenario, mode, start) {
             primary('Resolve battles',() => send({type:'END_TURN'}),mustMarch)),
           raiding && mine && from!==null && button('Back',() => moveFrom(null)),
           (driving || stopped) && mine && primary(g.extraJourney ? 'Travel again' : 'Finish turn',() => send({type:'END_TURN'})),
-          (!mine || !build || !tool) && !moving && !attacking && phase!=='initial_ship' && !raiding && !g.trip && !marching && !g.coastCard && !g.council && !port && !initial && !free && !raid && !reply &&
+          (!mine || !build || !tool) && !(fishing && (show==='fish' || tool==='fishRoad')) &&
+            !moving && !attacking && phase!=='initial_ship' && !raiding && !g.trip && !marching && !g.coastCard && !g.council && !port && !initial && !free && !raid && !reply &&
             h(api.Dice, { ...props, onRoll: () => send({ type: 'ROLL_DICE' }) }),
           arm && phase === 'roll' && button('Arm ship',() => open('arm')),
           mine && !explorer && build && !tool && !free && button(attack ? 'Attack' : cargo ? 'Drive' : special ? 'Pass' : 'End', () =>
@@ -5901,10 +5914,12 @@ function scenarioTable(api, store, scenario, mode, start) {
           h('p',null,(g.settings.tradersEdition ? 'Rivers follow the 2025 setup. ' : 'Saved custom river courses. ') +
             (g.players.length>4 ? 'Each paired player gets their own two purchases.' : 'The 2/12 tile pays on either roll.'))),
         trains && h(Fragment,null,
+          h('p',null,g.settings.tradersEdition ? 'Each watering hole has three starts pointing northwest, northeast and south. The robber enters on a seven or a knight.' : 'Use the starts on this saved custom board.'),
           h('p',null,'New settlements and cities earn one wagon per turn. Bid once, clockwise. Spend one wheat or wool per vote. A majority chooses the site. Otherwise each bidder backs one site with all their votes.'),
           h('p',null,'The top site wins. Tied sites give the choice to the highest bidder, then to the active player if bids tie too. Every bid goes to the bank.'),
-          h('p',null,'Follow the arrows away from a watering hole or extend the front of a train. A road under a wagon counts twice for Longest Route.')),
+          h('p',null,'Extend the front of a train. Trains merge when they meet and cannot branch. A road under a wagon counts twice for Longest Route. A building between wagons earns one extra point.')),
         fishing && h(Fragment,null,
+          h('p',null,g.settings.tradersEdition ? 'Your second settlement draws one token if it touches a lake or fishing ground. You can spend fish before rolling or during your action phase.' : 'This saved board keeps its original fishing sites and action timing.'),
           h('p',null,'Blue edges mark three fishing sites. Lakes pay on every number shown. Draw a token per settlement or two per city. A robber on a lake stops all its numbers.'),
           h('p',null,'Keep up to seven tokens. Fish stay private and cannot be traded or stolen. Spend one payment at a time. Extra fish in that payment are lost.'),
           h('p',null,'Pass the boot to a player with at least your visible points. Only the boot holder needs an extra point to win.')),
